@@ -118,6 +118,8 @@ export type AccessLevel = 'read' | 'write'
 const props = defineProps<{
 	client: AuthorizeClient,
 	redirectUri: string,
+	// Any program on this device can listen on a loopback port and claim to be the client.
+	loopbackRedirect: boolean,
 	requested: AccessLevel,
 	user: IUser,
 	pending: boolean,
@@ -157,11 +159,6 @@ const redirectHost = computed(() => {
 	const u = new URL(props.redirectUri)
 	// For app schemes the scheme, not the host, names the receiving app.
 	return u.protocol === 'http:' || u.protocol === 'https:' ? u.host : `${u.protocol}//${u.host}`
-})
-// Any program on this device can listen on a loopback port and claim to be the client.
-const loopbackRedirect = computed(() => {
-	const {protocol, hostname} = new URL(props.redirectUri)
-	return protocol === 'http:' && (hostname === 'localhost' || hostname === '[::1]' || hostname.startsWith('127.'))
 })
 
 function approve() {
