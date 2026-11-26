@@ -76,6 +76,8 @@ var tokenErrorCodes = []struct {
 	{user.IsErrUserDoesNotExist, TokenErrorInvalidGrant},
 	{user.IsErrUserCannotAuthenticate, TokenErrorInvalidGrant},
 	{models.IsErrOAuthInvalidClientID, TokenErrorInvalidClient},
+	{models.IsErrOAuthClientSecretUnsupported, TokenErrorInvalidClient},
+	{models.IsErrOAuthMalformedClientCredentials, TokenErrorInvalidRequest},
 	{models.IsErrOAuthInvalidGrantType, TokenErrorUnsupportedGrantType},
 	{models.IsErrOAuthInvalidScope, TokenErrorInvalidScope},
 	{models.IsErrOAuthInvalidTarget, TokenErrorInvalidTarget},
