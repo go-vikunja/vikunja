@@ -34,15 +34,10 @@ const mcpResourceURL = "https://localhost/api/v2/mcp"
 
 func insertOAuthToken(t *testing.T, permissions models.APIPermissions) string {
 	t.Helper()
-	return insertOAuthTokenExpiring(t, permissions, time.Now().Add(time.Hour))
-}
-
-func insertOAuthTokenExpiring(t *testing.T, permissions models.APIPermissions, expiresAt time.Time) string {
-	t.Helper()
 	token := &models.APIToken{
 		Title:          "oauth client",
 		APIPermissions: permissions,
-		ExpiresAt:      expiresAt,
+		ExpiresAt:      time.Now().Add(time.Hour),
 		OwnerID:        1,
 		OAuthClientID:  "test-client",
 	}
