@@ -68,6 +68,14 @@ func serveWithToken(e *echo.Echo, method, path, token string) *httptest.Response
 	return rec
 }
 
+func initializeMCP(e *echo.Echo, token string) *httptest.ResponseRecorder {
+	req := mcpRequest(http.MethodPost, initializeBody)
+	req.Header.Set(echo.HeaderAuthorization, "Bearer "+token)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	return rec
+}
+
 func TestMCP_OAuthTokenOnlyWorksForMCP(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
