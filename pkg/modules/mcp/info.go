@@ -65,9 +65,11 @@ func (m *Module) ConnectionInfo() apiv2.ConnectionSettings {
 		sort.Strings(permissions)
 	}
 	readOnly["*"] = []string{"read_one", "read_all"}
+	_, oauth := oauth2server.Issuer()
 	return apiv2.ConnectionSettings{
-		Endpoint: m.ResourceURL(),
-		Routes:   routes,
+		Endpoint:       m.ResourceURL(),
+		OAuthAvailable: oauth,
+		Routes:         routes,
 		Presets: apiv2.TokenPresets{
 			ReadOnly: readOnly,
 			Typed:    typed,
