@@ -178,9 +178,9 @@ func splitFrontmatter(content []byte) (skills.Frontmatter, []byte, error) {
 
 func (m *Module) skillsAuthorizedBy(token *models.APIToken) []*skill {
 	var out []*skill
-	for _, s := range m.skills {
+	for _, s := range m.tools().skills {
 		if !slices.ContainsFunc(s.tools, func(name string) bool {
-			t := m.index[name]
+			t := m.tools().index[name]
 			return t == nil || !m.authorized(t, token)
 		}) {
 			out = append(out, s)
