@@ -413,7 +413,8 @@ func goTestPackagesExcept(ctx context.Context, exclude ...string) ([]string, err
 }
 
 func runGoTest(ctx context.Context, args ...string) error {
-	full := append([]string{"test", goDetectVerboseFlag()}, args...)
+	// Same tags as the release build, so both share one build cache.
+	full := append([]string{"test", goDetectVerboseFlag(), "-tags", Tags}, args...)
 	return runAndStreamOutput(ctx, "go", full...)
 }
 
