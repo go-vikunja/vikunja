@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -88,8 +89,7 @@ func InitFixtures(tablenames ...string) (err error) {
 	}
 
 	// testfixtures would reset every table's counter after each load, one ALTER TABLE per
-	// table on MySQL. Postgres gets its sequences reset in LoadFixtures; MySQL moves its
-	// counter past explicitly inserted ids on its own.
+	// table on MySQL. LoadFixtures resets only the ones that need it.
 	if GetDialect() != builder.SQLITE {
 		loaderOptions = append(loaderOptions, testfixtures.SkipResetSequences())
 	}
@@ -119,9 +119,21 @@ func (f schemaQualifiedFS) Open(name string) (fs.File, error) {
 // Bumped at statement time, so rolled-back writes count too.
 var writeGeneration atomic.Uint64
 
+// Tables inserted into since the last load: on MySQL their id counters moved.
+var (
+	insertedTablesMu sync.Mutex
+	insertedTables   = map[string]struct{}{}
+	insertTarget     = regexp.MustCompile("(?i)^\\s*(?:insert|replace)\\s+(?:ignore\\s+)?(?:into\\s+)?(?:`?[a-z0-9_]+`?\\.)?`?([a-z0-9_]+)`?")
+)
+
 type writeCountingHook struct{}
 
 func (writeCountingHook) BeforeProcess(c *contexts.ContextHook) (context.Context, error) {
+	if m := insertTarget.FindStringSubmatch(c.SQL); m != nil {
+		insertedTablesMu.Lock()
+		insertedTables[m[1]] = struct{}{}
+		insertedTablesMu.Unlock()
+	}
 	if isWriteStatement(c.SQL) || advancesSequence(c.SQL) {
 		writeGeneration.Add(1)
 	}
@@ -183,7 +195,52 @@ func LoadFixtures() error {
 		}
 	}
 
+	if x.Dialect().URI().DBType == schemas.MYSQL {
+		if err := resetMySQLAutoIncrement(); err != nil {
+			return err
+		}
+	}
+
 	loadedFixtures, loadedWriteCount = fixtures, gen
+	return nil
+}
+
+// Tests insert rows with fixed low ids and expect generated ids to stay clear of them.
+const mysqlFirstGeneratedID = 10000
+
+var mysqlCountersKnown bool
+
+func resetMySQLAutoIncrement() error {
+	insertedTablesMu.Lock()
+	tables := insertedTables
+	insertedTables = map[string]struct{}{}
+	insertedTablesMu.Unlock()
+
+	// A previous run against this database may have left any counter anywhere.
+	if !mysqlCountersKnown {
+		all, err := x.DB().DB.Query("SHOW TABLES")
+		if err != nil {
+			return err
+		}
+		defer all.Close()
+		for all.Next() {
+			var table string
+			if err := all.Scan(&table); err != nil {
+				return err
+			}
+			tables[table] = struct{}{}
+		}
+		if err := all.Err(); err != nil {
+			return err
+		}
+	}
+
+	for table := range tables {
+		if _, err := x.DB().Exec(fmt.Sprintf("ALTER TABLE `%s` AUTO_INCREMENT = %d", table, mysqlFirstGeneratedID)); err != nil {
+			return fmt.Errorf("could not reset the id counter of %s: %w", table, err)
+		}
+	}
+	mysqlCountersKnown = true
 	return nil
 }
 
