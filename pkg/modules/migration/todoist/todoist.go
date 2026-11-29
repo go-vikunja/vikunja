@@ -331,6 +331,26 @@ func parseTodoistRepeat(due *dueDate) int64 {
 	return interval * repeatUnitSeconds[matches[3]]
 }
 
+func newAttachmentClient() *http.Client {
+	hc := utils.NewSSRFSafeHTTPClient()
+	hc.CheckRedirect = refuseLoginRedirect
+	return hc
+}
+
+// refuseLoginRedirect stops a download that Todoist bounces to its login page.
+// Files on files.todoist.com need a logged-in session. Without one the redirect ends on a login page
+// answering 200 text/html, which would be saved as the attachment.
+func refuseLoginRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return fmt.Errorf("%w: too many redirects", migration.ErrRedirectRefused)
+	}
+	host := strings.ToLower(req.URL.Hostname())
+	if (host == "todoist.com" || strings.HasSuffix(host, ".todoist.com")) && strings.HasPrefix(req.URL.Path, "/auth/login") {
+		return fmt.Errorf("%w: todoist redirected to its login page, the file needs authentication", migration.ErrRedirectRefused)
+	}
+	return nil
+}
+
 func isDownloadableURL(rawURL string) bool {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -503,7 +523,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 
 	// Task Notes -> Task Descriptions
 	// FIXME: Should be comments
-	hc := utils.NewSSRFSafeHTTPClient()
+	hc := newAttachmentClient()
 	for _, n := range sync.Notes {
 		if _, exists := tasks[n.ItemID]; !exists {
 			log.Debugf("[Todoist Migration] Could not find task %s for note %s", n.ItemID, n.ID)
