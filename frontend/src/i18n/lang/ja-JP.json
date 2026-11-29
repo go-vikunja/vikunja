@@ -52,6 +52,7 @@
 		"loading": "Vikunjaを読み込み中…",
 		"errorOccured": "エラーが発生しました:",
 		"checkApiUrl": "API URLをご確認ください",
+		"rateLimited": "サーバーへのリクエストが多すぎます。少し待ってからページを再読み込みしてください。",
 		"noApiUrlConfigured": "API URLが設定されていません。以下の項目を設定してください:"
 	},
 	"offline": {
@@ -66,6 +67,7 @@
 			"email": "メールアドレス",
 			"emailPlaceholder": "例: frederic{'@'}vikunja.io",
 			"password": "パスワード",
+			"passwordPlaceholder": "パスワード",
 			"forgotPassword": "パスワードをお忘れですか？",
 			"resetPassword": "パスワードの再設定",
 			"resetPasswordAction": "パスワード再設定リンクの送信",
@@ -103,7 +105,11 @@
 			"remember": "ログインしたままにする",
 			"registrationDisabled": "新規登録は無効化されています。",
 			"passwordResetTokenMissing": "パスワードリセットトークンがありません。",
-			"registrationFailed": "登録中にエラーが発生しました。入力内容を確認して、もう一度お試しください。"
+			"registrationFailed": "登録中にエラーが発生しました。入力内容を確認して、もう一度お試しください。",
+			"registrationConfirmEmail": "アカウントが作成されました! ログインする前に受信トレイを確認し、確認メールのリンクをクリックしてください。",
+			"inviteInvalid": "この招待リンクは無効か、有効期限が切れています。",
+			"inviteLoadFailed": "招待を読み込めませんでした。もう一度やり直してください。",
+			"inviteTeams": "参加するチーム: {teams}"
 		},
 		"settings": {
 			"bots": {
@@ -111,8 +117,11 @@
 				"description": "ボットユーザーは、あなたが所有する API 専用のユーザーです。プロジェクトに追加したり、タスクを割り当てたり、API トークンで認証したりできます。対話的にログインすることはできません。",
 				"namePlaceholder": "マイアシスタント",
 				"create": "ボットを作成",
+				"createSuccess": "ボット「{username}」が作成されました。",
 				"enable": "有効にする",
+				"tokensInactive": "無効なBotのAPIトークンは使えません。Botがトークンを作成または使用できるようにします。",
 				"badge": "ボット",
+				"badgeOwner": "{user} が作成したBot",
 				"delete": {
 					"header": "このボットユーザーを削除",
 					"text1": "ボットユーザー「{username}」を削除してもよろしいですか？",
@@ -127,6 +136,14 @@
 			"passwordUpdateSuccess": "パスワードは正常に更新されました。",
 			"updateEmailTitle": "メールアドレスの更新",
 			"updateEmailNew": "新しいメールアドレス",
+			"updateEmailSuccess": "メールアドレスが更新されました。",
+			"updateEmailPending": "新しいメールアドレス {email} の確認を待っています。送信されたリンクをクリックするまで、現在のメールアドレスが引き続き使われます。",
+			"updateEmailPendingSuccess": "新しいメールアドレスに確認リンクを送信しました。確認が完了するまで、現在のメールアドレスが引き続き使われます。",
+			"updateEmailResend": "確認メールを再送",
+			"updateEmailResendSuccess": "新しい確認リンクを送りました。",
+			"updateEmailCancel": "変更をキャンセル",
+			"updateEmailCancelSuccess": "メールアドレスの変更をキャンセルしました。",
+			"updateEmailConfirmed": "新しいメールアドレスの確認が完了しました。",
 			"general": {
 				"title": "一般設定",
 				"name": "名前",
@@ -203,6 +220,12 @@
 				"disable": "2要素認証の無効化",
 				"confirmSuccess": "2要素認証を有効化しました！",
 				"disableSuccess": "2要素認証は無効化されました。"
+			},
+			"linkedAccounts": {
+				"title": "連携済みアカウント",
+				"description": "パスワードに加えて、Idプロバイダーのアカウントを連携してログインできます。",
+				"unlink": "連携解除",
+				"unlinkHeader": "{provider} との連携を解除"
 			},
 			"caldav": {
 				"title": "CalDAV",
