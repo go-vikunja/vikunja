@@ -34,6 +34,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v5"
+	"github.com/modelcontextprotocol/go-sdk/extensions/skills"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -51,6 +52,7 @@ type Module struct {
 	api       huma.API
 	index     map[string]*tool
 	order     []*tool
+	skills    []*skill
 	authorize func(token *models.APIToken, path, method string) bool
 
 	streamable  http.Handler
@@ -65,10 +67,15 @@ func New(api huma.API, allowOrigin func(origin string) bool) (*Module, error) {
 	if err != nil {
 		return nil, err
 	}
+	loaded, err := loadSkills()
+	if err != nil {
+		return nil, err
+	}
 	m := &Module{
 		api:         api,
 		index:       index,
 		order:       order,
+		skills:      loaded,
 		authorize:   (*models.APIToken).CanUseRoute,
 		origin:      http.NewCrossOriginProtection(),
 		allowOrigin: allowOrigin,
@@ -82,11 +89,21 @@ func (m *Module) Register(group *echo.Group) {
 }
 
 func (m *Module) newServerForRequest(req *http.Request) *mcp.Server {
+	token := tokenFrom(humabridge.EchoContextFrom(req.Context()))
+	visibleSkills := m.skillsAuthorizedBy(token)
+	opts := &mcp.ServerOptions{Instructions: serverInstructions}
+	if len(visibleSkills) > 0 {
+		opts.Capabilities = &mcp.ServerCapabilities{}
+		opts.Capabilities.AddExtension(skills.ExtensionID, nil)
+	}
 	srv := mcp.NewServer(&mcp.Implementation{
 		Name:    "vikunja",
 		Version: version.Version,
-	}, &mcp.ServerOptions{Instructions: serverInstructions})
-	m.addToolsAuthorizedBy(srv, tokenFrom(humabridge.EchoContextFrom(req.Context())))
+	}, opts)
+	m.addToolsAuthorizedBy(srv, token)
+	if len(visibleSkills) > 0 {
+		installSkills(srv, visibleSkills)
+	}
 	return srv
 }
 
