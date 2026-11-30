@@ -473,6 +473,7 @@ func init() {
 		"APITokenExpiringWeekNotification":             reflect.ValueOf((*models.APITokenExpiringWeekNotification)(nil)),
 		"APITokenIssuedEvent":                          reflect.ValueOf((*models.APITokenIssuedEvent)(nil)),
 		"APITokenRevokedEvent":                         reflect.ValueOf((*models.APITokenRevokedEvent)(nil)),
+		"APITokenRotation":                             reflect.ValueOf((*models.APITokenRotation)(nil)),
 		"APITokenRoute":                                reflect.ValueOf((*models.APITokenRoute)(nil)),
 		"APITokenUsedEvent":                            reflect.ValueOf((*models.APITokenUsedEvent)(nil)),
 		"AdminAccessDeniedEvent":                       reflect.ValueOf((*models.AdminAccessDeniedEvent)(nil)),
