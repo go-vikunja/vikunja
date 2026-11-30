@@ -7,6 +7,7 @@ import {
 	tokensList,
 	tokensCreate,
 	tokensDelete,
+	tokensRotate,
 	tokenRoutes,
 	mcpInfo,
 	type ApiToken,
@@ -97,6 +98,16 @@ export function createApiTokenMutationOptions() {
 			])
 			: client.invalidateQueries({queryKey: apiTokenKeys.list(body.owner_id)}),
 	})
+}
+
+export function rotateApiTokenMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async (id: number) => (await tokensRotate({path: {id}})).data.token,
+	})
+}
+
+export function useRotateApiTokenMutation() {
+	return useSecretMutation(rotateApiTokenMutationOptions())
 }
 
 export function deleteApiTokenMutationOptions() {

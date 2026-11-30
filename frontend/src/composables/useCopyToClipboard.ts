@@ -13,7 +13,9 @@ export function useCopyToClipboard() {
 		textArea.style.left = '0'
 		textArea.style.position = 'fixed'
 	
-		document.body.appendChild(textArea)
+		// Elements outside an open modal are inert and cannot be selected.
+		const container = document.activeElement?.closest('dialog[open]') ?? document.body
+		container.appendChild(textArea)
 		textArea.focus()
 		textArea.select()
 	
@@ -29,7 +31,7 @@ export function useCopyToClipboard() {
 			error(t('misc.copyError'))
 		}
 	
-		document.body.removeChild(textArea)
+		textArea.remove()
 	}
 	
 	return async (text: string) => {

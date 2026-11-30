@@ -123,3 +123,43 @@ test('pages through more tokens than fit on one page', async ({authenticatedPage
 	await expect(page.locator('tbody tr')).toHaveCount(pageSize)
 	await expect(page.locator('nav.pagination')).toHaveCount(0)
 })
+
+test('rotates a token after confirmation and shows the replacement once', async ({authenticatedPage: page, apiContext, userToken}) => {
+	const response = await apiContext.post('/api/v2/tokens', {
+		headers: {Authorization: `Bearer ${userToken}`},
+		data: {title: 'Home Assistant', permissions: {tasks: ['read_all']}, expires_at: '2099-01-01T00:00:00Z'},
+	})
+	expect(response.ok()).toBe(true)
+	const original = await response.json()
+	const tasks = (token: string) => apiContext.get('/api/v2/tasks', {headers: {Authorization: `Bearer ${token}`}})
+	await page.goto('/user/settings/api-tokens')
+	const row = page.getByRole('row').filter({hasText: 'Home Assistant'})
+	await expect(row).toBeVisible()
+	const rotate = row.getByRole('button', {name: 'Rotate token'})
+	await rotate.click()
+	const dialog = page.getByRole('dialog', {name: /Rotate.*Home Assistant/})
+	await dialog.getByRole('button', {name: 'Cancel'}).click()
+	expect((await tasks(original.token)).ok()).toBe(true)
+	await rotate.click()
+	await dialog.getByRole('button', {name: 'Rotate token'}).click()
+	const result = page.getByRole('dialog', {name: /New token/})
+	const replacement = await result.locator('code').innerText()
+	expect((await tasks(original.token)).status()).toBe(401)
+	expect((await tasks(replacement)).ok()).toBe(true)
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+	await result.getByRole('button', {name: 'Copy token'}).click()
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(replacement)
+	// Plain HTTP uses the selection-based clipboard fallback inside the dialog.
+	await page.evaluate(async () => {
+		await navigator.clipboard.writeText('')
+		Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined})
+	})
+	await result.getByRole('button', {name: 'Copy token'}).click()
+	await page.evaluate(() => Reflect.deleteProperty(navigator, 'clipboard'))
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(replacement)
+	await result.getByRole('button', {name: 'Done'}).click()
+	await expect(page.locator('body')).not.toContainText(replacement)
+	await page.reload()
+	await expect(row).toBeVisible()
+	await expect(page.locator('body')).not.toContainText(replacement)
+})
