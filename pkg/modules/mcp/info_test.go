@@ -66,7 +66,10 @@ func TestMCPConnectionInfo(t *testing.T) {
 	assert.Equal(t, "https://example.com/api/v2/mcp", info.Endpoint)
 	assert.Equal(t, models.APIPermissions{"tasks": {"read_one", "update"}}, info.Presets.Typed)
 	assert.Equal(t, http.MethodPatch, info.Routes["tasks"]["update"].Method)
-	assert.Equal(t, map[string][]string{"*": {"read_one", "read_all"}}, info.Presets.ReadOnly)
+	assert.Equal(t, map[string][]string{
+		"*":        {"read_one", "read_all"},
+		"projects": {"labels"},
+	}, info.Presets.ReadOnly)
 	assert.Equal(t, map[string]string{"*": "*"}, info.Presets.Full)
 }
 
