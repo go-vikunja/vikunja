@@ -455,8 +455,11 @@ func initSqliteEngine() (engine *xorm.Engine, err error) {
 
 	// WAL mode allows concurrent readers alongside a single writer without
 	// blocking each other. busy_timeout makes concurrent writers wait (up to
-	// 5 s) instead of failing immediately with SQLITE_BUSY.
-	engine, err = xorm.NewEngine("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL")
+	// 5 s) instead of failing immediately with SQLITE_BUSY. synchronous=FULL
+	// syncs the WAL on every commit: with the driver's WAL default (NORMAL) a
+	// committed transaction can roll back after a power loss or OS crash.
+	// See https://www.sqlite.org/pragma.html#pragma_synchronous
+	engine, err = xorm.NewEngine("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL&_synchronous=FULL")
 	return
 }
 
