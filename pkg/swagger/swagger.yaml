@@ -261,7 +261,7 @@ definitions:
         minLength: 1
         type: string
       token:
-        description: The actual api key. Only visible after creation.
+        description: The actual api key. Only visible upon creation or rotation.
         type: string
     type: object
   models.APITokenRoute:

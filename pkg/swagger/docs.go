@@ -9484,7 +9484,7 @@ const docTemplate = `{
                     "minLength": 1
                 },
                 "token": {
-                    "description": "The actual api key. Only visible after creation.",
+                    "description": "The actual api key. Only visible upon creation or rotation.",
                     "type": "string"
                 }
             }
