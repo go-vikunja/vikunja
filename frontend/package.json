@@ -15,7 +15,7 @@
   "funding": "https://opencollective.com/vikunja",
   "packageManager": "pnpm@12.16.1",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   },
   "keywords": [
     "todo",
@@ -117,7 +117,7 @@
     "@playwright/test": "1.63.0",
     "@sentry/vite-plugin": "11.10.0",
     "@tailwindcss/vite": "4.3.3",
-    "@tsconfig/node24": "24.0.5",
+    "@tsconfig/node26": "26.0.0",
     "@types/codemirror": "5.60.18",
     "@types/is-touch-device": "1.0.3",
     "@types/node": "26.6.6",
