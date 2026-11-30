@@ -13,8 +13,8 @@ Read `references/conventions.md` first.
 2. Call `tasks_list` with `filter_timezone` set to that timezone and these filters, one call each:
    - overdue: `done = false && due_date < now/d`
    - due today: `done = false && due_date >= now/d && due_date < now/d+1d`
-   - starting today or already running: `done = false && start_date <= now && (end_date >= now/d || end_date = 0001-01-01)`
-   - important, undated: `done = false && priority >= 4`, with `filter_include_nulls: false`
+   - started: `done = false && start_date <= now`
+   - important: `done = false && priority >= 4`
    Ask for `fields` such as `id`, `title`, `priority`, `due_date`, `project_id`, `assignees`, `percent_done`, `repeat_after`. Merge the results and drop duplicates.
 3. Keep tasks that are unassigned or assigned to the user. Mention, in one line, how many tasks were skipped because they belong to someone else.
 
@@ -24,7 +24,7 @@ Ask how much time the user has today, unless they said so already. Then rank:
 
 1. Overdue, by priority then by age.
 2. Due today.
-3. Priority 4 and 5 without a date.
+3. Priority 4 and 5 that are not due yet.
 4. Started or in-progress tasks (`percent_done` above 0).
 
 Propose a plan that fits the time the user gave. A day usually holds three to five meaningful tasks, not twenty. Present:
