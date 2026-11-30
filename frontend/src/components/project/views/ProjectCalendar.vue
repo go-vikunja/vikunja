@@ -82,14 +82,17 @@ async function moveEvent(info:EventDropArg|EventResizeDoneArg) {
 	}
 	if(end) changes.end_date=shift(end,endDays)
 	if(due&&start&&startDays) changes.due_date=shift(due,startDays)
-	try {await mutation.mutateAsync(changes);await loadTasks()}
+	try {
+		const updated=await mutation.mutateAsync(changes)
+		tasks.value=tasks.value.map(current=>current.id===updated.id?updated as TaskResponse:current)
+	}
 	catch {info.revert();error.value=t('project.calendar.saveError')}
 }
 const options=computed<CalendarOptions>(()=>({
 	plugins:[dayGridPlugin,interactionPlugin],locales:calendarLocales,locale:locale.value,initialView:'dayGridMonth',firstDay:1,
 	headerToolbar:{left:'today prev,next',center:'title',right:'dayGridMonth,dayGridWeek,dayGridDay'},
 
-	height:'auto',dayMaxEvents:3,views:{dayGridWeek:{dayMaxEvents:false},dayGridDay:{dayMaxEvents:false}},fixedWeekCount:false,editable:!mutation.isPending.value,eventResizableFromStart:true,
+	height:'auto',dayMaxEvents:3,views:{dayGridWeek:{dayMaxEvents:false},dayGridDay:{dayMaxEvents:false}},fixedWeekCount:false,editable:true,eventResizableFromStart:true,
 	allDayMaintainDuration:true,displayEventTime:false,eventDisplay:'block',
 	events:events.value,eventDrop:moveEvent,eventResize:moveEvent,eventClick:info=>{openTask(info.event.extendedProps.task)},
 	eventDidMount:info=>{info.el.title=info.event.title;info.el.setAttribute('aria-label',info.event.title);info.el.tabIndex=0;info.el.setAttribute('data-task-id',String(info.event.extendedProps.task.id));info.el.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTask(info.event.extendedProps.task)}})},
