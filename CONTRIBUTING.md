@@ -38,7 +38,7 @@ devenv shell
 
 Or install manually:
 - Go (see go.mod for version)
-- Node.js >= 24
+- Node.js >= 26
 - pnpm 10.x
 - [Mage](https://magefile.org/) (Go build tool)
 - golangci-lint
