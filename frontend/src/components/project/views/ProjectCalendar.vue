@@ -43,6 +43,7 @@ function schedule(task:TaskResponse) {
 	return {start:start??due,end:start&&end&&end>start?end:null,due}
 }
 function localDay(d:Date) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
+function shift(value:Date,days:number) { const moved=new Date(value);moved.setDate(moved.getDate()+days);return moved.toISOString() }
 // Calendar-only compact label; keep the persisted title and detail popup unchanged.
 function calendarTitle(title:string) { return title.replace(/\s*·\s*\d{1,2}\.\d{1,2}(?:\.\d{4})?\s*·\s*/g,' · ') }
 const events=computed<EventInput[]>(()=>tasks.value.flatMap(task=>{
@@ -65,29 +66,22 @@ async function loadTasks() {
 	finally { if(id===request) loading.value=false }
 }
 async function moveEvent(info:EventDropArg|EventResizeDoneArg) {
-	const task=info.event.extendedProps.task as TaskResponse, old=schedule(task), start=info.event.start
-	if(!start||!old.start) {info.revert();return}
-	// Shift calendar days, never replace persisted times with display midnight.
-	const dayDelta=(a:Date,b:Date)=>(Date.UTC(a.getFullYear(),a.getMonth(),a.getDate())-Date.UTC(b.getFullYear(),b.getMonth(),b.getDate()))/86400000
-	const shift=(value:Date,days:number)=>{const moved=new Date(value);moved.setDate(moved.getDate()+days);return moved.toISOString()}
-	const delta=dayDelta(start,old.start)
-	// Existing mutation sends JSON PATCH for dates only, preserving task fields and relations.
+	const task=info.event.extendedProps.task as TaskResponse
+	const start=date(task.start_date), end=date(task.end_date), due=date(task.due_date)
+	const resize='startDelta' in info
+	const startDays=resize?info.startDelta.days:info.delta.days
+	const endDays=resize?info.endDelta.days:info.delta.days
+	if(!start&&!due) {info.revert();return}
 	const changes:{id:number,start_date?:string,end_date?:string,due_date?:string}={id:task.id}
-	if(date(task.start_date)) changes.start_date=shift(old.start,delta)
-	else changes.due_date=shift(old.start,delta)
-	const persistedEnd=date(task.end_date)
-	if('startDelta' in info && !persistedEnd && info.event.end) {
+	if(start) changes.start_date=shift(start,startDays)
+	else if(!resize) changes.due_date=shift(due!,startDays)
+	if(resize&&!end) {
 		// Resizing a deadline-only task creates an explicit planned interval.
-		const inclusiveEnd=new Date(info.event.end)
-		inclusiveEnd.setDate(inclusiveEnd.getDate()-1)
-		changes.start_date=shift(old.start,delta)
-		changes.end_date=shift(old.start,dayDelta(inclusiveEnd,old.start))
+		changes.start_date=shift(due!,startDays)
+		changes.end_date=shift(due!,endDays)
 	}
-	if(persistedEnd) {
-		const exclusiveEnd=new Date(persistedEnd.getFullYear(),persistedEnd.getMonth(),persistedEnd.getDate()+1)
-		changes.end_date=shift(persistedEnd,info.event.end?dayDelta(info.event.end,exclusiveEnd):delta)
-	}
-	if(old.due&&date(task.start_date)) changes.due_date=shift(old.due,delta)
+	if(end) changes.end_date=shift(end,endDays)
+	if(due&&start&&startDays) changes.due_date=shift(due,startDays)
 	try {await mutation.mutateAsync(changes);await loadTasks()}
 	catch {info.revert();error.value=t('project.calendar.saveError')}
 }
