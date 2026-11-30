@@ -74,9 +74,11 @@ func TestMCPInfo(t *testing.T) {
 			require.NoError(t, json.Unmarshal(info.Presets["typed"], &typed))
 			crud := []string{"create", "delete", "read_all", "read_one", "update"}
 			assert.Len(t, typed, 6)
-			for _, group := range []string{"tasks", "projects", "labels", "tasks_comments"} {
+			for _, group := range []string{"projects", "labels", "tasks_comments"} {
 				assert.ElementsMatch(t, crud, typed[group], group)
 			}
+			// The occurrence query and preview are typed tools too.
+			assert.ElementsMatch(t, append(crud, "occurrences", "occurrences_preview"), typed["tasks"], "tasks")
 			assert.ElementsMatch(t, []string{"create", "delete", "read_all"}, typed["tasks_assignees"])
 			assert.ElementsMatch(t, []string{"user", "users"}, typed["other"])
 			for permission, path := range map[string]string{"user": "/api/v2/user", "users": "/api/v2/users"} {
