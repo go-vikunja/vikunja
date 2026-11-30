@@ -78,11 +78,15 @@ func TestMCPInfo(t *testing.T) {
 				assert.ElementsMatch(t, crud, typed[group], group)
 			}
 			assert.ElementsMatch(t, []string{"create", "delete", "read_all"}, typed["tasks_assignees"])
-			assert.Contains(t, typed["other"], "users")
-			for _, permission := range typed["other"] {
+			assert.ElementsMatch(t, []string{"user", "users"}, typed["other"])
+			for permission, path := range map[string]string{"user": "/api/v2/user", "users": "/api/v2/users"} {
 				token := &models.APIToken{APIPermissions: models.APIPermissions{"other": {permission}}}
-				assert.True(t, token.CanUseRoute("/api/v2/users", http.MethodGet), permission)
+				assert.True(t, token.CanUseRoute(path, http.MethodGet), permission)
 			}
+			var readOnly map[string][]string
+			require.NoError(t, json.Unmarshal(info.Presets["read_only"], &readOnly))
+			assert.Equal(t, []string{"read_one", "read_all"}, readOnly["*"])
+			assert.Subset(t, readOnly["other"], []string{"user", "users"})
 		})
 	}
 }

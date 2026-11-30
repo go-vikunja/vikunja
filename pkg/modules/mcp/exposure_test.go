@@ -71,7 +71,7 @@ func TestExposure(t *testing.T) {
 		"tokens-create",
 		"token-test",
 		"auth-login",
-		"user-show",
+		"user-settings-read",
 		"webhooks-list",
 		"shares-read",
 		"migration-csv-migrate",

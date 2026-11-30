@@ -31,7 +31,7 @@ const (
 	typedTool
 )
 
-// Anything not listed stays off MCP; credentials, account, webhooks, shares, file transfer and admin routes are deliberately absent.
+// Anything not listed stays off MCP; credentials, account changes, webhooks, shares, file transfer and admin routes are deliberately absent.
 var exposedOperations = map[string]toolTier{
 	"buckets-create":                  catalogTool,
 	"buckets-delete":                  catalogTool,
@@ -121,6 +121,7 @@ var exposedOperations = map[string]toolTier{
 	"time-entries-read":               catalogTool,
 	"time-entries-timer-stop":         catalogTool,
 	"time-entries-update":             catalogTool,
+	"user-show":                       typedTool,
 	"users-search":                    typedTool,
 }
 
