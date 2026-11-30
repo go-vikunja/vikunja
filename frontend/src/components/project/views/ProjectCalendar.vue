@@ -120,7 +120,7 @@ watch(()=>[props.projectId,props.viewId],loadTasks,{immediate:true})
 			:aria-label="t('project.calendar.title')"
 		>
 			<div class="calendar-caption">
-				<strong>{{ t('project.calendar.title') }}</strong><span>{{ loading?t('project.calendar.loading'):t('project.calendar.count',{count:tasks.length}) }}</span><XButton
+				<strong>{{ t('project.calendar.title') }}</strong><XButton
 					icon="plus"
 					@click="openCreate()"
 				>
