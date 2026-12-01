@@ -1,7 +1,10 @@
 import type {QueryClient} from '@tanstack/vue-query'
 import type {ProjectUsersDeleteData} from '@/client/generated'
+import {ApiError} from '@/client/problem'
 import {linkShareKeys} from './linkShares'
 import {webhookKeys} from './webhooks'
+
+export const ERROR_CODE_ACCESS_LOSS_NEEDS_CONFIRMATION = 3022
 
 export type AccessLossCleanup = Required<NonNullable<ProjectUsersDeleteData['query']>>
 
@@ -26,4 +29,8 @@ export function invalidateAccessLossCleanup(client: QueryClient, refetchType: 'a
 			refetchType,
 		}),
 	])
+}
+
+export function isAccessLossNeedsConfirmationError(error: unknown): error is ApiError {
+	return error instanceof ApiError && error.code === ERROR_CODE_ACCESS_LOSS_NEEDS_CONFIRMATION
 }

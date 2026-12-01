@@ -1,8 +1,5 @@
 import {onScopeDispose, ref} from 'vue'
-import {ApiError} from '@/client/problem'
-import {defaultAccessLossCleanup, type AccessLossChoice} from '@/client/queries/accessLossCleanup'
-
-const ERR_CODE_ACCESS_LOSS_NEEDS_CONFIRMATION = 3022
+import {defaultAccessLossCleanup, isAccessLossNeedsConfirmationError, type AccessLossChoice} from '@/client/queries/accessLossCleanup'
 
 export type AccessLossCounts = {
 	webhooks: number
@@ -10,7 +7,7 @@ export type AccessLossCounts = {
 }
 
 function countsFrom(error: unknown): AccessLossCounts | null {
-	if (!(error instanceof ApiError) || error.code !== ERR_CODE_ACCESS_LOSS_NEEDS_CONFIRMATION) return null
+	if (!isAccessLossNeedsConfirmationError(error)) return null
 	return {
 		webhooks: Number(error.i18n_params?.webhooks ?? 0),
 		linkShares: Number(error.i18n_params?.link_shares ?? 0),
