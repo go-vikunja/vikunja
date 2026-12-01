@@ -585,13 +585,14 @@ func (vcls *VikunjaCaldavProjectStorage) CreateResource(rpath, content string) (
 		return nil, errs.ResourceNotFoundError
 	}
 
-	vTask, _, err := caldav.ParseTaskFromVTODO(content)
+	parsed, err := caldav.ParseTaskFromVTODO(content)
 	if err != nil {
 		log.Errorf("[CALDAV] Failed to parse VTODO in CreateResource: %v", err)
 		log.Debugf("[CALDAV] VTODO content that failed to parse: %s", content)
 		_ = s.Rollback()
 		return nil, errs.ForbiddenError
 	}
+	vTask := parsed.Task
 
 	vTask.ProjectID = vcls.project.ID
 
@@ -705,13 +706,14 @@ func (vcls *VikunjaCaldavProjectStorage) UpdateResource(rpath, content string) (
 		return nil, err
 	}
 
-	vTask, props, err := caldav.ParseTaskFromVTODO(content)
+	parsed, err := caldav.ParseTaskFromVTODO(content)
 	if err != nil {
 		log.Errorf("[CALDAV] Failed to parse VTODO in UpdateResource: %v", err)
 		log.Debugf("[CALDAV] VTODO content that failed to parse: %s", content)
 		_ = s.Rollback()
 		return nil, errs.ForbiddenError
 	}
+	vTask := parsed.Task
 
 	// At this point, we already have the right task in vcls.task, so we can use that ID directly
 	vTask.ID = vcls.task.ID
@@ -787,32 +789,15 @@ func (vcls *VikunjaCaldavProjectStorage) UpdateResource(rpath, content string) (
 		return nil, caldavTaskWriteError(err)
 	}
 
-	// Overlay only what the VTODO expressed; everything else keeps its stored value.
 	base := *stored
-	if props.Title {
-		base.Title = vTask.Title
-	}
-	if props.Description {
-		base.Description = vTask.Description
-	}
-	if props.Done {
-		base.Done = vTask.Done
-	}
-	if props.Priority {
-		base.Priority = vTask.Priority
-	}
-	if props.DueDate {
-		base.DueDate = vTask.DueDate
-	}
-	if props.StartDate {
-		base.StartDate = vTask.StartDate
-	}
-	if props.EndDate {
-		base.EndDate = vTask.EndDate
-	}
-	if props.Color {
-		base.HexColor = vTask.HexColor
-	}
+	base.Title = vTask.Title
+	base.Description = vTask.Description
+	base.Done = vTask.Done
+	base.Priority = vTask.Priority
+	base.DueDate = vTask.DueDate
+	base.StartDate = vTask.StartDate
+	base.EndDate = vTask.EndDate
+	base.HexColor = vTask.HexColor
 	// nil = no VALARM, keep stored reminders; non-nil (even empty) = client owns the alarm set.
 	if vTask.Reminders != nil {
 		base.Reminders = vTask.Reminders
