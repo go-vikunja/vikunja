@@ -54,6 +54,7 @@ func RegisterRoutes(dav, wellKnown *echo.Group) {
 		http.MethodHead:    collectionGet,
 		http.MethodPut:     collectionPut,
 		echo.PROPFIND:      collectionPropfind,
+		echo.REPORT:        collectionReport,
 	}, "/projects/:project", "/projects/:project/")
 	registerRoute(dav, TaskHandler, map[string]echo.HandlerFunc{
 		http.MethodOptions: taskOptions,
@@ -62,6 +63,7 @@ func RegisterRoutes(dav, wellKnown *echo.Group) {
 		http.MethodPut:     taskPut,
 		http.MethodDelete:  taskDelete,
 		echo.PROPFIND:      taskPropfind,
+		echo.REPORT:        taskReport,
 	}, "/projects/:project/:task")
 }
 
