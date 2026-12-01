@@ -4221,10 +4221,6 @@ export type WebhookUpdate = {
      * Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user.
      */
     is_disabled?: boolean;
-    /**
-     * The existing target URL. It cannot be changed.
-     */
-    target_url?: string;
     [key: string]: unknown;
 };
 
@@ -6104,10 +6100,6 @@ export type WebhookUpdateWritable = {
      * Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user.
      */
     is_disabled?: boolean;
-    /**
-     * The existing target URL. It cannot be changed.
-     */
-    target_url?: string;
     [key: string]: unknown;
 };
 

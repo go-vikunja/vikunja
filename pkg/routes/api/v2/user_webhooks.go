@@ -146,7 +146,6 @@ func userWebhooksUpdate(ctx context.Context, in *struct {
 	webhook := &models.Webhook{
 		ID:          in.ID,
 		UserID:      a.GetID(),
-		TargetURL:   in.Body.TargetURL,
 		Events:      in.Body.Events,
 		SetDisabled: in.Body.IsDisabled,
 	}

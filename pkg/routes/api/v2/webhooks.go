@@ -36,7 +36,6 @@ type webhookListBody struct {
 type webhookUpdate struct {
 	// Older clients send the complete webhook, including immutable fields.
 	_          struct{} `json:"-" additionalProperties:"true"`
-	TargetURL  string   `json:"target_url" valid:"required,url" doc:"The existing target URL. It cannot be changed."`
 	Events     []string `json:"events" valid:"required" doc:"The webhook events to subscribe to."`
 	IsDisabled *bool    `json:"is_disabled,omitempty" doc:"Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user."`
 }
@@ -140,7 +139,6 @@ func webhooksUpdate(ctx context.Context, in *struct {
 	webhook := &models.Webhook{
 		ID:          in.ID,
 		ProjectID:   in.ProjectID,
-		TargetURL:   in.Body.TargetURL,
 		Events:      in.Body.Events,
 		SetDisabled: in.Body.IsDisabled,
 	}
