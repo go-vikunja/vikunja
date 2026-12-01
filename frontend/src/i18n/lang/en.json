@@ -553,7 +553,7 @@
         "others": {
           "assignments": "their task assignments",
           "subscriptions": "their subscriptions to tasks and projects",
-          "deleteWebhooks": "Delete webhooks they created. Unchecked, they transfer to you with the same destination and follow your project access. Your own webhooks are deleted if you lose access.",
+          "deleteWebhooks": "Delete webhooks they created. Unchecked, they transfer to you with the same destination if you can edit the project, otherwise they are disabled. Your own webhooks are deleted if you lose access.",
           "revokeLinkShares": "Revoke link shares they created"
         },
         "self": {
