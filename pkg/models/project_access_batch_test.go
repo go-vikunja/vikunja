@@ -142,6 +142,27 @@ func TestProjectPermissionsBatch(t *testing.T) {
 	}, access)
 }
 
+func TestProjectPermissionsBatchInherited(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		parent Permission
+		want   Permission
+	}{
+		{name: "nearest wins", parent: PermissionWrite, want: PermissionRead},
+		{name: "admin is sticky", parent: PermissionAdmin, want: PermissionAdmin},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := setupAccessLoss(t)
+			f.shareDirectly(t, tt.parent)
+			pu := &ProjectUser{ProjectID: f.child.ID, Username: f.member.Username, Permission: PermissionRead}
+			require.NoError(t, pu.Create(f.s, f.owner))
+			access, err := getProjectPermissionsForUsers(f.s, []int64{f.member.ID}, map[int64]*Project{f.child.ID: f.child})
+			require.NoError(t, err)
+			require.Equal(t, tt.want, access[f.member.ID][f.child.ID])
+		})
+	}
+}
+
 func TestProjectPermissionsBatchAdminLicense(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
