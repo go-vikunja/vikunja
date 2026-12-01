@@ -1372,14 +1372,6 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 		}
 	}
 
-	var accessBeforeMove *projectMoveAccess
-	if parentChanged {
-		accessBeforeMove, err = projectAccessBeforeMove(s, project.ID)
-		if err != nil {
-			return err
-		}
-	}
-
 	project.HexColor = utils.NormalizeHex(project.HexColor)
 
 	_, err = s.
@@ -1392,12 +1384,7 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 	}
 
 	if parentChanged {
-		err = moveProjectAncestors(s, project.ID, project.parentID())
-		if err != nil {
-			return err
-		}
-
-		err = cleanupProjectAccessLoss(s, auth, accessBeforeMove.userIDs, accessBeforeMove.projects, nil, accessBeforeMove.access, project.AccessLossCleanup, project.AskBeforeAccessLoss)
+		err = moveProjectWithAccessCleanup(s, auth, project)
 		if err != nil {
 			return err
 		}
