@@ -192,53 +192,7 @@ func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectT
 	// Make caldav todos from Vikunja todos
 	var caldavtodos []*Todo
 	for _, t := range projectTasks {
-
-		duration := t.EndDate.Sub(t.StartDate)
-		var categories []string
-		for _, label := range t.Labels {
-			categories = append(categories, label.Title)
-		}
-		var alarms []Alarm
-		for _, reminder := range t.Reminders {
-			alarms = append(alarms, Alarm{
-				Time:       reminder.Reminder,
-				Duration:   time.Duration(reminder.RelativePeriod) * time.Second,
-				RelativeTo: reminder.RelativeTo,
-			})
-		}
-
-		var relations []Relation
-		for reltype, tasks := range t.RelatedTasks {
-			for _, r := range tasks {
-				relations = append(relations, Relation{
-					Type: reltype,
-					UID:  r.UID,
-				})
-			}
-		}
-
-		caldavtodos = append(caldavtodos, &Todo{
-			Timestamp:   t.Updated,
-			UID:         t.UID,
-			Summary:     t.Title,
-			Description: t.Description,
-			Done:        t.Done,
-			Completed:   t.DoneAt,
-			// Organizer:     &t.CreatedBy, // Disabled until we figure out how this works
-			Categories:  categories,
-			Priority:    t.Priority,
-			Color:       t.HexColor,
-			Start:       t.StartDate,
-			End:         t.EndDate,
-			Created:     t.Created,
-			Updated:     t.Updated,
-			DueDate:     t.DueDate,
-			Duration:    duration,
-			RepeatAfter: t.RepeatAfter,
-			RepeatMode:  t.RepeatMode,
-			Alarms:      alarms,
-			Relations:   relations,
-		})
+		caldavtodos = append(caldavtodos, taskTodo(&t.Task))
 	}
 
 	caldavConfig := &Config{
@@ -247,6 +201,54 @@ func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectT
 	}
 
 	return ParseTodos(caldavConfig, caldavtodos)
+}
+
+func taskTodo(t *models.Task) *Todo {
+	duration := t.EndDate.Sub(t.StartDate)
+	var categories []string
+	for _, label := range t.Labels {
+		categories = append(categories, label.Title)
+	}
+	var alarms []Alarm
+	for _, reminder := range t.Reminders {
+		alarms = append(alarms, Alarm{
+			Time:       reminder.Reminder,
+			Duration:   time.Duration(reminder.RelativePeriod) * time.Second,
+			RelativeTo: reminder.RelativeTo,
+		})
+	}
+
+	var relations []Relation
+	for reltype, tasks := range t.RelatedTasks {
+		for _, r := range tasks {
+			relations = append(relations, Relation{
+				Type: reltype,
+				UID:  r.UID,
+			})
+		}
+	}
+
+	return &Todo{
+		Timestamp:   t.Updated,
+		UID:         t.UID,
+		Summary:     t.Title,
+		Description: t.Description,
+		Done:        t.Done,
+		Completed:   t.DoneAt,
+		Categories:  categories,
+		Priority:    t.Priority,
+		Color:       t.HexColor,
+		Start:       t.StartDate,
+		End:         t.EndDate,
+		Created:     t.Created,
+		Updated:     t.Updated,
+		DueDate:     t.DueDate,
+		Duration:    duration,
+		RepeatAfter: t.RepeatAfter,
+		RepeatMode:  t.RepeatMode,
+		Alarms:      alarms,
+		Relations:   relations,
+	}
 }
 
 func getHexColorFromCaldavColor(caldavColor string) string {
