@@ -18,9 +18,7 @@ package models
 
 import (
 	"bytes"
-	"maps"
 	"regexp"
-	"slices"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -100,7 +98,7 @@ func TestProjectMoveDoesNotAskAboutPreviouslyInaccessibleData(t *testing.T) {
 	}, false)
 }
 
-func TestProjectReadAccessBatch(t *testing.T) {
+func TestProjectPermissionsBatch(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	s := db.NewSession()
 	defer s.Close()
@@ -124,19 +122,27 @@ func TestProjectReadAccessBatch(t *testing.T) {
 		23,
 	}, projects)
 	require.NoError(t, err)
-	readable := map[int64][]int64{}
-	for userID, byProject := range access {
-		readable[userID] = slices.Sorted(maps.Keys(byProject))
-	}
-	require.Equal(t, map[int64][]int64{
-		1:  {1, 6, 9, 10, 11, 39, 40, 43},
-		3:  {2, 40},
-		14: {42},
-		23: nil,
-	}, readable)
+	require.Equal(t, projectPermissions{
+		1: {
+			1:  PermissionAdmin,
+			6:  PermissionRead,
+			9:  PermissionRead,
+			10: PermissionWrite,
+			11: PermissionAdmin,
+			39: PermissionAdmin,
+			40: PermissionAdmin,
+			43: PermissionWrite,
+		},
+		3: {
+			2:  PermissionAdmin,
+			40: PermissionAdmin,
+		},
+		14: {42: PermissionRead},
+		23: {},
+	}, access)
 }
 
-func TestProjectReadAccessBatchAdminLicense(t *testing.T) {
+func TestProjectPermissionsBatchAdminLicense(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
 		licensed bool
