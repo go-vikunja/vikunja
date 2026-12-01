@@ -43,43 +43,23 @@ const (
 	defaultMaxResponseBytes = 4 << 20
 	budgetResponseBytes     = 128 << 20
 	budgetAttachmentBytes   = 64 << 20
-	budgetEntities          = 50000
 	// Count retries because hostile 5xx responses multiply logical requests.
 	budgetRequestAttempts = 2000
 )
 
 type jobBudget struct {
-	maxResponseBytes   int64
-	maxAggregateBytes  int64
 	maxAttachmentBytes int64
-	maxEntities        int64
 	maxRequests        int64
 
-	responseBytes   int64
 	attachmentBytes int64
-	entities        int64
 	requests        int64
 }
 
 func newJobBudget() *jobBudget {
 	return &jobBudget{
-		maxResponseBytes:   defaultMaxResponseBytes,
-		maxAggregateBytes:  budgetResponseBytes,
 		maxAttachmentBytes: budgetAttachmentBytes,
-		maxEntities:        budgetEntities,
 		maxRequests:        budgetRequestAttempts,
 	}
-}
-
-type countingReader struct {
-	r io.Reader
-	b *jobBudget
-}
-
-func (cr *countingReader) Read(p []byte) (int, error) {
-	n, err := cr.r.Read(p)
-	cr.b.responseBytes += int64(n)
-	return n, err
 }
 
 type attachmentCountingReadCloser struct {
@@ -137,8 +117,9 @@ type client struct {
 	ownsJWT       bool
 	currentUserID string
 	// downloadHC follows the redirect planka answers with when attachments live on object storage.
-	downloadHC *http.Client
-	budget     *jobBudget
+	downloadHC   *http.Client
+	budget       *jobBudget
+	decodeBudget *migration.ImportBudget
 }
 
 // newClient normalises the url: trailing slashes and a trailing "/api" are stripped.
@@ -178,6 +159,8 @@ func newClient(rawURL string) (*client, error) {
 		hc:         hc,
 		downloadHC: downloadHC,
 		budget:     budget,
+		// The recorded fixtures decode 72 entities for 25 items; 4 per item leaves headroom.
+		decodeBudget: migration.NewImportBudget(defaultMaxResponseBytes, budgetResponseBytes, migration.MaxItems()*4),
 	}, nil
 }
 
@@ -419,149 +402,12 @@ func (c *client) getRaw(path string, query url.Values, out any) (int, error) {
 }
 
 func (c *client) decodeJSONLimited(body io.Reader, out any) error {
-	limited := &io.LimitedReader{
-		R: &countingReader{r: body, b: c.budget},
-		N: c.budget.maxResponseBytes + 1,
+	err := c.decodeBudget.Decode(body, out)
+	var budgetErr *migration.ErrImportBudgetExceeded
+	if errors.As(err, &budgetErr) {
+		return &ErrImportBudgetExceeded{Exceeded: budgetErr.Exceeded}
 	}
-	raw, err := io.ReadAll(limited)
-	if c.budget.responseBytes > c.budget.maxAggregateBytes {
-		return &ErrImportBudgetExceeded{Exceeded: "aggregate response bytes"}
-	}
-	if int64(len(raw)) > c.budget.maxResponseBytes {
-		return &ErrImportBudgetExceeded{Exceeded: "response bytes"}
-	}
-	if err != nil {
-		return err
-	}
-
-	entityCount, err := countResponseEntities(raw, out)
-	if err != nil {
-		return err
-	}
-	if c.budget.entities+int64(entityCount) > c.budget.maxEntities {
-		return &ErrImportBudgetExceeded{Exceeded: "decoded entities"}
-	}
-	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(out); err != nil {
-		return err
-	}
-	c.budget.entities += int64(entityCount)
-	return nil
-}
-
-type entityResponseKind uint8
-
-const (
-	entityResponseNone entityResponseKind = iota
-	entityResponseProjects
-	entityResponseBoard
-	entityResponseListCards
-	entityResponseComments
-)
-
-func countResponseEntities(raw []byte, out any) (int, error) {
-	kind := entityKind(out)
-	if kind == entityResponseNone {
-		return 0, nil
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	token, err := decoder.Token()
-	if err != nil {
-		return 0, err
-	}
-	return countEntityValues(decoder, token, kind, "")
-}
-
-func entityKind(out any) entityResponseKind {
-	switch out.(type) {
-	case *projectsResponse:
-		return entityResponseProjects
-	case *boardResponse:
-		return entityResponseBoard
-	case *listCardsResponse:
-		return entityResponseListCards
-	case *commentsResponse:
-		return entityResponseComments
-	default:
-		return entityResponseNone
-	}
-}
-
-func countEntityValues(decoder *json.Decoder, token json.Token, kind entityResponseKind, path string) (int, error) {
-	delim, isDelim := token.(json.Delim)
-	if !isDelim {
-		return 0, nil
-	}
-
-	count := 0
-	switch delim {
-	case '{':
-		for decoder.More() {
-			key, err := decoder.Token()
-			if err != nil {
-				return 0, err
-			}
-			value, err := decoder.Token()
-			if err != nil {
-				return 0, err
-			}
-			childPath := key.(string)
-			if path != "" {
-				childPath = path + "." + childPath
-			}
-			n, err := countEntityValues(decoder, value, kind, childPath)
-			if err != nil {
-				return 0, err
-			}
-			count += n
-		}
-	case '[':
-		tracked := isEntityArray(kind, path)
-		for decoder.More() {
-			value, err := decoder.Token()
-			if err != nil {
-				return 0, err
-			}
-			if tracked {
-				count++
-			}
-			n, err := countEntityValues(decoder, value, kind, path+"[]")
-			if err != nil {
-				return 0, err
-			}
-			count += n
-		}
-	}
-	_, err := decoder.Token()
-	return count, err
-}
-
-func isEntityArray(kind entityResponseKind, path string) bool {
-	switch kind {
-	case entityResponseNone:
-		return false
-	case entityResponseProjects:
-		return path == "items" || path == "included.boards" ||
-			path == "included.baseCustomFieldGroups" || path == "included.customFields"
-	case entityResponseBoard:
-		return isBoardEntityArray(path)
-	case entityResponseListCards:
-		return path == "items" || isBoardEntityArray(path)
-	case entityResponseComments:
-		return path == "items" || path == "included.users"
-	default:
-		return false
-	}
-}
-
-func isBoardEntityArray(path string) bool {
-	switch path {
-	case "included.users", "included.labels", "included.lists", "included.cards",
-		"included.cardLabels", "included.taskLists", "included.tasks", "included.attachments",
-		"included.customFieldGroups", "included.customFields", "included.customFieldValues":
-		return true
-	default:
-		return false
-	}
+	return err
 }
 
 // get performs an authenticated GET and fails on any non-2xx status.
