@@ -460,9 +460,21 @@ func TestSameUIDInASortedSavedFilter(t *testing.T) {
 	s.Close()
 	require.Less(t, lower.ID, higher.ID)
 
-	rec := caldavGET(t, e, "/dav/projects/"+strconv.FormatInt(-sf.ID-1, 10)+"/dup-in-filter.ics")
+	filter := "/dav/projects/" + strconv.FormatInt(-sf.ID-1, 10)
+	rec := caldavGET(t, e, filter+"/dup-in-filter.ics")
 	require.Equal(t, http.StatusOK, rec.Code, "Body:\n%s", rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "SUMMARY:Lower ID")
+
+	rec = caldavREPORT(t, e, filter, ReportCalendarQuery)
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	var dups []davResponse
+	for _, r := range parseDAVResponses(t, rec) {
+		if r.Href == filter+"/dup-in-filter.ics" {
+			dups = append(dups, r)
+		}
+	}
+	require.Len(t, dups, 1, "Body:\n%s", rec.Body.String())
+	assert.Contains(t, dups[0].Propstats[http.StatusOK][calName("calendar-data")].Text, "SUMMARY:Lower ID")
 }
 
 // GHSA-48ch-p4gq-x46x: user1 writes project 7 but only reads project 6.
@@ -696,6 +708,16 @@ func TestDecidesAccessBeforeReadingTheBody(t *testing.T) {
 			method: "PROPFIND",
 			body:   PropfindDiscoveryProps,
 			limit:  64 * 1024,
+			readable: map[string]int{
+				"malformed body":  http.StatusBadRequest,
+				"oversized body":  http.StatusRequestEntityTooLarge,
+				"unreadable body": http.StatusBadRequest,
+			},
+		},
+		{
+			method: "REPORT",
+			body:   ReportCalendarQuery,
+			limit:  1 << 20,
 			readable: map[string]int{
 				"malformed body":  http.StatusBadRequest,
 				"oversized body":  http.StatusRequestEntityTooLarge,
