@@ -1397,7 +1397,7 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 			return err
 		}
 
-		err = cleanupAfterProjectMove(s, auth, accessBeforeMove, project.AccessLossCleanup, project.AskBeforeAccessLoss)
+		err = cleanupProjectAccessLoss(s, auth, accessBeforeMove.userIDs, accessBeforeMove.projects, nil, accessBeforeMove.access, project.AccessLossCleanup, project.AskBeforeAccessLoss)
 		if err != nil {
 			return err
 		}
