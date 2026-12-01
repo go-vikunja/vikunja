@@ -777,22 +777,26 @@ func (err *ErrProjectMoveTooLarge) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrAccessLossNeedsConfirmation represents an error where moving a project would make users lose access to their webhooks or link shares
 type ErrAccessLossNeedsConfirmation struct {
 	Webhooks   int64
 	LinkShares int64
 }
 
+// IsErrAccessLossNeedsConfirmation checks if an error is ErrAccessLossNeedsConfirmation.
 func IsErrAccessLossNeedsConfirmation(err error) bool {
-	_, ok := err.(*ErrAccessLossNeedsConfirmation)
-	return ok
+	var e *ErrAccessLossNeedsConfirmation
+	return errors.As(err, &e)
 }
 
 func (err *ErrAccessLossNeedsConfirmation) Error() string {
 	return fmt.Sprintf("Users would lose access to projects holding their webhooks or link shares [Webhooks: %d, LinkShares: %d]", err.Webhooks, err.LinkShares)
 }
 
+// ErrCodeAccessLossNeedsConfirmation holds the unique world-error code of this error
 const ErrCodeAccessLossNeedsConfirmation = 3022
 
+// HTTPError holds the http error description
 func (err *ErrAccessLossNeedsConfirmation) HTTPError() web.HTTPError {
 	return web.HTTPError{
 		HTTPCode: http.StatusConflict,
