@@ -29,7 +29,7 @@ import (
 
 // AccessLossCleanup's zero value deletes webhooks and keeps link shares.
 type AccessLossCleanup struct {
-	// Kept webhooks move to the acting user and follow their access.
+	// Kept webhooks move to an acting user with write access; otherwise they are disabled.
 	KeepWebhooks     bool
 	RevokeLinkShares bool
 }
@@ -144,37 +144,34 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 			if userID == doerID || len(lost) == 0 {
 				continue
 			}
-			if doer != nil {
-				disabledProjectIDs := []int64{}
-				for _, projectID := range lost {
-					if access[doerID][projectID] < PermissionWrite {
-						disabledProjectIDs = append(disabledProjectIDs, projectID)
-					}
-				}
-				if len(disabledProjectIDs) > 0 {
-					_, err := s.In("project_id", disabledProjectIDs).
-						And("created_by_id = ?", userID).
-						Cols("is_disabled").
-						NoAutoTime().
-						Update(&Webhook{IsDisabled: true})
-					if err != nil {
-						return err
-					}
+			transferIDs := []int64{}
+			disableIDs := []int64{}
+			for _, projectID := range lost {
+				if access[doerID][projectID] >= PermissionWrite {
+					transferIDs = append(transferIDs, projectID)
+				} else {
+					disableIDs = append(disableIDs, projectID)
 				}
 			}
-			column := "created_by_id"
-			webhook := &Webhook{CreatedByID: doerID}
-			if doer == nil {
-				column = "is_disabled"
-				webhook = &Webhook{IsDisabled: true}
+			if len(transferIDs) > 0 {
+				_, err := s.In("project_id", transferIDs).
+					And("created_by_id = ?", userID).
+					Cols("created_by_id").
+					NoAutoTime().
+					Update(&Webhook{CreatedByID: doerID})
+				if err != nil {
+					return err
+				}
 			}
-			_, err := s.In("project_id", lost).
-				And("created_by_id = ?", userID).
-				Cols(column).
-				NoAutoTime().
-				Update(webhook)
-			if err != nil {
-				return err
+			if len(disableIDs) > 0 {
+				_, err := s.In("project_id", disableIDs).
+					And("created_by_id = ?", userID).
+					Cols("is_disabled").
+					NoAutoTime().
+					Update(&Webhook{IsDisabled: true})
+				if err != nil {
+					return err
+				}
 			}
 		}
 	}
