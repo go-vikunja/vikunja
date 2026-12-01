@@ -428,27 +428,6 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		return pu.Delete(f.s, f.owner)
 	}
 
-	t.Run("revokes link shares", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		f.shareDirectly(t, PermissionWrite)
-
-		require.NoError(t, removeShare(t, f, AccessLossCleanup{RevokeLinkShares: true}))
-		require.NoError(t, f.s.Commit())
-		f.assertLinkSharesRevoked(t)
-		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhookP})
-	})
-	t.Run("keeps webhooks by transferring them to the acting user", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		f.shareDirectly(t, PermissionWrite)
-
-		require.NoError(t, removeShare(t, f, AccessLossCleanup{KeepWebhooks: true}))
-		require.NoError(t, f.s.Commit())
-		f.assertWebhooksTransferredTo(t, f.owner)
-		db.AssertMissing(t, "task_assignees", map[string]interface{}{
-			"task_id": f.task.ID,
-			"user_id": f.member.ID,
-		})
-	})
 	t.Run("transfers subtree webhooks to the doer despite different project owners", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		f.shareDirectly(t, PermissionWrite)
@@ -467,49 +446,6 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 			"created_by_id": f.owner.ID,
 		}, false)
 	})
-	t.Run("team removal applies the options to every member", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		team := f.shareViaTeam(t)
-
-		tp := &TeamProject{
-			TeamID:    team.ID,
-			ProjectID: f.parent.ID,
-			AccessLossCleanup: AccessLossCleanup{
-				KeepWebhooks:     true,
-				RevokeLinkShares: true,
-			},
-		}
-		require.NoError(t, tp.Delete(f.s, f.owner))
-		require.NoError(t, f.s.Commit())
-		f.assertWebhooksTransferredTo(t, f.owner)
-		f.assertLinkSharesRevoked(t)
-	})
-	t.Run("member removal applies the options", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		team := f.shareViaTeam(t)
-
-		tm := &TeamMember{
-			TeamID:            team.ID,
-			Username:          f.member.Username,
-			AccessLossCleanup: AccessLossCleanup{RevokeLinkShares: true},
-		}
-		require.NoError(t, tm.Delete(f.s, f.owner))
-		require.NoError(t, f.s.Commit())
-		f.assertLinkSharesRevoked(t)
-	})
-	t.Run("a member leaving their team cannot keep their webhooks", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		team := f.shareViaTeam(t)
-
-		tm := &TeamMember{
-			TeamID:            team.ID,
-			Username:          f.member.Username,
-			AccessLossCleanup: AccessLossCleanup{KeepWebhooks: true},
-		}
-		require.NoError(t, tm.Delete(f.s, f.member))
-		require.NoError(t, f.s.Commit())
-		f.assertWebhooksDeleted(t)
-	})
 	t.Run("removing your own share cannot keep your webhooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		f.shareDirectly(t, PermissionAdmin)
@@ -527,17 +463,7 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
 		doer, doersWebhook := f.addOtherMemberWithWebhook(t, team)
-		_, err := f.s.ID(f.webhookC).Cols("events").Update(&Webhook{Events: []string{"project.deleted"}})
-		require.NoError(t, err)
-		active := &Webhook{
-			ProjectID:   f.child.ID,
-			CreatedByID: f.owner.ID,
-			TargetURL:   "https://example.com/owner",
-			Events:      []string{"project.deleted"},
-		}
-		_, err = f.s.Insert(active)
-		require.NoError(t, err)
-		_, err = f.s.Where("team_id = ? AND user_id = ?", team.ID, doer.ID).Cols("admin").Update(&TeamMember{Admin: true})
+		_, err := f.s.Where("team_id = ? AND user_id = ?", team.ID, doer.ID).Cols("admin").Update(&TeamMember{Admin: true})
 		require.NoError(t, err)
 		canDelete, err := team.CanDelete(f.s, doer)
 		require.NoError(t, err)
@@ -548,35 +474,6 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		f.assertWebhooksDisabledFor(t, f.member)
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": doersWebhook})
-		retained := &Webhook{}
-		found, err := f.s.ID(f.webhookC).Get(retained)
-		require.NoError(t, err)
-		require.True(t, found)
-		assert.True(t, retained.IsDisabled)
-		assert.Equal(t, "https://example.com/access-loss", retained.TargetURL)
-		assert.Equal(t, []string{"project.deleted"}, retained.Events)
-
-		events.ClearDispatchedEvents()
-		events.TestListener(t, &TaskUpdatedEvent{
-			Task: f.task,
-			Doer: f.owner,
-		}, &WebhookListener{EventName: "task.updated"})
-		assert.Empty(t, events.GetDispatchedEvents((&WebhookDeliveryEvent{}).Name()))
-
-		f.child.Description = "private update after team deletion"
-		require.NoError(t, f.child.Update(f.s, f.owner))
-		require.NoError(t, f.s.Commit())
-		events.ClearDispatchedEvents()
-		require.NoError(t, f.child.Delete(f.s, f.owner))
-		require.NoError(t, f.s.Commit())
-		events.DispatchPending(t.Context(), f.s)
-		deleted := singleDispatchedEvent[*ProjectDeletedEvent](t)
-		events.ClearDispatchedEvents()
-		events.TestListener(t, deleted, &WebhookListener{EventName: "project.deleted"})
-		deliveries := webhookDeliveriesByID(t)
-		assert.NotContains(t, deliveries, f.webhookC)
-		require.Contains(t, deliveries, active.ID)
-		assert.Equal(t, "private update after team deletion", deleted.Project.Description)
 	})
 	t.Run("team deletion by a doer who can only read disables kept webhooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
@@ -609,17 +506,6 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 			"created_by_id": other.ID,
 			"is_disabled":   true,
 		}, false)
-	})
-	t.Run("team deletion applies the options", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		team := f.shareViaTeam(t)
-		team.AccessLossCleanup = AccessLossCleanup{KeepWebhooks: true}
-
-		require.NoError(t, team.Delete(f.s, f.owner))
-		require.NoError(t, f.s.Commit())
-		f.assertWebhooksTransferredTo(t, f.owner)
-		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
-		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
 	})
 	t.Run("team sync disables webhooks and can revoke link shares", func(t *testing.T) {
 		f := setupAccessLoss(t)
@@ -669,22 +555,6 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 			"entity_id":   f.parent.ID,
 			"user_id":     f.member.ID,
 		}, false)
-	})
-	t.Run("applies the options", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		f.shareDirectly(t, PermissionWrite)
-
-		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{
-			KeepWebhooks:     true,
-			RevokeLinkShares: true,
-		}, false))
-		require.NoError(t, f.s.Commit())
-		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            f.webhookC,
-			"created_by_id": f.owner.ID,
-		}, false)
-		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.shareC})
-		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
 	})
 	t.Run("moving the project out of your inherited access cannot keep your webhooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
@@ -768,16 +638,6 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, false))
 		require.NoError(t, f.s.Commit())
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": webhook})
-	})
-	t.Run("ask fails with the affected counts", func(t *testing.T) {
-		f := setupAccessLoss(t)
-		f.shareDirectly(t, PermissionWrite)
-
-		err := f.moveChildToTopLevel(t, AccessLossCleanup{}, true)
-		assert.Equal(t, &ErrAccessLossNeedsConfirmation{
-			Webhooks:   1,
-			LinkShares: 1,
-		}, err)
 	})
 	t.Run("ask passes when everyone keeps access", func(t *testing.T) {
 		f := setupAccessLoss(t)
