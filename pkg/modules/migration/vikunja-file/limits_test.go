@@ -143,11 +143,11 @@ func buildLyingZipEntryZip(t *testing.T, declaredUncompressed uint64, actualUnco
 func setLimits(t *testing.T, maxSize, maxUserStorage string, maxFiles int64) {
 	t.Helper()
 	config.MigrationVikunjaFileMaxSize.Set(maxSize)
-	config.MigrationVikunjaFileMaxUserStorage.Set(maxUserStorage)
+	config.MigrationMaxUserStorage.Set(maxUserStorage)
 	config.MigrationVikunjaFileMaxFiles.Set(maxFiles)
 	t.Cleanup(func() {
 		config.MigrationVikunjaFileMaxSize.Set("256MB")
-		config.MigrationVikunjaFileMaxUserStorage.Set("1GB")
+		config.MigrationMaxUserStorage.Set("1GB")
 		config.MigrationVikunjaFileMaxFiles.Set(10000)
 	})
 }
@@ -349,7 +349,7 @@ func TestVikunjaFileLimits(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		config.MigrationVikunjaFileMaxSize.Set("256KB")
 		config.MigrationVikunjaFileMaxFiles.Set(10000)
-		config.MigrationVikunjaFileMaxUserStorage.Set("1GB")
+		config.MigrationMaxUserStorage.Set("1GB")
 		t.Cleanup(func() {
 			config.MigrationVikunjaFileMaxSize.Set("256MB")
 		})

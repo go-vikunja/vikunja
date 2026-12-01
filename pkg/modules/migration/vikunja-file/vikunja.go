@@ -143,7 +143,7 @@ func (b *importBudget) count(n int64) error {
 
 func (b *storageBudget) count(n int64) error {
 	if n > b.remaining {
-		return &ErrVikunjaFileImportTooLarge{Reason: "it would exceed the import storage quota of migration.vikunjafile.maxuserstorage"}
+		return &ErrVikunjaFileImportTooLarge{Reason: "it would exceed the import storage quota of migration.maxuserstorage"}
 	}
 	b.remaining -= n
 	return nil
@@ -391,7 +391,7 @@ func (v *FileMigrator) Migrate(user *user.User, file io.ReaderAt, size int64) er
 		return err
 	}
 	if remainingStorage < 0 {
-		return &ErrVikunjaFileImportTooLarge{Reason: "it would exceed the import storage quota of migration.vikunjafile.maxuserstorage"}
+		return &ErrVikunjaFileImportTooLarge{Reason: "it would exceed the import storage quota of migration.maxuserstorage"}
 	}
 
 	budget := &importBudget{remaining: maxSize}

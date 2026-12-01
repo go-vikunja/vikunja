@@ -578,6 +578,11 @@
                     "comment": "The maximum number of projects, buckets, tasks, comments and attachments one import may contain, across all migrators."
                 },
                 {
+                    "key": "maxuserstorage",
+                    "default_value": "1GB",
+                    "comment": "How much file storage a single user may use through imports that bring files (Vikunja export, Kaneo). Existing storage plus the import must stay below this."
+                },
+                {
                     "key": "vikunjafile",
                     "children": [
                         {
@@ -592,8 +597,8 @@
                         },
                         {
                             "key": "maxuserstorage",
-                            "default_value": "1GB",
-                            "comment": "How much file storage a single user may use through Vikunja export imports. Existing storage plus the planned import size must stay below this."
+                            "default_value": "",
+                            "comment": "Deprecated: use migration.maxuserstorage instead. If set, its value will be copied to migration.maxuserstorage."
                         }
                     ]
                 },
