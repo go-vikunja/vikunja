@@ -94,7 +94,7 @@ func (t *attachmentBudgetTransport) RoundTrip(req *http.Request) (*http.Response
 
 func (t *budgetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.budget.requests >= t.budget.maxRequests {
-		return nil, fmt.Errorf("%w: %w", utils.ErrDoNotRetry, &ErrImportBudgetExceeded{Exceeded: "outbound request attempts"})
+		return nil, fmt.Errorf("%w: %w", utils.ErrDoNotRetry, &migration.ErrImportBudgetExceeded{Exceeded: "outbound request attempts"})
 	}
 	t.budget.requests++
 	base := t.base
@@ -257,8 +257,8 @@ func (c *client) probeMe(ctx context.Context) (me *plankaUserResponse, status in
 
 	me = &plankaUserResponse{}
 	if resp.StatusCode == http.StatusOK {
-		if err := c.decodeJSONLimited(resp.Body, me); err != nil {
-			var budgetErr *ErrImportBudgetExceeded
+		if err := c.decodeBudget.Decode(resp.Body, me); err != nil {
+			var budgetErr *migration.ErrImportBudgetExceeded
 			if errors.As(err, &budgetErr) {
 				return nil, 0, err
 			}
@@ -301,8 +301,8 @@ func (c *client) loginWithPassword(ctx context.Context, username, password strin
 		Item string `json:"item"`
 		Step string `json:"step"`
 	}
-	if err := c.decodeJSONLimited(resp.Body, &result); err != nil {
-		var budgetErr *ErrImportBudgetExceeded
+	if err := c.decodeBudget.Decode(resp.Body, &result); err != nil {
+		var budgetErr *migration.ErrImportBudgetExceeded
 		if errors.As(err, &budgetErr) {
 			return err
 		}
@@ -395,19 +395,10 @@ func (c *client) getRaw(path string, query url.Values, out any) (int, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return resp.StatusCode, nil
 	}
-	if err := c.decodeJSONLimited(resp.Body, out); err != nil {
+	if err := c.decodeBudget.Decode(resp.Body, out); err != nil {
 		return resp.StatusCode, fmt.Errorf("could not decode planka response for %s: %w", path, err)
 	}
 	return resp.StatusCode, nil
-}
-
-func (c *client) decodeJSONLimited(body io.Reader, out any) error {
-	err := c.decodeBudget.Decode(body, out)
-	var budgetErr *migration.ErrImportBudgetExceeded
-	if errors.As(err, &budgetErr) {
-		return &ErrImportBudgetExceeded{Exceeded: budgetErr.Exceeded}
-	}
-	return err
 }
 
 // get performs an authenticated GET and fails on any non-2xx status.
@@ -438,7 +429,7 @@ func (c *client) download(attachmentID, filename string) (*bytes.Buffer, error) 
 		limit = remaining
 	}
 	if limit <= 0 {
-		return nil, &ErrImportBudgetExceeded{Exceeded: "attachment bytes"}
+		return nil, &migration.ErrImportBudgetExceeded{Exceeded: "attachment bytes"}
 	}
 
 	buf, err := migration.DownloadFileWithHeadersLimited(c.downloadHC, u, c.downloadHeaders(), limit)
@@ -446,7 +437,7 @@ func (c *client) download(attachmentID, filename string) (*bytes.Buffer, error) 
 		// A reduced limit means the job budget, not files.maxsize, was exhausted.
 		var tooLarge files.ErrFileIsTooLarge
 		if limit < maxSize && errors.As(err, &tooLarge) {
-			return nil, &ErrImportBudgetExceeded{Exceeded: "attachment bytes"}
+			return nil, &migration.ErrImportBudgetExceeded{Exceeded: "attachment bytes"}
 		}
 		return nil, err
 	}
