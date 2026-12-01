@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/modules/migration"
 )
 
 // maxPages stops the paged loops from spinning forever on a server that keeps returning cards.
@@ -105,7 +106,7 @@ func fetchBoard(c *client, boardID string) (*plankaBoardData, error) {
 			continue
 		}
 		if err := fetchArchivedCards(c, l.ID, bd); err != nil {
-			var budgetErr *ErrImportBudgetExceeded
+			var budgetErr *migration.ErrImportBudgetExceeded
 			if errors.As(err, &budgetErr) {
 				return nil, err
 			}
@@ -119,7 +120,7 @@ func fetchBoard(c *client, boardID string) (*plankaBoardData, error) {
 		}
 		comments, users, err := fetchComments(c, card.ID)
 		if err != nil {
-			var budgetErr *ErrImportBudgetExceeded
+			var budgetErr *migration.ErrImportBudgetExceeded
 			if errors.As(err, &budgetErr) {
 				return nil, err
 			}

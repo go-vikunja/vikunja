@@ -36,7 +36,7 @@ func TestPlankaJobBudget(t *testing.T) {
 	assertBudgetErr := func(t *testing.T, err error) {
 		t.Helper()
 		require.Error(t, err)
-		var budgetErr *ErrImportBudgetExceeded
+		var budgetErr *migration.ErrImportBudgetExceeded
 		require.ErrorAs(t, err, &budgetErr, "expected ErrImportBudgetExceeded, got %v", err)
 	}
 
@@ -161,7 +161,7 @@ func TestPlankaJobBudget(t *testing.T) {
 
 		_, err := c.download("missing", "404.bin")
 		require.Error(t, err)
-		var budgetErr *ErrImportBudgetExceeded
+		var budgetErr *migration.ErrImportBudgetExceeded
 		assert.NotErrorAs(t, err, &budgetErr, "a missing attachment is an ordinary failure, got %v", err)
 	})
 
