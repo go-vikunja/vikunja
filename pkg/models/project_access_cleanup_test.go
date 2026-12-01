@@ -664,6 +664,34 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 			"parent_project_id": nil,
 		}, false)
 	})
+	t.Run("ask counts only data in projects its creator loses", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		childID := f.child.ID
+		grandchild := &Project{
+			Title:           "access loss grandchild",
+			ParentProjectID: &childID,
+		}
+		require.NoError(t, grandchild.Create(f.s, f.owner))
+		other := &user.User{ID: 3, Username: "user3"}
+		for _, pu := range []*ProjectUser{
+			{ProjectID: f.parent.ID, Username: other.Username, Permission: PermissionWrite},
+			{ProjectID: grandchild.ID, Username: other.Username, Permission: PermissionRead},
+		} {
+			require.NoError(t, pu.Create(f.s, f.owner))
+		}
+		f.insertWebhook(t, grandchild.ID, other.ID)
+		_, err := f.s.Insert(&LinkSharing{
+			Hash:        "access-loss-kept-grandchild",
+			ProjectID:   grandchild.ID,
+			SharingType: SharingTypeWithoutPassword,
+			SharedByID:  other.ID,
+		})
+		require.NoError(t, err)
+
+		err = f.moveChildToTopLevel(t, AccessLossCleanup{}, true)
+		require.Equal(t, &ErrAccessLossNeedsConfirmation{Webhooks: 1, LinkShares: 1}, err)
+	})
 	t.Run("ask ignores link shares of deleted users", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		f.shareDirectly(t, PermissionWrite)
