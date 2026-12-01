@@ -280,10 +280,6 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 	}, nil
 }
 
-func cleanupAfterProjectMove(s *xorm.Session, doer web.Auth, before *projectMoveAccess, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
-	return cleanupProjectAccessLoss(s, doer, before.userIDs, before.projects, nil, before.access, cleanup, askBeforeAccessLoss)
-}
-
 // Keep in sync with ProjectAccessCleanupList.vue.
 func deleteUserDataInProjects(s *xorm.Session, userID int64, projectIDs []int64) error {
 	if len(projectIDs) == 0 {
