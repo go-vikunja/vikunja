@@ -138,7 +138,6 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 		}
 	}
 
-	// Delete the doer's original hooks before transferring other users' hooks to them.
 	if cleanup.KeepWebhooks {
 		for userID, lost := range lostByUser {
 			if userID == doerID || len(lost) == 0 {
