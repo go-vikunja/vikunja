@@ -391,8 +391,4 @@ function doDelete() {
 .webhook-target-url {
 	overflow-wrap: anywhere;
 }
-
-.actions {
-	white-space: nowrap;
-}
 </style>
