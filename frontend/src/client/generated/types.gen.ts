@@ -36,7 +36,7 @@ export type ApiToken = {
      */
     title?: string;
     /**
-     * The cleartext api key. Returned only once, in the response to creating the token; never readable again.
+     * The cleartext api key. Returned only upon creation or rotation.
      */
     readonly token?: string;
 };
@@ -218,6 +218,17 @@ export type AdminUserSettingsBody = {
      * The day the week starts on: 0=sunday, 1=monday, … 6=saturday.
      */
     week_start?: number;
+};
+
+export type ApiTokenRotateBodyBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The replacement API token secret.
+     */
+    readonly token: string;
 };
 
 export type AttachmentUploadError = {
@@ -1732,7 +1743,7 @@ export type Project = {
      */
     readonly id?: number;
     /**
-     * The unique project short identifier. Used to build task identifiers (e.g. PROJ-123).
+     * The project short identifier, unique among the projects its creator can access. Used to build task identifiers (e.g. PROJ-123).
      */
     identifier?: string;
     /**
@@ -1743,6 +1754,10 @@ export type Project = {
      * Whether the project is a favorite of the requesting user. This value is per-user and depends on who makes the call.
      */
     is_favorite?: boolean;
+    /**
+     * Whether this project or one of its parent projects is shared with other users or teams. Link shares do not count.
+     */
+    readonly is_shared?: boolean;
     /**
      * The maximum permission the requesting user has on this project (0 = read, 1 = read/write, 2 = admin), or null when the permission was not computed for this response.
      */
@@ -1857,7 +1872,7 @@ export type ProjectReadBody = {
      */
     readonly id?: number;
     /**
-     * The unique project short identifier. Used to build task identifiers (e.g. PROJ-123).
+     * The project short identifier, unique among the projects its creator can access. Used to build task identifiers (e.g. PROJ-123).
      */
     identifier?: string;
     /**
@@ -1868,6 +1883,10 @@ export type ProjectReadBody = {
      * Whether the project is a favorite of the requesting user. This value is per-user and depends on who makes the call.
      */
     is_favorite?: boolean;
+    /**
+     * Whether this project or one of its parent projects is shared with other users or teams. Link shares do not count.
+     */
+    readonly is_shared?: boolean;
     /**
      * The maximum permission the requesting user has on this project (0 = read, 1 = read/write, 2 = admin), or null when the permission was not computed for this response.
      */
@@ -2568,7 +2587,7 @@ export type TaskCollection = {
      */
     order_by?: Array<string> | null;
     /**
-     * A search term to match tasks by their title.
+     * A search term to match tasks by their title or description. A plain number also matches a task's number: either the index shown in the UI or the id from the task URL. "#12" only matches the index.
      */
     s?: string;
     /**
@@ -2668,7 +2687,7 @@ export type TaskPosition = {
      */
     position?: number;
     /**
-     * The id of the project view this position applies to. Positions are stored per view, so the same task has an independent position in each of its project's views.
+     * The id of the project view this position applies to. Positions are stored per view, so the same task has an independent position in each of its project's views. A view of an ancestor project (except kanban) is accepted too, for tasks listed there through include_subprojects.
      */
     project_view_id?: number;
     /**
@@ -3340,7 +3359,7 @@ export type TrashedProject = {
      */
     readonly id?: number;
     /**
-     * The unique project short identifier. Used to build task identifiers (e.g. PROJ-123).
+     * The project short identifier, unique among the projects its creator can access. Used to build task identifiers (e.g. PROJ-123).
      */
     identifier?: string;
     /**
@@ -3351,6 +3370,10 @@ export type TrashedProject = {
      * Whether the project is a favorite of the requesting user. This value is per-user and depends on who makes the call.
      */
     is_favorite?: boolean;
+    /**
+     * Whether this project or one of its parent projects is shared with other users or teams. Link shares do not count.
+     */
+    readonly is_shared?: boolean;
     /**
      * The maximum permission the requesting user has on this project (0 = read, 1 = read/write, 2 = admin), or null when the permission was not computed for this response.
      */
@@ -4956,7 +4979,7 @@ export type ProjectWritable = {
      */
     hex_color?: string;
     /**
-     * The unique project short identifier. Used to build task identifiers (e.g. PROJ-123).
+     * The project short identifier, unique among the projects its creator can access. Used to build task identifiers (e.g. PROJ-123).
      */
     identifier?: string;
     /**
@@ -5025,7 +5048,7 @@ export type ProjectReadBodyWritable = {
      */
     hex_color?: string;
     /**
-     * The unique project short identifier. Used to build task identifiers (e.g. PROJ-123).
+     * The project short identifier, unique among the projects its creator can access. Used to build task identifiers (e.g. PROJ-123).
      */
     identifier?: string;
     /**
@@ -5309,7 +5332,7 @@ export type TaskPositionWritable = {
      */
     position?: number;
     /**
-     * The id of the project view this position applies to. Positions are stored per view, so the same task has an independent position in each of its project's views.
+     * The id of the project view this position applies to. Positions are stored per view, so the same task has an independent position in each of its project's views. A view of an ancestor project (except kanban) is accepted too, for tasks listed there through include_subprojects.
      */
     project_view_id?: number;
 };
@@ -5546,7 +5569,7 @@ export type TrashedProjectWritable = {
      */
     hex_color?: string;
     /**
-     * The unique project short identifier. Used to build task identifiers (e.g. PROJ-123).
+     * The project short identifier, unique among the projects its creator can access. Used to build task identifiers (e.g. PROJ-123).
      */
     identifier?: string;
     /**
@@ -8722,7 +8745,7 @@ export type ProjectTasksListData = {
          */
         filter_include_nulls?: boolean;
         /**
-         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. A sort by position is ignored while this is set, as positions are scoped to a single view.
+         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. Their position in this view is stored separately from the one in their own project's views.
          */
         include_subprojects?: boolean;
         /**
@@ -9494,7 +9517,7 @@ export type ProjectViewBucketsTasksListData = {
          */
         filter_include_nulls?: boolean;
         /**
-         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. A sort by position is ignored while this is set, as positions are scoped to a single view.
+         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. Their position in this view is stored separately from the one in their own project's views.
          */
         include_subprojects?: boolean;
         /**
@@ -9660,7 +9683,7 @@ export type ProjectViewTasksListData = {
          */
         filter_include_nulls?: boolean;
         /**
-         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. A sort by position is ignored while this is set, as positions are scoped to a single view.
+         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. Their position in this view is stored separately from the one in their own project's views.
          */
         include_subprojects?: boolean;
         /**
@@ -10005,7 +10028,7 @@ export type TasksListData = {
          */
         filter_include_nulls?: boolean;
         /**
-         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. A sort by position is ignored while this is set, as positions are scoped to a single view.
+         * If true, also returns tasks from all descendant subprojects the user can access. Ignored outside a concrete project, in kanban views and for link shares. Their position in this view is stored separately from the one in their own project's views.
          */
         include_subprojects?: boolean;
         /**
@@ -11912,6 +11935,33 @@ export type TokensDeleteResponses = {
 };
 
 export type TokensDeleteResponse = TokensDeleteResponses[keyof TokensDeleteResponses];
+
+export type TokensRotateData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/tokens/{id}/rotate';
+};
+
+export type TokensRotateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TokensRotateError = TokensRotateErrors[keyof TokensRotateErrors];
+
+export type TokensRotateResponses = {
+    /**
+     * OK
+     */
+    200: ApiTokenRotateBodyBody;
+};
+
+export type TokensRotateResponse = TokensRotateResponses[keyof TokensRotateResponses];
 
 export type UserShowData = {
     body?: never;

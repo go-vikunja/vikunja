@@ -27,9 +27,11 @@ export interface FrontendSettings {
 	default_task_relation_type: IRelationKind
 	background_brightness: number | null
 	always_show_bucket_task_count: boolean
+	show_kanban_card_updated: boolean
 	show_last_viewed: boolean
 	sidebar_width: number | null
 	comment_sort_order: 'asc' | 'desc'
+	filter_editor_mode: 'simple' | 'advanced'
 	desktop_quick_entry_shortcut: string
 	quick_add_default_reminders: {relative_period?: number}[]
 	time_tracking_default_start?: string
@@ -85,9 +87,11 @@ export function defaultFrontendSettings(): FrontendSettings {
 		default_task_relation_type: RELATION_KIND.RELATED,
 		background_brightness: null,
 		always_show_bucket_task_count: false,
+		show_kanban_card_updated: false,
 		show_last_viewed: true,
 		sidebar_width: null,
 		comment_sort_order: 'asc',
+		filter_editor_mode: 'simple',
 		desktop_quick_entry_shortcut: 'CmdOrCtrl+Shift+A',
 		default_due_time: undefined,
 		time_tracking_default_start: '09:00',

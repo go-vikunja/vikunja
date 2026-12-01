@@ -1,13 +1,14 @@
 {
   "extends": [
-    "@tsconfig/node24/tsconfig.json",
+    "@tsconfig/node26/tsconfig.json",
     "@vue/tsconfig/tsconfig.json"
   ],
   "include": [
     "env.config.d.ts",
     "vite.config.*",
     "vitest.config.*",
-    "playwright.config.*"
+    "playwright.config.*",
+    "tests/support/apiUrl.ts"
   ],
   "compilerOptions": {
     "composite": true,

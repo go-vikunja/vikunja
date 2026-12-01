@@ -3288,7 +3288,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "If true, also returns tasks from all descendant subprojects the user can access. A sort by position is ignored while this is set, as positions are scoped to a single view.",
+                        "description": "If true, also returns tasks from all descendant subprojects the user can access. Their position in this view is stored separately from the one in their own project's views.",
                         "name": "include_subprojects",
                         "in": "query"
                     },
@@ -9484,7 +9484,7 @@ const docTemplate = `{
                     "minLength": 1
                 },
                 "token": {
-                    "description": "The actual api key. Only visible after creation.",
+                    "description": "The actual api key. Only visible upon creation or rotation.",
                     "type": "string"
                 }
             }
@@ -9860,7 +9860,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "identifier": {
-                    "description": "The unique project short identifier. Used to build task identifiers.",
+                    "description": "The project short identifier, unique among the projects its creator can access. Used to build task identifiers.",
                     "type": "string",
                     "maxLength": 10,
                     "minLength": 0
@@ -9871,6 +9871,9 @@ const docTemplate = `{
                 },
                 "is_favorite": {
                     "description": "True if a project is a favorite. Favorite projects show up in a separate parent project. This value depends on the user making the call to the api.",
+                    "type": "boolean"
+                },
+                "is_shared": {
                     "type": "boolean"
                 },
                 "max_permission": {
