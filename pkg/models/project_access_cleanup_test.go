@@ -727,6 +727,22 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": share.ID})
 	})
+	t.Run("covers trashed descendants", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		childID := f.child.ID
+		trashed := &Project{
+			Title:           "access loss trashed grandchild",
+			ParentProjectID: &childID,
+		}
+		require.NoError(t, trashed.Create(f.s, f.owner))
+		webhook := f.insertWebhook(t, trashed.ID, f.member.ID)
+		require.NoError(t, (&Project{ID: trashed.ID}).Delete(f.s, f.owner))
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, false))
+		require.NoError(t, f.s.Commit())
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": webhook})
+	})
 	t.Run("ask fails with the affected counts", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		f.shareDirectly(t, PermissionWrite)
