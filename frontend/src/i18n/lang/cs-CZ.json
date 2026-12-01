@@ -468,14 +468,9 @@
 		},
 		"calendar": {
 			"title": "Kalendář",
-			"loading": "Načítání…",
-			"count": "Úkoly: {count}",
-			"deadline": "Termín",
 			"create": "Vytvořit úkol",
-			"chooseProject": "Vyberte projekt a datum pro nový úkol.",
 			"cancel": "Zrušit",
 			"retry": "Zkusit znovu",
-			"hint": "Otevřete úkol pro podrobnosti. Přetažením změníte termín; změnou velikosti upravíte datum ukončení.",
 			"date": "Datum",
 			"loadError": "Úkoly se nepodařilo načíst. Zkuste to znovu.",
 			"saveError": "Data se nepodařilo uložit. Přesun byl vrácen zpět."

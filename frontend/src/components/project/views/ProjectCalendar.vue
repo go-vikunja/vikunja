@@ -2,7 +2,7 @@
 import {computed, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {useQueryClient, useMutation} from '@tanstack/vue-query'
+import {useQuery, useMutation} from '@tanstack/vue-query'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
@@ -19,9 +19,9 @@ import XButton from '@/components/input/Button.vue'
 
 const props = defineProps<{projectId:number,viewId:number,isLoadingProject?:boolean}>()
 const {t, locale} = useI18n({useScope: 'global'})
-const router = useRouter(), queryClient = useQueryClient()
+const router = useRouter()
 const calendar = ref<InstanceType<typeof FullCalendar>>()
-const tasks = ref<TaskResponse[]>([]), loading = ref(false), error = ref('')
+const tasks = ref<TaskResponse[]>([]), error = ref('')
 const createOpen = ref(false), createDay = ref(localDay(new Date()))
 
 const createDueDate = computed(()=>{
@@ -29,9 +29,10 @@ const createDueDate = computed(()=>{
 	return new Date(year,month-1,day,23,59,59).toISOString()
 })
 function openCreate(day=localDay(new Date())) {createDay.value=day;createOpen.value=true}
-async function tasksAdded() {createOpen.value=false;await loadTasks()}
+async function tasksAdded() {createOpen.value=false;await refreshTasks()}
 const mutation = useMutation(updateTaskMutationOptions())
-let request = 0
+const taskListQuery = useQuery(computed(()=>allTasksQuery({project:props.projectId,view:props.viewId})))
+watch(taskListQuery.data,data=>{if(data) tasks.value=data},{immediate:true})
 function date(value?:string) {
 	if(!value||value.startsWith('0001-')) return null
 	const parsed=new Date(value)
@@ -56,14 +57,11 @@ const events=computed<EventInput[]>(()=>tasks.value.flatMap(task=>{
 	const base:EventInput={id:String(task.id),title:task.title,start:localDay(start),end:exclusiveEnd??undefined,allDay,backgroundColor:color,borderColor:color,classNames:task.done?['calendar-done']:[],extendedProps:{task}}
 	return [base]
 }))
-async function loadTasks() {
-	const id=++request; loading.value=true;error.value=''
+async function refreshTasks() {
+	error.value=''
 	try {
-		// Every page, including intervals spanning the visible range.
-		const result=await queryClient.fetchQuery({...allTasksQuery({project:props.projectId,view:props.viewId}),staleTime:0})
-		if(id===request) tasks.value=result
-	} catch { if(id===request) error.value=t('project.calendar.loadError') }
-	finally { if(id===request) loading.value=false }
+		await taskListQuery.refetch()
+	} catch { error.value=t('project.calendar.loadError') }
 }
 async function moveEvent(info:EventDropArg|EventResizeDoneArg) {
 	const task=info.event.extendedProps.task as TaskResponse
@@ -83,18 +81,18 @@ async function moveEvent(info:EventDropArg|EventResizeDoneArg) {
 	if(end) changes.end_date=shift(end,endDays)
 	if(due&&start&&startDays) changes.due_date=shift(due,startDays)
 	try {
-		const updated=await mutation.mutateAsync(changes)
-		tasks.value=tasks.value.map(current=>current.id===updated.id?updated as TaskResponse:current)
+		await mutation.mutateAsync(changes)
 	}
 	catch {info.revert();error.value=t('project.calendar.saveError')}
 }
 const options=computed<CalendarOptions>(()=>({
 	plugins:[dayGridPlugin,interactionPlugin],locales:calendarLocales,locale:locale.value,initialView:'dayGridMonth',firstDay:1,
-	headerToolbar:{left:'prev,next',center:'title',right:'dayGridMonth,dayGridWeek,dayGridDay'},
+	headerToolbar:{left:'prev,next title',center:'',right:'dayGridMonth,dayGridWeek,dayGridDay'},
 
 	height:'auto',dayMaxEvents:3,views:{dayGridWeek:{dayMaxEvents:false},dayGridDay:{dayMaxEvents:false}},fixedWeekCount:false,editable:true,eventResizableFromStart:true,
 	allDayMaintainDuration:true,displayEventTime:false,eventDisplay:'block',
 	events:events.value,eventDrop:moveEvent,eventResize:moveEvent,eventClick:info=>{openTask(info.event.extendedProps.task)},
+
 	eventDidMount:info=>{info.el.title=info.event.title;info.el.setAttribute('aria-label',info.event.title);info.el.tabIndex=0;info.el.setAttribute('data-task-id',String(info.event.extendedProps.task.id));info.el.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTask(info.event.extendedProps.task)}})},
 	selectable:true,selectMinDistance:8,dateClick:info=>openCreate(localDay(info.date)),
 	select:info=>{openCreate(localDay(info.start));calendar.value?.getApi().unselect()},
@@ -102,7 +100,7 @@ const options=computed<CalendarOptions>(()=>({
 function openTask(task:TaskResponse) {
 	router.push({name:'task.detail',params:{id:task.id},state:{backdropView:router.currentRoute.value.fullPath}})
 }
-watch(()=>[props.projectId,props.viewId],loadTasks,{immediate:true})
+
 </script>
 
 <template>
@@ -116,14 +114,6 @@ watch(()=>[props.projectId,props.viewId],loadTasks,{immediate:true})
 			class="project-calendar"
 			:aria-label="t('project.calendar.title')"
 		>
-			<div class="calendar-caption">
-				<strong>{{ t('project.calendar.title') }}</strong><XButton
-					icon="plus"
-					@click="openCreate()"
-				>
-					{{ t('project.calendar.create') }}
-				</XButton>
-			</div>
 			<Modal
 				:enabled="createOpen"
 				@close="createOpen=false"
@@ -133,12 +123,13 @@ watch(()=>[props.projectId,props.viewId],loadTasks,{immediate:true})
 					:aria-label="t('project.calendar.create')"
 				>
 					<h2>{{ t('project.calendar.create') }}</h2>
-					<label>{{ t('project.calendar.date') }} <input
+					<input
 						v-model="createDay"
 						class="input"
 						type="date"
+						:aria-label="t('project.calendar.date')"
 						required
-					></label>
+					>
 					<AddTask
 						v-if="createDay"
 						:project-id="projectId"
@@ -159,7 +150,7 @@ watch(()=>[props.projectId,props.viewId],loadTasks,{immediate:true})
 				class="calendar-error"
 				role="alert"
 			>
-				{{ error }} <button @click="loadTasks">
+				{{ error }} <button @click="refreshTasks">
 					{{ t('project.calendar.retry') }}
 				</button>
 			</div>
@@ -173,9 +164,15 @@ watch(()=>[props.projectId,props.viewId],loadTasks,{immediate:true})
 					</div>
 				</template>
 			</FullCalendar>
-			<p class="calendar-hint">
-				{{ t('project.calendar.hint') }}
-			</p>
+			<div class="calendar-add-task">
+				<XButton
+					:shadow="false"
+					icon="plus"
+					@click="openCreate()"
+				>
+					{{ t('task.new') }}
+				</XButton>
+			</div>
 		</section>
 	</ProjectWrapper>
 </template>
@@ -216,21 +213,15 @@ min-inline-size:0;
 --fc-button-active-border-color:#2563eb
 }
 
-.calendar-caption{
-align-items:center;
-flex-wrap:wrap;
-display:flex;
-justify-content:space-between;
-gap:12px;
-color:var(--text-light);
-font-size:12px;
-margin-block-end:18px
-}
-
 .project-calendar :deep(.fc-toolbar-title){
 font-size:24px;
 font-weight:500;
 text-transform:capitalize
+}
+
+.project-calendar :deep(.fc-toolbar-chunk){
+display:flex;
+align-items:center
 }
 
 .project-calendar :deep(.fc-button){
@@ -352,10 +343,12 @@ opacity:.5;
 text-decoration:line-through
 }
 
-.calendar-hint{
-color:var(--text-light);
-font-size:12px;
-margin:14px 0 0
+.calendar-add-task{
+padding:16px 11px 0
+}
+
+.calendar-add-task :deep(.button){
+font-size:.68rem
 }
 
 .calendar-error{

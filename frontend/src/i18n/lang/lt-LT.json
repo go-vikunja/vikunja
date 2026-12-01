@@ -382,14 +382,9 @@
 		},
 		"calendar": {
 			"title": "Kalendorius",
-			"loading": "Kraunama…",
-			"count": "Užduotys: {count}",
-			"deadline": "Terminas",
 			"create": "Sukurti užduotį",
-			"chooseProject": "Pasirinkite projektą ir naujos užduoties datą.",
 			"cancel": "Atšaukti",
 			"retry": "Bandyti dar kartą",
-			"hint": "Atverkite užduotį, kad pamatytumėte išsamią informaciją. Vilkite, kad pakeistumėte laiką; keiskite dydį, kad pakeistumėte pabaigos datą.",
 			"date": "Data",
 			"loadError": "Nepavyko įkelti užduočių. Bandykite dar kartą.",
 			"saveError": "Nepavyko išsaugoti datų. Perkėlimas atšauktas."
