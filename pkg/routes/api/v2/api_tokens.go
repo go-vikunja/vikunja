@@ -53,6 +53,17 @@ func RegisterAPITokenRoutes(api huma.API) {
 	}, apiTokensCreate)
 
 	Register(api, huma.Operation{
+		OperationID:   "tokens-rotate",
+		Summary:       "Rotate an API token",
+		Description:   "Immediately replaces the secret of an owned token or a token belonging to an owned bot. Its permissions and expiry are preserved. The new secret is returned only in this response.",
+		Method:        http.MethodPost,
+		Path:          "/tokens/{id}/rotate",
+		Security:      []map[string][]string{{"JWTKeyAuth": {}}},
+		Tags:          tags,
+		DefaultStatus: http.StatusOK,
+	}, apiTokensRotate)
+
+	Register(api, huma.Operation{
 		OperationID: "tokens-delete",
 		Summary:     "Delete an api token",
 		Description: "Deletes an api token. The caller may delete their own tokens and tokens belonging to bots they own.",
@@ -94,6 +105,29 @@ func apiTokensCreate(ctx context.Context, in *struct {
 		return nil, translateDomainError(err)
 	}
 	return &singleBody[models.APIToken]{Body: &in.Body}, nil
+}
+
+type apiTokenRotateBody struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         struct {
+		Token string `json:"token" required:"true" readOnly:"true" doc:"The replacement API token secret."`
+	}
+}
+
+func apiTokensRotate(ctx context.Context, in *struct {
+	ID int64 `path:"id"`
+}) (*apiTokenRotateBody, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rotation := &models.APITokenRotation{APIToken: models.APIToken{ID: in.ID}}
+	if err := handler.DoCreate(ctx, rotation, a); err != nil {
+		return nil, translateDomainError(err)
+	}
+	out := &apiTokenRotateBody{CacheControl: "no-store"}
+	out.Body.Token = rotation.Token
+	return out, nil
 }
 
 func apiTokensDelete(ctx context.Context, in *struct {

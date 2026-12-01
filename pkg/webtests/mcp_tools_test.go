@@ -367,3 +367,13 @@ func TestMCP_Tools_LoopbackUsesTheAuthorisedToken(t *testing.T) {
 	assert.Equal(t, true, denied["isError"])
 	assert.Equal(t, `401 Unauthorized — the API token lacks a scope required by this call (check route and expand scopes)`, toolResultText(t, denied))
 }
+func TestMCP_Tools_UserShowReturnsTheTokenOwner(t *testing.T) {
+	c := newAllScopesMCPClient(t)
+	var me map[string]any
+	toolResultJSON(t, c.callTool("user_show", map[string]any{"fields": []string{"username", "settings"}}), &me)
+	assert.Equal(t, "user1", me["username"])
+	settings, ok := me["settings"].(map[string]any)
+	require.True(t, ok, me)
+	assert.Contains(t, settings, "timezone")
+	assert.NotContains(t, me, "email")
+}

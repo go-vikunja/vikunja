@@ -323,6 +323,13 @@
           "projects": "Project management",
           "fullAccess": "Full access"
         },
+        "rotate": {
+          "action": "Rotate token",
+          "confirm": "Rotate the token for “{title}”?",
+          "warning": "The current token will stop working immediately. Update any integrations that use it with the new token to reconnect.",
+          "success": "New token",
+          "copy": "Copy token"
+        },
         "delete": {
           "header": "Delete this token",
           "text1": "Are you sure you want to delete the token \"{token}\"?",
@@ -424,6 +431,7 @@
   "project": {
     "archivedMessage": "This project is archived. It is not possible to create new or edit tasks for it.",
     "archived": "Archived",
+    "sharedWithOthers": "Shared with others",
     "showArchived": "Show Archived",
     "title": "Title",
     "color": "Color",
@@ -1294,7 +1302,11 @@
       "usedAsCover": "Cover image",
       "play": "Play",
       "playFile": "Play {file}",
-      "audioError": "Could not play this audio file."
+      "audioError": "Could not play this audio file.",
+      "viewMode": "Attachment view",
+      "viewDetailed": "Show with large previews",
+      "viewList": "Show as list",
+      "viewGallery": "Show as gallery"
     },
     "comment": {
       "title": "Comments",
