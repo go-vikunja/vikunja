@@ -90,7 +90,7 @@ async function moveEvent(info:EventDropArg|EventResizeDoneArg) {
 }
 const options=computed<CalendarOptions>(()=>({
 	plugins:[dayGridPlugin,interactionPlugin],locales:calendarLocales,locale:locale.value,initialView:'dayGridMonth',firstDay:1,
-	headerToolbar:{left:'today prev,next',center:'title',right:'dayGridMonth,dayGridWeek,dayGridDay'},
+	headerToolbar:{left:'prev,next',center:'title',right:'dayGridMonth,dayGridWeek,dayGridDay'},
 
 	height:'auto',dayMaxEvents:3,views:{dayGridWeek:{dayMaxEvents:false},dayGridDay:{dayMaxEvents:false}},fixedWeekCount:false,editable:true,eventResizableFromStart:true,
 	allDayMaintainDuration:true,displayEventTime:false,eventDisplay:'block',
