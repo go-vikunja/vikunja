@@ -324,16 +324,15 @@ export function updateProjectMutationOptions(successMessage?: string) {
 			queryKeys: ({id}) => [projectKeys.list(), projectKeys.detail(id)],
 			update: ({id, accessLoss: _accessLoss, ...project}, client) => {
 				const previous = getCachedProject(id, client)
-				const refetchList = !previous
-					|| previous.is_archived !== project.is_archived
-					|| previous.parent_project_id !== project.parent_project_id
+				const parentChanged = !previous || previous.parent_project_id !== project.parent_project_id
+				const refetchList = parentChanged || previous.is_archived !== project.is_archived
 				client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
 					current ? mapProjectNavigationItem(current, id, existing => normalizeProject({...existing, ...project})) : current,
 				)
 				client.setQueryData<ProjectResponse>(projectKeys.detail(id), current =>
 					current ? normalizeProject({...current, ...project}) : current,
 				)
-				return {refetchList}
+				return {refetchList, parentChanged}
 			},
 		},
 		onSuccess: (updated, input, client, context) => {
@@ -348,8 +347,8 @@ export function updateProjectMutationOptions(successMessage?: string) {
 				current ? mergeProjectMetadata(current, updated) : current,
 			)
 		},
-		onSettled: ({id, accessLoss}, client, context) => Promise.all([
-			accessLoss && invalidateAccessLossCleanup(client),
+		onSettled: ({id}, client, context) => Promise.all([
+			context.parentChanged && invalidateAccessLossCleanup(client),
 			// Archive and parent changes affect descendants beyond the patched project.
 			client.invalidateQueries({
 				queryKey: projectKeys.list(),
