@@ -108,4 +108,4 @@ export function updateWebhookMutationOptions() {
 }
 export function useCreateWebhookMutation() { return useSecretMutation(createWebhookMutationOptions()) }
 export function useDeleteWebhookMutation() { return useMutation(deleteWebhookMutationOptions()) }
-export function useUpdateWebhookMutation() { return useSecretMutation(updateWebhookMutationOptions()) }
+export function useUpdateWebhookMutation() { return useMutation(updateWebhookMutationOptions()) }
