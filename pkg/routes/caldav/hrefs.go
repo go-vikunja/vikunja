@@ -49,6 +49,29 @@ func encodeURIPathSegment(segment string) string {
 	return strings.ReplaceAll(url.PathEscape(segment), "&", "%26")
 }
 
+// memberUID accepts every spelling of a member href; other hrefs name no member (RFC 4791 §7.9).
+func memberUID(collectionProjectID int64, href string) (string, bool) {
+	// An absolute URI names the member its path does.
+	u, err := url.Parse(href)
+	if err != nil {
+		return "", false
+	}
+	name, isMember := strings.CutPrefix(u.EscapedPath(), collectionHref(collectionProjectID)+"/")
+	if !isMember || strings.Contains(name, "/") {
+		return "", false
+	}
+	name, isObject := strings.CutSuffix(name, ".ics")
+	if !isObject {
+		return "", false
+	}
+	// echo does not decode path params either, so hrefs travel percent-encoded end to end.
+	uid, err := url.PathUnescape(name)
+	if err != nil || !isStorableUID(uid) {
+		return "", false
+	}
+	return uid, true
+}
+
 // An empty UID names no object; NUL and invalid UTF-8 PostgreSQL rejects in a query.
 func isStorableUID(uid string) bool {
 	return uid != "" && utf8.ValidString(uid) && !strings.ContainsRune(uid, 0)

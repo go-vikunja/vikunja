@@ -143,6 +143,15 @@ func TestTaskUIDHrefRoundTrip(t *testing.T) {
 				}
 			}
 
+			t.Run("multiget resolves the href", func(t *testing.T) {
+				setup(t)
+
+				responses := multigetResponses(t, href)
+				require.Len(t, responses, 1)
+				assert.Equal(t, href, responses[0].Href)
+				assert.Contains(t, responses[0].CalendarData, "UID:"+tc.uid, "the server must resolve the href it emitted")
+			})
+
 			t.Run("GET and PROPFIND resolve the href", func(t *testing.T) {
 				setup(t)
 				e := newTaskRouter()
@@ -170,5 +179,43 @@ func TestTaskUIDHrefRoundTrip(t *testing.T) {
 				assert.Equal(t, href, multistatus.Responses[0].Href)
 			})
 		})
+	}
+}
+
+type multigetResponse struct {
+	Href         string `xml:"href"`
+	Status       string `xml:"status"`
+	CalendarData string `xml:"propstat>prop>calendar-data"`
+}
+
+func multigetResponses(t *testing.T, href string) []multigetResponse {
+	t.Helper()
+	rec, err := callCaldavHandler(t, collectionReport, caldavFilterUser, "REPORT", projectPath(caldavHrefProjectID),
+		multiget([]string{`<C:calendar-data/>`}, href), projectParams(caldavHrefProjectID))
+	requireHTTPStatus(t, http.StatusMultiStatus, rec, err)
+	var ms struct {
+		Responses []multigetResponse `xml:"response"`
+	}
+	require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &ms))
+	return ms.Responses
+}
+
+func TestMultigetMalformedEscape(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+
+	insertTaskWithUID(t, "uid-caldav-%zz", 98)
+
+	responses := multigetResponses(t, "/dav/projects/36/uid-caldav-%zz.ics")
+	require.Len(t, responses, 1)
+	assert.Equal(t, "HTTP/1.1 404 Not Found", responses[0].Status, "an href that is not valid percent-encoding is not an href we emitted")
+}
+
+func TestMemberUIDRefusesUIDsNoDatabaseCanMatch(t *testing.T) {
+	for _, href := range []string{
+		"/dav/projects/36/a%00b.ics",
+		"/dav/projects/36/a%FFb.ics",
+	} {
+		_, isMember := memberUID(36, href)
+		assert.False(t, isMember, href)
 	}
 }
