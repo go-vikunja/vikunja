@@ -71,10 +71,7 @@ test.describe('Removing project access', () => {
 			permission: 2,
 		})
 		await page.goto(`/projects/${project.id}/settings/share`)
-		const sidebarProject = page.locator('.menu-container').getByRole('link', {
-			name: project.title,
-			exact: true,
-		})
+		const sidebarProject = page.locator('.menu-container').getByRole('link', {name: project.title})
 		await expect(sidebarProject).toBeVisible()
 		const row = page
 			.getByRole('heading', {
