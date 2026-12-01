@@ -264,6 +264,8 @@ type taskSearchOptions struct {
 	projectViewID      int64
 	// nil means every uid.
 	uids []string
+	// Set: the latest update is stored here instead of loading tasks.
+	lastUpdated *time.Time
 
 	// userProvidedSort distinguishes an explicit sort_by from the id/position
 	// defaults appended later, so relevance ordering only replaces the default sort.
@@ -394,10 +396,14 @@ func getRawTasksForProjects(s *xorm.Session, projects []*Project, a web.Auth, op
 
 	opts.search = strings.TrimSpace(opts.search)
 
-	var dbSearcher taskSearcher = &dbTaskSearcher{
+	dbSearcher := &dbTaskSearcher{
 		s:                   s,
 		a:                   a,
 		hasFavoritesProject: hasFavoritesProject,
+	}
+	if opts.lastUpdated != nil {
+		*opts.lastUpdated, err = dbSearcher.lastUpdated(opts)
+		return nil, 0, 0, err
 	}
 	tasks, totalItems, err = dbSearcher.Search(opts)
 

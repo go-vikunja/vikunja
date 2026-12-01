@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
@@ -73,6 +74,8 @@ type TaskCollection struct {
 
 	// See TasksByUIDs.
 	uids []string
+	// See TasksLastUpdated.
+	lastUpdated *time.Time
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
@@ -420,6 +423,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 		tc.Expand = tf.Expand
 		tc.forceFlatTasks = tf.forceFlatTasks
 		tc.uids = tf.uids
+		tc.lastUpdated = tf.lastUpdated
 
 		tc.mergeRequestFilter(tf)
 
@@ -493,6 +497,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	opts.expand = tf.Expand
 	opts.isSavedFilter = tf.isSavedFilter
 	opts.uids = tf.uids
+	opts.lastUpdated = tf.lastUpdated
 
 	if view != nil {
 		ensureDefaultPositionSort(opts, view)
@@ -532,6 +537,16 @@ func (tf *TaskCollection) TasksByUIDs(s *xorm.Session, a web.Auth, uids []string
 		return nil, fmt.Errorf("unexpected task collection result type %T", result)
 	}
 	return tasks, nil
+}
+
+// TasksLastUpdated is the latest update of the tasks ReadAll lists, from one aggregate query.
+func (tf *TaskCollection) TasksLastUpdated(s *xorm.Session, a web.Auth) (time.Time, error) {
+	var latest time.Time
+	tf.lastUpdated = &latest
+	tf.forceFlatTasks = true
+
+	_, _, _, err := tf.ReadAll(s, a, "", 0, -1)
+	return latest, err
 }
 
 // pinToLinkShareProject forces the requested project to the link share's own
