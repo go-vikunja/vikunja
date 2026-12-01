@@ -157,6 +157,15 @@ func GetObject(cal Calendar, a web.Auth, uid string) (*models.Task, error) {
 	return findTask(s, cal, a, uid)
 }
 
+func GetObjects(cal Calendar, a web.Auth, uids []string) ([]*models.Task, error) {
+	s := db.NewReadSession()
+	defer s.Close()
+	if err := checkRead(s, cal, a); err != nil {
+		return nil, err
+	}
+	return cal.TasksByUIDs(s, a, uids)
+}
+
 func ListObjects(cal Calendar, a web.Auth) ([]*models.Task, error) {
 	s := db.NewReadSession()
 	defer s.Close()
