@@ -264,8 +264,9 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 	if err := s.Table("project_ancestors").Cols("project_id").Where("ancestor_id = ?", projectID).Find(&descendants); err != nil {
 		return nil, err
 	}
-	projects, err := GetProjectsMapByIDs(s, append(projectIDs, descendants...))
-	if err != nil {
+	// Unscoped: trashed projects keep their access until they are purged.
+	projects := map[int64]*Project{}
+	if err := s.Unscoped().In("id", append(projectIDs, descendants...)).Find(&projects); err != nil {
 		return nil, err
 	}
 	access, err := getProjectReadAccessForUsers(s, userIDs, projects)
