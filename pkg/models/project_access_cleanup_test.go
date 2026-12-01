@@ -567,6 +567,24 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		require.Contains(t, deliveries, active.ID)
 		assert.Equal(t, "private update after team deletion", deleted.Project.Description)
 	})
+	t.Run("team deletion by a doer who can only read disables kept webhooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		doer := &user.User{ID: 3, Username: "user3"}
+		_, err := f.s.Insert(&TeamMember{TeamID: team.ID, UserID: doer.ID, Admin: true})
+		require.NoError(t, err)
+		require.NoError(t, (&ProjectUser{ProjectID: f.parent.ID, Username: doer.Username, Permission: PermissionRead}).Create(f.s, f.owner))
+		team.AccessLossCleanup = AccessLossCleanup{KeepWebhooks: true}
+
+		require.NoError(t, team.Delete(f.s, doer))
+		require.NoError(t, f.s.Commit())
+		for _, id := range []int64{f.webhookP, f.webhookC} {
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":          id,
+				"is_disabled": true,
+			}, false)
+		}
+	})
 	t.Run("removing your own team from the project cannot keep your webhooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)

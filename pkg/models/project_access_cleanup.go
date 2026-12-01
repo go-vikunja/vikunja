@@ -81,7 +81,7 @@ func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, doer web.Auth, userI
 	return cleanupProjectAccessLoss(s, doer, userIDs, existing, deletedIDs, nil, cleanup, false)
 }
 
-func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing map[int64]*Project, deletedIDs []int64, before projectReadAccess, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
+func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing map[int64]*Project, deletedIDs []int64, before projectPermissions, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
 	// Affected counts and revoked link shares are other users' data a link share can't access.
 	if _, isLinkShare := doer.(*LinkSharing); isLinkShare {
 		cleanup = AccessLossCleanup{}
@@ -96,14 +96,16 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 	if cleanup.KeepWebhooks && doerID != 0 {
 		accessUserIDs = slices.Concat(userIDs, []int64{doerID})
 	}
-	access, err := getProjectReadAccessForUsers(s, accessUserIDs, existing)
+	access, err := getProjectPermissionsForUsers(s, accessUserIDs, existing)
 	if err != nil {
 		return err
 	}
 	lostByUser := make(map[int64][]int64, len(userIDs))
 	for _, userID := range userIDs {
 		for id := range existing {
-			if !access[userID][id] && (before == nil || before[userID][id]) {
+			_, canRead := access[userID][id]
+			_, couldRead := before[userID][id]
+			if !canRead && (before == nil || couldRead) {
 				lostByUser[userID] = append(lostByUser[userID], id)
 			}
 		}
@@ -145,7 +147,7 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 			if doer != nil {
 				disabledProjectIDs := []int64{}
 				for _, projectID := range lost {
-					if !access[doerID][projectID] {
+					if access[doerID][projectID] < PermissionWrite {
 						disabledProjectIDs = append(disabledProjectIDs, projectID)
 					}
 				}
@@ -231,7 +233,7 @@ func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int6
 type projectMoveAccess struct {
 	userIDs  []int64
 	projects map[int64]*Project
-	access   projectReadAccess
+	access   projectPermissions
 }
 
 func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAccess, error) {
@@ -290,7 +292,7 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 	if err := s.Unscoped().In("id", append(projectIDs, descendants...)).Find(&projects); err != nil {
 		return nil, err
 	}
-	access, err := getProjectReadAccessForUsers(s, userIDs, projects)
+	access, err := getProjectPermissionsForUsers(s, userIDs, projects)
 	if err != nil {
 		return nil, err
 	}

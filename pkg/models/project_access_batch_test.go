@@ -18,7 +18,9 @@ package models
 
 import (
 	"bytes"
+	"maps"
 	"regexp"
+	"slices"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -115,31 +117,23 @@ func TestProjectReadAccessBatch(t *testing.T) {
 		43,
 	})
 	require.NoError(t, err)
-	access, err := getProjectReadAccessForUsers(s, []int64{
+	access, err := getProjectPermissionsForUsers(s, []int64{
 		1,
 		3,
 		14,
 		23,
 	}, projects)
 	require.NoError(t, err)
-	require.Equal(t, projectReadAccess{
-		1: {
-			1:  true,
-			6:  true,
-			9:  true,
-			10: true,
-			11: true,
-			39: true,
-			40: true,
-			43: true,
-		},
-		3: {
-			2:  true,
-			40: true,
-		},
-		14: {42: true},
-		23: {},
-	}, access)
+	readable := map[int64][]int64{}
+	for userID, byProject := range access {
+		readable[userID] = slices.Sorted(maps.Keys(byProject))
+	}
+	require.Equal(t, map[int64][]int64{
+		1:  {1, 6, 9, 10, 11, 39, 40, 43},
+		3:  {2, 40},
+		14: {42},
+		23: nil,
+	}, readable)
 }
 
 func TestProjectReadAccessBatchAdminLicense(t *testing.T) {
@@ -178,13 +172,14 @@ func TestProjectReadAccessBatchAdminLicense(t *testing.T) {
 				Status:  tt.status,
 			})
 			require.NoError(t, err)
-			access, err := getProjectReadAccessForUsers(f.s, []int64{
+			access, err := getProjectPermissionsForUsers(f.s, []int64{
 				f.member.ID,
 				3,
 			}, map[int64]*Project{f.child.ID: f.child})
 			require.NoError(t, err)
-			require.Equal(t, tt.readable, access[f.member.ID][f.child.ID])
-			require.False(t, access[3][f.child.ID])
+			_, readable := access[f.member.ID][f.child.ID]
+			require.Equal(t, tt.readable, readable)
+			require.NotContains(t, access[3], f.child.ID)
 		})
 	}
 }
