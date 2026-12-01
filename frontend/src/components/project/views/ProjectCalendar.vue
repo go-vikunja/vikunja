@@ -57,6 +57,11 @@ const events=computed<EventInput[]>(()=>tasks.value.flatMap(task=>{
 	const base:EventInput={id:String(task.id),title:task.title,start:localDay(start),end:exclusiveEnd??undefined,allDay,backgroundColor:color,borderColor:color,classNames:task.done?['calendar-done']:[],extendedProps:{task}}
 	return [base]
 }))
+const calendarTitleFormat:CalendarOptions['titleFormat']=arg=>{
+	const date=new Date(arg.date.marker)
+	const month=new Intl.DateTimeFormat(locale.value,{month:'long'}).format(date)
+	return `${month} ${date.getFullYear()}`
+}
 async function refreshTasks() {
 	error.value=''
 	try {
@@ -89,7 +94,7 @@ const options=computed<CalendarOptions>(()=>({
 	plugins:[dayGridPlugin,interactionPlugin],locales:calendarLocales,locale:locale.value,initialView:'dayGridMonth',firstDay:1,
 	headerToolbar:{left:'prev,next title',center:'',right:'dayGridMonth,dayGridWeek,dayGridDay'},
 
-	height:'auto',dayMaxEvents:3,views:{dayGridWeek:{dayMaxEvents:false},dayGridDay:{dayMaxEvents:false}},fixedWeekCount:false,editable:true,eventResizableFromStart:true,
+	height:'auto',titleFormat:calendarTitleFormat,dayMaxEvents:3,views:{dayGridWeek:{dayMaxEvents:false},dayGridDay:{dayMaxEvents:false}},fixedWeekCount:false,editable:true,eventResizableFromStart:true,
 	allDayMaintainDuration:true,displayEventTime:false,eventDisplay:'block',
 	events:events.value,eventDrop:moveEvent,eventResize:moveEvent,eventClick:info=>{openTask(info.event.extendedProps.task)},
 
