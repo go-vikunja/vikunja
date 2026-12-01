@@ -192,6 +192,8 @@ func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int6
 	if len(userIDs) == 0 {
 		return nil
 	}
+	slices.Sort(projectIDs)
+	projectIDs = slices.Compact(projectIDs)
 
 	webhooks := []*Webhook{}
 	err := s.Cols("created_by_id", "project_id").
