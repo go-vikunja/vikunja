@@ -181,25 +181,46 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 }
 
 func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int64][]int64) error {
-	affected := &ErrAccessLossNeedsConfirmation{}
-	for userID, projectIDs := range projectIDsByUser {
-		if len(projectIDs) == 0 {
+	userIDs := make([]int64, 0, len(projectIDsByUser))
+	projectIDs := []int64{}
+	for userID, ids := range projectIDsByUser {
+		if len(ids) == 0 {
 			continue
 		}
-		webhooks, err := s.In("project_id", projectIDs).
-			And("created_by_id = ?", userID).
-			Count(&Webhook{})
-		if err != nil {
-			return err
+		userIDs = append(userIDs, userID)
+		projectIDs = append(projectIDs, ids...)
+	}
+	if len(userIDs) == 0 {
+		return nil
+	}
+
+	webhooks := []*Webhook{}
+	err := s.Cols("created_by_id", "project_id").
+		In("project_id", projectIDs).
+		In("created_by_id", userIDs).
+		Find(&webhooks)
+	if err != nil {
+		return err
+	}
+	linkShares := []*LinkSharing{}
+	err = s.Cols("shared_by_id", "project_id").
+		In("project_id", projectIDs).
+		In("shared_by_id", userIDs).
+		Find(&linkShares)
+	if err != nil {
+		return err
+	}
+
+	affected := &ErrAccessLossNeedsConfirmation{}
+	for _, w := range webhooks {
+		if slices.Contains(projectIDsByUser[w.CreatedByID], w.ProjectID) {
+			affected.Webhooks++
 		}
-		linkShares, err := s.In("project_id", projectIDs).
-			And("shared_by_id = ?", userID).
-			Count(&LinkSharing{})
-		if err != nil {
-			return err
+	}
+	for _, share := range linkShares {
+		if slices.Contains(projectIDsByUser[share.SharedByID], share.ProjectID) {
+			affected.LinkShares++
 		}
-		affected.Webhooks += webhooks
-		affected.LinkShares += linkShares
 	}
 	if affected.Webhooks > 0 || affected.LinkShares > 0 {
 		return affected
