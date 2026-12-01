@@ -63,12 +63,14 @@ var (
 	collectionGet      = handle(resolveCollection, getCollection)
 	collectionPut      = handle(resolveCollection, putCollection)
 	collectionPropfind = handle(resolveCollection, propfindCollection)
+	collectionReport   = handle(resolveCollection, reportCollection)
 
 	taskOptions  = handle(resolveTask, serveOptions)
 	taskGet      = handle(resolveTask, getTask)
 	taskPut      = handle(resolveTask, putTask)
 	taskDelete   = handle(resolveTask, deleteTask)
 	taskPropfind = handle(resolveTask, propfindTask)
+	taskReport   = handle(resolveTask, reportTask)
 )
 
 func handle[T target](resolve func(*echo.Context, *user.User) (T, error), serve func(*echo.Context, *user.User, T) error) echo.HandlerFunc {
@@ -183,14 +185,6 @@ func ProjectHandler(c *echo.Context) error {
 			return models.ErrInvalidData{Message: "Invalid task"}
 		}
 		storage.task = parsed.Task
-	}
-
-	// RFC 6578: intercept sync-collection REPORT before caldav-go sees it.
-	// caldav-go returns 412 (empty body) for unknown REPORT types, which causes
-	// iOS to silently stop syncing after the initial account add.
-	if c.Request().Method == "REPORT" && strings.Contains(string(body), "sync-collection") {
-		log.Debugf("[CALDAV] sync-collection REPORT for project %d by user %s", storage.project.ID, u.Username)
-		return handleSyncCollectionReport(c, string(body), storage)
 	}
 
 	// caldav-go has no PROPPATCH dispatch case and falls back to a blanket 501;

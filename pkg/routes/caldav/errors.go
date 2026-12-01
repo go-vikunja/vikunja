@@ -35,6 +35,15 @@ var (
 	errBodyTooLarge  = caldavpkg.NewStatusError(http.StatusRequestEntityTooLarge, "request body too large")
 )
 
+type preconditionError struct {
+	precondition xml.Name
+	reason       string
+}
+
+func (e preconditionError) Error() string {
+	return "caldav: " + e.precondition.Local + ": " + e.reason
+}
+
 // answerPreconditions is the one place CalDAV answers differently from the app's error handler.
 func answerPreconditions(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
@@ -50,10 +59,13 @@ func answerPreconditions(next echo.HandlerFunc) echo.HandlerFunc {
 
 func failedPrecondition(err error) (xml.Name, bool) {
 	var (
+		failed     preconditionError
 		validation models.ValidationHTTPError
 		empty      models.ErrTaskCannotBeEmpty
 	)
 	switch {
+	case errors.As(err, &failed):
+		return failed.precondition, true
 	case errors.Is(err, caldavpkg.ErrUIDConflict):
 		return calDAVName("no-uid-conflict"), true
 	// RFC 4791 §5.3.2.1: the app answers a body it refuses with 412 or 400, which a client reads as a failed If-Match or its own mistake.
@@ -62,6 +74,8 @@ func failedPrecondition(err error) (xml.Name, bool) {
 		errors.As(err, &empty),
 		errors.Is(err, richtext.ErrTooManyTableCells):
 		return calDAVName("valid-calendar-object-resource"), true
+	case errors.Is(err, caldavpkg.ErrInvalidSyncToken):
+		return davName("valid-sync-token"), true
 	}
 	return xml.Name{}, false
 }

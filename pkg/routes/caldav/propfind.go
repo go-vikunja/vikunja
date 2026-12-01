@@ -65,7 +65,7 @@ type propfindBody struct {
 
 func parsePropfind(body string) (propfindRequest, error) {
 	var doc propfindBody
-	found, err := decodeXMLBody(body, &doc)
+	found, err := decodeXMLBody(body, &doc, xmlLimits{})
 	if err != nil {
 		return nil, err
 	}
@@ -119,13 +119,19 @@ func requestedProps(parts []propfindPart) (propfindRequest, error) {
 	return allPropRequest{include: include}, nil
 }
 
+// xmlLimits bounds the elements after the root and their nesting; zero is unbounded.
+type xmlLimits struct{ elements, depth int }
+
 // decodeXMLBody unmarshals the root element of body into v. It reports false
 // for a body without a root element.
-func decodeXMLBody(body string, v any) (bool, error) {
-	d := xml.NewTokenDecoder(&bodyTokens{raw: xml.NewDecoder(strings.NewReader(body))})
+func decodeXMLBody(body string, v any, limits xmlLimits) (bool, error) {
+	d := xml.NewTokenDecoder(&bodyTokens{raw: xml.NewDecoder(strings.NewReader(body)), limits: limits})
 	err := d.Decode(v)
 	if errors.Is(err, io.EOF) {
 		return false, nil
+	}
+	if errors.Is(err, errBodyTooLarge) {
+		return false, err
 	}
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", errMalformedBody, err)
@@ -135,8 +141,10 @@ func decodeXMLBody(body string, v any) (bool, error) {
 
 // bodyTokens feeds the decoder raw tokens (it matches and translates them itself).
 type bodyTokens struct {
-	raw   *xml.Decoder
-	depth int
+	raw      *xml.Decoder
+	limits   xmlLimits
+	depth    int
+	elements int
 }
 
 func (b *bodyTokens) Token() (xml.Token, error) {
@@ -146,6 +154,15 @@ func (b *bodyTokens) Token() (xml.Token, error) {
 	}
 	switch t := tok.(type) {
 	case xml.StartElement:
+		if b.depth > 0 {
+			b.elements++
+			if b.limits.elements > 0 && b.elements > b.limits.elements {
+				return nil, fmt.Errorf("%w: more than %d elements", errBodyTooLarge, b.limits.elements)
+			}
+			if b.limits.depth > 0 && b.depth >= b.limits.depth {
+				return nil, fmt.Errorf("%w: nested deeper than %d elements", errBodyTooLarge, b.limits.depth)
+			}
+		}
 		b.depth++
 	case xml.EndElement:
 		b.depth--
