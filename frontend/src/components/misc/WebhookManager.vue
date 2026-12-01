@@ -144,7 +144,6 @@ async function enable(webhook: Webhook, event: MouseEvent) {
 			scope: props.scope,
 			id: webhook.id,
 			body: {
-				target_url: webhook.target_url,
 				events: webhook.events,
 				is_disabled: false,
 			},

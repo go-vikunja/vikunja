@@ -250,8 +250,6 @@ func TestHumaWebhook(t *testing.T) {
 			assert.NotContains(t, rec.Body.String(), `https://example.com/ignored`)
 		})
 		t.Run("Write share can update", func(t *testing.T) {
-			// Send a full body: target_url is validated before the permission
-			// check, even though the update only persists events.
 			rec, err := writeShared.testUpdateWithUser(nil, map[string]string{"webhook": "3"},
 				`{"target_url":"https://example.com/wh","events":["task.updated"]}`)
 			require.NoError(t, err)
@@ -363,8 +361,8 @@ func TestHumaWebhook_DisabledByConfig(t *testing.T) {
 }
 
 // TestHumaWebhook_FieldValidation checks that a webhook's required fields are
-// enforced on v2: omitting target_url (`valid:"required,url"`) or sending an
-// empty events slice (`valid:"required"`) is rejected with 422 and the failing
+// enforced on v2: omitting target_url on create (`valid:"required,url"`) or
+// sending an empty events slice (`valid:"required"`) is rejected with 422 and the failing
 // field in the RFC 9457 errors[], before the handler runs (and thus before the
 // permission check).
 func TestHumaWebhook_FieldValidation(t *testing.T) {
@@ -405,14 +403,10 @@ func TestHumaWebhook_FieldValidation(t *testing.T) {
 			`{"target_url":"https://example.com/x","events":[]}`, token, "")
 		assert422WithField(t, rec, "events")
 	})
-	t.Run("Direct partial PUT omitting required url is rejected", func(t *testing.T) {
-		// A direct PUT with a partial body is validated as a full object,
-		// matching v1; clients wanting partial semantics must use PATCH.
-		// (Webhooks have no read-one, so AutoPatch synthesises no PATCH for
-		// them — the PATCH-passes-validation case lives in the project test.)
+	t.Run("Update without target_url succeeds", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPut, "/api/v2/projects/1/webhooks/1",
 			`{"events":["task.updated"]}`, token, "")
-		assert422WithField(t, rec, "target_url")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 	})
 }
 
