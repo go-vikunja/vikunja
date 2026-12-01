@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -313,6 +314,126 @@ func TestCalendarVersionIsTheSameEverywhere(t *testing.T) {
 func syncCollection(token string) string {
 	return `<D:sync-collection xmlns:D="DAV:"><D:sync-token>` + token +
 		`</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`
+}
+
+// Their deletions leave no trace, so every delta is refused and clients sync from scratch.
+func TestSyncCollectionOnPseudoCalendars(t *testing.T) {
+	e := setupTestEnv(t)
+	favoriteTask40(t)
+	filter := savedFilter(t, &testuser15, filterMatchingCaldavTasks)
+
+	for path, members := range map[string][]string{
+		"/dav/projects/-1": {"uid-caldav-test"},
+		filter: {
+			"uid-caldav-test",
+			"uid-caldav-test-parent-task",
+			"uid-caldav-test-parent-task-2",
+			"uid-caldav-test-child-task",
+			"uid-caldav-test-child-task-2",
+			"uid-caldav-test-parent-task-another-list",
+			"uid-caldav-test-child-task-another-list",
+		},
+	} {
+		t.Run(path, func(t *testing.T) {
+			rec := caldavREPORT(t, e, path, syncCollection(""))
+			require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+			var want, got []string
+			for _, uid := range members {
+				want = append(want, path+"/"+uid+".ics")
+			}
+			for _, r := range parseDAVResponses(t, rec) {
+				got = append(got, r.Href)
+			}
+			assert.ElementsMatch(t, want, got)
+			var full struct {
+				SyncToken string `xml:"sync-token"`
+			}
+			require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &full))
+			require.NotEmpty(t, full.SyncToken)
+
+			assertDAVError(t, caldavREPORT(t, e, path, syncCollection(full.SyncToken)), davName("valid-sync-token"))
+		})
+	}
+
+	t.Run("a saved filter of another user", func(t *testing.T) {
+		rec := caldavRequest(t, e, "REPORT", filter, syncCollection(`data:,"`+strings.TrimPrefix(filter, "/dav/projects/")+`-1"`), map[string]string{
+			"Authorization": basicAuthHeader(testuser1.Username, fixturePassword),
+		})
+		assert.Equal(t, http.StatusNotFound, rec.Code, "Body:\n%s", rec.Body.String())
+	})
+}
+
+func TestSyncCollectionMemberProperties(t *testing.T) {
+	e := setupTestEnv(t)
+
+	rec := caldavREPORT(t, e, "/dav/projects/36", `<?xml version="1.0" encoding="utf-8" ?>
+<D:sync-collection xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:example">
+  <D:sync-token/>
+  <D:sync-level>1</D:sync-level>
+  <D:prop><D:getetag/><C:calendar-data/><D:displayname/><X:unknown/></D:prop>
+</D:sync-collection>`)
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	var synced davResponse
+	for _, r := range parseDAVResponses(t, rec) {
+		if r.Href == taskHref {
+			synced = r
+		}
+	}
+	require.Equal(t, taskHref, synced.Href, "Body:\n%s", rec.Body.String())
+
+	rec = caldavREPORT(t, e, "/dav/projects/36", ReportCalendarMultiget(taskHref))
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	fetched := parseDAVResponses(t, rec)
+	require.Len(t, fetched, 1)
+
+	// The same task looks the same, whichever report fetched it.
+	for _, name := range []xml.Name{
+		davName("getetag"),
+		calName("calendar-data"),
+	} {
+		assert.Equal(t, fetched[0].Propstats[200][name].canonical(), synced.Propstats[200][name].canonical(), "%v", name)
+	}
+	assert.Equal(t, "Title Caldav Test", synced.Propstats[200][davName("displayname")].canonical())
+	assert.Contains(t, synced.Propstats[404], xml.Name{
+		Space: "urn:example",
+		Local: "unknown",
+	})
+}
+
+// The href names an object again, so reporting it deleted would make clients drop it.
+func TestSyncCollectionDeletedAndRecreated(t *testing.T) {
+	e := setupTestEnv(t)
+	token := `data:,"36-` + strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10) + `"`
+
+	require.Equal(t, http.StatusNoContent, caldavDELETE(t, e, taskHref).Code)
+	require.Equal(t, http.StatusCreated, caldavPUT(t, e, taskHref, NewVTodo("uid-caldav-test", "Recreated").Build()).Code)
+
+	rec := caldavREPORT(t, e, "/dav/projects/36", syncCollection(token))
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	assertDAVResponses(t, rec, []expectedDAVResponse{{
+		href: taskHref,
+		ok:   map[xml.Name]string{davName("getetag"): anyValue},
+	}})
+}
+
+// Project 36 last changed years ago, longer than the trash retention.
+func TestSyncCollectionQuietCalendar(t *testing.T) {
+	e := setupTestEnv(t)
+	rec := caldavREPORT(t, e, "/dav/projects/36", syncCollection(""))
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	var full struct {
+		SyncToken string `xml:"sync-token"`
+	}
+	require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &full))
+
+	rec = caldavREPORT(t, e, "/dav/projects/36", syncCollection(full.SyncToken))
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	assertDAVResponses(t, rec, nil)
+	var delta struct {
+		SyncToken string `xml:"sync-token"`
+	}
+	require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &delta))
+	assert.Equal(t, full.SyncToken, delta.SyncToken)
 }
 
 func TestSyncCollectionTokens(t *testing.T) {
