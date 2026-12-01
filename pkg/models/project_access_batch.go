@@ -24,10 +24,11 @@ import (
 	"xorm.io/xorm"
 )
 
-type projectReadAccess map[int64]map[int64]bool
+// A user can read the projects present in their map.
+type projectPermissions map[int64]map[int64]Permission
 
-func getProjectReadAccessForUsers(s *xorm.Session, userIDs []int64, projects map[int64]*Project) (projectReadAccess, error) {
-	access := make(projectReadAccess, len(userIDs))
+func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects map[int64]*Project) (projectPermissions, error) {
+	access := make(projectPermissions, len(userIDs))
 	if len(userIDs) == 0 || len(projects) == 0 {
 		return access, nil
 	}
@@ -81,7 +82,7 @@ func getProjectReadAccessForUsers(s *xorm.Session, userIDs []int64, projects map
 	}
 	grants := make(map[int64]map[int64]*effectiveGrant, len(userIDs))
 	for _, userID := range userIDs {
-		access[userID] = map[int64]bool{}
+		access[userID] = map[int64]Permission{}
 		grants[userID] = map[int64]*effectiveGrant{}
 	}
 	for _, rows := range [][]grant{
@@ -112,7 +113,7 @@ func getProjectReadAccessForUsers(s *xorm.Session, userIDs []int64, projects map
 				permission = PermissionAdmin
 			}
 			if permission.isValid() == nil {
-				access[userID][projectID] = true
+				access[userID][projectID] = permission
 			}
 		}
 	}
@@ -128,7 +129,7 @@ func getProjectReadAccessForUsers(s *xorm.Session, userIDs []int64, projects map
 		}
 		for _, userID := range adminIDs {
 			for _, projectID := range projectIDs {
-				access[userID][projectID] = true
+				access[userID][projectID] = PermissionAdmin
 			}
 		}
 	}
