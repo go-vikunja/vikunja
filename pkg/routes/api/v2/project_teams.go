@@ -129,10 +129,9 @@ func projectTeamsUpdate(ctx context.Context, in *struct {
 }
 
 func projectTeamsDelete(ctx context.Context, in *struct {
-	ProjectID        int64 `path:"project"`
-	TeamID           int64 `path:"team"`
-	KeepWebhooks     bool  `query:"keep_webhooks" doc:"Keep the webhooks created by users who lose access, transferring them to you without changing their destination. Delivery follows your project access. By default they are deleted. Your own webhooks are deleted if you lose access."`
-	RevokeLinkShares bool  `query:"revoke_link_shares" doc:"Delete the link shares created by users who lose access. By default they keep working."`
+	ProjectID int64 `path:"project"`
+	TeamID    int64 `path:"team"`
+	AccessRemovalParams
 }) (*emptyBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
