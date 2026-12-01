@@ -181,6 +181,17 @@ func (f *accessLossFixture) assertWebhooksTransferredTo(t *testing.T, u *user.Us
 	}, false)
 }
 
+func (f *accessLossFixture) assertWebhooksDisabledFor(t *testing.T, creator *user.User) {
+	t.Helper()
+	for _, id := range []int64{f.webhookP, f.webhookC} {
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            id,
+			"created_by_id": creator.ID,
+			"is_disabled":   true,
+		}, false)
+	}
+}
+
 func (f *accessLossFixture) moveChildToTopLevel(t *testing.T, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
 	t.Helper()
 	return f.moveChildToTopLevelAs(t, f.owner, cleanup, askBeforeAccessLoss)
@@ -512,7 +523,7 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		f.assertWebhooksDeleted(t)
 	})
-	t.Run("team deletion cleans the doer's hooks before transferring other members' hooks", func(t *testing.T) {
+	t.Run("team deletion deletes the doer's hooks and disables other members' hooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
 		doer, doersWebhook := f.addOtherMemberWithWebhook(t, team)
@@ -535,7 +546,7 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 
 		require.NoError(t, team.Delete(f.s, doer))
 		require.NoError(t, f.s.Commit())
-		f.assertWebhooksTransferredTo(t, doer)
+		f.assertWebhooksDisabledFor(t, f.member)
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": doersWebhook})
 		retained := &Webhook{}
 		found, err := f.s.ID(f.webhookC).Get(retained)
@@ -578,17 +589,12 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 
 		require.NoError(t, team.Delete(f.s, doer))
 		require.NoError(t, f.s.Commit())
-		for _, id := range []int64{f.webhookP, f.webhookC} {
-			db.AssertExists(t, "webhooks", map[string]interface{}{
-				"id":          id,
-				"is_disabled": true,
-			}, false)
-		}
+		f.assertWebhooksDisabledFor(t, f.member)
 	})
 	t.Run("removing your own team from the project cannot keep your webhooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
-		_, othersWebhook := f.addOtherMemberWithWebhook(t, team)
+		other, othersWebhook := f.addOtherMemberWithWebhook(t, team)
 
 		tp := &TeamProject{
 			TeamID:            team.ID,
@@ -600,7 +606,8 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		f.assertWebhooksDeleted(t)
 		db.AssertExists(t, "webhooks", map[string]interface{}{
 			"id":            othersWebhook,
-			"created_by_id": f.member.ID,
+			"created_by_id": other.ID,
+			"is_disabled":   true,
 		}, false)
 	})
 	t.Run("team deletion applies the options", func(t *testing.T) {
@@ -699,7 +706,8 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 		}, false)
 		db.AssertExists(t, "webhooks", map[string]interface{}{
 			"id":            othersWebhook,
-			"created_by_id": f.member.ID,
+			"created_by_id": other.ID,
+			"is_disabled":   true,
 		}, false)
 	})
 	t.Run("a link share moving the project gets the default cleanup", func(t *testing.T) {
