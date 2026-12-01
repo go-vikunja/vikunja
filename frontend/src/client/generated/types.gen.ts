@@ -5056,7 +5056,7 @@ export type ProjectReadBodyWritable = {
      */
     is_favorite?: boolean;
     /**
-     * Only read when the update moves the project. Keep the webhooks created by users who lose access, transferring them to you without changing their destination. Delivery follows your project access. By default they are deleted. Your own webhooks are deleted if you lose access.
+     * Only read when the update moves the project. Keep the webhooks created by users who lose access. They transfer to you with the same destination if you can write to the project; otherwise they are disabled. By default they are deleted. Your own webhooks are deleted if you lose access.
      */
     keep_webhooks?: boolean;
     /**
