@@ -140,7 +140,7 @@ const deleteButtons = new Map<number, HTMLElement>()
 
 function setDeleteButton(id: number | undefined, el: Element | ComponentPublicInstance | null) {
 	if (!id) return
-	const element = el && '$el' in el ? el.$el : el
+	const element = (el as ComponentPublicInstance | null)?.$el
 	if (element) {
 		deleteButtons.set(id, element)
 	} else {
