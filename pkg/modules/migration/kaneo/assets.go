@@ -136,7 +136,7 @@ func (a *taskAssets) reference(e assetEmbed) (string, error) {
 			attachment.File.Name = utils.TruncateUTF8(cmp.Or(attachment.File.Name, e.name, id), 255)
 			size := int64(attachment.File.Size) //nolint:gosec // bounded by files.maxsize
 			if size > a.c.storage {
-				return "", &migration.ErrImportBudgetExceeded{Exceeded: "storage quota (migration.vikunjafile.maxuserstorage)"}
+				return "", &migration.ErrImportBudgetExceeded{Exceeded: "storage quota (migration.maxuserstorage)"}
 			}
 			a.c.storage -= size
 			a.task.Attachments = append(a.task.Attachments, attachment)

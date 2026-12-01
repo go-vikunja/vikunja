@@ -28,11 +28,11 @@ import (
 )
 
 // RemainingUserStorage returns how many more bytes an import may store for u under
-// migration.vikunjafile.maxuserstorage. It is negative when u is already over the quota.
+// migration.maxuserstorage. It is negative when u is already over the quota.
 func RemainingUserStorage(u *user.User) (int64, error) {
 	var maxUserStorage datasize.ByteSize
-	if err := maxUserStorage.UnmarshalText([]byte(config.MigrationVikunjaFileMaxUserStorage.GetString())); err != nil {
-		return 0, fmt.Errorf("could not parse migration.vikunjafile.maxuserstorage: %w", err)
+	if err := maxUserStorage.UnmarshalText([]byte(config.MigrationMaxUserStorage.GetString())); err != nil {
+		return 0, fmt.Errorf("could not parse migration.maxuserstorage: %w", err)
 	}
 	s := db.NewSession()
 	defer s.Close()
