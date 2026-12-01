@@ -17,6 +17,7 @@
 package models
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -69,6 +70,9 @@ type TaskCollection struct {
 	// into a flat-tasks endpoint and a separate buckets-with-tasks one, and the
 	// former sets this so a kanban view path still yields tasks.
 	forceFlatTasks bool
+
+	// See TasksByUIDs.
+	uids []string
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
@@ -415,6 +419,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 		tc.isSavedFilter = true
 		tc.Expand = tf.Expand
 		tc.forceFlatTasks = tf.forceFlatTasks
+		tc.uids = tf.uids
 
 		tc.mergeRequestFilter(tf)
 
@@ -487,6 +492,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	opts.perPage = perPage
 	opts.expand = tf.Expand
 	opts.isSavedFilter = tf.isSavedFilter
+	opts.uids = tf.uids
 
 	if view != nil {
 		ensureDefaultPositionSort(opts, view)
@@ -507,6 +513,25 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	}
 
 	return getTaskOrTasksInBuckets(s, a, projects, view, opts, filteringForBucket, tf.forceFlatTasks)
+}
+
+// TasksByUIDs returns the tasks with one of uids that ReadAll lists.
+func (tf *TaskCollection) TasksByUIDs(s *xorm.Session, a web.Auth, uids []string) ([]*Task, error) {
+	tf.uids = uids
+	if tf.uids == nil {
+		tf.uids = []string{}
+	}
+	tf.forceFlatTasks = true
+
+	result, _, _, err := tf.ReadAll(s, a, "", 0, -1)
+	if err != nil {
+		return nil, err
+	}
+	tasks, ok := result.([]*Task)
+	if !ok {
+		return nil, fmt.Errorf("unexpected task collection result type %T", result)
+	}
+	return tasks, nil
 }
 
 // pinToLinkShareProject forces the requested project to the link share's own
