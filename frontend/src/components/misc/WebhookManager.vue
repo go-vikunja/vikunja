@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import {computed, nextTick, ref, watch} from 'vue'
+import {computed, nextTick, ref, watch, type ComponentPublicInstance} from 'vue'
 
 import type {Webhook, WebhookWritable} from '@/client/generated'
 import {useQuery} from '@tanstack/vue-query'
@@ -136,9 +136,20 @@ function confirmDelete(webhookId: number) {
 	showDeleteModal.value = true
 }
 
-async function enable(webhook: Webhook, event: MouseEvent) {
+const deleteButtons = new Map<number, HTMLElement>()
+
+function setDeleteButton(id: number | undefined, el: Element | ComponentPublicInstance | null) {
+	if (!id) return
+	const element = el && '$el' in el ? el.$el : el
+	if (element) {
+		deleteButtons.set(id, element)
+	} else {
+		deleteButtons.delete(id)
+	}
+}
+
+async function enable(webhook: Webhook) {
 	if (!webhook.id) return
-	const deleteButton = (event.currentTarget as HTMLButtonElement).nextElementSibling as HTMLButtonElement
 	try {
 		await updateMutation.mutateAsync({
 			scope: props.scope,
@@ -152,7 +163,7 @@ async function enable(webhook: Webhook, event: MouseEvent) {
 		return
 	}
 	await nextTick()
-	deleteButton.focus()
+	deleteButtons.get(webhook.id)?.focus()
 }
 
 function doDelete() {
@@ -332,11 +343,12 @@ function doDelete() {
 							v-if="w.is_disabled"
 							icon="play"
 							:loading="updateMutation.isPending.value"
-							@click="enable(w, $event)"
+							@click="enable(w)"
 						>
 							{{ $t('project.webhooks.enable') }}
 						</XButton>
 						<XButton
+							:ref="el => setDeleteButton(w.id, el)"
 							danger
 							icon="trash-alt"
 							:aria-label="$t('project.webhooks.delete')"
