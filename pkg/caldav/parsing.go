@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/log"
@@ -225,6 +226,7 @@ func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectT
 			// Organizer:     &t.CreatedBy, // Disabled until we figure out how this works
 			Categories:  categories,
 			Priority:    t.Priority,
+			Color:       t.HexColor,
 			Start:       t.StartDate,
 			End:         t.EndDate,
 			Created:     t.Created,
@@ -267,35 +269,42 @@ func getHexColorFromCaldavColor(caldavColor string) string {
 	return hexColor
 }
 
-// ParsedVTODOProperties reports which task fields the VTODO spoke to, so a partial
-// update overlays only those. True only when present *and* understood; an empty value
-// is an explicit clear. Labels, reminders and relations signal presence out of band.
-type ParsedVTODOProperties struct {
-	Title       bool
-	Description bool
-	Done        bool
-	Priority    bool
-	DueDate     bool
-	StartDate   bool
-	EndDate     bool
-	Color       bool
+type ParsedTodo struct {
+	*models.Task
+	// Owned properties whose value the parser cannot read; a PUT keeps them.
+	unreadable unreadableProperties
 }
 
-// ParseTaskFromVTODO parses a VTODO into a Task. Partial updates must overlay only
-// the fields reported by the returned properties, or everything else gets wiped.
+type unreadableProperties struct {
+	due, start, end, color bool
+}
+
+// A present property whose non-empty value parsed to nothing.
+func unreadableDate(prop ics.IANAProperty, present bool, parsed time.Time) bool {
+	return present && prop.Value != "" && parsed.IsZero()
+}
+
+var errUnqueryableUID = errors.New("caldav: a UID holds NUL or invalid UTF-8")
+
+// PostgreSQL rejects NUL and invalid UTF-8 in a query.
+func queryableUID(uid string) bool {
+	return utf8.ValidString(uid) && !strings.ContainsRune(uid, 0)
+}
+
+// ParseTaskFromVTODO reads the first VTODO of a VCALENDAR.
 //
 //nolint:gocyclo
-func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOProperties, err error) {
+func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	if err = CheckVCalendarLimits(content); err != nil {
-		return nil, props, err
+		return nil, err
 	}
 
 	parsed, err := ics.ParseCalendar(strings.NewReader(content))
 	if err != nil {
-		return nil, props, err
+		return nil, err
 	}
 	if len(parsed.Components) == 0 {
-		return nil, props, errors.New("VTODO element does seem not contain any components")
+		return nil, errors.New("VTODO element does seem not contain any components")
 	}
 	var vTodo *ics.VTodo
 	for _, comp := range parsed.Components {
@@ -305,7 +314,7 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 		}
 	}
 	if vTodo == nil {
-		return nil, props, errors.New("VTODO element not found")
+		return nil, errors.New("VTODO element not found")
 	}
 	// We put the vTodo details in a map to be able to handle them more easily
 	task := make(map[string]ics.IANAProperty)
@@ -313,7 +322,6 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 	var relations []ics.IANAProperty
 	var categoryProps []ics.IANAProperty
 	var color string
-	var hasColor bool
 	for _, c := range vTodo.UnknownPropertiesIANAProperties() {
 		task[c.IANAToken] = c
 		if strings.HasPrefix(c.IANAToken, "RELATED-TO") {
@@ -324,19 +332,15 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 		}
 		if c.IANAToken == "X-APPLE-CALENDAR-COLOR" {
 			color = c.Value
-			hasColor = true
 		}
 		if c.IANAToken == "X-OUTLOOK-COLOR" {
 			color = c.Value
-			hasColor = true
 		}
 		if c.IANAToken == "X-FUNAMBOL-COLOR" {
 			color = c.Value
-			hasColor = true
 		}
 		if c.IANAToken == "COLOR" {
 			color = c.Value
-			hasColor = true
 		}
 	}
 
@@ -358,7 +362,7 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 		priorityParsed, err := strconv.ParseInt(task["PRIORITY"].Value, 10, 64)
 		if err != nil {
 			log.Errorf("[CALDAV] Failed to parse PRIORITY: %v", err)
-			return nil, props, err
+			return nil, err
 		}
 
 		priority = parseVTODOPriority(priorityParsed)
@@ -400,6 +404,9 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 	var uidValue, titleValue string
 	if hasUID {
 		uidValue = uid.Value
+		if !queryableUID(uidValue) {
+			return nil, errUnqueryableUID
+		}
 	}
 	if hasSummary {
 		titleValue = summary.Value
@@ -415,21 +422,18 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 	dtEndProp, hasDTEnd := task["DTEND"]
 	_, hasDuration := task["DURATION"]
 	var endDate time.Time
-	var hasEndDate bool
 	switch {
 	case hasDTEnd:
 		endDate = caldavTimeToTimestamp(dtEndProp)
-		hasEndDate = parsedDateProperty(dtEndProp, hasDTEnd, endDate)
 	case hasDuration && hasDTStart && !startDate.IsZero():
 		if d := utils.ParseISO8601Duration(task["DURATION"].Value); d > 0 {
 			endDate = startDate.Add(d)
-			hasEndDate = true
 		}
 	}
 
 	hexColor := getHexColorFromCaldavColor(color)
 
-	vTask = &models.Task{
+	vTask := &models.Task{
 		UID:         uidValue,
 		Title:       titleValue,
 		Description: description,
@@ -444,6 +448,9 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 	}
 
 	for _, c := range relations {
+		if !queryableUID(c.Value) {
+			return nil, errUnqueryableUID
+		}
 		var relTypeStr string
 		if _, ok := c.ICalParameters["RELTYPE"]; ok {
 			if len(c.ICalParameters["RELTYPE"]) != 1 {
@@ -472,7 +479,6 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 		})
 	}
 
-	_, hasStatus := task["STATUS"]
 	_, hasCompleted := task["COMPLETED"]
 
 	// RFC 5545: COMPLETED alone implies done; explicit STATUS always wins.
@@ -489,24 +495,15 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 		}
 	}
 
-	props = ParsedVTODOProperties{
-		Title:       hasSummary,
-		Description: hasDescription,
-		Done:        hasStatus || hasCompleted,
-		Priority:    hasPriority,
-		DueDate:     parsedDateProperty(dueProp, hasDue, dueDate),
-		StartDate:   parsedDateProperty(dtStartProp, hasDTStart, startDate),
-		EndDate:     hasEndDate,
-		Color:       hasColor && (color == "" || hexColor != ""),
-	}
-
-	return vTask, props, nil
-}
-
-// parsedDateProperty tells an explicit clear (empty value) apart from a value
-// caldavTimeToTimestamp couldn't read - both yield the zero time.
-func parsedDateProperty(prop ics.IANAProperty, present bool, parsed time.Time) bool {
-	return present && (prop.Value == "" || !parsed.IsZero())
+	return &ParsedTodo{
+		Task: vTask,
+		unreadable: unreadableProperties{
+			due:   unreadableDate(dueProp, hasDue, dueDate),
+			start: unreadableDate(dtStartProp, hasDTStart, startDate),
+			end:   unreadableDate(dtEndProp, hasDTEnd, endDate) || (!hasDTEnd && hasDuration && endDate.IsZero()),
+			color: color != "" && hexColor == "",
+		},
+	}, nil
 }
 
 func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task) *models.Task {

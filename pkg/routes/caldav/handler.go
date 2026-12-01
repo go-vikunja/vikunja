@@ -102,11 +102,12 @@ func ProjectHandler(c *echo.Context) error {
 			return err
 		}
 
-		storage.task, _, err = caldav2.ParseTaskFromVTODO(string(body))
+		parsed, err := caldav2.ParseTaskFromVTODO(string(body))
 		if err != nil {
 			log.Warningf("[CALDAV] Failed to parse task: %v", err)
 			return models.ErrInvalidData{Message: "Invalid task"}
 		}
+		storage.task = parsed.Task
 	}
 
 	// RFC 6578: intercept sync-collection REPORT before caldav-go sees it.
