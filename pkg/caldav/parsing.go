@@ -444,13 +444,16 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 	}
 
 	for _, c := range relations {
-		var relTypeStr string
-		if _, ok := c.ICalParameters["RELTYPE"]; ok {
-			if len(c.ICalParameters["RELTYPE"]) != 1 {
+		// RFC 5545: a missing RELTYPE parameter defaults to PARENT, and
+		// parameter values are case-insensitive. Any explicit RELTYPE we do
+		// not support (SIBLING, DEPENDS-ON, X-... values, ...) must be ignored
+		// instead of being silently stored as a parent relation.
+		relTypeStr := "PARENT"
+		if relTypes, ok := c.ICalParameters["RELTYPE"]; ok {
+			if len(relTypes) != 1 {
 				continue
 			}
-
-			relTypeStr = c.ICalParameters["RELTYPE"][0]
+			relTypeStr = strings.ToUpper(relTypes[0])
 		}
 
 		var relationKind models.RelationKind
@@ -460,7 +463,7 @@ func ParseTaskFromVTODO(content string) (vTask *models.Task, props ParsedVTODOPr
 		case "CHILD":
 			relationKind = models.RelationKindSubtask
 		default:
-			relationKind = models.RelationKindParenttask
+			continue
 		}
 
 		if vTask.RelatedTasks == nil {
