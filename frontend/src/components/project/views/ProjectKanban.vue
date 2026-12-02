@@ -555,11 +555,14 @@ function handleTaskContainerScroll(id: number, el: HTMLElement) {
 	if (scrollTopMax > threshold) {
 		return
 	}
+	loadNextBucketPage(id)?.catch(() => { /* Mutation reports the error. */ })
+}
 
+function loadNextBucketPage(id: number) {
 	// Mid-drag the copy in `buckets` is one task short, which would look like a missing page.
 	const bucket = board.data.value?.buckets.find(item => item.id === id)
 	if (bucketPageMutation.isPending.value || !bucket || !bucketHasMore(bucket)) return
-	bucketPageMutation.mutate({
+	return bucketPageMutation.mutateAsync({
 		project: projectId.value,
 		view: props.viewId,
 		params: boardParams.value,
@@ -567,6 +570,39 @@ function handleTaskContainerScroll(id: number, el: HTMLElement) {
 		page: nextBucketPage(bucket),
 	})
 }
+
+const loadedTaskCount = (id: number) => board.data.value?.buckets.find(bucket => bucket.id === id)?.tasks.length ?? 0
+
+// A bucket without a scrollbar, e.g. after moving its tasks out, never fires the scroll that loads more.
+let fillingBuckets = false
+async function fillUnderfilledBuckets() {
+	if (fillingBuckets) return
+	fillingBuckets = true
+	// A count the server can't satisfy would otherwise load forever.
+	const exhausted = new Set<number>()
+	try {
+		while (!drag.value) {
+			await nextTick()
+			const bucket = board.data.value?.buckets.find(item => {
+				const el = taskContainerRefs.value[item.id]
+				return el
+					&& !exhausted.has(item.id)
+					&& !collapsedBuckets.value[item.id]
+					&& bucketHasMore(item)
+					&& el.scrollHeight <= el.clientHeight
+			})
+			if (!bucket) return
+			const before = loadedTaskCount(bucket.id)
+			const load = loadNextBucketPage(bucket.id)
+			if (!load) return
+			await load
+			if (loadedTaskCount(bucket.id) <= before) exhausted.add(bucket.id)
+		}
+	} catch { /* Mutation reports the error. */ } finally {
+		fillingBuckets = false
+	}
+}
+watch([() => board.data.value, drag], fillUnderfilledBuckets, {flush: 'post'})
 
 function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 	if (!board.dragBuckets.value) board.startDrag()

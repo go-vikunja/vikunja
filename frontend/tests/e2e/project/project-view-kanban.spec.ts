@@ -128,6 +128,17 @@ test.describe('Project View Kanban', () => {
 		await expect(page.locator('.kanban .bucket').first()).toContainText(data[0].title)
 	})
 
+	test('Loads more tasks into a bucket that is too short to scroll', async ({authenticatedPage: page}) => {
+		const tasks = await createTaskWithBuckets(buckets, 30)
+		await page.setViewportSize({
+			width: 1280,
+			height: 8000,
+		})
+		await page.goto('/projects/1/4')
+
+		await expect(page.locator('.kanban .bucket').first().locator('.tasks .task')).toHaveCount(tasks.length)
+	})
+
 	test('Can add a new task to a bucket', async ({authenticatedPage: page}) => {
 		await createTaskWithBuckets(buckets, 2)
 		await page.goto('/projects/1/4')
