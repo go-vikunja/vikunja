@@ -302,7 +302,7 @@
 
 <script setup lang="ts">
 import {useKanban} from '@/composables/useKanban'
-import {bucketHasMore, kanbanKeys, type BucketResponse} from '@/client/queries/kanban'
+import {bucketHasMore, kanbanKeys, nextBucketPage, type BucketResponse} from '@/client/queries/kanban'
 import {removeTaskFromBoard} from '@/client/queries/taskCache'
 import {useUpdateTaskPositionMutation, useMoveTaskMutation} from '@/client/queries/taskMutations'
 import {
@@ -563,8 +563,8 @@ function handleTaskContainerScroll(id: number, el: HTMLElement) {
 		project: projectId.value,
 		view: props.viewId,
 		params: boardParams.value,
-		bucket: id!,
-		page: (board.data.value?.pages[id!] ?? 1) + 1,
+		bucket: id,
+		page: nextBucketPage(bucket),
 	})
 }
 
