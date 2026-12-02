@@ -709,6 +709,17 @@ func TestTimeEntry_RejectsInvertedInterval(t *testing.T) {
 }
 
 func TestTimeEntry_StopRunningTimer(t *testing.T) {
+	t.Run("a timer can stop after task access is lost", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.ID(4).Cols("user_id").Update(&TimeEntry{UserID: 2})
+		require.NoError(t, err)
+		stopped, err := StopRunningTimer(s, &user.User{ID: 2})
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, stopped.TaskID)
+		assert.Nil(t, stopped.Task)
+	})
 	t.Run("stops the caller's running timer and returns it", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -980,6 +991,9 @@ func TestTimeEntry_TrashedTask(t *testing.T) {
 		inTrash := map[int64]bool{}
 		for _, e := range result.([]*TimeEntry) {
 			inTrash[e.ID] = e.InTrash
+			if e.ID == entry.ID {
+				assert.Nil(t, e.Task)
+			}
 		}
 		require.Contains(t, inTrash, entry.ID)
 		assert.True(t, inTrash[entry.ID])

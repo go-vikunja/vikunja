@@ -238,16 +238,23 @@ test.describe('Time tracking', () => {
 
 		test('edits an entry from the list', async ({authenticatedPage: page, apiContext, userToken}) => {
 			await ProjectFactory.create(1, {id: 1, title: 'Edit project'}, false)
-			await TimeEntryFactory.create(1, {id: 1, project_id: 1, comment: 'original comment'}, false)
+			await TaskFactory.create(1, {id: 1, project_id: 1, title: 'Tracked task'}, false)
+			await TimeEntryFactory.create(1, {id: 1, task_id: 1, comment: 'original comment'}, false)
+			const taskRequests: string[] = []
+			page.on('request', request => {
+				if (/\/api\/v2\/tasks\/\d+$/.test(new URL(request.url()).pathname)) taskRequests.push(request.url())
+			})
 
 			await page.goto('/time-tracking')
 			const entries = page.locator('[data-cy="timeEntry"]')
 			await expect(entries).toHaveCount(1)
-			await expect(entries.first()).toContainText('original comment')
+			await expect(entries.first()).toContainText('Tracked task')
+			await expect(entries.first()).toContainText('Edit project')
 
 			await entries.first().locator('[data-cy="editTimeEntry"]').click()
 			const form = page.locator('[data-cy="timeEntryForm"]')
 			const comment = form.locator('[data-cy="timeEntryComment"]')
+			await expect(form.locator('.multiselect').nth(1).locator('input')).toHaveValue('Tracked task')
 			await expect(comment).toHaveValue('original comment')
 			await comment.fill('edited comment')
 			await form.locator('[data-cy="updateTimeEntry"]').click()
@@ -259,7 +266,8 @@ test.describe('Time tracking', () => {
 			await expect(entries.first()).toContainText('edited comment')
 			const stored = await apiContext.get('/api/v2/time-entries/1', {headers: {Authorization: `Bearer ${userToken}`}})
 			expect(stored.ok()).toBeTruthy()
-			expect((await stored.json()).comment).toBe('edited comment')
+			expect(await stored.json()).toMatchObject({comment: 'edited comment', task_id: 1, task: {id: 1, title: 'Tracked task'}})
+			expect(taskRequests).toEqual([])
 		})
 
 		test('keeps a newer draft when an earlier update finishes', async ({

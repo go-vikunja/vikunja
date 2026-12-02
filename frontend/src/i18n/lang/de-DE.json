@@ -323,6 +323,13 @@
 					"projects": "Projektverwaltung",
 					"fullAccess": "Voller Zugriff"
 				},
+				"rotate": {
+					"action": "Token erneuern",
+					"confirm": "Token für „{title}“ erneuern?",
+					"warning": "Das aktuelle Token funktioniert ab sofort nicht mehr. Trag das neue Token in allen Integrationen ein, die es verwenden, damit sie sich wieder verbinden.",
+					"success": "Neues Token",
+					"copy": "Token kopieren"
+				},
 				"delete": {
 					"header": "Dieses Token löschen",
 					"text1": "Bist du sicher, dass du das Token „{token}“ löschen möchtest?",
