@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
+	"golang.org/x/text/encoding/ianaindex"
 )
 
 const (
@@ -129,7 +130,9 @@ type xmlLimits struct {
 // decodeXMLBody unmarshals the root element of body into v. It reports false
 // for a body without a root element.
 func decodeXMLBody(body string, v any, limits xmlLimits) (bool, error) {
-	d := xml.NewTokenDecoder(&bodyTokens{raw: xml.NewDecoder(strings.NewReader(body)), limits: limits})
+	raw := xml.NewDecoder(strings.NewReader(body))
+	raw.CharsetReader = asciiCompatibleReader
+	d := xml.NewTokenDecoder(&bodyTokens{raw: raw, limits: limits})
 	err := d.Decode(v)
 	if errors.Is(err, io.EOF) {
 		return false, nil
@@ -141,6 +144,27 @@ func decodeXMLBody(body string, v any, limits xmlLimits) (bool, error) {
 		return false, fmt.Errorf("%w: %w", errMalformedBody, err)
 	}
 	return true, nil
+}
+
+var asciiBytes = func() []byte {
+	b := make([]byte, 0x80)
+	for i := range b {
+		b[i] = byte(i)
+	}
+	return b
+}()
+
+// The declaration was read as ASCII, so only encodings that read ASCII bytes as themselves can be right.
+func asciiCompatibleReader(label string, input io.Reader) (io.Reader, error) {
+	enc, err := ianaindex.IANA.Encoding(label)
+	if err != nil || enc == nil {
+		return nil, fmt.Errorf("unsupported encoding %q", label)
+	}
+	decoded, err := enc.NewDecoder().Bytes(asciiBytes)
+	if err != nil || !bytes.Equal(decoded, asciiBytes) {
+		return nil, fmt.Errorf("encoding %q is not ASCII-compatible", label)
+	}
+	return enc.NewDecoder().Reader(input), nil
 }
 
 // bodyTokens feeds the decoder raw tokens (it matches and translates them itself).
