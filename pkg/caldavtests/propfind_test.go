@@ -134,6 +134,24 @@ func TestPropfindCalendarHomeSkipsABrokenCalendar(t *testing.T) {
 	assert.False(t, hrefs[broken])
 }
 
+func TestPropfindBodyDeclaringAnASCIICompatibleEncoding(t *testing.T) {
+	e := setupTestEnv(t)
+	body := func(encoding string) string {
+		return `<?xml version="1.0" encoding="` + encoding + `"?><D:propfind xmlns:D="DAV:"><D:prop><D:displayname/></D:prop></D:propfind>`
+	}
+	for _, encoding := range []string{"us-ascii", "ISO-8859-1"} {
+		t.Run(encoding, func(t *testing.T) {
+			rec := caldavPROPFIND(t, e, "/dav/projects/36", "0", body(encoding))
+			assertResponseStatus(t, rec, 207)
+			props := parseDAVResponses(t, rec)[0].Propstats[200]
+			assert.Equal(t, "Project 36 for Caldav tests", props[xml.Name{Space: "DAV:", Local: "displayname"}].Text)
+		})
+	}
+	t.Run("UTF-16", func(t *testing.T) {
+		assertResponseStatus(t, caldavPROPFIND(t, e, "/dav/projects/36", "0", body("UTF-16")), 400)
+	})
+}
+
 // A stored sort that needs a view to evaluate must not fail the listing; the newest update ignores order.
 func TestPropfindCalendarHomeSurvivesASavedFilterWithAnUnusableSort(t *testing.T) {
 	for name, filters := range map[string]string{
