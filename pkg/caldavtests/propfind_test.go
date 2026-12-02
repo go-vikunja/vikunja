@@ -134,6 +134,34 @@ func TestPropfindCalendarHomeSkipsABrokenCalendar(t *testing.T) {
 	assert.False(t, hrefs[broken])
 }
 
+// A stored sort that needs a view to evaluate must not fail the listing; the newest update ignores order.
+func TestPropfindCalendarHomeSurvivesASavedFilterWithAnUnusableSort(t *testing.T) {
+	for name, filters := range map[string]string{
+		"sorted by position": `{"filter":"done = true","sort_by":["position"]}`,
+		"unknown sort order": `{"filter":"done = true","sort_by":["id"],"order_by":["invalid"]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setupTestEnv(t)
+			filter := savedFilter(t, &testuser15, "done = true")
+			s := db.NewSession()
+			_, err := s.Table("saved_filters").Where(builder.Eq{"title": "caldav filter"}).Update(map[string]interface{}{"filters": filters})
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
+			s.Close()
+
+			rec := caldavPROPFIND(t, e, "/dav/projects", "1", PropfindCalendarCollectionProperties)
+
+			assertResponseStatus(t, rec, 207)
+			hrefs := map[string]bool{}
+			for _, r := range parseDAVResponses(t, rec) {
+				hrefs[r.Href] = true
+			}
+			assert.True(t, hrefs["/dav/projects/36"])
+			assert.True(t, hrefs[filter])
+		})
+	}
+}
+
 const (
 	taskHref        = "/dav/projects/36/uid-caldav-test.ics"
 	user15Principal = "/dav/principals/user15/"
