@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -773,6 +774,41 @@ func (err *ErrProjectMoveTooLarge) HTTPError() web.HTTPError {
 		HTTPCode: http.StatusBadRequest,
 		Code:     ErrCodeProjectMoveTooLarge,
 		Message:  "This project hierarchy is too large to be moved below the chosen parent project.",
+	}
+}
+
+// ErrAccessLossNeedsConfirmation represents an error where moving a project would make users lose access to their webhooks or link shares
+type ErrAccessLossNeedsConfirmation struct {
+	Webhooks   int64
+	LinkShares int64
+}
+
+// IsErrAccessLossNeedsConfirmation checks if an error is ErrAccessLossNeedsConfirmation.
+func IsErrAccessLossNeedsConfirmation(err error) bool {
+	var e *ErrAccessLossNeedsConfirmation
+	return errors.As(err, &e)
+}
+
+func (err *ErrAccessLossNeedsConfirmation) Error() string {
+	return fmt.Sprintf("Users would lose access to projects holding their webhooks or link shares [Webhooks: %d, LinkShares: %d]", err.Webhooks, err.LinkShares)
+}
+
+// ErrCodeAccessLossNeedsConfirmation holds the unique world-error code of this error
+const ErrCodeAccessLossNeedsConfirmation = 3022
+
+// HTTPError holds the http error description
+func (err *ErrAccessLossNeedsConfirmation) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeAccessLossNeedsConfirmation,
+		Message: fmt.Sprintf(
+			"Users would lose access to projects holding webhooks or link shares they created (webhooks: %d, link shares: %d). Set keep_webhooks and revoke_link_shares to choose what happens to them and resend without ask_before_access_loss.",
+			err.Webhooks, err.LinkShares,
+		),
+		I18nParams: map[string]string{
+			"webhooks":    strconv.FormatInt(err.Webhooks, 10),
+			"link_shares": strconv.FormatInt(err.LinkShares, 10),
+		},
 	}
 }
 
