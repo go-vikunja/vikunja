@@ -398,6 +398,11 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 			return nil, 0, 0, ErrGenericForbidden{}
 		}
 
+		if tf.lastUpdated != nil {
+			// The newest update does not depend on order, and a stored sort may need a view to evaluate.
+			sf.Filters.SortBy, sf.Filters.OrderBy = nil, nil
+		}
+
 		// By prepending sort options before the saved ones from the filter, we make sure the supplied sort
 		// options via query take precedence over the rest.
 
