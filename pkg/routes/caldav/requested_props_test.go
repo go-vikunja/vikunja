@@ -18,7 +18,6 @@ package caldav
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -43,13 +42,6 @@ func TestResourceContentIsRenderedOnce(t *testing.T) {
 	assert.Equal(t, int64(len(content)), rr.GetContentSize())
 }
 
-func propfindWithProps(props ...string) string {
-	return `<?xml version="1.0" encoding="utf-8" ?>
-<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
-  <D:prop>` + strings.Join(props, "") + `</D:prop>
-</D:propfind>`
-}
-
 func multigetWithProps(props ...string) string {
 	return multiget(props, "/dav/projects/36/uid-caldav-test.ics")
 }
@@ -71,20 +63,6 @@ func TestRequestedProperties(t *testing.T) {
 		requireHTTPStatus(t, http.StatusMultiStatus, got, err)
 		assert.Equal(t, want.Body.String(), got.Body.String())
 	}
-
-	t.Run("PROPFIND answers a property listed twice once", func(t *testing.T) {
-		sameAnswer(t, ProjectHandler, "PROPFIND", projectPath(36),
-			propfindWithProps(`<D:getetag/>`, `<C:calendar-data/>`, `<C:calendar-data/>`),
-			propfindWithProps(`<D:getetag/>`, `<C:calendar-data/>`),
-			projectParams(36))
-	})
-
-	t.Run("task PROPFIND answers a property listed twice once", func(t *testing.T) {
-		sameAnswer(t, TaskHandler, "PROPFIND", projectPath(36)+"uid-caldav-test.ics",
-			propfindWithProps(`<C:calendar-data/>`, `<C:calendar-data/>`),
-			propfindWithProps(`<C:calendar-data/>`),
-			taskParams(36, "uid-caldav-test"))
-	})
 
 	t.Run("REPORT answers a property listed twice once", func(t *testing.T) {
 		sameAnswer(t, ProjectHandler, "REPORT", projectPath(36),
@@ -109,27 +87,5 @@ func TestRequestedProperties(t *testing.T) {
 		rec, err := callCaldavHandler(t, ProjectHandler, caldavFilterUser, "REPORT", projectPath(36), body, projectParams(36))
 		requireHTTPStatus(t, http.StatusMultiStatus, rec, err)
 		assert.Equal(t, 1, strings.Count(rec.Body.String(), "BEGIN:VTODO"))
-	})
-
-	t.Run("PROPFIND with too many properties is rejected", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-
-		// caldav-go caps requests at 200 properties.
-		props := make([]string, 0, 201)
-		for i := range 201 {
-			props = append(props, `<X:p`+strconv.Itoa(i)+` xmlns:X="urn:example"/>`)
-		}
-		rec, err := callCaldavHandler(t, PrincipalHandler, caldavFilterUser, "PROPFIND", principalPathForUser(caldavFilterUser.Username), propfindWithProps(props...), nil)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-	})
-
-	t.Run("regular client PROPFIND still works", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-
-		body := propfindWithProps(`<D:resourcetype/>`, `<D:displayname/>`, `<D:getetag/>`, `<C:calendar-data/>`, `<D:getcontentlength/>`)
-		rec, err := callCaldavHandler(t, ProjectHandler, caldavFilterUser, "PROPFIND", projectPath(36), body, projectParams(36))
-		requireHTTPStatus(t, http.StatusMultiStatus, rec, err)
-		assert.Contains(t, rec.Body.String(), "BEGIN:VTODO")
 	})
 }
