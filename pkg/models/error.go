@@ -3513,3 +3513,185 @@ func (err ErrGuestRouteForbidden) HTTPError() web.HTTPError {
 		Message:  "Guests cannot use this part of Vikunja.",
 	}
 }
+
+// ============================
+// Guest invite errors
+// ============================
+
+// ErrNotInstanceAdmin represents an error in the guest invite flow.
+type ErrNotInstanceAdmin struct{}
+
+// IsErrNotInstanceAdmin checks if an error is ErrNotInstanceAdmin.
+func IsErrNotInstanceAdmin(err error) bool {
+	_, ok := err.(ErrNotInstanceAdmin)
+	return ok
+}
+
+func (err ErrNotInstanceAdmin) Error() string {
+	return "Only instance admins can invite guests"
+}
+
+// ErrCodeNotInstanceAdmin holds the unique world-error code of this error
+const ErrCodeNotInstanceAdmin = 7007
+
+// HTTPError holds the http error description
+func (err ErrNotInstanceAdmin) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeNotInstanceAdmin,
+		Message:  "Only instance admins can invite guests.",
+	}
+}
+
+// ErrGuestEmailBelongsToUser represents an error in the guest invite flow.
+type ErrGuestEmailBelongsToUser struct{}
+
+// IsErrGuestEmailBelongsToUser checks if an error is ErrGuestEmailBelongsToUser.
+func IsErrGuestEmailBelongsToUser(err error) bool {
+	_, ok := err.(ErrGuestEmailBelongsToUser)
+	return ok
+}
+
+func (err ErrGuestEmailBelongsToUser) Error() string {
+	return "An account with this email already exists"
+}
+
+// ErrCodeGuestEmailBelongsToUser holds the unique world-error code of this error
+const ErrCodeGuestEmailBelongsToUser = 7008
+
+// HTTPError holds the http error description
+func (err ErrGuestEmailBelongsToUser) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestEmailBelongsToUser,
+		Message:  "An account with this email address already exists. Share the project with that user normally instead.",
+	}
+}
+
+// ErrGuestBoundElsewhere represents an error in the guest invite flow.
+type ErrGuestBoundElsewhere struct {
+	UserID    int64
+	ProjectID int64
+}
+
+// IsErrGuestBoundElsewhere checks if an error is ErrGuestBoundElsewhere.
+func IsErrGuestBoundElsewhere(err error) bool {
+	_, ok := err.(ErrGuestBoundElsewhere)
+	return ok
+}
+
+func (err ErrGuestBoundElsewhere) Error() string {
+	return fmt.Sprintf("GuestBoundElsewhere [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
+}
+
+// ErrCodeGuestBoundElsewhere holds the unique world-error code of this error
+const ErrCodeGuestBoundElsewhere = 7009
+
+// HTTPError holds the http error description
+func (err ErrGuestBoundElsewhere) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestBoundElsewhere,
+		Message:  "This guest already has access to a different project. Remove the guest there first.",
+	}
+}
+
+// ErrGuestCapReached represents an error in the guest invite flow.
+type ErrGuestCapReached struct{}
+
+// IsErrGuestCapReached checks if an error is ErrGuestCapReached.
+func IsErrGuestCapReached(err error) bool {
+	_, ok := err.(ErrGuestCapReached)
+	return ok
+}
+
+func (err ErrGuestCapReached) Error() string {
+	return "No guest slot available"
+}
+
+// ErrCodeGuestCapReached holds the unique world-error code of this error
+const ErrCodeGuestCapReached = 7010
+
+// HTTPError holds the http error description
+func (err ErrGuestCapReached) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeGuestCapReached,
+		Message:  "No guest slot is available. The license does not allow more guests.",
+	}
+}
+
+// ErrGuestsRequireLocalAuth represents an error in the guest invite flow.
+type ErrGuestsRequireLocalAuth struct{}
+
+// IsErrGuestsRequireLocalAuth checks if an error is ErrGuestsRequireLocalAuth.
+func IsErrGuestsRequireLocalAuth(err error) bool {
+	_, ok := err.(ErrGuestsRequireLocalAuth)
+	return ok
+}
+
+func (err ErrGuestsRequireLocalAuth) Error() string {
+	return "Guests require local authentication"
+}
+
+// ErrCodeGuestsRequireLocalAuth holds the unique world-error code of this error
+const ErrCodeGuestsRequireLocalAuth = 7011
+
+// HTTPError holds the http error description
+func (err ErrGuestsRequireLocalAuth) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeGuestsRequireLocalAuth,
+		Message:  "Guests need local authentication, which is disabled on this instance.",
+	}
+}
+
+// ErrGuestsRequireMailer represents an error in the guest invite flow.
+type ErrGuestsRequireMailer struct{}
+
+// IsErrGuestsRequireMailer checks if an error is ErrGuestsRequireMailer.
+func IsErrGuestsRequireMailer(err error) bool {
+	_, ok := err.(ErrGuestsRequireMailer)
+	return ok
+}
+
+func (err ErrGuestsRequireMailer) Error() string {
+	return "Guests require the mailer"
+}
+
+// ErrCodeGuestsRequireMailer holds the unique world-error code of this error
+const ErrCodeGuestsRequireMailer = 7012
+
+// HTTPError holds the http error description
+func (err ErrGuestsRequireMailer) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeGuestsRequireMailer,
+		Message:  "Guests need the mailer to receive invites, but it is disabled on this instance.",
+	}
+}
+
+// ErrGuestInviteRateLimited represents an error in the guest invite flow.
+type ErrGuestInviteRateLimited struct{}
+
+// IsErrGuestInviteRateLimited checks if an error is ErrGuestInviteRateLimited.
+func IsErrGuestInviteRateLimited(err error) bool {
+	_, ok := err.(ErrGuestInviteRateLimited)
+	return ok
+}
+
+func (err ErrGuestInviteRateLimited) Error() string {
+	return "Too many guest invites"
+}
+
+// ErrCodeGuestInviteRateLimited holds the unique world-error code of this error
+const ErrCodeGuestInviteRateLimited = 7013
+
+// HTTPError holds the http error description
+func (err ErrGuestInviteRateLimited) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusTooManyRequests,
+		Code:     ErrCodeGuestInviteRateLimited,
+		Message:  "Too many guest invites. Please try again later.",
+	}
+}

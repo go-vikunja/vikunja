@@ -19,6 +19,7 @@ package license
 import (
 	"bytes"
 	"encoding/json"
+	"time"
 
 	"code.vikunja.io/api/pkg/user"
 
@@ -78,4 +79,28 @@ func GuestSlotAvailable(s *xorm.Session) (bool, error) {
 		return false, err
 	}
 	return st.MaxGuests.Allows(count + 1), nil
+}
+
+// GuestsWithinCap reports whether the license allows the guests which exist now.
+// Resending an invite needs it: the guest already holds its slot.
+func GuestsWithinCap(s *xorm.Session) (bool, error) {
+	st := loadState()
+	if !st.Licensed || !st.Features[FeatureGuests] {
+		return false, nil
+	}
+	count, err := GuestCount(s)
+	if err != nil {
+		return false, err
+	}
+	return st.MaxGuests.Allows(count), nil
+}
+
+// SetGuestsForTests licenses guest_users with the given cap. Pair with ResetForTests.
+func SetGuestsForTests(maxGuests MaxGuests) {
+	applyResponse(&Response{
+		Valid:     true,
+		Features:  []Feature{FeatureGuests},
+		MaxGuests: maxGuests,
+		ExpiresAt: time.Now().Add(365 * 24 * time.Hour),
+	})
 }

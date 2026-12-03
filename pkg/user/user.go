@@ -180,7 +180,12 @@ func (u *User) ShouldNotify(notification notifications.Notification, sessions ..
 		s = db.NewSession()
 		defer s.Close()
 	}
-	_, err := getUser(s, &User{ID: u.ID}, true)
+	loaded, err := getUser(s, &User{ID: u.ID}, true)
+	if err == nil && loaded.IsPendingGuest() {
+		// The invite mail is the only mail an unconfirmed address may get.
+		_, invite := notification.(DeliveredToPendingGuest)
+		return invite, nil
+	}
 	if _, recovery := notification.(deliveredToLockedAccount); recovery && IsErrAccountLocked(err) {
 		return true, nil
 	}
