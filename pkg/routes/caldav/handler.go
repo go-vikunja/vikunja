@@ -58,9 +58,12 @@ var (
 
 	collectionOptions = handle(resolveCollection, serveOptions)
 	collectionGet     = handle(resolveCollection, getCollection)
+	collectionPut     = handle(resolveCollection, putCollection)
 
 	taskOptions = handle(resolveTask, serveOptions)
 	taskGet     = handle(resolveTask, getTask)
+	taskPut     = handle(resolveTask, putTask)
+	taskDelete  = handle(resolveTask, deleteTask)
 )
 
 func handle[T target](resolve func(*echo.Context, *user.User) (T, error), serve func(*echo.Context, *user.User, T) error) echo.HandlerFunc {
@@ -75,6 +78,25 @@ func handle[T target](resolve func(*echo.Context, *user.User) (T, error), serve 
 		}
 		return serve(c, u, t)
 	}
+}
+
+// Access is decided first, in its own session: a bad body must not turn a 404 into a 400, nor hold a connection.
+func readBody(c *echo.Context, u *user.User, t target, limit int) ([]byte, error) {
+	if calendar := targetCalendar(t); calendar != nil {
+		if err := caldav2.CheckRead(calendar, u); err != nil {
+			return nil, err
+		}
+	}
+
+	body, err := io.ReadAll(io.LimitReader(c.Request().Body, int64(limit)+1))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errMalformedBody, err)
+	}
+	logRequest(c.Request().Header, body)
+	if len(body) > limit {
+		return nil, errBodyTooLarge
+	}
+	return body, nil
 }
 
 // Per request, never through caldav-go's setup globals: those let concurrent
