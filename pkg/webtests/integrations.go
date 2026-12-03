@@ -35,7 +35,6 @@ import (
 	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/routes"
-	"code.vikunja.io/api/pkg/routes/caldav"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
@@ -187,43 +186,6 @@ func newTestRequestWithLinkShare(t *testing.T, method string, handler echo.Handl
 	addLinkShareTokenToContext(t, share, c)
 	err = handler(c)
 	return
-}
-
-func newCaldavTestRequestWithUser(t *testing.T, e *echo.Echo, method string, handler echo.HandlerFunc, user *user.User, payload string, queryParams url.Values, urlParams map[string]string) (rec *httptest.ResponseRecorder, err error) {
-	var c *echo.Context
-	c, rec = createRequest(e, method, payload, queryParams, urlParams)
-	c.Request().Header.Set(echo.HeaderContentType, echo.MIMETextPlain)
-	setCaldavRequestPath(c, urlParams)
-
-	result, _ := caldav.BasicAuth(c, user.Username, "12345678")
-	if !result {
-		t.Error("BasicAuth for caldav failed")
-		t.FailNow()
-	}
-	err = handler(c)
-	return
-}
-
-// createRequest sets path values out of band, but the caldav handlers and caldav-go
-// both read the resource off the request path, so the fixture has to carry a real one.
-func setCaldavRequestPath(c *echo.Context, urlParams map[string]string) {
-	project, has := urlParams["project"]
-	if !has {
-		return
-	}
-
-	path := caldav.ProjectBasePath + "/" + project
-	if task, has := urlParams["task"]; has {
-		path += "/" + url.PathEscape(task) + ".ics"
-	}
-
-	u, err := url.Parse(path)
-	if err != nil {
-		panic(err)
-	}
-	c.Request().URL.Path = u.Path
-	c.Request().URL.RawPath = u.RawPath
-	c.Request().RequestURI = path
 }
 
 func assertHandlerErrorCode(t *testing.T, err error, expectedErrorCode int) {
