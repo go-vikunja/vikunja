@@ -127,7 +127,7 @@ func (pd *ProjectDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 		// Permissions / Shares
 		// To keep it simple(r) we will only copy permissions which are directly used with the project, not the parent
 		users := []*ProjectUser{}
-		err = s.Where("project_id = ?", pd.ProjectID).Find(&users)
+		err = s.Where("project_id = ?", pd.ProjectID).And(excludeGuestShares()).Find(&users)
 		if err != nil {
 			return
 		}
