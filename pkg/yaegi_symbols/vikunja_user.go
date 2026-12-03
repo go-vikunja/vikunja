@@ -200,6 +200,7 @@ func init() {
 		"AccountLockedEvent":                                reflect.ValueOf((*user.AccountLockedEvent)(nil)),
 		"CreateUserOptions":                                 reflect.ValueOf((*user.CreateUserOptions)(nil)),
 		"CreatedEvent":                                      reflect.ValueOf((*user.CreatedEvent)(nil)),
+		"DeliveredToDisabledGuest":                          reflect.ValueOf((*user.DeliveredToDisabledGuest)(nil)),
 		"DeliveredToPendingGuest":                           reflect.ValueOf((*user.DeliveredToPendingGuest)(nil)),
 		"EmailChangeRequestedNotification":                  reflect.ValueOf((*user.EmailChangeRequestedNotification)(nil)),
 		"EmailConfirm":                                      reflect.ValueOf((*user.EmailConfirm)(nil)),
@@ -268,8 +269,19 @@ func init() {
 		"User":                                              reflect.ValueOf((*user.User)(nil)),
 
 		// interface wrapper definitions
-		"_DeliveredToPendingGuest": reflect.ValueOf((*_code_vikunja_io_api_pkg_user_DeliveredToPendingGuest)(nil)),
+		"_DeliveredToDisabledGuest": reflect.ValueOf((*_code_vikunja_io_api_pkg_user_DeliveredToDisabledGuest)(nil)),
+		"_DeliveredToPendingGuest":  reflect.ValueOf((*_code_vikunja_io_api_pkg_user_DeliveredToPendingGuest)(nil)),
 	}
+}
+
+// _code_vikunja_io_api_pkg_user_DeliveredToDisabledGuest is an interface wrapper for DeliveredToDisabledGuest type
+type _code_vikunja_io_api_pkg_user_DeliveredToDisabledGuest struct {
+	IValue                    interface{}
+	WDeliveredToDisabledGuest func()
+}
+
+func (W _code_vikunja_io_api_pkg_user_DeliveredToDisabledGuest) DeliveredToDisabledGuest() {
+	W.WDeliveredToDisabledGuest()
 }
 
 // _code_vikunja_io_api_pkg_user_DeliveredToPendingGuest is an interface wrapper for DeliveredToPendingGuest type

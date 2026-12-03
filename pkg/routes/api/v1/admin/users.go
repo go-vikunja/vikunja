@@ -50,7 +50,7 @@ func (*UserList) ReadAll(s *xorm.Session, a web.Auth, search string, page, perPa
 		return nil, 0, 0, err
 	}
 
-	users, total, err := models.ListUsersAsAdmin(s, doer, search, page, perPage)
+	users, total, err := models.ListUsersAsAdmin(s, doer, search, false, page, perPage)
 	if err != nil {
 		return nil, 0, 0, err
 	}
