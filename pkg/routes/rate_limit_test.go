@@ -27,6 +27,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/log"
 	auth2 "code.vikunja.io/api/pkg/modules/auth"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v5"
@@ -352,4 +353,28 @@ func TestBasicAuthRateLimitRefundIgnoresCanceledRequestContext(t *testing.T) {
 	require.NoError(t, h(c))
 
 	assert.Equal(t, int32(1), store.refunds.Load())
+}
+
+func TestGuestInviteRateLimitIsPerInvitingUser(t *testing.T) {
+	log.InitLogger()
+	e := echo.New()
+	rateLimiter := limiter.New(memory.NewStore(), limiter.Rate{Period: time.Hour, Limit: 20})
+	h := guestInviteRateLimitWithLimiter(rateLimiter)(func(_ *echo.Context) error { return nil })
+
+	call := func(userID int64) *httptest.ResponseRecorder {
+		c, rec := newRateLimitTestContext(e, "1.2.3.4:1234")
+		c.Set("api_user", &user.User{ID: userID})
+		require.NoError(t, h(c))
+		return rec
+	}
+
+	for range 20 {
+		assert.Equal(t, http.StatusOK, call(1).Code)
+	}
+	rec := call(1)
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	assert.NotEmpty(t, rec.Header().Get(echo.HeaderRetryAfter))
+	assert.Contains(t, rec.Body.String(), `"code":7013`)
+
+	assert.Equal(t, http.StatusOK, call(2).Code, "another inviting user has its own budget")
 }
