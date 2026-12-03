@@ -6,14 +6,18 @@ import vikunjaFileIcon from './icons/vikunja-file.png?url'
 import tickTickIcon from './icons/ticktick.svg?url'
 import wekanIcon from './icons/wekan.png?url'
 import csvIcon from './icons/csv.svg?url'
+import kaneoIcon from './icons/kaneo.svg?url'
 import plankaIcon from './icons/planka.png?url'
 
-export interface Migrator {
+interface MigratorBase {
 	id: MigrationProvider
 	name: string
-	kind: MigrationKind
 	icon: string
 }
+
+export type Migrator =
+	| MigratorBase & {kind: Exclude<MigrationKind, 'credentials'>}
+	| MigratorBase & {kind: 'credentials', defaultUrl?: string, tokenOnly?: boolean}
 
 export const MIGRATORS = {
 	todoist: {
@@ -57,6 +61,14 @@ export const MIGRATORS = {
 		name: 'CSV',
 		kind: 'csv',
 		icon: csvIcon as string,
+	},
+	kaneo: {
+		id: 'kaneo',
+		name: 'Kaneo',
+		kind: 'credentials',
+		icon: kaneoIcon as string,
+		defaultUrl: 'https://cloud.kaneo.app',
+		tokenOnly: true,
 	},
 	planka: {
 		id: 'planka',
