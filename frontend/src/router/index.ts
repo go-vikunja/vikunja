@@ -18,6 +18,7 @@ import {useBaseStore} from '@/stores/base'
 import {useConfigStore} from '@/stores/config'
 import {loadUserInfo} from '@/router/loadUserInfo'
 import {canLinkAccounts} from '@/helpers/canLinkAccounts'
+import {guestRedirect} from '@/helpers/capabilities'
 
 import Login from '@/views/user/Login.vue'
 import Register from '@/views/user/Register.vue'
@@ -657,6 +658,11 @@ router.beforeEach(async (to, from) => {
 			return {name: 'not-found'}
 		}
 	}
+	if (authStore.authUser && authStore.info?.is_guest) {
+		const redirect = guestRedirect(authStore.info, to.name, authStore.settings.default_project_id)
+		if (redirect) return redirect
+	}
+
 
 	if (to.meta?.requiresTimeTracking) {
 		const baseStore = useBaseStore()

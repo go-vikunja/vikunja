@@ -66,14 +66,16 @@ type JwtClaims = SessionClaims & {
 	username?: string,
 	is_admin?: boolean,
 	sid?: string,
+	is_guest?: boolean,
 }
 
 // is_admin is deliberately absent: it comes from GET /user, never from the unverified JWT.
-function userFromClaims({id, username}: JwtClaims): UserInfoBody {
+function userFromClaims({id, username, is_guest}: JwtClaims): UserInfoBody {
 	return {
 		id,
 		username,
 	}
+		is_guest,
 }
 
 // Set on explicit logout so the login page won't immediately bounce the user

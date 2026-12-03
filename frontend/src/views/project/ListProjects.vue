@@ -12,8 +12,12 @@
 				{{ $t('project.showArchived') }}
 			</FancyCheckbox>
 
-			<div class="action-buttons">
+			<div
+				v-if="caps.canCreateProjects"
+				class="action-buttons"
+			>
 				<XButton
+					v-if="caps.canUseSavedFilters"
 					:to="{name: 'filters.create'}"
 					icon="filter"
 				>
@@ -48,9 +52,11 @@ import {useStorage} from '@vueuse/core'
 
 import {useProjects} from '@/composables/useProjects'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {useCapabilities} from '@/composables/useCapabilities'
 
 const {t} = useI18n()
 const projectList = useProjects()
+const caps = useCapabilities()
 
 useTitle(() => t('project.title'))
 const showArchived = useStorage('showArchived', false)
