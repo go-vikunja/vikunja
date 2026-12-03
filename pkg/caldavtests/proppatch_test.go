@@ -282,6 +282,16 @@ func TestPropPatchCalendarColor(t *testing.T) {
 		}, statuses)
 	})
 
+	t.Run("a guest with write access may not set the color", func(t *testing.T) {
+		e := setupTestEnv(t)
+		asGuest := map[string]string{"Authorization": basicAuthHeader("guest_accepted", fixturePassword)}
+
+		_, statuses := proppatch(t, e, "/dav/projects/41", proppatchIOSColor, asGuest)
+
+		assert.Equal(t, colorIs(http.StatusForbidden), statuses)
+		assert.Empty(t, storedProject(t, 41).HexColor)
+	})
+
 	t.Run("pseudo calendars have no color to set", func(t *testing.T) {
 		e := setupTestEnv(t)
 		filter := savedFilter(t, &testuser15, "done = false")
