@@ -17,6 +17,7 @@
 package caldav
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
+	"code.vikunja.io/api/pkg/web/handler"
 
 	"xorm.io/xorm"
 )
@@ -121,4 +123,53 @@ func describeUpdated(s *xorm.Session, cal Calendar, a web.Auth, tasksUpdated tim
 		Owner:    owner,
 		ETag:     CalendarETag(cal.Project(), tasksUpdated),
 	}, nil
+}
+
+// CanSetColor answers ErrNotFound when the auth cannot read the calendar.
+func CanSetColor(cal Calendar, a web.Auth) (bool, error) {
+	s := db.NewReadSession()
+	defer s.Close()
+	return canSetColor(s, cal, a)
+}
+
+func canSetColor(s *xorm.Session, cal Calendar, a web.Auth) (bool, error) {
+	if err := checkRead(s, cal, a); err != nil {
+		return false, err
+	}
+	return cal.CanUpdate(s, a)
+}
+
+// SetCalendarColor stores hex as the calendar's colour; empty clears it.
+func SetCalendarColor(ctx context.Context, cal Calendar, a web.Auth, hex string) error {
+	return handler.DoUpdate(ctx, &colorUpdate{
+		cal: cal,
+		hex: hex,
+	}, a)
+}
+
+type colorUpdate struct {
+	*models.Project
+	cal Calendar
+	hex string
+}
+
+func (u *colorUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
+	return canSetColor(s, u.cal, a)
+}
+
+func (u *colorUpdate) Update(s *xorm.Session, a web.Auth) error {
+	project, err := models.GetProjectSimpleByID(s, u.cal.Project().ID)
+	if err != nil {
+		return err
+	}
+	// iOS re-sends the colour on every launch; an update would move the ctag and fire webhooks.
+	if project.HexColor == u.hex {
+		return nil
+	}
+	// ReadOne fills in the favourite state, which Update would otherwise reset.
+	if err := project.ReadOne(s, a); err != nil {
+		return err
+	}
+	project.HexColor = u.hex
+	return project.Update(s, a)
 }
