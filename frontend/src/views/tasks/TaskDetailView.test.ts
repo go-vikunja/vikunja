@@ -25,6 +25,14 @@ vi.mock('vue-i18n', async importOriginal => ({
 }))
 
 vi.mock('@/i18n/lang/en.json', () => ({default: {}}))
+vi.mock('@/components/input/AsyncEditor', () => ({
+	default: {
+		name: 'Editor',
+		props: {modelValue: {type: String, default: ''}},
+		emits: ['update:modelValue', 'save'],
+		template: '<div class="editor-stub" />',
+	},
+}))
 
 import {ApiError} from '@/client/problem'
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -127,6 +135,52 @@ describe('TaskDetailView draft', () => {
 		await flushPromises()
 
 		expect(dueDatePicker(wrapper).props('modelValue')).toEqual(new Date('2024-01-01T10:00:00Z'))
+	})
+
+	function pressCtrlS() {
+		document.body.dispatchEvent(new KeyboardEvent('keydown', {
+			key: 's',
+			code: 'KeyS',
+			ctrlKey: true,
+			bubbles: true,
+		}))
+	}
+
+	async function mountWithDescription(description: string) {
+		sdk.tasksRead.mockImplementation(async ({path}: {path: {task: number}}) => ({
+			data: serverTask(path.task, {description}),
+		}))
+		return mountDetail(1, {stubs: {Description: false}})
+	}
+
+	it('saves the open description on ctrl-s instead of the last stored copy', async () => {
+		message.success.mockClear()
+		sdk.patchTasksRead.mockImplementation(async () => ({data: serverTask(1, {description: '<p>New</p>'})}))
+		const wrapper = await mountWithDescription('<p>Old</p>')
+		await wrapper.findComponent({name: 'Editor'}).vm.$emit('update:modelValue', '<p>New</p>')
+
+		pressCtrlS()
+		await flushPromises()
+
+		const bodies = sdk.patchTasksRead.mock.calls.map(call => call[0]!.body)
+		expect(bodies).toEqual(expect.arrayContaining([
+			expect.arrayContaining([{op: 'add', path: '/description', value: '<p>New</p>'}]),
+		]))
+		expect(JSON.stringify(bodies)).not.toContain('<p>Old</p>')
+		expect(message.success).toHaveBeenCalled()
+	})
+
+	it('does not write an open description when saving another field', async () => {
+		sdk.patchTasksRead.mockImplementation(async () => ({data: serverTask(1, {description: '<p>Old</p>', percent_done: 0.9})}))
+		const wrapper = await mountWithDescription('<p>Old</p>')
+		await wrapper.findComponent({name: 'Editor'}).vm.$emit('update:modelValue', '<p>New</p>')
+
+		wrapper.findComponent(PercentDoneSelect).vm.$emit('update:modelValue', 0.9)
+		await flushPromises()
+
+		const body = sdk.patchTasksRead.mock.calls[0]![0].body
+		expect(body).not.toContainEqual(expect.objectContaining({path: '/description'}))
+		expect(body).toContainEqual({op: 'add', path: '/percent_done', value: 0.9})
 	})
 
 	it('reseeds the draft from the response of a save', async () => {
