@@ -49,6 +49,7 @@ type Calendar interface {
 }
 
 // LoadCalendar does not check permissions; callers must ask CanRead.
+// Missing answers ErrNotFound like unreadable, so responses cannot tell them apart.
 func LoadCalendar(id int64) (Calendar, error) {
 	s := db.NewReadSession()
 	defer s.Close()
@@ -60,6 +61,9 @@ func LoadCalendar(id int64) (Calendar, error) {
 
 	if filterID := models.GetSavedFilterIDFromProjectID(id); filterID > 0 {
 		filter, err := models.GetSavedFilterSimpleByID(s, filterID)
+		if models.IsErrSavedFilterDoesNotExist(err) {
+			return nil, ErrNotFound
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -67,6 +71,9 @@ func LoadCalendar(id int64) (Calendar, error) {
 	}
 
 	project, err := models.GetProjectSimpleByID(s, id)
+	if models.IsErrProjectDoesNotExist(err) {
+		return nil, ErrNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
