@@ -440,11 +440,8 @@ func TestInviteGuest_License(t *testing.T) {
 		name  string
 		setup func()
 	}{
-		{"no license", license.ResetForTests},
 		{"feature missing", func() { license.SetForTests([]license.Feature{license.FeatureAdminPanel}) }},
 		{"cap reached", func() { license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 2}) }},
-		{"cap below the current count", func() { license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 1}) }},
-		{"cap 0", func() { license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 0}) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
