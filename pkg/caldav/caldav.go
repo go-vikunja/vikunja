@@ -26,6 +26,8 @@ import (
 	"code.vikunja.io/api/pkg/richtext"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/utils"
+
+	"github.com/asaskevich/govalidator"
 )
 
 // DateFormat is the caldav date format
@@ -174,6 +176,15 @@ func AppleColor(color string) string {
 	}
 
 	return "#" + color + "FF"
+}
+
+// ParseAppleColor reads #RRGGBB or #RRGGBBAA as six hex digits.
+func ParseAppleColor(value string) (hex string, ok bool) {
+	hex = strings.TrimPrefix(strings.TrimSpace(value), "#")
+	if (len(hex) != 6 && len(hex) != 8) || !govalidator.IsHexadecimal(hex) {
+		return "", false
+	}
+	return hex[:6], true
 }
 
 func getCaldavColor(color string) (caldavcolor string) {
