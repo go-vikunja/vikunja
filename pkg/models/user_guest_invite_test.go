@@ -359,20 +359,20 @@ func TestAcceptGuestInvite(t *testing.T) {
 	})
 	t.Run("expires after 7 days", func(t *testing.T) {
 		s, token := invite(t)
-		_, err := s.Exec("UPDATE user_tokens SET created = ? WHERE kind = ?", time.Now().Add(-8*24*time.Hour), user.TokenGuestInvite)
+		_, err := s.Where("kind = ?", user.TokenGuestInvite).Cols("created").Update(&user.Token{Created: time.Now().Add(-8 * 24 * time.Hour)})
 		require.NoError(t, err)
 		_, err = AcceptGuestInvite(s, token, "Jane", "supersecret")
 		assert.True(t, user.IsErrInvalidGuestInviteToken(err))
 	})
 	t.Run("the cleanup cron sweeps expired invite tokens only", func(t *testing.T) {
 		s, _ := invite(t)
-		_, err := s.Exec("UPDATE user_tokens SET created = ? WHERE kind = ?", time.Now().Add(-3*24*time.Hour), user.TokenGuestInvite)
+		_, err := s.Where("kind = ?", user.TokenGuestInvite).Cols("created").Update(&user.Token{Created: time.Now().Add(-3 * 24 * time.Hour)})
 		require.NoError(t, err)
 		_, err = user.CleanupOldTokens(s)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), countInviteTokens(t, s), "3 days is inside the 7 day lifetime")
 
-		_, err = s.Exec("UPDATE user_tokens SET created = ? WHERE kind = ?", time.Now().Add(-8*24*time.Hour), user.TokenGuestInvite)
+		_, err = s.Where("kind = ?", user.TokenGuestInvite).Cols("created").Update(&user.Token{Created: time.Now().Add(-8 * 24 * time.Hour)})
 		require.NoError(t, err)
 		_, err = user.CleanupOldTokens(s)
 		require.NoError(t, err)
