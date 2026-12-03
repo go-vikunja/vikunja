@@ -4,6 +4,7 @@ import {
 	patchTasksRead,
 	tasksDelete,
 	tasksBulkCreate,
+	tasksBulkUpdate,
 	tasksDuplicate,
 	tasksMarkRead,
 	taskAssigneesCreate,
@@ -223,6 +224,36 @@ export function bulkCreateTasksMutationOptions() {
 	})
 }
 
+export type BulkTaskField = keyof TaskWritable | 'assignees'
+export type BulkTaskValues = TaskWritable & {assignees?: User[]}
+export type BulkUpdateTasksInput = {
+	taskIds: number[]
+	fields: [BulkTaskField, ...BulkTaskField[]]
+	values: BulkTaskValues
+}
+
+export function bulkUpdateTasksMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({taskIds, fields, values}: BulkUpdateTasksInput): Promise<Task[]> => {
+			const {assignees} = values
+			const body = {
+				task_ids: taskIds,
+				fields,
+				values: {...taskWriteBody(values), ...(assignees && {assignees})},
+			}
+			return (await tasksBulkUpdate({body})).data.tasks ?? []
+		},
+		onSuccess: (tasks, _input, client) => tasks.forEach(task => {
+			replaceTaskEverywhere(client, task)
+			reconcileDoneBuckets(client, normalizeTask(task))
+		}),
+		onSettled: async ({taskIds}, client) => {
+			await invalidateTaskMembership(client, undefined, 'active')
+			await Promise.all(taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})))
+		},
+	})
+}
+
 export function duplicateTaskMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (id: number) => (await tasksDuplicate({path: {task: id}})).data.duplicated_task!,
@@ -439,6 +470,10 @@ export function useDeleteTaskMutation() {
 
 export function useBulkCreateTasksMutation() {
 	return useMutation(bulkCreateTasksMutationOptions())
+}
+
+export function useBulkUpdateTasksMutation() {
+	return useMutation(bulkUpdateTasksMutationOptions())
 }
 
 export function useDuplicateTaskMutation() {
