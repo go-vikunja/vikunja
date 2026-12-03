@@ -45,7 +45,7 @@
 			</template>
 		</FormField>
 
-		<FormField :label="$t('project.share.guest.permission')">
+		<FormField :label="$t('project.share.permission.title')">
 			<template #default="{id}">
 				<FormSelect
 					:id="id"
