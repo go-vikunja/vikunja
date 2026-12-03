@@ -256,6 +256,17 @@ func TestAPIToken_GetTokenFromTokenString(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, HashAPIToken(token9), stored.TokenSha256)
 	})
+	t.Run("late backfill preserves a replacement hash", func(t *testing.T) {
+		s := db.NewAutocommitSession()
+		defer s.Close()
+		db.LoadAndAssertFixtures(t)
+		t.Cleanup(func() { require.NoError(t, db.LoadFixtures()) })
+
+		backfillTokenSha256(1, HashAPIToken("older secret"))
+		stored, err := GetAPITokenByID(s, 1)
+		require.NoError(t, err)
+		assert.Equal(t, HashAPIToken(token1), stored.TokenSha256)
+	})
 	t.Run("backfilled token skips pbkdf2", func(t *testing.T) {
 		s := db.NewAutocommitSession()
 		defer s.Close()

@@ -40,13 +40,13 @@ in {
     python3Packages.pip
     python3Packages.fonttools
     python3Packages.brotli
-    nodejs
+    nodejs_26
   ];
   
   languages = {
     javascript = {
       enable = true;
-      package = pkgs-unstable.nodejs-slim;
+      package = pkgs-unstable.nodejs-slim_26;
       pnpm = {
         enable = true;
         package = pkgs-unstable.pnpm;

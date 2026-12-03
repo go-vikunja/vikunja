@@ -57,3 +57,7 @@ func (t *APIToken) CanCreate(_ *xorm.Session, a web.Auth) (bool, error) {
 	}
 	return true, nil
 }
+
+func (r *APITokenRotation) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
+	return r.CanDelete(s, a)
+}

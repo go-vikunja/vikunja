@@ -18,11 +18,7 @@ export function createBucketMutationOptions() {
 			const created = normalizeBucket(bucket)
 			client.setQueriesData<BoardData>(
 				{queryKey: kanbanKeys.view(project, view)},
-				current => current ? {
-					...current,
-					buckets: [...current.buckets, created],
-					pages: {...current.pages, [created.id]: 1},
-				} : current,
+				current => current ? {...current, buckets: [...current.buckets, created]} : current,
 			)
 		},
 		onSettled: ({project, view}, client) => Promise.all([
@@ -75,11 +71,7 @@ export function deleteBucketMutationOptions(successMessage?: string) {
 		},
 		onSuccess: (_data, {project, view, bucket}, client) => client.setQueriesData<BoardData>(
 			{queryKey: kanbanKeys.view(project, view)},
-			current => {
-				if (!current) return current
-				const {[bucket]: _page, ...pages} = current.pages
-				return {...current, buckets: current.buckets.filter(item => item.id !== bucket), pages}
-			},
+			current => current ? {...current, buckets: current.buckets.filter(item => item.id !== bucket)} : current,
 		),
 		onSettled: async ({project, view}, client) => {
 			await Promise.all([
@@ -113,24 +105,21 @@ export function loadBucketPageMutationOptions() {
 				filter: `${params.filter ? `(${params.filter}) && ` : ''}bucket_id = ${bucket}`,
 			},
 		})).data,
-		onSuccess: (data, {project, view, params, bucket, page}, client) => client.setQueryData<BoardData>(
+		onSuccess: (data, {project, view, params, bucket}, client) => client.setQueryData<BoardData>(
 			kanbanKeys.board(project, view, params),
 			current => {
-				if (!current || (current.pages[bucket] ?? 1) !== page - 1) return current
+				const target = current?.buckets.find(item => item.id === bucket)
+				if (!current || !target) return current
+				// Pages overlap with loaded tasks after moves, so only the unseen ones are appended.
+				const added = (data.items ?? [])
+					.map(normalizeTask)
+					.filter(task => !target.tasks.some(old => old.id === task.id))
+				if (added.length === 0) return current
 				return {
 					...current,
-					buckets: current.buckets.map(item => item.id === bucket
-						? {
-							...item,
-							tasks: [
-								...item.tasks,
-								...(data.items ?? [])
-									.map(normalizeTask)
-									.filter(task => !item.tasks.some(old => old.id === task.id)),
-							],
-						}
+					buckets: current.buckets.map(item => item === target
+						? {...item, tasks: [...item.tasks, ...added]}
 						: item),
-					pages: {...current.pages, [bucket]: page},
 				}
 			},
 		),

@@ -59,21 +59,23 @@
 								<slot name="text" />
 							</div>
 							<div class="actions">
-								<XButton
-									variant="tertiary"
-									class="has-text-danger"
-									@click="$emit('close')"
-								>
-									{{ $t('misc.cancel') }}
-								</XButton>
-								<XButton
-									v-cy="'modalPrimary'"
-									variant="primary"
-									:shadow="false"
-									@click="$emit('submit')"
-								>
-									{{ $t('misc.doit') }}
-								</XButton>
+								<slot name="actions">
+									<XButton
+										variant="tertiary"
+										class="has-text-danger"
+										@click="$emit('close')"
+									>
+										{{ $t('misc.cancel') }}
+									</XButton>
+									<XButton
+										v-cy="'modalPrimary'"
+										variant="primary"
+										:shadow="false"
+										@click="$emit('submit')"
+									>
+										{{ $t('misc.doit') }}
+									</XButton>
+								</slot>
 							</div>
 						</slot>
 					</div>

@@ -150,15 +150,12 @@ it('patches the restored card into scrolled boards and refetches only filter boa
 			count: 30,
 			tasks: [{id: 1}],
 		})],
-		pages: {3: 1},
 	})
 	const readFilterBoard = vi.fn().mockResolvedValue({
 		buckets: [],
-		pages: {},
 	})
 	const readOtherBoard = vi.fn().mockResolvedValue({
 		buckets: [],
-		pages: {},
 	})
 	const observers = [
 		new QueryObserver(client, {
@@ -179,10 +176,6 @@ it('patches the restored card into scrolled boards and refetches only filter boa
 		expect(readFilterBoard).toHaveBeenCalledTimes(1)
 		expect(readOtherBoard).toHaveBeenCalledTimes(1)
 		expect(client.getQueryData(kanbanKeys.board(5, 6))).toBeDefined()
-	})
-	client.setQueryData<BoardData>(kanbanKeys.board(5, 6), current => current && {
-		...current,
-		pages: {3: 2},
 	})
 	sdk.tasksRestore.mockResolvedValue({
 		data: {
@@ -208,7 +201,6 @@ it('patches the restored card into scrolled boards and refetches only filter boa
 		1,
 	])
 	expect(board.buckets[0].count).toBe(31)
-	expect(board.pages).toEqual({3: 2})
 	expect(readBoard).toHaveBeenCalledTimes(1)
 	expect(readFilterBoard).toHaveBeenCalledTimes(2)
 	expect(readOtherBoard).toHaveBeenCalledTimes(1)
@@ -233,7 +225,6 @@ it('patches the restored card with the full task detail', async () => {
 				position: 400,
 			}],
 		})],
-		pages: {3: 1},
 	})
 	sdk.tasksRestore.mockResolvedValue({
 		data: {
