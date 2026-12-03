@@ -434,7 +434,11 @@ func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions) (bui
 		}
 	}
 
-	if searchCond := buildParentSearchCondition(opts.search); searchCond != nil {
+	target, err := d.searchTarget(opts.search)
+	if err != nil {
+		return nil, err
+	}
+	if searchCond := buildParentSearchCondition(opts.search, target); searchCond != nil {
 		predicates = append(predicates, searchCond)
 	}
 
@@ -495,18 +499,35 @@ func (d *dbTaskSearcher) fetchAccessibleSubtasks(rootIDs []int64) ([]*Task, erro
 // buildParentSearchCondition mirrors the main query's search onto the parent_tasks
 // alias so an active search decides root membership the same way it decides the
 // result set. No boosts: they only affect scoring, membership is identical without them.
-func buildParentSearchCondition(search string) builder.Cond {
+func buildParentSearchCondition(search string, target taskSearchTarget) builder.Cond {
 	if search == "" {
 		return nil
 	}
 	cond := db.MultiFieldSearchWithTableAlias([]string{"title", "description"}, search, "parent_tasks")
-	if searchIndex := getTaskIndexFromSearchString(search); searchIndex > 0 {
-		cond = builder.Or(cond, builder.Eq{"parent_tasks.`index`": searchIndex})
-	}
-	if searchID := getTaskIDFromSearchString(search); searchID > 0 {
-		cond = builder.Or(cond, builder.Eq{"parent_tasks.id": searchID})
+	if exact := target.cond("parent_tasks"); exact != nil {
+		cond = builder.Or(cond, exact)
 	}
 	return cond
+}
+
+// searchTarget resolves the project identifier through the caller's accessible
+// projects, so an exact rank never has to bind user input outside the where clause.
+func (d *dbTaskSearcher) searchTarget(search string) (taskSearchTarget, error) {
+	target := parseTaskSearchTarget(search)
+	if target.identifier == "" {
+		return target, nil
+	}
+
+	accessible, err := accessibleProjectIDsCond(d.s, d.a, "projects.id")
+	if err != nil {
+		return target, err
+	}
+	err = d.s.
+		Table("projects").
+		Cols("id").
+		Where(builder.And(builder.Eq{"projects.identifier": target.identifier}, accessible)).
+		Find(&target.identifierProjectIDs)
+	return target, err
 }
 
 // lastUpdated is a top-1, not max(): xorm cannot read an aggregated datetime on every database.
@@ -583,8 +604,11 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	// Then return all tasks for that projects
 	var where builder.Cond
 
-	searchIndex := getTaskIndexFromSearchString(opts.search)
-	searchID := getTaskIDFromSearchString(opts.search)
+	target, err := d.searchTarget(opts.search)
+	if err != nil {
+		return nil, err
+	}
+	exactCond := target.cond("tasks")
 	if opts.search != "" {
 		// With the fuzzy cast the relevance score is a constant sum, not BM25: each
 		// query word matching a field adds 1.0 (exact/prefix) or 0.5 (one edit away),
@@ -593,12 +617,8 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		// the boost only decides between tasks matching the same number of words.
 		where = db.MultiFieldSearchWithBoosts([]string{"title", "description"}, []float64{1.5, 1}, opts.search, "tasks")
 
-		if searchIndex > 0 {
-			where = builder.Or(where, builder.Eq{"tasks.`index`": searchIndex})
-		}
-
-		if searchID > 0 {
-			where = builder.Or(where, builder.Eq{"tasks.id": searchID})
+		if exactCond != nil {
+			where = builder.Or(where, exactCond)
 		}
 	}
 
@@ -611,14 +631,13 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	// sorts by relevance — order by that score so tasks matching all query words
 	// rank above tasks matching only some.
 	//
-	// Limited to pure-text searches: numeric searches add an `OR index = N` or
-	// `OR id = N` branch, which pdb.score rejects as an unsupported query shape.
+	// Limited to pure-text searches: exact-target searches (number, identifier,
+	// task URL) add an `OR index = N` or `OR id = N` branch, which pdb.score rejects as an unsupported query shape.
 	// pdb.score is also invalid SQL on sqlite/mysql/plain postgres, hence the
 	// ParadeDBAvailable() gate.
 	wantsRelevanceRanking := db.ParadeDBAvailable() &&
 		opts.search != "" &&
-		searchIndex == 0 &&
-		searchID == 0 &&
+		target.isZero() &&
 		(!opts.userProvidedSort || relevanceSortRequested)
 
 	var projectIDCond builder.Cond
