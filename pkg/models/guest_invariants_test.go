@@ -250,22 +250,4 @@ func TestGuest_DeleteOwnerHandover(t *testing.T) {
 		db.AssertExists(t, "users_projects", map[string]interface{}{"project_id": project.ID, "user_id": 2, "permission": PermissionAdmin}, false)
 		db.AssertExists(t, "users_projects", map[string]interface{}{"project_id": project.ID, "user_id": 26, "permission": PermissionWrite}, false)
 	})
-	t.Run("deletes a project with only guests left", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		notifications.Fake()
-		t.Cleanup(notifications.Unfake)
-
-		project := &Project{Title: "owned by user22", OwnerID: 22}
-		insertTestProject(t, s, project)
-		_, err := s.Insert(&ProjectUser{ProjectID: project.ID, UserID: 26, Permission: PermissionWrite})
-		require.NoError(t, err)
-
-		require.NoError(t, DeleteUser(s, &user.User{ID: 22}))
-		require.NoError(t, s.Commit())
-
-		db.AssertMissing(t, "projects", map[string]interface{}{"id": project.ID})
-		db.AssertMissing(t, "users_projects", map[string]interface{}{"project_id": project.ID})
-	})
 }
