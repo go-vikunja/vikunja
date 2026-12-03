@@ -1,0 +1,96 @@
+{
+  "data": {
+    "id": "xz6hsk1elcl96gib5hwiv4xg",
+    "name": "Archive",
+    "slug": "ARC",
+    "icon": "Layout",
+    "description": null,
+    "descriptionDeferred": false,
+    "isPublic": false,
+    "includeSubtasks": true,
+    "workspaceId": "b2D7jgtPdgvTtJVUOM6LWVwW9Rodi7DF",
+    "backgroundVersion": null,
+    "columns": [
+      {
+        "id": "to-do",
+        "slug": "to-do",
+        "name": "To Do",
+        "position": 0,
+        "icon": null,
+        "isFinal": false,
+        "tasks": []
+      },
+      {
+        "id": "in-progress",
+        "slug": "in-progress",
+        "name": "In Progress",
+        "position": 1,
+        "icon": null,
+        "isFinal": false,
+        "tasks": []
+      },
+      {
+        "id": "in-review",
+        "slug": "in-review",
+        "name": "In Review",
+        "position": 2,
+        "icon": null,
+        "isFinal": false,
+        "tasks": []
+      },
+      {
+        "id": "done",
+        "slug": "done",
+        "name": "Done",
+        "position": 3,
+        "icon": null,
+        "isFinal": true,
+        "tasks": [
+          {
+            "id": "hytrdocqca1cpaszpwqhbqq3",
+            "isSubtask": false,
+            "title": "Previous launch",
+            "number": 1,
+            "description": "",
+            "descriptionDeferred": false,
+            "status": "done",
+            "priority": "low",
+            "startDate": null,
+            "dueDate": null,
+            "recurrence": null,
+            "position": 1,
+            "createdAt": "2026-12-01T08:50:56.295Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "xz6hsk1elcl96gib5hwiv4xg",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [
+              {
+                "id": "p57scx89025ewlansodx2rsr",
+                "name": "bug",
+                "color": "#ff0000"
+              }
+            ],
+            "externalLinks": []
+          }
+        ]
+      }
+    ],
+    "archivedTasks": [],
+    "plannedTasks": []
+  },
+  "pagination": {
+    "total": 1,
+    "page": 1,
+    "pageSize": 6,
+    "totalPages": 1,
+    "relatedPage": 1,
+    "relatedPageSize": 100,
+    "relatedTotalPages": 1
+  }
+}
