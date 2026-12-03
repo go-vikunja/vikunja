@@ -46,12 +46,9 @@ export function getCapabilities(user: CapabilityUser) {
 		canUseSavedFilters: regular,
 		canUseWebhooks: regular,
 		canMigrate: regular,
-		canUseBots: regular,
-		canUseMcp: regular,
 		canUseFeeds: regular,
 		canTrackTime: regular,
 		canEditBuckets: regular,
-		canListProjectMembers: regular,
 		canUseTrash: regular,
 	}
 }
