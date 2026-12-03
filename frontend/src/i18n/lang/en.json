@@ -1759,6 +1759,7 @@
     "14018": "The import contains more items than the configured maximum.",
     "14019": "The migration state is invalid or expired. Please start the migration again.",
     "14020": "A project in the import has more views than allowed.",
+    "14021": "The import exceeded its resource budget.",
     "14041": "Column {column} is mapped more than once. Map each column to one attribute only.",
     "14042": "Row {row} of the CSV file has more than {max} labels.",
     "14201": "Planka rejected the provided credentials. Check the URL and the API key or username and password.",

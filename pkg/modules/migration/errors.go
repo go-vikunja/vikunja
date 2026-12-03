@@ -164,6 +164,24 @@ func (err *ErrImportItemLimitExceeded) HTTPError() web.HTTPError {
 	}
 }
 
+type ErrImportBudgetExceeded struct {
+	Exceeded string
+}
+
+func (err *ErrImportBudgetExceeded) Error() string {
+	return "The import exceeded its resource budget: " + err.Exceeded
+}
+
+const ErrCodeImportBudgetExceeded = 14021
+
+func (err *ErrImportBudgetExceeded) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeImportBudgetExceeded,
+		Message:  "The import exceeded its resource budget.",
+	}
+}
+
 type ErrImportTooManyViews struct {
 	MaxViews int64
 }
