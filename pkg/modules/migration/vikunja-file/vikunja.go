@@ -44,7 +44,6 @@ import (
 
 	"github.com/c2h5oh/datasize"
 	"github.com/hashicorp/go-version"
-	"xorm.io/builder"
 )
 
 const logPrefix = "[Vikunja File Import] "
@@ -130,14 +129,6 @@ func vikunjaFileMaxSize() (int64, error) {
 	var size datasize.ByteSize
 	if err := size.UnmarshalText([]byte(config.MigrationVikunjaFileMaxSize.GetString())); err != nil {
 		return 0, fmt.Errorf("could not parse migration.vikunjafile.maxsize: %w", err)
-	}
-	return int64(size.Bytes()), nil //nolint:gosec // config value is bounded in practice
-}
-
-func vikunjaFileMaxUserStorage() (int64, error) {
-	var size datasize.ByteSize
-	if err := size.UnmarshalText([]byte(config.MigrationVikunjaFileMaxUserStorage.GetString())); err != nil {
-		return 0, fmt.Errorf("could not parse migration.vikunjafile.maxuserstorage: %w", err)
 	}
 	return int64(size.Bytes()), nil //nolint:gosec // config value is bounded in practice
 }
@@ -395,24 +386,11 @@ func (v *FileMigrator) Migrate(user *user.User, file io.ReaderAt, size int64) er
 	}
 	dataFile, filterFile, versionFile, storedFiles, maxSize := a.data, a.filters, a.version, a.storedFiles, a.maxSize
 
-	maxUserStorage, err := vikunjaFileMaxUserStorage()
+	remainingStorage, err := migration.RemainingUserStorage(user)
 	if err != nil {
 		return err
 	}
-	qs := db.NewSession()
-	var existingStorage int64
-	_, err = qs.
-		Table("files").
-		Select("COALESCE(SUM(size), 0)").
-		Where("created_by_id = ?", user.ID).
-		// Uploads waiting for their import job are not the user's data, including this import's own.
-		And(builder.NotIn("id", builder.Select("upload_file_id").From((&migration.Status{}).TableName()).Where(builder.NotNull{"upload_file_id"}))).
-		Get(&existingStorage)
-	_ = qs.Close()
-	if err != nil {
-		return fmt.Errorf("could not check the storage quota: %w", err)
-	}
-	if existingStorage > maxUserStorage {
+	if remainingStorage < 0 {
 		return &ErrVikunjaFileImportTooLarge{Reason: "it would exceed the import storage quota of migration.vikunjafile.maxuserstorage"}
 	}
 
@@ -495,7 +473,7 @@ func (v *FileMigrator) Migrate(user *user.User, file io.ReaderAt, size int64) er
 		attachments: map[*models.TaskAttachment]*zip.File{},
 		backgrounds: map[*models.ProjectWithTasksAndBuckets]*zip.File{},
 		budget:      budget,
-		storage:     &storageBudget{remaining: maxUserStorage - existingStorage},
+		storage:     &storageBudget{remaining: remainingStorage},
 	}
 	for _, p := range projects {
 		err = addDetailsToProjectAndChildren(p, storedFiles, provider)
