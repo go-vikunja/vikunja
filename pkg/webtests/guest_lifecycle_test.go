@@ -52,7 +52,7 @@ func TestGuestLoginCarriesTheClaim(t *testing.T) {
 func TestGuestUnboundCannotAuthenticate(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
-	license.SetGuestsForTests(license.MaxGuests{})
+	license.SetGuestsForTests(nil)
 	t.Cleanup(license.ResetForTests)
 
 	guest := guestFixtureUser(t, guestWriteUserID)

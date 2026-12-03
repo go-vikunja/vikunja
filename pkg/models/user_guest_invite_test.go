@@ -41,7 +41,7 @@ func guestInviteEnv(t *testing.T) (*xorm.Session, *user.User) {
 	oldMailer := config.MailerEnabled.GetBool()
 	config.MailerEnabled.Set(true)
 	t.Cleanup(func() { config.MailerEnabled.Set(oldMailer) })
-	license.SetGuestsForTests(license.MaxGuests{})
+	license.SetGuestsForTests(nil)
 	t.Cleanup(license.ResetForTests)
 	notifications.Fake()
 	t.Cleanup(notifications.Unfake)
@@ -231,7 +231,7 @@ func TestInviteGuest_Outcomes(t *testing.T) {
 	t.Run("5 needs a slot", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
 		// Fixtures hold two guests which count: 26 and 27.
-		license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 2})
+		license.SetGuestsForTests(Ptr(int64(2)))
 		_, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "guest_disabled@example.com"})
 		require.Error(t, err)
 		assert.True(t, IsErrGuestCapReached(err))
@@ -440,7 +440,7 @@ func TestInviteGuest_License(t *testing.T) {
 		setup func()
 	}{
 		{"feature missing", func() { license.SetForTests([]license.Feature{license.FeatureAdminPanel}) }},
-		{"cap reached", func() { license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 2}) }},
+		{"cap reached", func() { license.SetGuestsForTests(Ptr(int64(2))) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

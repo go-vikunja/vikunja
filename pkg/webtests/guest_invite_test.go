@@ -42,7 +42,7 @@ func guestInviteSetup(t *testing.T) (*echo.Echo, string) {
 	oldMailer := config.MailerEnabled.GetBool()
 	config.MailerEnabled.Set(true)
 	t.Cleanup(func() { config.MailerEnabled.Set(oldMailer) })
-	license.SetGuestsForTests(license.MaxGuests{})
+	license.SetGuestsForTests(nil)
 	t.Cleanup(license.ResetForTests)
 	notifications.Fake()
 	t.Cleanup(notifications.Unfake)
@@ -174,7 +174,7 @@ func TestGuestInviteErrors(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	})
 	t.Run("cap reached", func(t *testing.T) {
-		license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 2})
+		license.SetGuestsForTests(models.Ptr(int64(2)))
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/41/guests", `{"email":"new@example.com"}`, adminToken, "")
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.Equal(t, models.ErrCodeGuestCapReached, errorCode(t, rec.Body.Bytes()))
@@ -208,7 +208,7 @@ func TestGuestRoutesNeedTheLicenseInTheTokenUI(t *testing.T) {
 	}
 	license.ResetForTests()
 	assert.False(t, has())
-	license.SetGuestsForTests(license.MaxGuests{})
+	license.SetGuestsForTests(nil)
 	t.Cleanup(license.ResetForTests)
 	assert.True(t, has())
 }

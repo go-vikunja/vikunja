@@ -213,12 +213,12 @@ func TestSetUserStatusAsAdmin_Guests(t *testing.T) {
 		require.NoError(t, err)
 
 		// 27 is the only other guest holding a slot.
-		license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 1})
+		license.SetGuestsForTests(Ptr(int64(1)))
 		_, err = SetUserStatusAsAdmin(s, admin, 26, user.StatusActive)
 		require.Error(t, err)
 		assert.True(t, IsErrGuestCapReached(err))
 
-		license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 2})
+		license.SetGuestsForTests(Ptr(int64(2)))
 		_, err = SetUserStatusAsAdmin(s, admin, 26, user.StatusActive)
 		require.NoError(t, err)
 		assert.Equal(t, user.StatusActive, loadUserRow(t, s, "guest_accepted").Status)
@@ -318,14 +318,14 @@ func TestBuildOverview_Guests(t *testing.T) {
 		o, err := BuildOverview(s)
 		require.NoError(t, err)
 		assert.EqualValues(t, 2, o.Guests.Count)
-		assert.False(t, o.Guests.MaxGuests.Capped)
+		assert.Nil(t, o.Guests.MaxGuests)
 		assert.Equal(t, total-3, o.Users)
 	})
 	t.Run("capped", func(t *testing.T) {
-		license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 5})
+		license.SetGuestsForTests(Ptr(int64(5)))
 		o, err := BuildOverview(s)
 		require.NoError(t, err)
-		assert.Equal(t, license.MaxGuests{Capped: true, Cap: 5}, o.Guests.MaxGuests)
+		assert.Equal(t, Ptr(int64(5)), o.Guests.MaxGuests)
 	})
 }
 

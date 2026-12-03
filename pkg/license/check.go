@@ -76,7 +76,7 @@ type Response struct {
 	Message   string    `json:"message,omitempty"`
 	Features  []Feature `json:"features"`
 	MaxUsers  int64     `json:"max_users"`
-	MaxGuests MaxGuests `json:"max_guests"`
+	MaxGuests *int64    `json:"max_guests"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
