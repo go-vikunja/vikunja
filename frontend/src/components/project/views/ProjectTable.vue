@@ -522,9 +522,17 @@ const taskDetailRoutes = computed(() => Object.fromEntries(
 
 <style lang="scss" scoped>
 .table {
+	// Bulma's solid primary row would differ from the list view's selection tint.
+	--table-row-active-background-color: hsla(var(--primary-hsl), .15);
+	--table-row-active-color: var(--text);
+
 	background: transparent;
 	overflow-x: auto;
 	overflow-y: hidden;
+
+	tr.is-selected td {
+		border-color: var(--border);
+	}
 
 	th {
 		white-space: nowrap;
