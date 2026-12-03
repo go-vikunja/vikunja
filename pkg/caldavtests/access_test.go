@@ -92,6 +92,11 @@ func assertAccess(t *testing.T, e *echo.Echo, username, project, taskUID, ownerU
 		"Depth":         "0",
 	})
 	assert.Equal(t, want.propfind, propfind.Code, "PROPFIND %s", collection)
+	propfind = caldavRequest(t, e, "PROPFIND", task, PropfindResourceProperties, map[string]string{
+		"Authorization": auth,
+		"Depth":         "0",
+	})
+	assert.Equal(t, want.propfind, propfind.Code, "PROPFIND %s", task)
 
 	for _, method := range []string{
 		http.MethodGet,
@@ -369,7 +374,10 @@ func TestMalformedTaskURLs(t *testing.T) {
 				assert.Equal(t, http.StatusNotFound, rec.Code, "%s. Body:\n%s", method, rec.Body.String())
 			}
 
-			rec := caldavPUT(t, e, path, NewVTodo("uid-caldav-test", "Overwritten").Build())
+			rec := caldavPROPFIND(t, e, path, "0", PropfindResourceProperties)
+			assert.Equal(t, http.StatusNotFound, rec.Code, "PROPFIND. Body:\n%s", rec.Body.String())
+
+			rec = caldavPUT(t, e, path, NewVTodo("uid-caldav-test", "Overwritten").Build())
 			assert.Equal(t, http.StatusNotFound, rec.Code, "PUT. Body:\n%s", rec.Body.String())
 		})
 	}
@@ -398,6 +406,10 @@ func TestSameUIDInAnotherProject(t *testing.T) {
 	rec := caldavGET(t, e, duplicate)
 	require.Equal(t, http.StatusOK, rec.Code, "Body:\n%s", rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "SUMMARY:Duplicate UID task")
+
+	rec = caldavPROPFIND(t, e, duplicate, "0", PropfindDiscoveryProps)
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	assertDAVResponses(t, rec, []expectedDAVResponse{expectTask(duplicate, "Duplicate UID task")})
 
 	rec = caldavPUT(t, e, duplicate, NewVTodo("uid-caldav-test", "Duplicate updated").Build())
 	require.Equal(t, http.StatusNoContent, rec.Code, "Body:\n%s", rec.Body.String())
@@ -521,6 +533,7 @@ func TestAccessPerMethodFavorites(t *testing.T) {
 		e := setupTestEnv(t)
 
 		assert.Equal(t, http.StatusNotFound, caldavGET(t, e, task).Code)
+		assert.Equal(t, http.StatusNotFound, caldavPROPFIND(t, e, task, "0", PropfindResourceProperties).Code)
 		assert.Equal(t, http.StatusNotFound, caldavRequest(t, e, http.MethodPut, task, NewVTodo("uid-caldav-test", "Via favorites").Build(), putHeaders).Code)
 		assert.Equal(t, http.StatusNotFound, caldavDELETE(t, e, task).Code)
 		assert.NotContains(t, caldavGET(t, e, taskHref).Body.String(), "Via favorites")
@@ -600,6 +613,7 @@ func TestAccessPerMethodSavedFilter(t *testing.T) {
 		task := filter + "/uid-caldav-test.ics"
 
 		assert.Equal(t, http.StatusNotFound, caldavGET(t, e, task).Code)
+		assert.Equal(t, http.StatusNotFound, caldavPROPFIND(t, e, task, "0", PropfindResourceProperties).Code)
 		assert.Equal(t, http.StatusNotFound, caldavRequest(t, e, http.MethodPut, task, NewVTodo("uid-caldav-test", "Via filter").Build(), putHeaders).Code)
 		assert.Equal(t, http.StatusNotFound, caldavDELETE(t, e, task).Code)
 		multiget := parseDAVResponses(t, caldavREPORT(t, e, filter, ReportCalendarMultiget(task)))
@@ -615,6 +629,15 @@ func TestAccessPerMethodSavedFilter(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, caldavRequest(t, e, http.MethodOptions, filter, "", user1).Code)
 		assert.Equal(t, http.StatusNotFound, caldavRequest(t, e, http.MethodGet, filter+"/uid-caldav-test.ics", "", user1).Code)
+
+		rec := caldavRequest(t, e, "PROPFIND", filter, PropfindResourceProperties, map[string]string{
+			"Authorization": user1["Authorization"],
+			"Depth":         "1",
+		})
+		require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+		for _, r := range parseDAVResponses(t, rec) {
+			assert.NotEqual(t, filter+"/uid-caldav-test.ics", r.Href)
+		}
 	})
 
 	t.Run("a task in an archived project", func(t *testing.T) {
@@ -662,15 +685,28 @@ func (errReader) Read([]byte) (int, error) { return 0, errors.New("the body must
 // A bad body must not tell an unreadable target from a missing one, and neither reads it.
 func TestDecidesAccessBeforeReadingTheBody(t *testing.T) {
 	methods := []struct {
-		method   string
-		body     string
-		limit    int
+		method string
+		body   string
+		limit  int
+		// PUT to a missing object in a readable collection creates it.
+		creates  bool
 		readable map[string]int
 	}{
 		{
-			method: http.MethodPut,
-			body:   NewVTodo("before-body", "Before the body").Build(),
-			limit:  1 << 20,
+			method: "PROPFIND",
+			body:   PropfindDiscoveryProps,
+			limit:  64 * 1024,
+			readable: map[string]int{
+				"malformed body":  http.StatusBadRequest,
+				"oversized body":  http.StatusRequestEntityTooLarge,
+				"unreadable body": http.StatusBadRequest,
+			},
+		},
+		{
+			method:  http.MethodPut,
+			body:    NewVTodo("before-body", "Before the body").Build(),
+			limit:   1 << 20,
+			creates: true,
 			readable: map[string]int{
 				"malformed body":  http.StatusForbidden,
 				"oversized body":  http.StatusRequestEntityTooLarge,
@@ -723,6 +759,11 @@ func TestDecidesAccessBeforeReadingTheBody(t *testing.T) {
 			for _, target := range targets {
 				t.Run(m.method+" "+target.name+" "+body, func(t *testing.T) {
 					assert.Equal(t, http.StatusNotFound, request(target.path, body))
+				})
+			}
+			if !m.creates {
+				t.Run(m.method+" missing object in a readable collection "+body, func(t *testing.T) {
+					assert.Equal(t, http.StatusNotFound, request("/dav/projects/36/no-such-object.ics", body))
 				})
 			}
 			t.Run(m.method+" readable collection "+body, func(t *testing.T) {
