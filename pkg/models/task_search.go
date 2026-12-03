@@ -570,6 +570,8 @@ type taskQuery struct {
 	expandSubtasks         bool
 	rankByRelevance        bool
 	relevanceSortRequested bool
+	// exactRank is a select expression, 0 for the exact target and 1 otherwise; empty without a target.
+	exactRank string
 }
 
 // query is nil when no task can match.
@@ -713,7 +715,19 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		cond = builder.And(cond, subtaskRootCond)
 	}
 
+	var exactRank string
+	if exactCond != nil {
+		// Only ints in here, the identifier was resolved to project ids. Select()
+		// takes no bind args and Postgres wants the ORDER BY term in the DISTINCT select list.
+		boundExact, err := builder.ToBoundSQL(exactCond)
+		if err != nil {
+			return nil, err
+		}
+		exactRank = "CASE WHEN " + boundExact + " THEN 0 ELSE 1 END"
+	}
+
 	return &taskQuery{
+		exactRank:              exactRank,
 		cond:                   cond,
 		joinTaskBuckets:        joinTaskBuckets,
 		expandSubtasks:         expandSubtasks,
@@ -736,6 +750,7 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 	expandSubtasks := q.expandSubtasks
 	rankByRelevance := q.rankByRelevance
 	relevanceSortRequested := q.relevanceSortRequested
+	exactRank := q.exactRank
 	limit, start := getLimitFromPageIndex(opts.page, opts.perPage)
 
 	if rankByRelevance && !relevanceSortRequested {
@@ -769,6 +784,15 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 		selectCols += ", task_positions.position"
 	}
 
+	if exactRank != "" {
+		selectCols += ", " + exactRank + " AS exact_rank"
+		if orderby != "" {
+			orderby = "exact_rank, " + orderby
+		} else {
+			orderby = "exact_rank"
+		}
+	}
+
 	query := d.s.Where(cond)
 	switch {
 	case rankByRelevance:
@@ -779,6 +803,8 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 		if needsDistinct {
 			query = query.Distinct()
 		}
+	case needsDistinct && exactRank != "":
+		query = query.Select(selectCols).Distinct()
 	case needsDistinct:
 		query = query.Distinct(selectCols)
 	default:

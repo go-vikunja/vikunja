@@ -487,4 +487,52 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inCurrent.Index, 10)
 		assert.NotContains(t, search(url, &TaskCollection{}), inCurrent.ID)
 	})
+	t.Run("exact hit comes first despite an explicit sort", func(t *testing.T) {
+		textHit := &Task{
+			Title:     "later mention of " + ident,
+			ProjectID: 1,
+		}
+		require.NoError(t, textHit.Create(s, usr))
+		require.Greater(t, textHit.ID, inOther.ID)
+
+		found := search(ident, &TaskCollection{
+			SortBy:  []string{"id"},
+			OrderBy: []string{"desc"},
+		})
+		require.Contains(t, found, inOther.ID)
+		require.Contains(t, found, textHit.ID)
+		assert.Less(t, found[inOther.ID], found[textHit.ID])
+	})
+	t.Run("exact hit comes first with a bucket filter", func(t *testing.T) {
+		textHit := &Task{
+			Title:     "bucketed mention of " + ident,
+			ProjectID: 1,
+		}
+		require.NoError(t, textHit.Create(s, usr))
+
+		found := search(ident, &TaskCollection{
+			Filter:  "bucket_id != 0",
+			SortBy:  []string{"id"},
+			OrderBy: []string{"desc"},
+		})
+		require.Contains(t, found, inOther.ID)
+		require.Contains(t, found, textHit.ID)
+		assert.Less(t, found[inOther.ID], found[textHit.ID])
+	})
+	t.Run("exact id comes first despite an explicit sort", func(t *testing.T) {
+		idText := strconv.FormatInt(inOther.ID, 10)
+		textHit := &Task{
+			Title:     "invoice " + idText,
+			ProjectID: 1,
+		}
+		require.NoError(t, textHit.Create(s, usr))
+
+		found := search(idText, &TaskCollection{
+			SortBy:  []string{"id"},
+			OrderBy: []string{"desc"},
+		})
+		require.Contains(t, found, inOther.ID)
+		require.Contains(t, found, textHit.ID)
+		assert.Less(t, found[inOther.ID], found[textHit.ID])
+	})
 }
