@@ -92,7 +92,8 @@ func TestGuestInviteAndAccept(t *testing.T) {
 
 	t.Run("a pending guest cannot log in", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/login", `{"username":"client-jane","password":"supersecret"}`, "", "")
-		assert.NotEqual(t, http.StatusOK, rec.Code)
+		assert.Equal(t, http.StatusPreconditionFailed, rec.Code, rec.Body.String())
+		assert.Equal(t, user.ErrCodeEmailNotConfirmed, errorCode(t, rec.Body.Bytes()))
 	})
 	t.Run("invalid token", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/guest-invites/accept", `{"token":"nope","name":"Jane","password":"supersecret"}`, "", "")
