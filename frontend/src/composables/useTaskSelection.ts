@@ -99,3 +99,5 @@ export function useTaskSelection(orderedIds: MaybeRefOrGetter<number[]>) {
 		handleClick,
 	}
 }
+
+export type TaskSelection = ReturnType<typeof useTaskSelection>

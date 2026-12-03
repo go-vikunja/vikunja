@@ -242,6 +242,10 @@
 								<tr
 									v-for="t in tasks"
 									:key="t.id"
+									:class="{'is-selected': selection.isSelected(t.id)}"
+									:aria-selected="canWrite ? selection.isSelected(t.id) : undefined"
+									@mousedown="preventShiftTextSelection"
+									@click="handleRowClick(t.id, $event)"
 								>
 									<td v-if="activeColumns.index">
 										<RouterLink :to="taskDetailRoutes[t.id]">
@@ -378,6 +382,7 @@ import {isSavedFilterProject} from '@/client/queries/projects'
 import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
+import {useTaskSelection} from '@/composables/useTaskSelection'
 
 const props = defineProps<{
 	isLoadingProject: boolean,
@@ -455,6 +460,25 @@ function setActiveColumnsSortParam() {
 			obj[key] = sortBy.value[key]
 			return obj
 		}, {})
+}
+
+const selection = useTaskSelection(() => canWrite.value ? tasks.value.map(({id}) => id) : [])
+
+function isInteractiveTarget(event: MouseEvent) {
+	return event.target instanceof Element
+		&& event.target.closest('a, button, input, select, textarea, label, [role="button"]') !== null
+}
+
+function preventShiftTextSelection(event: MouseEvent) {
+	if (canWrite.value && event.shiftKey && !isInteractiveTarget(event)) {
+		event.preventDefault()
+	}
+}
+
+function handleRowClick(id: number, event: MouseEvent) {
+	if (canWrite.value && !isInteractiveTarget(event)) {
+		selection.handleClick(id, event)
+	}
 }
 
 // TODO: re-enable opening task detail in modal
