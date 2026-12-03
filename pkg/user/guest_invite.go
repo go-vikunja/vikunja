@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/events"
 
 	"xorm.io/xorm"
@@ -68,21 +67,7 @@ func CreateGuest(s *xorm.Session, guest *User) (*User, error) {
 	guest.Issuer = IssuerLocal
 	guest.Status = StatusEmailConfirmationRequired
 	guest.Password = ""
-	guest.AvatarProvider = config.DefaultSettingsAvatarProvider.GetString()
-	guest.AvatarFileID = config.DefaultSettingsAvatarFileID.GetInt64()
-	guest.EmailRemindersEnabled = config.DefaultSettingsEmailRemindersEnabled.GetBool()
-	guest.DiscoverableByName = config.DefaultSettingsDiscoverableByName.GetBool()
-	guest.DiscoverableByEmail = config.DefaultSettingsDiscoverableByEmail.GetBool()
-	guest.OverdueTasksRemindersEnabled = config.DefaultSettingsOverdueTaskRemindersEnabled.GetBool()
-	guest.OverdueTasksRemindersTime = config.DefaultSettingsOverdueTaskRemindersTime.GetString()
-	guest.WeekStart = config.DefaultSettingsWeekStart.GetInt()
-	guest.Timezone = config.DefaultSettingsTimezone.GetString()
-	if guest.Timezone == "" {
-		guest.Timezone = config.GetTimeZone().String()
-	}
-	if guest.Language == "" {
-		guest.Language = config.DefaultSettingsLanguage.GetString()
-	}
+	applyNewUserDefaults(guest)
 
 	if _, err := s.Insert(guest); err != nil {
 		return nil, err
