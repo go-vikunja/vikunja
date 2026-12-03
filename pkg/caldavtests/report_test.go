@@ -353,6 +353,38 @@ const reportFreeBusy = `<?xml version="1.0" encoding="utf-8" ?>
 func TestReportTargets(t *testing.T) {
 	e := setupTestEnv(t)
 
+	// They hold no calendar data, so they take no REPORT at all, whatever the body.
+	for _, tc := range []struct {
+		name, path, allow string
+	}{
+		{
+			name:  "entry",
+			path:  "/dav/",
+			allow: allowEntry,
+		},
+		{
+			name:  "principal",
+			path:  user15Principal,
+			allow: allowEntry,
+		},
+		{
+			name:  "well-known",
+			path:  "/.well-known/caldav",
+			allow: allowEntry,
+		},
+		{
+			name:  "home set",
+			path:  "/dav/projects",
+			allow: allowHomeSet,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := caldavREPORT(t, e, tc.path, ReportCalendarQuery)
+			require.Equal(t, http.StatusMethodNotAllowed, rec.Code, "Body:\n%s", rec.Body.String())
+			assert.Equal(t, tc.allow, rec.Header().Get("Allow"))
+		})
+	}
+
 	task := []expectedDAVResponse{{
 		href: taskHref,
 		ok: map[xml.Name]string{
