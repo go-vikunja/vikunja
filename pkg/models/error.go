@@ -3373,3 +3373,118 @@ func (err ErrUserDataExportDoesNotExist) HTTPError() web.HTTPError {
 		Message:  "No user data export found.",
 	}
 }
+
+// ============
+// Guest errors
+// ============
+
+// ErrGuestCannotBeProjectAdmin represents an error where a guest would get admin permission on a project.
+type ErrGuestCannotBeProjectAdmin struct {
+	UserID    int64
+	ProjectID int64
+}
+
+// IsErrGuestCannotBeProjectAdmin checks if an error is ErrGuestCannotBeProjectAdmin.
+func IsErrGuestCannotBeProjectAdmin(err error) bool {
+	_, ok := err.(ErrGuestCannotBeProjectAdmin)
+	return ok
+}
+
+func (err ErrGuestCannotBeProjectAdmin) Error() string {
+	return fmt.Sprintf("A guest cannot be project admin [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
+}
+
+// ErrCodeGuestCannotBeProjectAdmin holds the unique world-error code of this error
+const ErrCodeGuestCannotBeProjectAdmin = 7004
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotBeProjectAdmin) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestCannotBeProjectAdmin,
+		Message:  "A guest cannot have admin permission on a project.",
+	}
+}
+
+// ErrGuestSingleProject represents an error where a guest would get a share outside of the invite flow.
+type ErrGuestSingleProject struct {
+	UserID    int64
+	ProjectID int64
+}
+
+// IsErrGuestSingleProject checks if an error is ErrGuestSingleProject.
+func IsErrGuestSingleProject(err error) bool {
+	_, ok := err.(ErrGuestSingleProject)
+	return ok
+}
+
+func (err ErrGuestSingleProject) Error() string {
+	return fmt.Sprintf("A guest can only be added to a project by an invite [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
+}
+
+// ErrCodeGuestSingleProject holds the unique world-error code of this error
+const ErrCodeGuestSingleProject = 7005
+
+// HTTPError holds the http error description
+func (err ErrGuestSingleProject) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestSingleProject,
+		Message:  "A guest has access to exactly one project and can only be added by an invite.",
+	}
+}
+
+// ErrGuestCannotBeTeamMember represents an error where a guest would join a team.
+type ErrGuestCannotBeTeamMember struct {
+	TeamID int64
+	UserID int64
+}
+
+// IsErrGuestCannotBeTeamMember checks if an error is ErrGuestCannotBeTeamMember.
+func IsErrGuestCannotBeTeamMember(err error) bool {
+	_, ok := err.(ErrGuestCannotBeTeamMember)
+	return ok
+}
+
+func (err ErrGuestCannotBeTeamMember) Error() string {
+	return fmt.Sprintf("A guest cannot be a team member [Team ID: %d, User ID: %d]", err.TeamID, err.UserID)
+}
+
+// ErrCodeGuestCannotBeTeamMember holds the unique world-error code of this error
+const ErrCodeGuestCannotBeTeamMember = 6011
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotBeTeamMember) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestCannotBeTeamMember,
+		Message:  "A guest cannot be a member of a team.",
+	}
+}
+
+// ErrGuestCannotOwnProject represents an error where a guest would become project owner.
+type ErrGuestCannotOwnProject struct {
+	UserID int64
+}
+
+// IsErrGuestCannotOwnProject checks if an error is ErrGuestCannotOwnProject.
+func IsErrGuestCannotOwnProject(err error) bool {
+	_, ok := err.(ErrGuestCannotOwnProject)
+	return ok
+}
+
+func (err ErrGuestCannotOwnProject) Error() string {
+	return fmt.Sprintf("A guest cannot own a project [User ID: %d]", err.UserID)
+}
+
+// ErrCodeGuestCannotOwnProject holds the unique world-error code of this error
+const ErrCodeGuestCannotOwnProject = 3022
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotOwnProject) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestCannotOwnProject,
+		Message:  "A guest cannot own a project.",
+	}
+}
