@@ -95,10 +95,11 @@ func SetUserStatusAsAdmin(s *xorm.Session, doer *user.User, id int64, status use
 		if err := checkGuestReenable(s, target); err != nil {
 			return nil, err
 		}
-		// A guest who never set a password cannot be active.
-		if target.Password == "" && status == user.StatusActive {
-			status = user.StatusEmailConfirmationRequired
-		}
+	}
+
+	// A guest who never set a password cannot be active.
+	if target.IsGuest && target.Password == "" && status == user.StatusActive {
+		status = user.StatusEmailConfirmationRequired
 	}
 
 	if err := ChangeUserStatus(s, doer, target, status); err != nil {
