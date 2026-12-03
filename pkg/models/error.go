@@ -3671,31 +3671,6 @@ func (err ErrGuestsRequireMailer) HTTPError() web.HTTPError {
 	}
 }
 
-// ErrGuestInviteRateLimited represents an error in the guest invite flow.
-type ErrGuestInviteRateLimited struct{}
-
-// IsErrGuestInviteRateLimited checks if an error is ErrGuestInviteRateLimited.
-func IsErrGuestInviteRateLimited(err error) bool {
-	_, ok := err.(ErrGuestInviteRateLimited)
-	return ok
-}
-
-func (err ErrGuestInviteRateLimited) Error() string {
-	return "Too many guest invites"
-}
-
-// ErrCodeGuestInviteRateLimited holds the unique world-error code of this error
-const ErrCodeGuestInviteRateLimited = 7013
-
-// HTTPError holds the http error description
-func (err ErrGuestInviteRateLimited) HTTPError() web.HTTPError {
-	return web.HTTPError{
-		HTTPCode: http.StatusTooManyRequests,
-		Code:     ErrCodeGuestInviteRateLimited,
-		Message:  "Too many guest invites. Please try again later.",
-	}
-}
-
 // ErrGuestReenableUnbound represents an error in the guest admin actions.
 type ErrGuestReenableUnbound struct {
 	UserID int64
