@@ -48,8 +48,6 @@ const (
 	budgetRequestAttempts = 2000
 )
 
-const maxRedirects = 10
-
 type jobBudget struct {
 	maxResponseBytes   int64
 	maxAggregateBytes  int64
@@ -162,7 +160,7 @@ func newClient(rawURL string) (*client, error) {
 	u.Path = strings.TrimRight(u.Path, "/")
 
 	hc := utils.NewSSRFSafeHTTPClient()
-	hc.CheckRedirect = redirectPolicy(u)
+	hc.CheckRedirect = migration.RedirectPolicy(u)
 
 	downloadHC := utils.NewSSRFSafeHTTPClient()
 	downloadHC.CheckRedirect = downloadRedirectPolicy(u)
@@ -183,52 +181,20 @@ func newClient(rawURL string) (*client, error) {
 	}, nil
 }
 
-// redirectPolicy keeps credentials on the origin: go replays X-Api-Key, the accessToken cookie and the
-// login body on redirects, so refuse another host and refuse dropping out of https.
-func redirectPolicy(origin *url.URL) func(*http.Request, []*http.Request) error {
-	return func(req *http.Request, via []*http.Request) error {
-		if !sameHost(req.URL, origin) {
-			return fmt.Errorf("%w: planka redirected to another host", migration.ErrRedirectRefused)
-		}
-		return checkDowngradeAndHops(req, via, origin)
-	}
-}
-
 // downloadRedirectPolicy follows attachments to wherever they are stored, without the planka credentials:
 // go only drops Cookie and Authorization when the hostname changes, and never drops X-Api-Key.
 func downloadRedirectPolicy(origin *url.URL) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
-		if err := checkDowngradeAndHops(req, via, origin); err != nil {
+		if err := migration.CheckDowngradeAndHops(req, via, origin); err != nil {
 			return err
 		}
-		if !sameHost(req.URL, origin) {
+		if !migration.SameHost(req.URL, origin) {
 			req.Header.Del("X-Api-Key")
 			req.Header.Del("Cookie")
 			req.Header.Del("Authorization")
 		}
 		return nil
 	}
-}
-
-func checkDowngradeAndHops(req *http.Request, via []*http.Request, origin *url.URL) error {
-	if origin.Scheme == "https" && req.URL.Scheme != "https" {
-		return fmt.Errorf("%w: planka redirected to a non-https url", migration.ErrRedirectRefused)
-	}
-	if len(via) >= maxRedirects {
-		return fmt.Errorf("%w: too many redirects", migration.ErrRedirectRefused)
-	}
-	return nil
-}
-
-func sameHost(a, b *url.URL) bool {
-	return strings.EqualFold(hostWithoutDefaultPort(a), hostWithoutDefaultPort(b))
-}
-
-func hostWithoutDefaultPort(u *url.URL) string {
-	if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
-		return u.Hostname()
-	}
-	return u.Host
 }
 
 type plankaUserResponse struct {
