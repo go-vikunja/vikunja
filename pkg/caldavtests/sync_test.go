@@ -19,6 +19,7 @@ package caldavtests
 import (
 	"encoding/xml"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/builder"
 )
 
 func TestETagBehavior(t *testing.T) {
@@ -188,6 +190,123 @@ func TestHomeSetCTag(t *testing.T) {
 		require.NoError(t, s.Commit())
 
 		assert.NotEqual(t, before, homeSetCTag(t, e))
+	})
+}
+
+const filterMatchingCaldavTasks = "due_date > '2023-01-01T00:00:00+00:00'"
+
+func favoriteTask40(t *testing.T) {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.Insert(&models.Favorite{
+		EntityID: 40,
+		UserID:   testuser15.ID,
+		Kind:     models.FavoriteKindTask,
+	})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+}
+
+// A new saved filter was updated just now, which would hide a change made in the same second.
+func savedFilterUpdatedLongAgo(t *testing.T) string {
+	t.Helper()
+	filter := savedFilter(t, &testuser15, filterMatchingCaldavTasks)
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.Table("saved_filters").
+		Where(builder.Eq{"owner_id": testuser15.ID}).
+		NoAutoTime().
+		Update(map[string]interface{}{"updated": time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	return filter
+}
+
+func calendarProps(t *testing.T, rec *httptest.ResponseRecorder) map[xml.Name]xmlNode {
+	t.Helper()
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	responses := parseDAVResponses(t, rec)
+	require.NotEmpty(t, responses)
+	return responses[0].Propstats[200]
+}
+
+// Their tasks live in other projects, so the ctag must come from their own members.
+func TestCTagOfPseudoCalendars(t *testing.T) {
+	update := func(t *testing.T, e *echo.Echo) {
+		t.Helper()
+		rec := caldavPUT(t, e, taskHref, NewVTodo("uid-caldav-test", "Changed").Due(time.Date(2024, 5, 6, 7, 8, 9, 0, time.UTC)).Build())
+		require.Equal(t, http.StatusNoContent, rec.Code, "Body:\n%s", rec.Body.String())
+	}
+	ctagOf := func(t *testing.T, e *echo.Echo, path string) string {
+		t.Helper()
+		ctag := calendarProps(t, caldavPROPFIND(t, e, path, "0", PropfindDiscoveryProps))[csGetCTag].canonical()
+		require.NotEmpty(t, ctag)
+		return ctag
+	}
+
+	t.Run("saved filter", func(t *testing.T) {
+		e := setupTestEnv(t)
+		filter := savedFilterUpdatedLongAgo(t)
+
+		before := ctagOf(t, e, filter)
+		update(t, e)
+		assert.NotEqual(t, before, ctagOf(t, e, filter))
+	})
+
+	t.Run("favorites", func(t *testing.T) {
+		e := setupTestEnv(t)
+		favoriteTask40(t)
+
+		before := ctagOf(t, e, "/dav/projects/-1")
+		update(t, e)
+		assert.NotEqual(t, before, ctagOf(t, e, "/dav/projects/-1"))
+	})
+}
+
+// Every place a calendar's version shows reports the same one.
+func TestCalendarVersionIsTheSameEverywhere(t *testing.T) {
+	e := setupTestEnv(t)
+	favoriteTask40(t)
+	filter := savedFilterUpdatedLongAgo(t)
+
+	listed := map[string]string{}
+	for _, r := range parseDAVResponses(t, caldavPROPFIND(t, e, "/dav/projects", "1", PropfindDiscoveryProps)) {
+		listed[r.Href] = r.Propstats[200][csGetCTag].canonical()
+	}
+
+	for _, path := range []string{
+		"/dav/projects/36",
+		"/dav/projects/-1",
+		filter,
+	} {
+		t.Run(path, func(t *testing.T) {
+			props := calendarProps(t, caldavPROPFIND(t, e, path, "0", PropfindDiscoveryProps))
+			etag := props[davName("getetag")].canonical()
+			require.NotEmpty(t, etag)
+			assert.Equal(t, etag, props[csGetCTag].canonical())
+			assert.Equal(t, "data:,"+etag, props[davName("sync-token")].canonical())
+			assert.Equal(t, etag, listed[path], "home-set listing")
+			for _, method := range []string{
+				http.MethodGet,
+				http.MethodHead,
+			} {
+				rec := caldavRequest(t, e, method, path, "", nil)
+				require.Equal(t, http.StatusOK, rec.Code, method)
+				assert.Equal(t, etag, rec.Header().Get("ETag"), method)
+			}
+		})
+	}
+
+	t.Run("sync-collection", func(t *testing.T) {
+		props := calendarProps(t, caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindDiscoveryProps))
+		rec := caldavREPORT(t, e, "/dav/projects/36", `<D:sync-collection xmlns:D="DAV:"><D:sync-token/><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`)
+		require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+		var report struct {
+			SyncToken string `xml:"sync-token"`
+		}
+		require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &report))
+		assert.Equal(t, props[davName("sync-token")].canonical(), report.SyncToken)
 	})
 }
 
