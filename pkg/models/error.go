@@ -3488,3 +3488,28 @@ func (err ErrGuestCannotOwnProject) HTTPError() web.HTTPError {
 		Message:  "A guest cannot own a project.",
 	}
 }
+
+// ErrGuestRouteForbidden represents an error where a guest calls a route outside the guest allowlist.
+type ErrGuestRouteForbidden struct{}
+
+// IsErrGuestRouteForbidden checks if an error is ErrGuestRouteForbidden.
+func IsErrGuestRouteForbidden(err error) bool {
+	_, ok := err.(ErrGuestRouteForbidden)
+	return ok
+}
+
+func (err ErrGuestRouteForbidden) Error() string {
+	return "Guests cannot use this route"
+}
+
+// ErrCodeGuestRouteForbidden holds the unique world-error code of this error
+const ErrCodeGuestRouteForbidden = 7006
+
+// HTTPError holds the http error description
+func (err ErrGuestRouteForbidden) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeGuestRouteForbidden,
+		Message:  "Guests cannot use this part of Vikunja.",
+	}
+}

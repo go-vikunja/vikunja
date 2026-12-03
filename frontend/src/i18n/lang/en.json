@@ -1739,6 +1739,7 @@
     "7003": "You do not have access to that project.",
     "7004": "A guest cannot have admin permission on a project.",
     "7005": "A guest has access to exactly one project and can only be added by an invite.",
+    "7006": "Guests cannot use this part of Vikunja.",
     "8001": "This label already exists on that task.",
     "8002": "The label does not exist.",
     "8003": "You do not have access to this label.",
