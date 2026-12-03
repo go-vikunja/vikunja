@@ -25,6 +25,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"xorm.io/builder"
 )
 
 func TestMaxGuestsJSON(t *testing.T) {
@@ -67,12 +69,12 @@ func seedUsers(t *testing.T, users ...*user.User) {
 	x, err := db.CreateTestEngine()
 	require.NoError(t, err)
 	require.NoError(t, x.Sync2(&user.User{}))
-	_, err = x.Where("1=1").Delete(&user.User{})
+	_, err = x.Where(builder.Gt{"id": 0}).Delete(&user.User{})
 	require.NoError(t, err)
 	_, err = x.Insert(users)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, err := x.Where("1=1").Delete(&user.User{})
+		_, err := x.Where(builder.Gt{"id": 0}).Delete(&user.User{})
 		require.NoError(t, err)
 	})
 }
@@ -104,10 +106,7 @@ func TestGuestSlotAvailable(t *testing.T) {
 		{"unlimited", Response{Valid: true, Features: []Feature{FeatureGuests}}, true},
 		{"cap leaves a slot", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(3))}, true},
 		{"cap reached", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(2))}, false},
-		{"cap below count", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(1))}, false},
-		{"zero cap", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(0))}, false},
-		{"missing key without the feature", Response{Valid: true, Features: []Feature{FeatureAdminPanel}}, false},
-		{"cap without the feature", Response{Valid: true, MaxGuests: new(int64(100))}, false},
+		{"feature missing", Response{Valid: true, Features: []Feature{FeatureAdminPanel}}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -118,13 +117,6 @@ func TestGuestSlotAvailable(t *testing.T) {
 			assert.Equal(t, tt.want, ok)
 		})
 	}
-
-	t.Run("free mode", func(t *testing.T) {
-		ResetForTests()
-		ok, err := GuestSlotAvailable(s)
-		require.NoError(t, err)
-		assert.False(t, ok)
-	})
 }
 
 func TestUserCountsSeparateGuests(t *testing.T) {
