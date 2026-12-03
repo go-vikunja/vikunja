@@ -105,6 +105,13 @@
       "remember": "Stay logged in",
       "registrationDisabled": "Registration is disabled.",
       "passwordResetTokenMissing": "Password reset token is missing.",
+      "guestInvite": {
+        "title": "Accept your invitation",
+        "description": "Choose your name and a password to join the project you were invited to.",
+        "name": "Your name",
+        "submit": "Create my account",
+        "tokenMissing": "The invitation link is incomplete. Ask the person who invited you to send it again."
+      },
       "registrationFailed": "An error occurred during registration. Please check your input and try again.",
       "registrationConfirmEmail": "Your account was created successfully! Please check your inbox and click the link in the confirmation email before logging in.",
       "inviteInvalid": "This invite link is invalid or expired.",
