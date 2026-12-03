@@ -34,7 +34,6 @@ import (
 	"xorm.io/xorm"
 )
 
-// guestInviteEnv loads fixtures, licenses guests and enables the mailer.
 // User 6 owns projects 41 and 42 and is made instance admin; user 1 stays a regular user.
 func guestInviteEnv(t *testing.T) (*xorm.Session, *user.User) {
 	t.Helper()

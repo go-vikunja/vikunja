@@ -27,8 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Fixture guests: 26 accepted (write on project 41), 27 pending (read on 41), 28 disabled and unbound.
-// Project 42 is a child of 41.
+// Fixture guests: 26 accepted (write on 41), 27 pending (read on 41), 28 disabled and unbound; 42 is a child of 41.
 
 func TestGuest_ProjectUserCreate(t *testing.T) {
 	t.Run("rejects a guest target", func(t *testing.T) {

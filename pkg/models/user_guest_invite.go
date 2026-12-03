@@ -32,14 +32,12 @@ import (
 	"xorm.io/xorm"
 )
 
-// GuestInvite is the request to invite a guest to one project.
 type GuestInvite struct {
 	Email      string     `json:"email" valid:"email,length(1|250)" format:"email" maxLength:"250" doc:"The email address the invite is sent to."`
 	Permission Permission `json:"permission" minimum:"0" maximum:"1" doc:"The guest's permission on the project. 0 = Read only, 1 = Read & Write. Never admin."`
 	Username   string     `json:"username,omitempty" maxLength:"250" doc:"The guest's username. Generated when omitted. The guest cannot change it later."`
 }
 
-// GuestInviteNotification is the invite mail. A pending guest may receive it.
 type GuestInviteNotification struct {
 	Inviter *user.User
 	Project *Project
@@ -62,7 +60,6 @@ func (n *GuestInviteNotification) ToDB() interface{} { return nil }
 
 func (n *GuestInviteNotification) Name() string { return "guest.invite" }
 
-// GuestReactivatedNotification tells a returning guest it has access again.
 type GuestReactivatedNotification struct {
 	Inviter *user.User
 	Project *Project
@@ -79,8 +76,7 @@ func (n *GuestReactivatedNotification) ToDB() interface{} { return nil }
 
 func (n *GuestReactivatedNotification) Name() string { return "guest.reactivated" }
 
-// guestInviter checks everything an invite or resend needs besides the guest itself.
-// It returns the freshly loaded inviter, whose language the mail is sent in.
+// Returns the freshly loaded inviter: the mail uses its language.
 func guestInviter(s *xorm.Session, doer *user.User, projectID int64) (*user.User, error) {
 	can, err := (&Project{ID: projectID}).IsAdmin(s, doer)
 	if err != nil {
@@ -122,7 +118,6 @@ func guestResult(guest *user.User, email string, permission Permission) *UserWit
 	return &UserWithPermission{User: out, Permission: permission, Pending: guest.IsPendingGuest()}
 }
 
-// InviteGuest creates, or reactivates, the guest for the email and binds it to the project.
 func InviteGuest(s *xorm.Session, doer *user.User, projectID int64, in *GuestInvite) (*UserWithPermission, error) {
 	inviter, err := guestInviter(s, doer, projectID)
 	if err != nil {
@@ -192,7 +187,6 @@ func (b guestBinding) err(userID, projectID int64) error {
 	return ErrGuestBoundElsewhere{UserID: userID, ProjectID: projectID}
 }
 
-// guestIsBoundToProjectTree reports whether the guest's single share is on the project or one of its ancestors.
 func guestIsBoundToProjectTree(s *xorm.Session, guestID, projectID int64) (guestBinding, error) {
 	binding := &ProjectUser{}
 	has, err := s.Where("user_id = ?", guestID).Get(binding)
@@ -288,7 +282,7 @@ func reactivateGuest(s *xorm.Session, inviter *user.User, project *Project, gues
 	return guestResult(guest, email, permission), nil
 }
 
-// bindGuest inserts the guest's single share. ProjectUser.Create refuses guests on purpose.
+// ProjectUser.Create refuses guests on purpose.
 func bindGuest(s *xorm.Session, guestID int64, project *Project, permission Permission) error {
 	if _, err := s.Insert(&ProjectUser{UserID: guestID, ProjectID: project.ID, Permission: permission}); err != nil {
 		return err
@@ -296,7 +290,6 @@ func bindGuest(s *xorm.Session, guestID int64, project *Project, permission Perm
 	return updateProjectLastUpdated(s, project)
 }
 
-// sendGuestInvite replaces the invite token and queues the mail for after the commit.
 func sendGuestInvite(s *xorm.Session, inviter, guest *user.User, project *Project, email string) error {
 	token, err := user.IssueGuestInvite(s, guest)
 	if err != nil {
@@ -310,7 +303,6 @@ func sendGuestInvite(s *xorm.Session, inviter, guest *user.User, project *Projec
 	return nil
 }
 
-// ResendGuestInvite replaces the invite of a guest who has not accepted yet and restarts its 30 day clock.
 func ResendGuestInvite(s *xorm.Session, doer *user.User, projectID int64, username string) (*UserWithPermission, error) {
 	inviter, err := guestInviter(s, doer, projectID)
 	if err != nil {
@@ -363,7 +355,6 @@ func guestEmail(s *xorm.Session, guestID int64) (string, error) {
 	return u.Email, nil
 }
 
-// AcceptGuestInvite activates the guest the token belongs to.
 func AcceptGuestInvite(s *xorm.Session, token, name, password string) (*user.User, error) {
 	guest, err := user.AcceptGuestInvite(s, token, name, password)
 	if err != nil {

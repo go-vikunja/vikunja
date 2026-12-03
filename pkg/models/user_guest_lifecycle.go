@@ -28,10 +28,8 @@ import (
 	"xorm.io/xorm"
 )
 
-// guestUnbindLifetime is how long a disabled guest can still be reactivated.
 const guestUnbindLifetime = 30 * 24 * time.Hour
 
-// GuestUnboundNotification tells a guest it lost access. It reaches the guest although the account is disabled by then.
 type GuestUnboundNotification struct {
 	ProjectTitle string
 }
@@ -50,8 +48,7 @@ func (n *GuestUnboundNotification) ToDB() interface{} { return nil }
 
 func (n *GuestUnboundNotification) Name() string { return "guest.unbound" }
 
-// unbindGuest disables the guest and schedules its deletion. The caller removes the share.
-// API and CalDAV tokens stay, so they work again after a reactivation.
+// The caller removes the share. API and CalDAV tokens stay, so they work again after a reactivation.
 func unbindGuest(s *xorm.Session, doer *user.User, guestID int64, project *Project) error {
 	guest, err := GetUserAsAdmin(s, guestID)
 	if err != nil {
@@ -83,7 +80,7 @@ func unbindGuest(s *xorm.Session, doer *user.User, guestID int64, project *Proje
 	return nil
 }
 
-// unbindGuestsOfProject unbinds every guest shared into the project. Call it before the shares are deleted.
+// Call it before the shares are deleted.
 func unbindGuestsOfProject(s *xorm.Session, doer *user.User, project *Project) error {
 	guestIDs := []int64{}
 	err := s.Table("users_projects").
@@ -116,9 +113,7 @@ func guestShare(s *xorm.Session, guestID int64) (*ProjectUser, bool, error) {
 	return binding, has, err
 }
 
-// PromoteGuestAsAdmin turns an accepted, bound guest into a regular user and keeps its share.
-// It ignores max_users, sends no mail and revokes nothing: sessions get full access at their next refresh.
-// It does not commit; the caller owns the transaction.
+// Revokes nothing: sessions get full access at their next refresh.
 func PromoteGuestAsAdmin(s *xorm.Session, doer *user.User, id int64) (*user.User, error) {
 	target, err := GetUserAsAdmin(s, id)
 	if err != nil {
@@ -146,7 +141,6 @@ func PromoteGuestAsAdmin(s *xorm.Session, doer *user.User, id int64) (*user.User
 	return target, nil
 }
 
-// checkGuestReenable refuses re-enabling a guest who has no project or no free guest slot.
 func checkGuestReenable(s *xorm.Session, guest *user.User) error {
 	_, bound, err := guestShare(s, guest.ID)
 	if err != nil {

@@ -455,7 +455,6 @@ func logFallbackDeprecation(provider *Provider, u *user.User) {
 	)
 }
 
-// refuseFallbackMatch keeps accounts without an external login out of the fallback linking.
 func refuseFallbackMatch(u *user.User) error {
 	if u.IsBot() {
 		return &user.ErrAccountIsBot{UserID: u.ID}

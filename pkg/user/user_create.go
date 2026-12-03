@@ -237,7 +237,6 @@ func checkIfUserIsValid(user *User) error {
 	return checkNewUsername(user.Username)
 }
 
-// checkNewUsername validates a username for a newly created non-bot user.
 func checkNewUsername(username string) error {
 	if err := checkUsernameFormat(username); err != nil {
 		return err
