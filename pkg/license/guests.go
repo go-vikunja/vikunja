@@ -23,6 +23,8 @@ import (
 
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"xorm.io/builder"
 	"xorm.io/xorm"
 )
@@ -103,4 +105,18 @@ func SetGuestsForTests(maxGuests MaxGuests) {
 		MaxGuests: maxGuests,
 		ExpiresAt: time.Now().Add(365 * 24 * time.Hour),
 	})
+}
+
+// CurrentMaxGuests returns the effective cap. Without the license or the feature no guest may be added, which reads as a cap of 0.
+func CurrentMaxGuests() MaxGuests {
+	st := loadState()
+	if !st.Licensed || !st.Features[FeatureGuests] {
+		return MaxGuests{Capped: true}
+	}
+	return st.MaxGuests
+}
+
+// Schema documents the wire form: an integer, or null for unlimited.
+func (MaxGuests) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeInteger, Nullable: true, Minimum: new(float64)}
 }

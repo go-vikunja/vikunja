@@ -91,6 +91,16 @@ func SetUserStatusAsAdmin(s *xorm.Session, doer *user.User, id int64, status use
 		}
 	}
 
+	if target.IsGuest && target.Status == user.StatusDisabled && status != user.StatusDisabled {
+		if err := checkGuestReenable(s, target); err != nil {
+			return nil, err
+		}
+		// A guest who never set a password cannot be active.
+		if target.Password == "" && status == user.StatusActive {
+			status = user.StatusEmailConfirmationRequired
+		}
+	}
+
 	if err := ChangeUserStatus(s, doer, target, status); err != nil {
 		return nil, err
 	}
@@ -232,10 +242,13 @@ func DeleteUserAsAdmin(s *xorm.Session, doer *user.User, id int64, mode string) 
 }
 
 // ListUsersAsAdmin queues an audit event because results include email addresses.
-func ListUsersAsAdmin(s *xorm.Session, doer *user.User, search string, page, perPage int) ([]*user.User, int64, error) {
+func ListUsersAsAdmin(s *xorm.Session, doer *user.User, search string, guestsOnly bool, page, perPage int) ([]*user.User, int64, error) {
 	events.DispatchOnCommit(s, &AdminUsersListedEvent{Doer: doer})
 
 	query := s.Limit(perPage, (page-1)*perPage)
+	if guestsOnly {
+		query = query.Where("is_guest = ?", true)
+	}
 	if search != "" {
 		query = query.Where(builder.Or(
 			db.ILIKE("username", search),
@@ -252,4 +265,43 @@ func ListUsersAsAdmin(s *xorm.Session, doer *user.User, search string, page, per
 		return nil, 0, err
 	}
 	return users, total, nil
+}
+
+// GuestProjectRef is the project a guest is bound to.
+type GuestProjectRef struct {
+	ID    int64  `json:"id" readOnly:"true" doc:"The ID of the project the guest is bound to."`
+	Title string `json:"title" readOnly:"true" doc:"The title of the project the guest is bound to."`
+}
+
+// GuestProjectsForUsers returns the bound project per guest in the list. Unbound guests have no entry.
+func GuestProjectsForUsers(s *xorm.Session, users []*user.User) (map[int64]*GuestProjectRef, error) {
+	guestIDs := []int64{}
+	for _, u := range users {
+		if u.IsGuest {
+			guestIDs = append(guestIDs, u.ID)
+		}
+	}
+	out := map[int64]*GuestProjectRef{}
+	if len(guestIDs) == 0 {
+		return out, nil
+	}
+
+	shares := []*ProjectUser{}
+	if err := s.In("user_id", guestIDs).Find(&shares); err != nil {
+		return nil, err
+	}
+	projectIDs := make([]int64, 0, len(shares))
+	for _, share := range shares {
+		projectIDs = append(projectIDs, share.ProjectID)
+	}
+	projects := map[int64]*Project{}
+	if err := s.Unscoped().In("id", projectIDs).Find(&projects); err != nil {
+		return nil, err
+	}
+	for _, share := range shares {
+		if p, has := projects[share.ProjectID]; has {
+			out[share.UserID] = &GuestProjectRef{ID: p.ID, Title: p.Title}
+		}
+	}
+	return out, nil
 }

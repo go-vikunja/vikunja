@@ -28,8 +28,15 @@ type ShareCounts struct {
 	UserShares int64 `json:"user_shares" readOnly:"true" doc:"Number of user-project shares."`
 }
 
+// GuestCounts reports the guests which hold a slot against the cap.
+type GuestCounts struct {
+	Count     int64             `json:"count" readOnly:"true" doc:"Number of guests holding a guest slot: accepted and pending, not disabled."`
+	MaxGuests license.MaxGuests `json:"max_guests" readOnly:"true" doc:"The guest cap from the license. null means unlimited, 0 means no guests."`
+}
+
 type Overview struct {
-	Users    int64        `json:"users" readOnly:"true" doc:"Total number of user accounts."`
+	Users    int64        `json:"users" readOnly:"true" doc:"Number of regular user accounts, guests excluded."`
+	Guests   GuestCounts  `json:"guests" readOnly:"true" doc:"Guest accounts against the license guest cap."`
 	Projects int64        `json:"projects" readOnly:"true" doc:"Total number of projects."`
 	Tasks    int64        `json:"tasks" readOnly:"true" doc:"Total number of tasks."`
 	Teams    int64        `json:"teams" readOnly:"true" doc:"Total number of teams."`
@@ -39,7 +46,11 @@ type Overview struct {
 
 // BuildOverview returns aggregate instance counts plus the current license snapshot.
 func BuildOverview(s *xorm.Session) (*Overview, error) {
-	users, err := s.Table("users").Count()
+	users, err := s.Table("users").Where("is_guest = ?", false).Count()
+	if err != nil {
+		return nil, err
+	}
+	guests, err := license.GuestCount(s)
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +81,7 @@ func BuildOverview(s *xorm.Session) (*Overview, error) {
 
 	return &Overview{
 		Users:    users,
+		Guests:   GuestCounts{Count: guests, MaxGuests: license.CurrentMaxGuests()},
 		Projects: projects,
 		Tasks:    tasks,
 		Teams:    teams,

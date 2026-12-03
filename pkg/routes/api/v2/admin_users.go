@@ -97,7 +97,7 @@ func RegisterAdminUserRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "admin-users-list",
 		Summary:     "List users (admin)",
-		Description: "Returns every user on the instance, paginated, with q matched against username and email. Exposes fields hidden from the normal user API (is_admin, status, auth provider). Each call is recorded in the audit log, since the response contains every user's email address. Restricted to instance admins on a licensed instance; unlicensed or non-admin callers get a 404, making the endpoint indistinguishable from one that is not registered.",
+		Description: "Returns every user on the instance, paginated, with q matched against username and email. Exposes fields hidden from the normal user API (is_admin, status, auth provider) and, for guests, the pending state and bound project. Set guests=true to list only guests. Each call is recorded in the audit log, since the response contains every user's email address. Restricted to instance admins on a licensed instance; unlicensed or non-admin callers get a 404, making the endpoint indistinguishable from one that is not registered.",
 		Method:      http.MethodGet,
 		Path:        "/admin/users",
 		Tags:        tags,
@@ -129,6 +129,16 @@ func RegisterAdminUserRoutes(api huma.API) {
 		Path:        "/admin/users/{id}/status",
 		Tags:        tags,
 	}, adminUsersPatchStatus)
+
+	Register(api, huma.Operation{
+		OperationID:   "admin-users-promote-guest",
+		Summary:       "Promote a guest to a regular user (admin)",
+		Description:   "Turns a guest who accepted the invite and still has a project into a regular user, keeping the project share. Sends no mail, creates no personal project and ignores the user limit. Nothing is revoked: the user gets full access with the next token refresh. Pending or unbound guests, and users who are not guests, are refused with 409.",
+		Method:        http.MethodPost,
+		Path:          "/admin/users/{id}/promote",
+		DefaultStatus: http.StatusOK,
+		Tags:          tags,
+	}, adminUsersPromoteGuest)
 
 	Register(api, huma.Operation{
 		OperationID: "admin-users-set-password",
@@ -190,7 +200,12 @@ func adminOverview(_ context.Context, _ *struct{}) (*adminOverviewBody, error) {
 	return &adminOverviewBody{Body: overview}, nil
 }
 
-func adminUsersList(ctx context.Context, in *ListParams) (*adminUserListBody, error) {
+type adminUsersListInput struct {
+	ListParams
+	Guests bool `query:"guests" doc:"When true, only guests are returned."`
+}
+
+func adminUsersList(ctx context.Context, in *adminUsersListInput) (*adminUserListBody, error) {
 	doer, err := adminDoerFromCtx(ctx)
 	if err != nil {
 		return nil, err
@@ -199,7 +214,13 @@ func adminUsersList(ctx context.Context, in *ListParams) (*adminUserListBody, er
 	s := db.NewSession()
 	defer s.Close()
 
-	users, total, err := models.ListUsersAsAdmin(s, doer, in.Q, in.Page, in.PerPage)
+	users, total, err := models.ListUsersAsAdmin(s, doer, in.Q, in.Guests, in.Page, in.PerPage)
+	if err != nil {
+		_ = s.Rollback()
+		events.CleanupPending(s)
+		return nil, translateDomainError(err)
+	}
+	guestProjects, err := models.GuestProjectsForUsers(s, users)
 	if err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
@@ -217,7 +238,9 @@ func adminUsersList(ctx context.Context, in *ListParams) (*adminUserListBody, er
 	}
 	out := make([]*shared.AdminUser, 0, len(users))
 	for _, u := range users {
-		out = append(out, shared.NewAdminUser(u, providers)) //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
+		au := shared.NewAdminUser(u, providers) //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
+		au.GuestProject = guestProjects[u.ID]
+		out = append(out, au)
 	}
 	return &adminUserListBody{Body: NewPaginated(out, total, in.Page, in.PerPage)}, nil
 }
@@ -273,6 +296,14 @@ func adminUsersPatchStatus(ctx context.Context, in *struct {
 	}
 	return adminCommitUser(ctx, func(s *xorm.Session, doer *user.User) (*user.User, error) { //nolint:contextcheck // see adminCommitUser.
 		return models.SetUserStatusAsAdmin(s, doer, in.ID, newStatus)
+	})
+}
+
+func adminUsersPromoteGuest(ctx context.Context, in *struct {
+	ID int64 `path:"id" doc:"The numeric ID of the guest."`
+}) (*adminUserBody, error) {
+	return adminCommitUser(ctx, func(s *xorm.Session, doer *user.User) (*user.User, error) { //nolint:contextcheck // see adminCommitUser.
+		return models.PromoteGuestAsAdmin(s, doer, in.ID)
 	})
 }
 
