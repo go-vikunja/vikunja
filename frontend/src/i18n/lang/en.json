@@ -1366,7 +1366,7 @@
     "relation": {
       "add": "Add a New Task Relation",
       "new": "New Task Relation",
-      "searchPlaceholder": "Type search for a task to add as related…",
+      "searchPlaceholder": "Search by title, PROJ-12 or paste a task link…",
       "createPlaceholder": "Add this as related task",
       "differentProject": "This task belongs to a different project.",
       "noneYet": "No task relations yet.",
