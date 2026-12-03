@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -94,6 +95,13 @@ func (lu *ProjectUser) Create(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 	lu.UserID = u.ID
+
+	if u.IsGuest {
+		if lu.Permission == PermissionAdmin {
+			return ErrGuestCannotBeProjectAdmin{UserID: u.ID, ProjectID: lu.ProjectID}
+		}
+		return ErrGuestSingleProject{UserID: u.ID, ProjectID: lu.ProjectID}
+	}
 
 	// Check if the user already has access or is owner of that project
 	// We explicitly DONT check for teams here
@@ -264,6 +272,10 @@ func (lu *ProjectUser) Update(s *xorm.Session, _ web.Auth) (err error) {
 	}
 	lu.UserID = u.ID
 
+	if u.IsGuest && lu.Permission == PermissionAdmin {
+		return ErrGuestCannotBeProjectAdmin{UserID: u.ID, ProjectID: lu.ProjectID}
+	}
+
 	_, err = s.
 		Where("project_id = ? AND user_id = ?", lu.ProjectID, lu.UserID).
 		Cols("permission").
@@ -274,4 +286,9 @@ func (lu *ProjectUser) Update(s *xorm.Session, _ web.Auth) (err error) {
 
 	err = updateProjectLastUpdated(s, &Project{ID: lu.ProjectID})
 	return
+}
+
+// excludeGuestShares leaves guests out; their single share is only created by the invite flow.
+func excludeGuestShares() builder.Cond {
+	return builder.NotIn("user_id", builder.Select("id").From("users").Where(builder.Eq{"is_guest": true}))
 }
