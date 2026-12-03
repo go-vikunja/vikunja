@@ -670,42 +670,88 @@ func TestPUTReusesLabelsByExactTitle(t *testing.T) {
 func TestPUTUIDs(t *testing.T) {
 	const davErrorPrefix = `<?xml version="1.0" encoding="UTF-8"?>` + "\n" +
 		`<D:error xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:CS="http://calendarserver.org/ns/">`
+	const noUID = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VTODO\r\nSUMMARY:Other UID\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+	unchanged := func(t *testing.T, e *echo.Echo) {
+		t.Helper()
+		assertSummary(t, e, taskHref, "Title Caldav Test")
+		db.AssertMissing(t, "tasks", map[string]interface{}{"uid": "put-other-uid"})
+		db.AssertMissing(t, "tasks", map[string]interface{}{"title": "Other UID"})
+	}
 
 	tests := []struct {
-		name  string
-		path  string
-		body  string
-		error string
+		name   string
+		path   string
+		body   string
+		status int
+		error  string
+		stored func(t *testing.T, e *echo.Echo)
 	}{
 		{
-			name:  "a different UID than the existing object's",
-			path:  taskHref,
-			body:  NewVTodo("put-other-uid", "Other UID").Build(),
-			error: "<C:no-uid-conflict/>",
+			name:   "a different UID than the existing object's",
+			path:   taskHref,
+			body:   NewVTodo("put-other-uid", "Other UID").Build(),
+			status: http.StatusForbidden,
+			error:  "<C:no-uid-conflict/>",
+			stored: unchanged,
 		},
 		{
-			name:  "a different UID than the new object's name",
-			path:  "/dav/projects/36/put-new-name.ics",
-			body:  NewVTodo("put-other-uid", "Other UID").Build(),
-			error: "<C:no-uid-conflict/>",
+			name:   "a different UID than the new object's name",
+			path:   "/dav/projects/36/put-new-name.ics",
+			body:   NewVTodo("put-other-uid", "Other UID").Build(),
+			status: http.StatusCreated,
+			stored: func(t *testing.T, e *echo.Echo) {
+				t.Helper()
+				task := storedTask(t, "put-other-uid")
+				assert.Equal(t, "Other UID", task.Title)
+				assert.Equal(t, int64(36), task.ProjectID)
+				assertSummary(t, e, "/dav/projects/36/put-other-uid.ics", "Other UID")
+				assert.Equal(t, http.StatusNotFound, caldavGET(t, e, "/dav/projects/36/put-new-name.ics").Code)
+				assertSummary(t, e, taskHref, "Title Caldav Test")
+			},
 		},
 		{
-			name:  "an existing UID under a new name",
-			path:  "/dav/projects/36/put-new-name.ics",
-			body:  NewVTodo("uid-caldav-test", "Other UID").Build(),
-			error: "<C:no-uid-conflict/>",
+			name:   "an existing UID under a new name",
+			path:   "/dav/projects/36/put-new-name.ics",
+			body:   NewVTodo("uid-caldav-test", "Other UID").Build(),
+			status: http.StatusNotFound,
+			stored: unchanged,
 		},
 		{
-			name:  "no UID",
-			path:  taskHref,
-			body:  "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VTODO\r\nSUMMARY:Other UID\r\nEND:VTODO\r\nEND:VCALENDAR\r\n",
-			error: "<C:valid-calendar-object-resource/>",
+			name:   "a UID readable in another project under a new name",
+			path:   "/dav/projects/36/put-new-name.ics",
+			body:   NewVTodo("uid-caldav-test-child-task-2", "Other UID").Build(),
+			status: http.StatusNotFound,
+			stored: func(t *testing.T, e *echo.Echo) {
+				t.Helper()
+				task := storedTask(t, "uid-caldav-test-child-task-2")
+				assert.Equal(t, "Child task for Caldav Test ", task.Title)
+				assert.Equal(t, int64(38), task.ProjectID)
+				unchanged(t, e)
+			},
 		},
 		{
-			name:  "no UID on the collection",
-			path:  "/dav/projects/36",
-			body:  "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VTODO\r\nSUMMARY:Other UID\r\nEND:VTODO\r\nEND:VCALENDAR\r\n",
-			error: "<C:valid-calendar-object-resource/>",
+			name:   "no UID",
+			path:   taskHref,
+			body:   noUID,
+			status: http.StatusForbidden,
+			error:  "<C:valid-calendar-object-resource/>",
+			stored: unchanged,
+		},
+		{
+			name:   "no UID under a new name",
+			path:   "/dav/projects/36/put-new-name.ics",
+			body:   noUID,
+			status: http.StatusForbidden,
+			error:  "<C:valid-calendar-object-resource/>",
+			stored: unchanged,
+		},
+		{
+			name:   "no UID on the collection",
+			path:   "/dav/projects/36",
+			body:   noUID,
+			status: http.StatusForbidden,
+			error:  "<C:valid-calendar-object-resource/>",
+			stored: unchanged,
 		},
 	}
 
@@ -715,11 +761,11 @@ func TestPUTUIDs(t *testing.T) {
 
 			rec := caldavPUT(t, e, tc.path, tc.body)
 
-			assert.Equal(t, http.StatusForbidden, rec.Code)
-			assert.Equal(t, davErrorPrefix+tc.error+"</D:error>", rec.Body.String())
-			assertSummary(t, e, taskHref, "Title Caldav Test")
-			db.AssertMissing(t, "tasks", map[string]interface{}{"uid": "put-other-uid"})
-			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "Other UID"})
+			assert.Equal(t, tc.status, rec.Code, "Body:\n%s", rec.Body.String())
+			if tc.error != "" {
+				assert.Equal(t, davErrorPrefix+tc.error+"</D:error>", rec.Body.String())
+			}
+			tc.stored(t, e)
 		})
 	}
 }

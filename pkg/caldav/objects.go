@@ -199,10 +199,18 @@ func PutObject(ctx context.Context, cal Calendar, a web.Auth, uid string, parsed
 	if parsed.UID == "" {
 		return PutResult{}, ErrMissingUID
 	}
-	if parsed.UID != uid {
-		return PutResult{}, ErrUIDConflict
+	if parsed.UID == uid {
+		return put(ctx, cal, a, parsed, cond)
 	}
-	return put(ctx, cal, a, parsed, cond)
+	// Only an existing object's UID is fixed; a new name is created under the body's UID, as main did.
+	_, err := GetObject(cal, a, uid)
+	switch {
+	case err == nil:
+		return PutResult{}, ErrUIDConflict
+	case !errors.Is(err, ErrNotFound):
+		return PutResult{}, err
+	}
+	return create(ctx, cal, a, parsed, cond)
 }
 
 // PutCollectionObject stores parsed under its own UID: a PUT on the collection URL.
@@ -214,9 +222,6 @@ func PutCollectionObject(ctx context.Context, cal Calendar, a web.Auth, parsed *
 }
 
 func put(ctx context.Context, cal Calendar, a web.Auth, parsed *ParsedTodo, cond Preconditions) (PutResult, error) {
-	if parsed.Title == "" {
-		return PutResult{}, models.ErrTaskCannotBeEmpty{}
-	}
 	exists := false
 	_, err := GetObject(cal, a, parsed.UID)
 	switch {
@@ -227,14 +232,10 @@ func put(ctx context.Context, cal Calendar, a web.Auth, parsed *ParsedTodo, cond
 	}
 
 	if !exists {
-		created := newObjectCreate(cal, parsed, cond)
-		if err := handler.DoCreate(ctx, created, a); err != nil {
-			return PutResult{}, err
-		}
-		return PutResult{
-			Created: true,
-			ETag:    etagAfterPut(created.Task, created.relationsChanged),
-		}, nil
+		return create(ctx, cal, a, parsed, cond)
+	}
+	if parsed.Title == "" {
+		return PutResult{}, models.ErrTaskCannotBeEmpty{}
 	}
 
 	updated := &objectUpdate{
@@ -246,6 +247,21 @@ func put(ctx context.Context, cal Calendar, a web.Auth, parsed *ParsedTodo, cond
 		return PutResult{}, err
 	}
 	return PutResult{ETag: etagAfterPut(updated.Task, updated.relationsChanged)}, nil
+}
+
+// CanCreate refuses a UID the auth can already read, wherever it lives.
+func create(ctx context.Context, cal Calendar, a web.Auth, parsed *ParsedTodo, cond Preconditions) (PutResult, error) {
+	if parsed.Title == "" {
+		return PutResult{}, models.ErrTaskCannotBeEmpty{}
+	}
+	created := newObjectCreate(cal, parsed, cond)
+	if err := handler.DoCreate(ctx, created, a); err != nil {
+		return PutResult{}, err
+	}
+	return PutResult{
+		Created: true,
+		ETag:    etagAfterPut(created.Task, created.relationsChanged),
+	}, nil
 }
 
 func DeleteObject(ctx context.Context, cal Calendar, a web.Auth, uid string, cond Preconditions) error {
