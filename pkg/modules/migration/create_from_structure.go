@@ -380,22 +380,14 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 	// Create all views, create default views if we don't have any
 	viewsByOldIDs := make(map[int64]*models.ProjectView, len(oldViews))
 	if len(oldViews) > 0 {
+		type bucketReferences struct{ defaultID, doneID int64 }
+		references := make(map[*models.ProjectView]bucketReferences)
 		for _, view := range oldViews {
 			oldID := view.ID
 			view.ID = 0
 
-			if view.DefaultBucketID != 0 {
-				bucket, has := bucketsByOldID[view.DefaultBucketID]
-				if has {
-					view.DefaultBucketID = bucket.ID
-				}
-			}
-
-			if view.DoneBucketID != 0 {
-				bucket, has := bucketsByOldID[view.DoneBucketID]
-				if has {
-					view.DoneBucketID = bucket.ID
-				}
+			if view.DefaultBucketID != 0 || view.DoneBucketID != 0 {
+				references[view] = bucketReferences{view.DefaultBucketID, view.DoneBucketID}
 			}
 
 			view.ProjectID = project.ID
@@ -422,6 +414,19 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 			err = persistBucketView(bucket)
 			if err != nil {
 				return
+			}
+		}
+
+		// view.Create re-points bucket refs at its seeded buckets; restore them.
+		for view, refs := range references {
+			if bucket := bucketsByOldID[refs.defaultID]; refs.defaultID != 0 && bucket != nil && bucket.ProjectViewID == view.ID {
+				view.DefaultBucketID = bucket.ID
+			}
+			if bucket := bucketsByOldID[refs.doneID]; refs.doneID != 0 && bucket != nil && bucket.ProjectViewID == view.ID {
+				view.DoneBucketID = bucket.ID
+			}
+			if err = view.Update(s, user); err != nil {
+				return err
 			}
 		}
 	} else {
