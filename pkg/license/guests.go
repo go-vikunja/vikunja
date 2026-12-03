@@ -25,10 +25,6 @@ import (
 	"xorm.io/xorm"
 )
 
-func guestsAllowed(maxGuests *int64, count int64) bool {
-	return maxGuests == nil || count <= *maxGuests
-}
-
 // GuestCount counts guests which hold a guest slot: accepted and pending, not disabled.
 func GuestCount(s *xorm.Session) (int64, error) {
 	return s.Table("users").
@@ -40,20 +36,16 @@ func GuestCount(s *xorm.Session) (int64, error) {
 // transaction of the write. A missing max_guests decodes as unlimited, so the
 // feature is required as well.
 func GuestSlotAvailable(s *xorm.Session) (bool, error) {
-	st := loadState()
-	if !st.Licensed || !st.Features[FeatureGuests] {
-		return false, nil
-	}
-	count, err := GuestCount(s)
-	if err != nil {
-		return false, err
-	}
-	return guestsAllowed(st.MaxGuests, count+1), nil
+	return guestsFit(s, 1)
 }
 
 // GuestsWithinCap reports whether the license allows the guests which exist now.
 // Resending an invite needs it: the guest already holds its slot.
 func GuestsWithinCap(s *xorm.Session) (bool, error) {
+	return guestsFit(s, 0)
+}
+
+func guestsFit(s *xorm.Session, extra int64) (bool, error) {
 	st := loadState()
 	if !st.Licensed || !st.Features[FeatureGuests] {
 		return false, nil
@@ -62,7 +54,7 @@ func GuestsWithinCap(s *xorm.Session) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return guestsAllowed(st.MaxGuests, count), nil
+	return st.MaxGuests == nil || count+extra <= *st.MaxGuests, nil
 }
 
 // SetGuestsForTests licenses guest_users with the given cap. Pair with ResetForTests.
