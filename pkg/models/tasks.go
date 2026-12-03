@@ -338,28 +338,87 @@ func getFilterCond(f *taskFilter, includeNulls bool) (cond builder.Cond, err err
 var (
 	taskIndexSearchRegex   = regexp.MustCompile(`#([0-9]+)`)
 	plainNumberSearchRegex = regexp.MustCompile(`^\s*([0-9]+)\s*$`)
+	taskURLSearchRegex     = regexp.MustCompile(`/tasks/([0-9]+)(?:[/?#]|$)`)
+	taskIdentSearchRegex   = regexp.MustCompile(`^\s*(\S+)-([0-9]+)\s*$`)
 )
 
-func getTaskIndexFromSearchString(s string) (index int64) {
-	match := taskIndexSearchRegex.FindStringSubmatch(s)
-	if match == nil {
-		return getTaskIDFromSearchString(s)
+const maxProjectIdentifierLength = 10
+
+// taskSearchTarget is the exact task a search string points at, on top of the text search.
+type taskSearchTarget struct {
+	index      int64
+	id         int64
+	identifier string
+	// Resolved by dbTaskSearcher.searchTarget, not by parsing.
+	identifierProjectIDs []int64
+}
+
+// parseTaskSearchTarget: "#12" is an index, a plain number an index or id, a
+// /tasks/<id> URL an id and "PROJ-12" an index within the project with that identifier.
+func parseTaskSearchTarget(s string) (target taskSearchTarget) {
+	if match := taskURLSearchRegex.FindStringSubmatch(s); match != nil {
+		target.id = parseSearchNumber(match[1])
+		return
 	}
 
-	index, _ = strconv.ParseInt(match[1], 10, 64)
+	if match := taskIndexSearchRegex.FindStringSubmatch(s); match != nil {
+		target.index = parseSearchNumber(match[1])
+		return
+	}
+
+	if match := plainNumberSearchRegex.FindStringSubmatch(s); match != nil {
+		target.id = parseSearchNumber(match[1])
+		target.index = target.id
+		return
+	}
+
+	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
+		identifier := strings.ToUpper(match[1])
+		if utf8.RuneCountInString(identifier) <= maxProjectIdentifierLength {
+			target.identifier = identifier
+			target.index = parseSearchNumber(match[2])
+		}
+	}
 	return
 }
 
-// A plain number may be the index shown in the UI or the id in the task URL, so it
-// matches both. "#12" is only ever an index.
-func getTaskIDFromSearchString(s string) (id int64) {
-	match := plainNumberSearchRegex.FindStringSubmatch(s)
-	if match == nil {
+// Overflow yields 0 so it never matches instead of clamping to MaxInt64.
+func parseSearchNumber(s string) int64 {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
 		return 0
 	}
+	return n
+}
 
-	id, _ = strconv.ParseInt(match[1], 10, 64)
-	return
+func (t taskSearchTarget) isZero() bool {
+	return t.index <= 0 && t.id <= 0
+}
+
+// cond matches the target on the given task table alias; nil when there is none.
+func (t taskSearchTarget) cond(alias string) builder.Cond {
+	if t.isZero() {
+		return nil
+	}
+
+	if t.identifier != "" {
+		if len(t.identifierProjectIDs) == 0 {
+			return nil
+		}
+		return builder.And(
+			builder.Eq{alias + ".`index`": t.index},
+			builder.In(alias+".project_id", t.identifierProjectIDs),
+		)
+	}
+
+	var conds []builder.Cond
+	if t.index > 0 {
+		conds = append(conds, builder.Eq{alias + ".`index`": t.index})
+	}
+	if t.id > 0 {
+		conds = append(conds, builder.Eq{alias + ".id": t.id})
+	}
+	return builder.Or(conds...)
 }
 
 func getProjectIDsFromProjects(projects []*Project) (projectIDs []int64, hasFavoritesProject bool) {
