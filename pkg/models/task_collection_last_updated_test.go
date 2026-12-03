@@ -120,3 +120,23 @@ func TestTaskCollection_TasksLastUpdated(t *testing.T) {
 		assert.True(t, IsErrGenericForbidden(err), "got %v", err)
 	})
 }
+
+func TestTasksLastUpdatedByProject(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.ID(int64(44)).Cols("updated").NoAutoTime().Update(&Task{Updated: time.Date(2024, 3, 4, 5, 6, 7, 0, time.UTC)})
+	require.NoError(t, err)
+	_, err = s.ID(int64(41)).Cols("updated").NoAutoTime().Update(&Task{Updated: time.Date(2025, 3, 4, 5, 6, 7, 0, time.UTC)})
+	require.NoError(t, err)
+	_, err = s.ID(int64(41)).Delete(&Task{})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+
+	latest, err := TasksLastUpdatedByProject(s, []int64{36, 37, 38})
+	require.NoError(t, err)
+
+	require.Len(t, latest, 2)
+	assert.Equal(t, time.Date(2018, 12, 1, 1, 12, 4, 0, time.UTC).Unix(), latest[36].Unix())
+	assert.Equal(t, time.Date(2024, 3, 4, 5, 6, 7, 0, time.UTC).Unix(), latest[38].Unix())
+}

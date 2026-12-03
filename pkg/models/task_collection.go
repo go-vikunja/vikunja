@@ -549,6 +549,35 @@ func (tf *TaskCollection) TasksLastUpdated(s *xorm.Session, a web.Auth) (time.Ti
 	return latest, err
 }
 
+// TasksLastUpdatedByProject checks no permissions; projects without tasks are absent.
+func TasksLastUpdatedByProject(s *xorm.Session, projectIDs []int64) (map[int64]time.Time, error) {
+	latest := make(map[int64]time.Time, len(projectIDs))
+	if len(projectIDs) == 0 {
+		return latest, nil
+	}
+	newest := builder.
+		Select("project_id", "MAX(updated) AS newest").
+		From("tasks").
+		Where(builder.And(
+			builder.In("project_id", projectIDs),
+			taskNotDeletedCond("tasks"),
+		)).
+		GroupBy("project_id")
+	// Joined rather than selected: xorm cannot read an aggregated datetime on every database.
+	query := builder.
+		Select("DISTINCT tasks.project_id", "tasks.updated").
+		From("tasks").
+		InnerJoin(builder.As(newest, "latest"), "latest.project_id = tasks.project_id AND latest.newest = tasks.updated")
+	tasks := []*Task{}
+	if err := s.SQL(query).Find(&tasks); err != nil {
+		return nil, err
+	}
+	for _, task := range tasks {
+		latest[task.ProjectID] = task.Updated
+	}
+	return latest, nil
+}
+
 // pinToLinkShareProject forces the requested project to the link share's own
 // project so a foreign view (and its buckets) can never resolve (GHSA-rj9j).
 func (tf *TaskCollection) pinToLinkShareProject(a web.Auth) {
