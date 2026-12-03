@@ -34,7 +34,7 @@ import (
 type guestAcceptBody struct {
 	Token    string `json:"token" minLength:"1" doc:"The invite token from the invite link."`
 	Name     string `json:"name" minLength:"1" maxLength:"250" doc:"The guest's full name."`
-	Password string `json:"password" minLength:"8" maxLength:"72" doc:"The password the guest will log in with."`
+	Password string `json:"password" valid:"bcrypt_password" minLength:"8" maxLength:"72" doc:"The password the guest will log in with."`
 }
 
 func init() { AddRouteRegistrar(RegisterGuestInviteRoutes) }

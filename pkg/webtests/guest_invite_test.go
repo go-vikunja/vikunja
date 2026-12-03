@@ -19,6 +19,7 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
@@ -97,6 +98,11 @@ func TestGuestInviteAndAccept(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/guest-invites/accept", `{"token":"nope","name":"Jane","password":"supersecret"}`, "", "")
 		assert.Equal(t, http.StatusPreconditionFailed, rec.Code)
 		assert.Equal(t, user.ErrCodeInvalidGuestInviteToken, errorCode(t, rec.Body.Bytes()))
+	})
+	t.Run("a password over 72 bytes", func(t *testing.T) {
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/guest-invites/accept", `{"token":"`+token.ClearTextToken+`","name":"Jane","password":"`+strings.Repeat("ä", 40)+`"}`, "", "")
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+		assert.Equal(t, models.ErrCodeInvalidData, errorCode(t, rec.Body.Bytes()))
 	})
 	t.Run("accept activates, logs in and stays restricted", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/guest-invites/accept", `{"token":"`+token.ClearTextToken+`","name":"Jane Client","password":"supersecret"}`, "", "")
