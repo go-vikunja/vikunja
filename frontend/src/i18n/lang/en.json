@@ -549,6 +549,17 @@
         "search": "Search for a {type} to share this project with",
         "permissionFor": "Permission for {sharable}"
       },
+      "guest": {
+        "title": "Invite a guest",
+        "description": "A guest has no regular account. They only see this project and need no seat on your instance.",
+        "randomUsername": "Generate a random username",
+        "permission": "Permission",
+        "invite": "Send invite",
+        "inviteSuccess": "An invite was sent to {email}.",
+        "resend": "Resend invite",
+        "resendSuccess": "The invite was sent again.",
+        "pending": "Pending"
+      },
       "accessCleanup": {
         "others": {
           "assignments": "their task assignments",
