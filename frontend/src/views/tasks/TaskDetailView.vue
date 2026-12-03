@@ -540,6 +540,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 
 // partials
 import Attachments from '@/components/tasks/partials/Attachments.vue'
+import {useCapabilities} from '@/composables/useCapabilities'
 import TaskTimeTracking from '@/components/time-tracking/TaskTimeTracking.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
 import ColorPicker from '@/components/input/ColorPicker.vue'
@@ -629,7 +630,9 @@ const taskMutating = computed(() => [
 ].some(mutation => mutation.isPending.value))
 const configStore = useConfigStore()
 const authStore = useAuthStore()
+const caps = useCapabilities()
 const timeTrackingEnabled = computed(() => configStore.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING)
+	&& caps.value.canTrackTime
 	&& !authStore.isLinkShareAuth)
 const baseStore = useBaseStore()
 

@@ -3,9 +3,11 @@ import {computed} from 'vue'
 import {useConfigStore} from '@/stores/config'
 import {useBaseStore} from '@/stores/base'
 import {useTasks} from '@/composables/useTasks'
+import {useCapabilities} from '@/composables/useCapabilities'
 const configStore = useConfigStore()
 const baseStore = useBaseStore()
-const migratorsEnabled = computed(() => configStore.available_migrators?.length > 0)
+const caps = useCapabilities()
+const migratorsEnabled = computed(() => caps.value.canMigrate && configStore.available_migrators?.length > 0)
 const query = useTasks({params: {per_page: 1}}, {enabled: () => migratorsEnabled.value && !baseStore.hasTasks})
 const loading = query.isFetching
 const show = computed(() => migratorsEnabled.value

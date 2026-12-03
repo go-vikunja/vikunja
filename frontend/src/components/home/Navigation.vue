@@ -63,7 +63,7 @@
 						{{ $t('label.title') }}
 					</RouterLink>
 				</li>
-				<li>
+				<li v-if="caps.canUseTeams">
 					<RouterLink
 						v-shortcut="SHORTCUTS.navigation.teams"
 						:to="{ name: 'teams.index'}"
@@ -74,7 +74,7 @@
 						{{ $t('team.title') }}
 					</RouterLink>
 				</li>
-				<li v-if="timeTrackingEnabled">
+				<li v-if="timeTrackingEnabled && caps.canTrackTime">
 					<RouterLink :to="{ name: 'time-tracking'}">
 						<span class="menu-item-icon icon">
 							<Icon :icon="['far', 'clock']" />
@@ -82,7 +82,7 @@
 						{{ $t('timeTracking.title') }}
 					</RouterLink>
 				</li>
-				<li>
+				<li v-if="caps.canUseTrash">
 					<RouterLink
 						:to="{ name: 'trash'}"
 						:class="{'router-link-exact-active': $route.name === 'trash.tasks' || $route.name === 'trash.projects'}"
@@ -114,7 +114,7 @@
 			</nav>
 			
 			<nav
-				v-if="savedFilterProjects.length"
+				v-if="caps.canUseSavedFilters && savedFilterProjects.length"
 				class="menu"
 				:aria-label="$t('navigation.savedFilters')"
 			>
@@ -162,6 +162,7 @@ import Loading from '@/components/misc/Loading.vue'
 import {useBaseStore} from '@/stores/base'
 import {useProjects} from '@/composables/useProjects'
 import {useConfigStore} from '@/stores/config'
+import {useCapabilities} from '@/composables/useCapabilities'
 import {PRO_FEATURE} from '@/constants/proFeatures'
 import ProjectsNavigation from '@/components/home/ProjectsNavigation.vue'
 import {useSidebarResize} from '@/composables/useSidebarResize'
@@ -169,6 +170,7 @@ import {useSidebarResize} from '@/composables/useSidebarResize'
 const baseStore = useBaseStore()
 const projectList = useProjects()
 const configStore = useConfigStore()
+const caps = useCapabilities()
 
 const timeTrackingEnabled = computed(() => configStore.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING))
 

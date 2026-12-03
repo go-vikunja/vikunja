@@ -137,6 +137,7 @@
 <script setup lang="ts">
 import {type ComponentPublicInstance, computed, ref, watch, watchEffect, onBeforeUnmount} from 'vue'
 import {useQuickAddMode} from '@/composables/useQuickAddMode'
+import {useCapabilities} from '@/composables/useCapabilities'
 import {useI18n} from 'vue-i18n'
 import {useRouter} from 'vue-router'
 
@@ -185,6 +186,7 @@ const {createNewTask} = useQuickAddTask()
 const authStore = useAuthStore()
 
 const {isQuickAddMode} = useQuickAddMode()
+const caps = useCapabilities()
 
 type QuickActionItem = Command | ITask | ProjectResponse | (ITeam & {title: string}) | Label
 
@@ -432,8 +434,8 @@ const hintText = computed(() => {
 const availableCmds = computed(() => {
 	return [
 		commands.value.newTask,
-		commands.value.newProject,
-		commands.value.newTeam,
+		...(caps.value.canCreateProjects ? [commands.value.newProject] : []),
+		...(caps.value.canUseTeams ? [commands.value.newTeam] : []),
 	]
 })
 
@@ -531,7 +533,7 @@ function searchTasks() {
 
 const teamSearches = refDebounced(computed(() => parsedQuery.value.assignees), 150)
 const teamQueries = useQueries({
-	queries: computed(() => active.value && query.value !== '' && selectedCmd.value === null &&
+	queries: computed(() => active.value && caps.value.canUseTeams && query.value !== '' && selectedCmd.value === null &&
 		(searchMode.value === SEARCH_MODE.ALL || searchMode.value === SEARCH_MODE.TEAMS)
 		? teamSearches.value.map(search => teamSearchQuery(search)) : []),
 })
