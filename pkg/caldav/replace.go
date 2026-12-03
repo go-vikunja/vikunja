@@ -25,8 +25,11 @@ import (
 )
 
 // A PUT replaces what the renderer writes, absent fields included; RRULE is never parsed, so recurrence stays server-owned.
+// A task needs a title, so an absent SUMMARY keeps the stored one, as on main.
 func replaceOwnedFields(stored *models.Task, parsed *ParsedTodo) {
-	stored.Title = parsed.Title
+	if parsed.Title != "" {
+		stored.Title = parsed.Title
+	}
 	stored.Description = parsed.Description
 	stored.Done = parsed.Done
 	stored.Priority = parsed.Priority
