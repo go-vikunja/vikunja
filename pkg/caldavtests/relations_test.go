@@ -44,6 +44,8 @@ func TestRelationsBasic(t *testing.T) {
 			Build()
 		rec = caldavPUT(t, e, "/dav/projects/36/rel-child-1.ics", child)
 		require.Equal(t, 201, rec.Code)
+		// The relation moves the ETag after the commit; the client must fetch it.
+		assert.Empty(t, rec.Header().Values("ETag"))
 
 		// GET child — should have RELATED-TO;RELTYPE=PARENT
 		rec = caldavGET(t, e, "/dav/projects/36/rel-child-1.ics")
@@ -99,7 +101,7 @@ func TestRelationsReverseOrder(t *testing.T) {
 		// Step 2: Parent arrives later (no RELATED-TO)
 		parent := NewVTodo("rev-parent-late", "Parent Late").Build()
 		rec = caldavPUT(t, e, "/dav/projects/36/rev-parent-late.ics", parent)
-		require.Equal(t, 201, rec.Code)
+		require.Equal(t, 204, rec.Code)
 
 		// Step 3: Verify parent has correct title (not DUMMY-UID)
 		rec = caldavGET(t, e, "/dav/projects/36/rev-parent-late.ics")
@@ -128,7 +130,7 @@ func TestRelationsReverseOrder(t *testing.T) {
 
 		// Parent arrives
 		parent := NewVTodo("rev-mparent", "Multi Parent").Build()
-		require.Equal(t, 201, caldavPUT(t, e, "/dav/projects/36/rev-mparent.ics", parent).Code)
+		require.Equal(t, 204, caldavPUT(t, e, "/dav/projects/36/rev-mparent.ics", parent).Code)
 
 		// Verify parent shows both children
 		rec := caldavGET(t, e, "/dav/projects/36/rev-mparent.ics")
@@ -152,10 +154,10 @@ func TestRelationsReverseOrder(t *testing.T) {
 		require.Equal(t, 201, caldavPUT(t, e, "/dav/projects/36/rev-gc.ics", grandchild).Code)
 
 		child := NewVTodo("rev-c", "Child").RelatedToParent("rev-p").RelatedToChild("rev-gc").Build()
-		require.Equal(t, 201, caldavPUT(t, e, "/dav/projects/36/rev-c.ics", child).Code)
+		require.Equal(t, 204, caldavPUT(t, e, "/dav/projects/36/rev-c.ics", child).Code)
 
 		parent := NewVTodo("rev-p", "Parent").RelatedToChild("rev-c").Build()
-		require.Equal(t, 201, caldavPUT(t, e, "/dav/projects/36/rev-p.ics", parent).Code)
+		require.Equal(t, 204, caldavPUT(t, e, "/dav/projects/36/rev-p.ics", parent).Code)
 
 		body := caldavGET(t, e, "/dav/projects/36").Body.String()
 		for _, line := range []string{
@@ -268,5 +270,30 @@ func TestRelationsResync(t *testing.T) {
 		rec = caldavGET(t, e, "/dav/projects/36/resync-child.ics")
 		assert.Contains(t, rec.Body.String(), "RELATED-TO;RELTYPE=PARENT:resync-parent",
 			"Parent relation on child should survive parent re-sync")
+	})
+}
+
+func TestRelationsTheServerCannotStoreAreDropped(t *testing.T) {
+	t.Run("a parent closing a cycle, as when a client reparents the parent first", func(t *testing.T) {
+		e := setupTestEnv(t)
+		rec := caldavPUT(t, e, "/dav/projects/36/cycle-b.ics", NewVTodo("cycle-b", "B").Build())
+		require.Equal(t, 201, rec.Code)
+		rec = caldavPUT(t, e, "/dav/projects/36/cycle-a.ics", NewVTodo("cycle-a", "A").RelatedToParent("cycle-b").Build())
+		require.Equal(t, 201, rec.Code)
+
+		rec = caldavPUT(t, e, "/dav/projects/36/cycle-b.ics", NewVTodo("cycle-b", "B renamed").RelatedToParent("cycle-a").Build())
+		require.Equal(t, 204, rec.Code)
+
+		body := caldavGET(t, e, "/dav/projects/36/cycle-b.ics").Body.String()
+		assert.Contains(t, body, "SUMMARY:B renamed")
+		assert.NotContains(t, body, "RELATED-TO;RELTYPE=PARENT")
+	})
+
+	t.Run("a relation to the task itself", func(t *testing.T) {
+		e := setupTestEnv(t)
+		rec := caldavPUT(t, e, "/dav/projects/36/self-rel.ics", NewVTodo("self-rel", "Self").RelatedToParent("self-rel").Build())
+		require.Equal(t, 201, rec.Code)
+
+		assert.NotContains(t, caldavGET(t, e, "/dav/projects/36/self-rel.ics").Body.String(), "RELATED-TO")
 	})
 }
