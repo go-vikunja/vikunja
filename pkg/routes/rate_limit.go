@@ -24,7 +24,6 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/log"
-	"code.vikunja.io/api/pkg/models"
 	auth2 "code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/red"
 	"github.com/labstack/echo/v5"
@@ -130,31 +129,8 @@ func unauthRateLimit() echo.MiddlewareFunc {
 }
 
 // guestInviteRateLimit is always on, like the pre-auth limiters: the global limiter is off by default.
-// Invite and resend share the budget, keyed by the inviting user.
 func guestInviteRateLimit() echo.MiddlewareFunc {
-	return guestInviteRateLimitWithLimiter(createRateLimiter("guestinvite", limiter.Rate{Period: time.Hour, Limit: 20}))
-}
-
-func guestInviteRateLimitWithLimiter(rateLimiter *limiter.Limiter) echo.MiddlewareFunc {
-	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			a, err := auth2.GetAuthFromClaims(c)
-			if err != nil || a == nil {
-				return next(c)
-			}
-			limiterCtx, err := rateLimiter.Get(c.Request().Context(), "user_"+strconv.FormatInt(a.GetID(), 10))
-			if err != nil {
-				log.Errorf("guestInviteRateLimit - rateLimiter.Get - err: %v", err)
-				return echo.NewHTTPError(http.StatusInternalServerError, "Internal server error").Wrap(err)
-			}
-			if limiterCtx.Reached {
-				retryAfter := max(limiterCtx.Reset-time.Now().Unix()+1, 1)
-				c.Response().Header().Set(echo.HeaderRetryAfter, strconv.FormatInt(retryAfter, 10))
-				return c.JSON(http.StatusTooManyRequests, models.ErrGuestInviteRateLimited{}.HTTPError())
-			}
-			return next(c)
-		}
-	}
+	return RateLimit(createRateLimiter("guestinvite", limiter.Rate{Period: time.Hour, Limit: 20}), "user")
 }
 
 // Renewal is routine traffic - sharing the credential-guessing floor let it starve /login.
