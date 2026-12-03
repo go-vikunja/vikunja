@@ -33,46 +33,48 @@ var principalHandlers = map[string]echo.HandlerFunc{
 // RegisterRoutes serves CalDAV on the /dav group and its RFC 6764 bootstrap on the /.well-known group.
 func RegisterRoutes(dav, wellKnown *echo.Group) {
 	wellKnown.Use(middleware.BasicAuth(BasicAuth))
-	registerRoute(wellKnown, PrincipalHandler, principalHandlers, "/caldav", "/caldav/")
+	registerRoute(wellKnown, principalMethodNotAllowed, principalHandlers, "/caldav", "/caldav/")
 
 	dav.Use(middleware.BasicAuth(BasicAuth), answerPreconditions)
 	// THIS is the entry point for caldav clients, otherwise projects will show up double
-	registerRoute(dav, EntryHandler, map[string]echo.HandlerFunc{
+	registerRoute(dav, entryMethodNotAllowed, map[string]echo.HandlerFunc{
 		http.MethodOptions: entryOptions,
 		http.MethodGet:     entryGet,
 		http.MethodHead:    entryGet,
 		echo.PROPFIND:      entryPropfind,
 	}, "", "/")
-	registerRoute(dav, PrincipalHandler, principalHandlers, "/principals/*", "/principals/*/")
-	registerRoute(dav, ProjectHandler, map[string]echo.HandlerFunc{
+	registerRoute(dav, principalMethodNotAllowed, principalHandlers, "/principals/*", "/principals/*/")
+	registerRoute(dav, homeSetMethodNotAllowed, map[string]echo.HandlerFunc{
 		http.MethodOptions: homeSetOptions,
 		echo.PROPFIND:      homeSetPropfind,
 	}, "/projects", "/projects/")
-	registerRoute(dav, ProjectHandler, map[string]echo.HandlerFunc{
+	registerRoute(dav, collectionMethodNotAllowed, map[string]echo.HandlerFunc{
 		http.MethodOptions: collectionOptions,
 		http.MethodGet:     collectionGet,
 		http.MethodHead:    collectionGet,
 		http.MethodPut:     collectionPut,
 		echo.PROPFIND:      collectionPropfind,
+		"PROPPATCH":        collectionPropPatch,
 		echo.REPORT:        collectionReport,
 	}, "/projects/:project", "/projects/:project/")
-	registerRoute(dav, TaskHandler, map[string]echo.HandlerFunc{
+	registerRoute(dav, taskMethodNotAllowed, map[string]echo.HandlerFunc{
 		http.MethodOptions: taskOptions,
 		http.MethodGet:     taskGet,
 		http.MethodHead:    taskGet,
 		http.MethodPut:     taskPut,
 		http.MethodDelete:  taskDelete,
 		echo.PROPFIND:      taskPropfind,
+		"PROPPATCH":        taskPropPatch,
 		echo.REPORT:        taskReport,
 	}, "/projects/:project/:task")
 }
 
-// Apple clients append a slash, hence two paths; fallback answers the other methods behind BasicAuth, which the router's own 405 skips.
-func registerRoute(g *echo.Group, fallback echo.HandlerFunc, handlers map[string]echo.HandlerFunc, paths ...string) {
+// Apple clients append a slash, hence two paths; notAllowed is a group route as the router's own 405 skips BasicAuth.
+func registerRoute(g *echo.Group, notAllowed echo.HandlerFunc, handlers map[string]echo.HandlerFunc, paths ...string) {
 	for _, path := range paths {
 		for method, handler := range handlers {
 			g.Add(method, path, handler)
 		}
-		g.Any(path, fallback)
+		g.Any(path, notAllowed)
 	}
 }

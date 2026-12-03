@@ -34,6 +34,7 @@ const (
 	allowReadOnly = "GET, HEAD, OPTIONS, PROPFIND, REPORT"
 	// DELETE of a collection is refused; PROPPATCH only where calendar-color can be set.
 	allowCollectionReadWrite = "GET, HEAD, PUT, OPTIONS, PROPFIND, REPORT"
+	allowCollectionWithColor = "GET, HEAD, PUT, OPTIONS, PROPFIND, PROPPATCH, REPORT"
 	allowTaskReadWrite       = "GET, HEAD, PUT, DELETE, OPTIONS, PROPFIND, REPORT"
 )
 
@@ -48,6 +49,15 @@ func serveOptions[T target](c *echo.Context, u *user.User, t T) error {
 	return c.NoContent(http.StatusOK)
 }
 
+func methodNotAllowed[T target](c *echo.Context, u *user.User, t T) error {
+	allow, err := allowed(u, t)
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Allow", allow)
+	return c.NoContent(http.StatusMethodNotAllowed)
+}
+
 func allowed(u *user.User, t target) (string, error) {
 	switch t := t.(type) {
 	case entryTarget, principalTarget:
@@ -59,6 +69,8 @@ func allowed(u *user.User, t target) (string, error) {
 		switch {
 		case err != nil:
 			return "", err
+		case access.WriteObjects && access.SetColor:
+			return allowCollectionWithColor, nil
 		case access.WriteObjects:
 			return allowCollectionReadWrite, nil
 		}
