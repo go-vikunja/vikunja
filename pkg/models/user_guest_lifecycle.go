@@ -57,9 +57,6 @@ func unbindGuest(s *xorm.Session, doer *user.User, guestID int64, project *Proje
 	if err != nil {
 		return err
 	}
-	if !guest.IsGuest {
-		return nil
-	}
 
 	wasPending := guest.IsPendingGuest()
 	deletion := time.Now().Add(guestUnbindLifetime)
