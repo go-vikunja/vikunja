@@ -231,6 +231,22 @@ func TestSetUserStatusAsAdmin_Guests(t *testing.T) {
 		_, err = SetUserStatusAsAdmin(s, admin, 26, user.StatusActive)
 		assert.True(t, IsErrGuestReenableNoSlot(err))
 	})
+	t.Run("activating a pending guest keeps it pending", func(t *testing.T) {
+		s, admin := guestInviteEnv(t)
+		_, err := SetUserStatusAsAdmin(s, admin, 27, user.StatusActive)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		assert.Equal(t, user.StatusEmailConfirmationRequired, loadUserRow(t, s, "guest_pending").Status)
+	})
+	t.Run("re-enabling a guest without password returns it to pending", func(t *testing.T) {
+		s, admin := guestInviteEnv(t)
+		_, err := SetUserStatusAsAdmin(s, admin, 27, user.StatusDisabled)
+		require.NoError(t, err)
+		_, err = SetUserStatusAsAdmin(s, admin, 27, user.StatusActive)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		assert.Equal(t, user.StatusEmailConfirmationRequired, loadUserRow(t, s, "guest_pending").Status)
+	})
 	t.Run("re-enabling an unbound guest is refused", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
 		_, err := SetUserStatusAsAdmin(s, admin, 28, user.StatusActive)
