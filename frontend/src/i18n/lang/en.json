@@ -532,6 +532,14 @@
         "view": "View",
         "sharedBy": "Shared by {0}"
       },
+      "transferOwner": {
+        "action": "Make owner",
+        "actionLabel": "Make {user} the owner of this project",
+        "header": "Transfer ownership of \"{project}\"",
+        "text": "{user} will become the owner of \"{project}\". You keep admin access, but only the new owner can transfer the project back to you.",
+        "confirm": "Transfer ownership",
+        "success": "The project ownership was transferred successfully."
+      },
       "userTeam": {
         "typeUser": "user | users",
         "typeTeam": "team | teams",
@@ -1722,6 +1730,8 @@
     "3018": "This project is in the trash. Restore it first.",
     "3019": "The parent project is in the trash. Restore it first.",
     "3020": "This project hierarchy is too large to be moved below the chosen parent project.",
+    "3022": "Only a user this project is shared with directly can become its owner. Share the project with them first.",
+    "3023": "The default project of a user cannot be transferred.",
     "4001": "The task title cannot be empty.",
     "4002": "The task does not exist.",
     "4003": "All bulk editing tasks must belong to the same project.",
