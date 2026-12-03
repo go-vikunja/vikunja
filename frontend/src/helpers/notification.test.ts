@@ -70,6 +70,11 @@ describe('notificationText', () => {
 		expect(notificationText(created)).toBe('created Docs')
 	})
 
+	it('names the project for a transferred project', () => {
+		const transferred = notification(NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED, {doer: SAM, project: PROJECT})
+		expect(notificationText(transferred)).toBe('transferred ownership of Docs to you')
+	})
+
 	it('spells out task and project for a reminder', () => {
 		const reminder = notification(NOTIFICATION_NAMES.TASK_REMINDER, {
 			task: TASK,
@@ -111,6 +116,10 @@ describe('notificationRoute', () => {
 
 	it('routes a created project and a team membership', () => {
 		expect(notificationRoute(notification(NOTIFICATION_NAMES.PROJECT_CREATED, {project: PROJECT}))).toEqual({
+			name: 'task.index',
+			params: {projectId: 4},
+		})
+		expect(notificationRoute(notification(NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED, {project: PROJECT}))).toEqual({
 			name: 'task.index',
 			params: {projectId: 4},
 		})
