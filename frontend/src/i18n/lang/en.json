@@ -1874,6 +1874,9 @@
       "tasks": "Tasks"
     },
     "overview": {
+      "guests": "Guests",
+      "guestsUnlimited": "unlimited",
+      "guestsOfMax": "of {max}",
       "shares": "Shares",
       "linkSharesShort": "link",
       "teamSharesShort": "team",
@@ -1904,6 +1907,9 @@
       "statusLocked": "Account locked",
       "isAdminLabel": "Administrator",
       "addUser": "Add user",
+      "guestsOnly": "Guests only",
+      "promote": "Promote to regular user",
+      "promoteSuccess": "{username} is now a regular user.",
       "createTitle": "Create user",
       "nameLabel": "Name",
       "skipEmailConfirm": "Skip email confirmation",
