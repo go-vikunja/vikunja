@@ -1030,3 +1030,28 @@ func (err *ErrAccountIsGuest) HTTPError() web.HTTPError {
 		Message:  "This account is a guest and cannot log in through an external provider.",
 	}
 }
+
+// ErrInvalidGuestInviteToken represents an error where a guest invite token is unknown or expired.
+type ErrInvalidGuestInviteToken struct{}
+
+// IsErrInvalidGuestInviteToken checks if an error is ErrInvalidGuestInviteToken.
+func IsErrInvalidGuestInviteToken(err error) bool {
+	_, ok := err.(ErrInvalidGuestInviteToken)
+	return ok
+}
+
+func (err ErrInvalidGuestInviteToken) Error() string {
+	return "Invalid or expired guest invite token"
+}
+
+// ErrCodeInvalidGuestInviteToken holds the unique world-error code of this error
+const ErrCodeInvalidGuestInviteToken = 1044
+
+// HTTPError holds the http error description
+func (err ErrInvalidGuestInviteToken) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeInvalidGuestInviteToken,
+		Message:  "This invitation is invalid or has expired. Ask the person who invited you to send it again.",
+	}
+}
