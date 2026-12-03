@@ -355,6 +355,40 @@ test.describe('Task', () => {
 			await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
 		})
 
+		test('Saves the description with Ctrl-S', async ({authenticatedPage: page, apiContext, userToken}) => {
+			const tasks = await TaskFactory.create(1, {
+				id: 1,
+				description: 'Old description',
+			})
+			await page.goto(`/tasks/${tasks[0].id}`)
+
+			const editButton = page.locator('.task-view .details.content.description .tiptap button.done-edit')
+			await expect(editButton).toBeVisible()
+			await editButton.click()
+			const editor = page.locator('.task-view .details.content.description .tiptap__editor .tiptap.ProseMirror')
+			await expect(editor).toBeVisible()
+			await editor.fill('New Description')
+
+			// Shorter than the editor's own 5s debounce, so a passing run is the shortcut and not the timer.
+			const saved = page.waitForResponse(response => {
+				if (!response.url().endsWith(`/api/v2/tasks/${tasks[0].id}`) || response.request().method() !== 'PATCH') {
+					return false
+				}
+				return (response.request().postData() ?? '').includes('New Description')
+			}, {timeout: 4000})
+			await editor.press('Control+s')
+			expect((await saved).ok()).toBe(true)
+			await expect(page.locator('.global-notification')).toContainText('Success')
+
+			await page.reload()
+			await expect(page.locator('.task-view .details.content.description')).toContainText('New Description')
+			const response = await apiContext.get(`tasks/${tasks[0].id}`, {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			expect(response.ok()).toBe(true)
+			expect((await response.json()).description).toContain('New Description')
+		})
+
 		test('autosaves the description when leaving the task view', async ({authenticatedPage: page}) => {
 			await TaskFactory.create(1, {
 				id: 1,
