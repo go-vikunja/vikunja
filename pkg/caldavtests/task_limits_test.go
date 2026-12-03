@@ -28,7 +28,6 @@ import (
 	"code.vikunja.io/api/pkg/richtext"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestPUTRejectsTooManyAlarms(t *testing.T) {
@@ -79,26 +78,40 @@ func TestPUTRejectsRelationsFailingValidation(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
-func TestPUTRejectsEmptySummary(t *testing.T) {
-	e := setupTestEnv(t)
+func TestPUTEmptySummary(t *testing.T) {
+	withoutSummary := func(uid string) string {
+		return strings.Replace(NewVTodo(uid, "").Build(), "SUMMARY:\r\n", "", 1)
+	}
 
 	t.Run("create", func(t *testing.T) {
-		rec := caldavPUT(t, e, "/dav/projects/36/empty-summary.ics", NewVTodo("empty-summary", "").Build())
-		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
-		db.AssertMissing(t, "tasks", map[string]interface{}{"uid": "empty-summary"})
+		for name, body := range map[string]string{
+			"empty":  NewVTodo("empty-summary", "").Build(),
+			"absent": withoutSummary("empty-summary"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := setupTestEnv(t)
+				rec := caldavPUT(t, e, "/dav/projects/36/empty-summary.ics", body)
+				assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+				db.AssertMissing(t, "tasks", map[string]interface{}{"uid": "empty-summary"})
+			})
+		}
 	})
 
-	t.Run("update", func(t *testing.T) {
-		const path = "/dav/projects/36/empty-summary-update.ics"
-		rec := caldavPUT(t, e, path, NewVTodo("empty-summary-update", "Kept").Build())
-		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
-
-		rec = caldavPUT(t, e, path, NewVTodo("empty-summary-update", "").Build())
-		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
-		db.AssertExists(t, "tasks", map[string]interface{}{
-			"uid":   "empty-summary-update",
-			"title": "Kept",
-		}, false)
+	t.Run("update keeps the stored title", func(t *testing.T) {
+		for name, body := range map[string]string{
+			"empty":  NewVTodo("uid-caldav-test", "").Description("Edited without a summary").Build(),
+			"absent": strings.Replace(NewVTodo("uid-caldav-test", "").Description("Edited without a summary").Build(), "SUMMARY:\r\n", "", 1),
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := setupTestEnv(t)
+				rec := caldavPUT(t, e, taskHref, body)
+				assert.Equal(t, http.StatusNoContent, rec.Code, "body: %s", rec.Body.String())
+				task := storedTask(t, "uid-caldav-test")
+				assert.Equal(t, "Title Caldav Test", task.Title)
+				assert.Contains(t, task.Description, "Edited without a summary")
+				assertSummary(t, e, taskHref, "Title Caldav Test")
+			})
+		}
 	})
 }
 

@@ -234,9 +234,6 @@ func put(ctx context.Context, cal Calendar, a web.Auth, parsed *ParsedTodo, cond
 	if !exists {
 		return create(ctx, cal, a, parsed, cond)
 	}
-	if parsed.Title == "" {
-		return PutResult{}, models.ErrTaskCannotBeEmpty{}
-	}
 
 	updated := &objectUpdate{
 		cal:    cal,
