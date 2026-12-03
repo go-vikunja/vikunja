@@ -56,6 +56,25 @@ export function parseTaskRef(ref: string): {project: string, index: number} | nu
 	return index > 0 ? {project: match[1], index} : null
 }
 
+const TASK_URL_PATH = /\/tasks\/(\d+)(?:[/?#]|$)/
+
+/** Whether the search query names this task by its identifier, id or pasted task URL. */
+export function isExactTaskSearchHit(task: Pick<Task, 'id' | 'identifier'>, query: string): boolean {
+	const trimmed = query.trim()
+	if (trimmed === '') return false
+
+	const urlId = TASK_URL_PATH.exec(trimmed)?.[1]
+	if (urlId !== undefined) {
+		return task.id === Number(urlId)
+	}
+
+	if (/^\d+$/.test(trimmed)) {
+		return task.id === Number(trimmed)
+	}
+
+	return task.identifier?.toLowerCase() === trimmed.toLowerCase()
+}
+
 export function getHexColor(color?: string): string | undefined {
 	if (!color || color === '#') return undefined
 	return color.startsWith('#') ? color : `#${color}`
