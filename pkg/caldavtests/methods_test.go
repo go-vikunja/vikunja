@@ -23,14 +23,33 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestSmoke(t *testing.T) {
-	t.Run("GET /dav/projects/36 returns VCALENDAR", func(t *testing.T) {
-		e := setupTestEnv(t)
+func TestUnsupportedMethods(t *testing.T) {
+	methods := []string{
+		"MKCALENDAR",
+		"MKCOL",
+		"COPY",
+		"MOVE",
+		"LOCK",
+		"UNLOCK",
+		http.MethodPost,
+		http.MethodPatch,
+	}
+	paths := []string{
+		"/dav/",
+		"/dav/principals/user15/",
+		"/dav/projects",
+		taskHref,
+	}
 
-		rec := caldavGET(t, e, "/dav/projects/36")
+	e := setupTestEnv(t)
+	for _, path := range paths {
+		for _, method := range methods {
+			t.Run(method+" "+path, func(t *testing.T) {
+				rec := caldavRequest(t, e, method, path, "", nil)
 
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Contains(t, rec.Body.String(), "BEGIN:VCALENDAR")
-		assert.Contains(t, rec.Body.String(), "BEGIN:VTODO")
-	})
+				assert.Equal(t, http.StatusNotImplemented, rec.Code, "Body:\n%s", rec.Body.String())
+				assert.Empty(t, rec.Body.String())
+			})
+		}
+	}
 }
