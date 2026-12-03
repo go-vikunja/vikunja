@@ -3581,7 +3581,7 @@ func IsErrGuestBoundElsewhere(err error) bool {
 }
 
 func (err ErrGuestBoundElsewhere) Error() string {
-	return fmt.Sprintf("GuestBoundElsewhere [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
+	return fmt.Sprintf("The guest is bound to a different project [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
 }
 
 // ErrCodeGuestBoundElsewhere holds the unique world-error code of this error
