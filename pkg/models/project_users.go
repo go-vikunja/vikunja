@@ -98,9 +98,6 @@ func (lu *ProjectUser) Create(s *xorm.Session, a web.Auth) (err error) {
 	lu.UserID = u.ID
 
 	if u.IsGuest {
-		if lu.Permission == PermissionAdmin {
-			return ErrGuestCannotBeProjectAdmin{UserID: u.ID, ProjectID: lu.ProjectID}
-		}
 		return ErrGuestSingleProject{UserID: u.ID, ProjectID: lu.ProjectID}
 	}
 
