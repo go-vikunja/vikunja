@@ -705,3 +705,21 @@ type GuestReactivatedEvent struct {
 }
 
 func (e *GuestReactivatedEvent) Name() string { return "guest.reactivated" }
+
+// GuestUnboundEvent is dispatched when a guest loses its project. Doer is nil for the system.
+type GuestUnboundEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestUnboundEvent) Name() string { return "guest.unbound" }
+
+// GuestPromotedEvent is dispatched when an admin turns a guest into a regular user.
+type GuestPromotedEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestPromotedEvent) Name() string { return "guest.promoted" }

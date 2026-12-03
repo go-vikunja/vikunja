@@ -169,6 +169,11 @@ type deliveredToLockedAccount interface {
 	deliveredToLockedAccount()
 }
 
+// DeliveredToDisabledGuest marks the notifications a disabled guest may still receive.
+type DeliveredToDisabledGuest interface {
+	DeliveredToDisabledGuest()
+}
+
 func (u *User) ShouldNotify(notification notifications.Notification, sessions ...*xorm.Session) (bool, error) {
 	if u.IsBot() {
 		return false, nil
@@ -187,6 +192,9 @@ func (u *User) ShouldNotify(notification notifications.Notification, sessions ..
 		return invite, nil
 	}
 	if _, recovery := notification.(deliveredToLockedAccount); recovery && IsErrAccountLocked(err) {
+		return true, nil
+	}
+	if _, unbound := notification.(DeliveredToDisabledGuest); unbound && IsErrAccountDisabled(err) {
 		return true, nil
 	}
 	if IsErrUserStatusError(err) {
