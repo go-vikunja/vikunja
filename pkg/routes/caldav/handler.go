@@ -47,6 +47,36 @@ func getBasicAuthUserFromContext(c *echo.Context) (*user.User, error) {
 	return u, nil
 }
 
+var (
+	entryOptions = handle(resolveEntry, serveOptions)
+	entryGet     = handle(resolveEntry, getEmptyCalendar)
+
+	principalOptions = handle(resolvePrincipal, serveOptions)
+	principalGet     = handle(resolvePrincipal, getEmptyCalendar)
+
+	homeSetOptions = handle(resolveHomeSet, serveOptions)
+
+	collectionOptions = handle(resolveCollection, serveOptions)
+	collectionGet     = handle(resolveCollection, getCollection)
+
+	taskOptions = handle(resolveTask, serveOptions)
+	taskGet     = handle(resolveTask, getTask)
+)
+
+func handle[T target](resolve func(*echo.Context, *user.User) (T, error), serve func(*echo.Context, *user.User, T) error) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		u, err := getBasicAuthUserFromContext(c)
+		if err != nil {
+			return err
+		}
+		t, err := resolve(c, u)
+		if err != nil {
+			return err
+		}
+		return serve(c, u, t)
+	}
+}
+
 // Per request, never through caldav-go's setup globals: those let concurrent
 // requests of different users answer each other with the wrong storage.
 func caldavConfig(storage data.Storage, principalPath string) caldav.Config {
