@@ -7,6 +7,15 @@
 	>
 		<template #header>
 			<div class="filter-container">
+				<XButton
+					v-if="canBulkEdit"
+					:variant="selection.selectionMode.value ? 'primary' : 'secondary'"
+					:icon="['far', 'check-square']"
+					:aria-pressed="selection.selectionMode.value"
+					@click="toggleSelectionMode()"
+				>
+					{{ $t('task.bulkEdit.selectMode') }}
+				</XButton>
 				<SortPopup
 					v-model="sortByParam"
 				/>
@@ -205,6 +214,10 @@ const canWrite = computed(() => {
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
 const selectableIds = computed(() => canBulkEdit.value ? listViewTaskOrder(tasks.value, allTasks.value) : [])
 const selection = useTaskSelection(selectableIds)
+
+function toggleSelectionMode() {
+	selection.selectionMode.value = !selection.selectionMode.value
+}
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 
