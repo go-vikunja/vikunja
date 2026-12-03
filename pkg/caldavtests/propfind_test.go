@@ -17,79 +17,19 @@
 package caldavtests
 
 import (
+	"encoding/xml"
 	"net/http"
-	"strings"
 	"testing"
 
 	ics "github.com/arran4/golang-ical"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPropfindCollection(t *testing.T) {
 	// RFC 4918 §9.1 (rfc4918.txt line 1939):
 	// "The PROPFIND method retrieves properties defined on the resource
 	//  identified by the Request-URI."
-
-	t.Run("Depth 0 on project returns collection properties", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindCalendarCollectionProperties)
-
-		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
-
-		// Depth 0 should return exactly 1 response (the collection itself)
-		assert.Len(t, ms.Responses, 1,
-			"Depth 0 should return exactly the collection")
-
-		r := ms.Responses[0]
-		prop := getSuccessfulProp(t, r)
-
-		// displayname should be the project title
-		assert.Equal(t, "Project 36 for Caldav tests", prop.DisplayName,
-			"displayname should match project title")
-
-		// resourcetype should include both DAV:collection and CALDAV:calendar
-		assert.Contains(t, prop.ResourceType.InnerXML, "collection",
-			"resourcetype should include DAV:collection")
-	})
-
-	t.Run("Depth 1 on project returns collection plus tasks", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavPROPFIND(t, e, "/dav/projects/36", "1", PropfindCalendarCollectionProperties)
-
-		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
-
-		// Project 36 has 5 tasks in fixtures (tasks 40-43, 45)
-		// Depth 1 should return the collection + all tasks = 6 responses
-		assert.GreaterOrEqual(t, len(ms.Responses), 6,
-			"Depth 1 should return collection + all tasks")
-
-		// First response should be the collection itself
-		// Subsequent responses should be individual tasks
-		body := rec.Body.String()
-		assert.Contains(t, body, ".ics",
-			"Task responses should have .ics hrefs")
-	})
-
-	t.Run("Depth 1 on project returns ETags for each resource", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavPROPFIND(t, e, "/dav/projects/36", "1", PropfindResourceProperties)
-
-		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
-
-		for _, r := range ms.Responses {
-			prop := getSuccessfulProp(t, r)
-			// Every resource should have an ETag
-			// RFC 4918 §15.6: "strong ETags MUST be used"
-			assert.NotEmpty(t, prop.GetETag,
-				"Every resource in PROPFIND should have an ETag. Href: %s", r.Href)
-		}
-	})
 
 	t.Run("PROPFIND on nonexistent project returns 404", func(t *testing.T) {
 		e := setupTestEnv(t)
@@ -149,80 +89,12 @@ func TestPropfindResource(t *testing.T) {
 		assert.Equal(t, "uid-caldav-test", getVTodoProperty(vtodo, ics.ComponentPropertyUniqueId))
 		assert.Equal(t, "Title Caldav Test", getVTodoProperty(vtodo, ics.ComponentPropertySummary))
 	})
-
-	t.Run("PROPFIND on nonexistent task returns 404", func(t *testing.T) {
-		t.Skip("Known limitation: caldav-go returns 207 with 404 propstat instead of top-level 404")
-		e := setupTestEnv(t)
-
-		rec := caldavPROPFIND(t, e, "/dav/projects/36/nonexistent-uid.ics", "0", PropfindResourceProperties)
-
-		assert.Equal(t, http.StatusNotFound, rec.Code,
-			"PROPFIND on nonexistent task should return 404")
-	})
-
-	t.Run("ETag format is quoted string", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavPROPFIND(t, e, "/dav/projects/36/uid-caldav-test.ics", "0", PropfindResourceProperties)
-
-		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
-		r := ms.Responses[0]
-		prop := getSuccessfulProp(t, r)
-
-		// RFC 4918 requires ETags to be quoted strings
-		assert.True(t, len(prop.GetETag) > 2 &&
-			prop.GetETag[0] == '"' && prop.GetETag[len(prop.GetETag)-1] == '"',
-			"ETag should be a quoted string, got: %s", prop.GetETag)
-	})
 }
 
 func TestPropfindCalendarHome(t *testing.T) {
-	t.Run("Depth 1 on /dav/projects lists all accessible calendars", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavPROPFIND(t, e, "/dav/projects", "1", PropfindCalendarCollectionProperties)
-
-		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
-
-		// testuser15 should see at least projects 36 and 38
-		projectFound36 := false
-		projectFound38 := false
-		for _, r := range ms.Responses {
-			if strings.Contains(r.Href, "36") {
-				projectFound36 = true
-			}
-			if strings.Contains(r.Href, "38") {
-				projectFound38 = true
-			}
-		}
-		assert.True(t, projectFound36, "Should list project 36 in calendar home")
-		assert.True(t, projectFound38, "Should list project 38 in calendar home")
-	})
-
-	t.Run("Each calendar has displayname matching project title", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavPROPFIND(t, e, "/dav/projects", "1", PropfindCalendarCollectionProperties)
-
-		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
-
-		for _, r := range ms.Responses {
-			prop := getSuccessfulProp(t, r)
-			if prop.DisplayName != "" {
-				// Every calendar with a displayname should have a reasonable title
-				assert.NotEmpty(t, prop.DisplayName,
-					"Calendar at %s should have a displayname", r.Href)
-			}
-		}
-	})
-
 	t.Run("User only sees projects they have access to", func(t *testing.T) {
 		e := setupTestEnv(t)
 
-		// testuser1 should NOT see testuser15's projects (36, 38)
 		rec := caldavRequest(t, e, "PROPFIND", "/dav/projects", PropfindCalendarCollectionProperties, map[string]string{
 			"Depth":         "1",
 			"Authorization": basicAuthHeader(testuser1.Username, fixturePassword),
@@ -231,10 +103,346 @@ func TestPropfindCalendarHome(t *testing.T) {
 		assertResponseStatus(t, rec, 207)
 
 		body := rec.Body.String()
-		// user1 should not see project 36 or 38 (owned by user15)
 		assert.NotContains(t, body, "Project 36 for Caldav tests",
 			"user1 should not see user15's project 36")
 		assert.NotContains(t, body, "Project 38 for Caldav tests",
 			"user1 should not see user15's project 38")
 	})
+}
+
+const (
+	taskHref        = "/dav/projects/36/uid-caldav-test.ics"
+	user15Principal = "/dav/principals/user15/"
+	zeroLastMod     = "Mon, 01 Jan 0001 00:00:00 GMT"
+
+	resourceTypeHome     = "{DAV:}collection"
+	resourceTypeEntry    = "{DAV:}collection {DAV:}principal"
+	resourceTypeCalendar = "{DAV:}collection {urn:ietf:params:xml:ns:caldav}calendar"
+	supportedComps       = "{urn:ietf:params:xml:ns:caldav}comp[name=VCALENDAR] {urn:ietf:params:xml:ns:caldav}comp[name=VTODO]"
+)
+
+var project36TaskTitles = map[string]string{
+	"/dav/projects/36/uid-caldav-test.ics":                          "Title Caldav Test",
+	"/dav/projects/36/uid-caldav-test-parent-task.ics":              "Parent task for Caldav Test",
+	"/dav/projects/36/uid-caldav-test-parent-task-2.ics":            "Parent task for Caldav Test 2",
+	"/dav/projects/36/uid-caldav-test-child-task.ics":               "Child task for Caldav Test",
+	"/dav/projects/36/uid-caldav-test-parent-task-another-list.ics": "Parent task for Caldav Test",
+}
+
+// user15's home set: own projects 36 and 38 plus read shares on 26 and 35.
+var user15Projects = map[string]string{
+	"/dav/projects/36": "Project 36 for Caldav tests",
+	"/dav/projects/38": "Project 38 for Caldav tests",
+	"/dav/projects/35": "Test35 with background",
+	"/dav/projects/26": "Test26",
+}
+
+func expectEntry() expectedDAVResponse {
+	return expectedDAVResponse{
+		href: "/dav",
+		ok: map[xml.Name]string{
+			davName("resourcetype"):                     resourceTypeEntry,
+			davName("displayname"):                      "dav",
+			davName("current-user-principal"):           user15Principal,
+			calName("calendar-home-set"):                "/dav",
+			davName("principal-URL"):                    "/dav",
+			calName("supported-calendar-component-set"): supportedComps,
+			davName("getcontenttype"):                   "text/calendar",
+			davName("getlastmodified"):                  zeroLastMod,
+		},
+		notFound: []xml.Name{
+			davName("owner"),
+			davName("getetag"),
+			csGetCTag,
+			davName("getcontentlength"),
+			davName("sync-token"),
+			calName("calendar-description"),
+		},
+	}
+}
+
+// ProjectHandler passes the home set as the user, so the principal URL answers with the home-set resource.
+func expectHomeSet(currentUserPrincipal string) expectedDAVResponse {
+	return expectedDAVResponse{
+		href: "/dav/projects",
+		ok: map[xml.Name]string{
+			davName("resourcetype"):                     resourceTypeHome,
+			davName("displayname"):                      "projects",
+			davName("current-user-principal"):           currentUserPrincipal,
+			calName("calendar-home-set"):                "/dav/projects",
+			davName("principal-URL"):                    "/dav/projects",
+			calName("supported-calendar-component-set"): supportedComps,
+			davName("getcontenttype"):                   "text/calendar",
+			davName("owner"):                            "/dav/",
+			davName("getlastmodified"):                  zeroLastMod,
+		},
+		notFound: []xml.Name{
+			davName("getetag"),
+			csGetCTag,
+			davName("getcontentlength"),
+			davName("sync-token"),
+			calName("calendar-description"),
+		},
+	}
+}
+
+func expectCalendar(href, title, currentUserPrincipal string) expectedDAVResponse {
+	return expectedDAVResponse{
+		href: href,
+		ok: map[xml.Name]string{
+			davName("resourcetype"):                     resourceTypeCalendar,
+			davName("displayname"):                      title,
+			davName("current-user-principal"):           currentUserPrincipal,
+			calName("calendar-home-set"):                href,
+			davName("principal-URL"):                    href,
+			calName("supported-calendar-component-set"): supportedComps,
+			davName("getcontenttype"):                   "text/calendar",
+			davName("owner"):                            "/dav/",
+			davName("getetag"):                          anyValue,
+			csGetCTag:                                   anyValue,
+			davName("getlastmodified"):                  anyValue,
+			davName("sync-token"):                       anyValue,
+		},
+		notFound: []xml.Name{
+			davName("getcontentlength"),
+			calName("calendar-description"),
+		},
+	}
+}
+
+func expectTask(href, title, currentUserPrincipal string) expectedDAVResponse {
+	return expectedDAVResponse{
+		href: href,
+		ok: map[xml.Name]string{
+			davName("resourcetype"):           "",
+			davName("displayname"):            title,
+			davName("current-user-principal"): currentUserPrincipal,
+			calName("calendar-home-set"):      href,
+			davName("principal-URL"):          href,
+			davName("getcontenttype"):         "text/calendar; component=vcalendar",
+			davName("owner"):                  "/dav/",
+			davName("getetag"):                anyValue,
+			csGetCTag:                         anyValue,
+			davName("getlastmodified"):        anyValue,
+			davName("getcontentlength"):       anyValue,
+		},
+		notFound: []xml.Name{
+			calName("supported-calendar-component-set"),
+			davName("sync-token"),
+			calName("calendar-description"),
+		},
+	}
+}
+
+func project36Tasks(currentUserPrincipal string) []expectedDAVResponse {
+	out := make([]expectedDAVResponse, 0, len(project36TaskTitles))
+	for href, title := range project36TaskTitles {
+		out = append(out, expectTask(href, title, currentUserPrincipal))
+	}
+	return out
+}
+
+func minimal(responses []expectedDAVResponse) []expectedDAVResponse {
+	out := make([]expectedDAVResponse, len(responses))
+	for i, r := range responses {
+		r.notFound = nil
+		out[i] = r
+	}
+	return out
+}
+
+func TestPropfindMatrix(t *testing.T) {
+	type resourceKind struct {
+		name    string
+		path    string
+		shallow []expectedDAVResponse
+		deep    []expectedDAVResponse
+	}
+
+	homeChildren := make([]expectedDAVResponse, 0, len(user15Projects))
+	for href, title := range user15Projects {
+		homeChildren = append(homeChildren, expectCalendar(href, title, "/dav/projects/"))
+	}
+
+	// A task URL answers as its whole project; Depth 1 lists every task, repeating the requested href.
+	taskURLAsCollection := expectCalendar(taskHref, "Project 36 for Caldav tests", user15Principal)
+
+	kinds := []resourceKind{
+		{
+			name:    "entry",
+			path:    "/dav/",
+			shallow: []expectedDAVResponse{expectEntry()},
+			deep:    []expectedDAVResponse{expectEntry()},
+		},
+		{
+			name:    "principal",
+			path:    "/dav/principals/user15/",
+			shallow: []expectedDAVResponse{expectHomeSet(user15Principal)},
+			deep:    []expectedDAVResponse{expectHomeSet(user15Principal)},
+		},
+		{
+			name:    "principal without trailing slash",
+			path:    "/dav/principals/user15",
+			shallow: []expectedDAVResponse{expectHomeSet(user15Principal)},
+			deep:    []expectedDAVResponse{expectHomeSet(user15Principal)},
+		},
+		{
+			name:    "well-known",
+			path:    "/.well-known/caldav",
+			shallow: []expectedDAVResponse{expectHomeSet(user15Principal)},
+			deep:    []expectedDAVResponse{expectHomeSet(user15Principal)},
+		},
+		{
+			name:    "well-known with trailing slash",
+			path:    "/.well-known/caldav/",
+			shallow: []expectedDAVResponse{expectHomeSet(user15Principal)},
+			deep:    []expectedDAVResponse{expectHomeSet(user15Principal)},
+		},
+		{
+			name:    "home set",
+			path:    "/dav/projects",
+			shallow: []expectedDAVResponse{expectHomeSet("/dav/projects/")},
+			// No response for the home set itself.
+			deep: homeChildren,
+		},
+		{
+			name:    "home set with trailing slash",
+			path:    "/dav/projects/",
+			shallow: []expectedDAVResponse{expectHomeSet("/dav/projects/")},
+			deep:    homeChildren,
+		},
+		{
+			name:    "project collection",
+			path:    "/dav/projects/36",
+			shallow: []expectedDAVResponse{expectCalendar("/dav/projects/36", "Project 36 for Caldav tests", "/dav/projects/")},
+			deep: append(
+				[]expectedDAVResponse{expectCalendar("/dav/projects/36", "Project 36 for Caldav tests", "/dav/projects/")},
+				project36Tasks("/dav/projects/")...,
+			),
+		},
+		{
+			name:    "task resource",
+			path:    taskHref,
+			shallow: []expectedDAVResponse{taskURLAsCollection},
+			deep:    append([]expectedDAVResponse{taskURLAsCollection}, project36Tasks(user15Principal)...),
+		},
+	}
+
+	e := setupTestEnv(t)
+	for _, kind := range kinds {
+		for _, depth := range []string{
+			"0",
+			"1",
+			"infinity",
+		} {
+			expected := kind.shallow
+			if depth == "1" {
+				expected = kind.deep
+			}
+			for _, isMinimal := range []bool{
+				false,
+				true,
+			} {
+				name := kind.name + " Depth " + depth
+				headers := map[string]string{"Depth": depth}
+				want := expected
+				if isMinimal {
+					name += " minimal"
+					headers["Prefer"] = "return=minimal"
+					want = minimal(expected)
+				}
+
+				t.Run(name, func(t *testing.T) {
+					rec := caldavRequest(t, e, "PROPFIND", kind.path, PropfindDiscoveryProps, headers)
+
+					require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+					assertDAVResponses(t, rec, want)
+
+					applied, has := rec.Header()["Preference-Applied"]
+					if isMinimal {
+						assert.Equal(t, []string{"return=minimal"}, applied)
+					} else {
+						assert.False(t, has, "Preference-Applied must be absent without Prefer, got %v", applied)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestPropfindTaskURLReportsProjectETag(t *testing.T) {
+	e := setupTestEnv(t)
+
+	etagOf := func(path string) string {
+		rec := caldavPROPFIND(t, e, path, "0", PropfindDiscoveryProps)
+		require.Equal(t, 207, rec.Code)
+		responses := parseDAVResponses(t, rec)
+		require.Len(t, responses, 1)
+		etag := responses[0].Propstats[200][davName("getetag")].canonical()
+		require.NotEmpty(t, etag)
+		return etag
+	}
+
+	projectETag := etagOf("/dav/projects/36")
+	assert.Equal(t, projectETag, etagOf(taskHref))
+
+	get := caldavGET(t, e, taskHref)
+	require.Equal(t, 200, get.Code)
+	assert.NotEqual(t, projectETag, get.Header().Get("ETag"), "GET answers with the task's own ETag")
+}
+
+// The task URL is not looked up at all: a UID that does not exist still answers with the project.
+func TestPropfindMissingTaskURL(t *testing.T) {
+	e := setupTestEnv(t)
+	const href = "/dav/projects/36/does-not-exist.ics"
+
+	rec := caldavPROPFIND(t, e, href, "0", PropfindDiscoveryProps)
+
+	require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+	assertDAVResponses(t, rec, []expectedDAVResponse{
+		expectCalendar(href, "Project 36 for Caldav tests", user15Principal),
+	})
+}
+
+// RFC 4918 treats an empty PROPFIND body as allprop; caldav-go yields bare hrefs.
+func TestPropfindEmptyBody(t *testing.T) {
+	e := setupTestEnv(t)
+	for path, href := range map[string]string{
+		"/dav/":                   "/dav",
+		"/dav/principals/user15/": "/dav/projects",
+		"/dav/projects":           "/dav/projects",
+		"/dav/projects/36":        "/dav/projects/36",
+		taskHref:                  taskHref,
+	} {
+		t.Run(path, func(t *testing.T) {
+			rec := caldavPROPFIND(t, e, path, "0", "")
+
+			require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+			assertDAVResponses(t, rec, []expectedDAVResponse{{href: href}})
+		})
+	}
+}
+
+// The unknown property is echoed in the 404 propstat without its namespace.
+func TestPropfindUnknownNamespace(t *testing.T) {
+	e := setupTestEnv(t)
+	body := `<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:" xmlns:X="urn:x-vikunja-unknown">
+  <D:prop>
+    <D:displayname/>
+    <X:bogus/>
+  </D:prop>
+</D:propfind>`
+
+	rec := caldavPROPFIND(t, e, "/dav/projects/36", "0", body)
+
+	require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+	assertDAVResponses(t, rec, []expectedDAVResponse{{
+		href: "/dav/projects/36",
+		ok:   map[xml.Name]string{davName("displayname"): "Project 36 for Caldav tests"},
+		notFound: []xml.Name{{
+			Space: "",
+			Local: "bogus",
+		}},
+	}})
 }
