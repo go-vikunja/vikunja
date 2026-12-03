@@ -495,7 +495,7 @@ async function setPassword() {
 	} catch { /* Mutation reports the error. */ }
 }
 function canPromote(u: AdminUserRow) {
-	return !!u.is_guest && !u.guest_pending && !!u.guest_project?.id
+	return !!u.is_guest && !u.guest_pending && u.status === 0 && !!u.guest_project?.id
 }
 async function promote() {
 	const target = detailTarget.value
