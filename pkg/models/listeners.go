@@ -384,6 +384,12 @@ func registerEventsForAuditLogging() {
 	audit.RegisterEventForAudit(func(e *GuestReactivatedEvent) *audit.Entry {
 		return &audit.Entry{Action: audit.ActionGuestReactivated, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
 	})
+	audit.RegisterEventForAudit(func(e *GuestUnboundEvent) *audit.Entry {
+		return &audit.Entry{Action: audit.ActionGuestUnbound, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+	})
+	audit.RegisterEventForAudit(func(e *GuestPromotedEvent) *audit.Entry {
+		return &audit.Entry{Action: audit.ActionGuestPromoted, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+	})
 
 	// Admin actions
 	audit.RegisterEventForAudit(func(e *AdminInviteLinkCreatedEvent) *audit.Entry {

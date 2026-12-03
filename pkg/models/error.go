@@ -3695,3 +3695,84 @@ func (err ErrGuestInviteRateLimited) HTTPError() web.HTTPError {
 		Message:  "Too many guest invites. Please try again later.",
 	}
 }
+
+// ErrGuestReenableUnbound represents an error in the guest admin actions.
+type ErrGuestReenableUnbound struct {
+	UserID int64
+}
+
+// IsErrGuestReenableUnbound checks if an error is ErrGuestReenableUnbound.
+func IsErrGuestReenableUnbound(err error) bool {
+	_, ok := err.(ErrGuestReenableUnbound)
+	return ok
+}
+
+func (err ErrGuestReenableUnbound) Error() string {
+	return fmt.Sprintf("Cannot re-enable a guest without a project [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestReenableUnbound holds the unique world-error code of this error
+const ErrCodeGuestReenableUnbound = 7014
+
+// HTTPError holds the http error description
+func (err ErrGuestReenableUnbound) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestReenableUnbound,
+		Message:  "This guest has no project anymore and cannot be re-enabled. Invite the guest to a project again instead.",
+	}
+}
+
+// ErrGuestReenableNoSlot represents an error in the guest admin actions.
+type ErrGuestReenableNoSlot struct {
+	UserID int64
+}
+
+// IsErrGuestReenableNoSlot checks if an error is ErrGuestReenableNoSlot.
+func IsErrGuestReenableNoSlot(err error) bool {
+	_, ok := err.(ErrGuestReenableNoSlot)
+	return ok
+}
+
+func (err ErrGuestReenableNoSlot) Error() string {
+	return fmt.Sprintf("No guest slot available to re-enable the guest [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestReenableNoSlot holds the unique world-error code of this error
+const ErrCodeGuestReenableNoSlot = 7015
+
+// HTTPError holds the http error description
+func (err ErrGuestReenableNoSlot) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeGuestReenableNoSlot,
+		Message:  "No guest slot is available to re-enable this guest. The license does not allow more guests.",
+	}
+}
+
+// ErrGuestCannotBePromoted represents an error in the guest admin actions.
+type ErrGuestCannotBePromoted struct {
+	UserID int64
+}
+
+// IsErrGuestCannotBePromoted checks if an error is ErrGuestCannotBePromoted.
+func IsErrGuestCannotBePromoted(err error) bool {
+	_, ok := err.(ErrGuestCannotBePromoted)
+	return ok
+}
+
+func (err ErrGuestCannotBePromoted) Error() string {
+	return fmt.Sprintf("Only accepted guests with a project can be promoted [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestCannotBePromoted holds the unique world-error code of this error
+const ErrCodeGuestCannotBePromoted = 7016
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotBePromoted) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestCannotBePromoted,
+		Message:  "Only guests who accepted their invite and still have a project can be promoted.",
+	}
+}
