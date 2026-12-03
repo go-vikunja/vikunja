@@ -350,6 +350,13 @@ function handleListNavigation(e: KeyboardEvent) {
 		return
 	}
 
+	if (shortcut === 'KeyX' && canBulkEdit.value && focusedIndex.value >= 0) {
+		e.preventDefault()
+		const task = tasks.value[focusedIndex.value]
+		if (task) selection.toggle(task.id)
+		return
+	}
+
 	if (shortcut === 'Enter') {
 		// Links and buttons activate natively on Enter; leave them alone
 		if (e.target instanceof HTMLElement && e.target.closest('a, button, [role="button"]')) {
