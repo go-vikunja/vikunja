@@ -59,11 +59,13 @@
 									<BreakableText :text="u.email ?? ''" />
 								</td>
 								<td>
-									{{ statusLabel(u.status) }}
 									<span
 										v-if="u.guest_pending"
-										class="tag mis-2"
+										class="tag"
 									>{{ $t('project.share.guest.pending') }}</span>
+									<template v-else>
+										{{ statusLabel(u.status) }}
+									</template>
 								</td>
 								<td v-if="guestsOnly">
 									{{ u.guest_project?.title }}
