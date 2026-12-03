@@ -1703,80 +1703,121 @@ func TestTask_ReadOne(t *testing.T) {
 	})
 }
 
-func Test_getTaskIndexFromSearchString(t *testing.T) {
-	type args struct {
-		s string
-	}
-	tests := []struct {
-		name      string
-		args      args
-		wantIndex int64
-	}{
-		{
-			name:      "task index in text",
-			args:      args{s: "Task #12"},
-			wantIndex: 12,
-		},
-		{
-			name:      "no task index",
-			args:      args{s: "Task"},
-			wantIndex: 0,
-		},
-		{
-			name:      "not numeric but with prefix",
-			args:      args{s: "Task #aaaaa"},
-			wantIndex: 0,
-		},
-		{
-			name:      "plain number",
-			args:      args{s: "12"},
-			wantIndex: 12,
-		},
-		{
-			name:      "number in text",
-			args:      args{s: "Task 12"},
-			wantIndex: 0,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if gotIndex := getTaskIndexFromSearchString(tt.args.s); gotIndex != tt.wantIndex {
-				t.Errorf("getTaskIndexFromSearchString() = %v, want %v", gotIndex, tt.wantIndex)
-			}
-		})
-	}
-}
-
-func Test_getTaskIDFromSearchString(t *testing.T) {
+func Test_parseTaskSearchTarget(t *testing.T) {
 	tests := []struct {
 		name   string
 		search string
-		wantID int64
+		want   taskSearchTarget
 	}{
 		{
-			name:   "plain number",
-			search: "2620",
-			wantID: 2620,
+			name:   "task index in text",
+			search: "Task #12",
+			want:   taskSearchTarget{index: 12},
+		},
+		{
+			name:   "no target",
+			search: "Task",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "not numeric but with prefix",
+			search: "Task #aaaaa",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "plain number is index and id",
+			search: "12",
+			want:   taskSearchTarget{index: 12, id: 12},
+		},
+		{
+			name:   "padded plain number",
+			search: " 12 ",
+			want:   taskSearchTarget{index: 12, id: 12},
+		},
+		{
+			name:   "number in text",
+			search: "Task 12",
+			want:   taskSearchTarget{},
 		},
 		{
 			name:   "index notation is not an id",
 			search: "#2620",
-			wantID: 0,
+			want:   taskSearchTarget{index: 2620},
 		},
 		{
-			name:   "number in text",
-			search: "Task 2620",
-			wantID: 0,
+			name:   "identifier",
+			search: "PROJ-12",
+			want:   taskSearchTarget{index: 12, identifier: "PROJ"},
 		},
 		{
-			name:   "no number",
-			search: "Task",
-			wantID: 0,
+			name:   "lowercase identifier is uppercased",
+			search: " proj-12 ",
+			want:   taskSearchTarget{index: 12, identifier: "PROJ"},
+		},
+		{
+			name:   "identifier with a dash",
+			search: "my-proj-3",
+			want:   taskSearchTarget{index: 3, identifier: "MY-PROJ"},
+		},
+		{
+			name:   "identifier longer than 10 runes",
+			search: "ABCDEFGHIJK-1",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "identifier in text",
+			search: "see PROJ-12",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "identifier without number",
+			search: "PROJ-",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "task url",
+			search: "https://app.vikunja.cloud/tasks/12345",
+			want:   taskSearchTarget{id: 12345},
+		},
+		{
+			name:   "task url with trailing slash",
+			search: "https://app.vikunja.cloud/tasks/12345/",
+			want:   taskSearchTarget{id: 12345},
+		},
+		{
+			name:   "task url with query",
+			search: "https://app.vikunja.cloud/tasks/12345?foo=1",
+			want:   taskSearchTarget{id: 12345},
+		},
+		{
+			name:   "task url with hash",
+			search: "https://app.vikunja.cloud/tasks/12345#comment-3",
+			want:   taskSearchTarget{id: 12345},
+		},
+		{
+			name:   "task url path only",
+			search: "/tasks/7",
+			want:   taskSearchTarget{id: 7},
+		},
+		{
+			name:   "tasks by route is no task url",
+			search: "https://app.vikunja.cloud/tasks/by/upcoming",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "task url with trailing text is no task url",
+			search: "https://app.vikunja.cloud/tasks/12abc",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "number too large",
+			search: "99999999999999999999",
+			want:   taskSearchTarget{},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.wantID, getTaskIDFromSearchString(tt.search))
+			assert.Equal(t, tt.want, parseTaskSearchTarget(tt.search))
 		})
 	}
 }

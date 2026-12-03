@@ -18,6 +18,7 @@ package models
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -482,5 +483,75 @@ func TestTaskSearchShortTokens(t *testing.T) {
 	t.Run("short words are case-insensitive", func(t *testing.T) {
 		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "TA")
 		assert.Contains(t, pos, prefixHit.ID)
+	})
+}
+
+func TestTaskSearchByIdentifierAndURL(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	usr := &user.User{ID: 1}
+
+	other := &Project{
+		Title:      "other project",
+		Identifier: "other",
+	}
+	require.NoError(t, other.Create(s, usr))
+	inOther := &Task{
+		Title:     "lives in another project",
+		ProjectID: other.ID,
+	}
+	require.NoError(t, inOther.Create(s, usr))
+	inCurrent := &Task{
+		Title:     "lives in the current project",
+		ProjectID: 1,
+	}
+	require.NoError(t, inCurrent.Create(s, usr))
+	require.NotEqual(t, inCurrent.ID, inCurrent.Index, "this test needs a task whose id and index differ")
+
+	search := func(query string, tc *TaskCollection) map[int64]int {
+		return searchTaskPositions(t, s, usr, tc, query)
+	}
+	ident := "OTHER-" + strconv.FormatInt(inOther.Index, 10)
+
+	t.Run("identifier finds the task across projects", func(t *testing.T) {
+		assert.Contains(t, search(ident, &TaskCollection{}), inOther.ID)
+	})
+	t.Run("identifier is case insensitive", func(t *testing.T) {
+		assert.Contains(t, search(strings.ToLower(ident), &TaskCollection{}), inOther.ID)
+	})
+	t.Run("identifier matches only its own project", func(t *testing.T) {
+		found := search("TEST1-"+strconv.FormatInt(inCurrent.Index, 10), &TaskCollection{})
+		assert.Contains(t, found, inCurrent.ID)
+		assert.NotContains(t, found, inOther.ID)
+	})
+	t.Run("unknown identifier finds nothing", func(t *testing.T) {
+		assert.Empty(t, search("NOPE-"+strconv.FormatInt(inOther.Index, 10), &TaskCollection{}))
+	})
+	t.Run("identifier of an inaccessible project finds nothing", func(t *testing.T) {
+		// Project 2 (TEST2) is owned by user 3 and not shared with user 1.
+		assert.Empty(t, search("TEST2-1", &TaskCollection{}))
+	})
+	t.Run("identifier still matches text", func(t *testing.T) {
+		textHit := &Task{
+			Title:     "mentions " + ident + " in the title",
+			ProjectID: 1,
+		}
+		require.NoError(t, textHit.Create(s, usr))
+
+		found := search(ident, &TaskCollection{})
+		assert.Contains(t, found, inOther.ID)
+		assert.Contains(t, found, textHit.ID)
+	})
+	t.Run("task url finds the task by id", func(t *testing.T) {
+		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inOther.ID, 10)
+		assert.Contains(t, search(url, &TaskCollection{}), inOther.ID)
+		assert.Contains(t, search(url+"/", &TaskCollection{}), inOther.ID)
+		assert.Contains(t, search(url+"?x=1#c", &TaskCollection{}), inOther.ID)
+	})
+	t.Run("task url does not match by index", func(t *testing.T) {
+		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inCurrent.Index, 10)
+		assert.NotContains(t, search(url, &TaskCollection{}), inCurrent.ID)
 	})
 }
