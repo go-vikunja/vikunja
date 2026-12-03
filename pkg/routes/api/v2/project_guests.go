@@ -39,17 +39,6 @@ type guestAcceptBody struct {
 
 func init() { AddRouteRegistrar(RegisterGuestInviteRoutes) }
 
-// guestsGate 404s when guest_users is unlicensed. It is middleware because license state changes at runtime.
-func guestsGate(api huma.API) func(huma.Context, func(huma.Context)) {
-	return func(ctx huma.Context, next func(huma.Context)) {
-		if !license.IsFeatureEnabled(license.FeatureGuests) {
-			_ = huma.WriteErr(api, ctx, http.StatusNotFound, "Not Found")
-			return
-		}
-		next(ctx)
-	}
-}
-
 func RegisterGuestInviteRoutes(api huma.API) {
 	tags := []string{"sharing"}
 
@@ -60,7 +49,7 @@ func RegisterGuestInviteRoutes(api huma.API) {
 			"Creates a pending guest bound to the project and mails the invite, or reactivates a disabled guest of the last 30 days. " +
 			"Refused with 409 if the email belongs to a regular account or to a guest of another project. Rate limited to 20 invites and resends per hour per user.",
 		Method: http.MethodPost, Path: "/projects/{project}/guests", Tags: tags,
-		Middlewares: huma.Middlewares{guestsGate(api)},
+		Middlewares: huma.Middlewares{featureGate(api, license.FeatureGuests)},
 	}
 	Register(api, invite, guestsInvite)
 
@@ -69,7 +58,7 @@ func RegisterGuestInviteRoutes(api huma.API) {
 		Summary:     "Resend a guest's invite",
 		Description: "Same requirements as the invite. Issues a fresh invite token, invalidates the old one and restarts the 30 day clock after which a guest who never accepts is deleted. The guest is named by username.",
 		Method:      http.MethodPost, Path: "/projects/{project}/guests/{user}/invite", DefaultStatus: http.StatusOK, Tags: tags,
-		Middlewares: huma.Middlewares{guestsGate(api)},
+		Middlewares: huma.Middlewares{featureGate(api, license.FeatureGuests)},
 	}
 	Register(api, resend, guestsResend)
 
