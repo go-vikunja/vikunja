@@ -494,6 +494,7 @@ func registerAPIRoutesV2(e *echo.Echo, a *echo.Group, noAuthRateLimit, refreshRa
 	a.Use(noStoreCacheControl())
 	a.Use(apiv2.PatchFormatQueryAsHeader())
 	a.Use(SetupTokenMiddleware())
+	a.Use(RestrictGuests())
 	a.Use(pathScoped(v2SessionRenewalPaths.has, refreshRateLimit))
 	a.Use(pathScoped(func(p string) bool { return p == auth.RefreshTokenPathV2 }, refreshOriginGuard()))
 	a.Use(pathScoped(v2CredentialPaths.has, noAuthRateLimit))
@@ -600,6 +601,7 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 
 	// ===== Routes with Authentication =====
 	a.Use(SetupTokenMiddleware())
+	a.Use(RestrictGuests())
 
 	// Rate limit
 	setupRateLimit(a, config.RateLimitKind.GetString())
