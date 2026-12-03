@@ -93,6 +93,15 @@
 						:current-page="currentPage"
 					/>
 				</Card>
+
+				<BulkEditBar
+					v-if="selection.hasSelection.value"
+					:task-ids="selection.selectedIds.value"
+					:all-selected="selection.count.value === selectableIds.length"
+					:project-id="projectId"
+					@selectAll="selection.selectAll()"
+					@clear="selection.clear()"
+				/>
 			</div>
 		</template>
 	</ProjectWrapper>
@@ -112,6 +121,7 @@ import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import Nothing from '@/components/misc/Nothing.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import SortPopup from '@/components/project/partials/SortPopup.vue'
+import BulkEditBar from '@/components/tasks/partials/BulkEditBar.vue'
 
 import {useTaskList} from '@/composables/useTaskList'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
@@ -193,7 +203,8 @@ const canWrite = computed(() => {
 })
 
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
-const selection = useTaskSelection(() => canBulkEdit.value ? listViewTaskOrder(tasks.value, allTasks.value) : [])
+const selectableIds = computed(() => canBulkEdit.value ? listViewTaskOrder(tasks.value, allTasks.value) : [])
+const selection = useTaskSelection(selectableIds)
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 

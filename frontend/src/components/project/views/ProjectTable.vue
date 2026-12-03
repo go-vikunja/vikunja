@@ -344,6 +344,15 @@
 						:current-page="currentPage"
 					/>
 				</Card>
+
+				<BulkEditBar
+					v-if="selection.hasSelection.value"
+					:task-ids="selection.selectedIds.value"
+					:all-selected="selection.count.value === selectableIds.length"
+					:project-id="projectId"
+					@selectAll="selection.selectAll()"
+					@clear="selection.clear()"
+				/>
 			</div>
 		</template>
 	</ProjectWrapper>
@@ -368,6 +377,7 @@ import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import Popup from '@/components/misc/Popup.vue'
 import AddTask from '@/components/tasks/AddTask.vue'
+import BulkEditBar from '@/components/tasks/partials/BulkEditBar.vue'
 
 import type {SortBy} from '@/composables/useTaskList'
 import {useTaskList} from '@/composables/useTaskList'
@@ -462,7 +472,8 @@ function setActiveColumnsSortParam() {
 		}, {})
 }
 
-const selection = useTaskSelection(() => canWrite.value ? tasks.value.map(({id}) => id) : [])
+const selectableIds = computed(() => canWrite.value ? tasks.value.map(({id}) => id) : [])
+const selection = useTaskSelection(selectableIds)
 
 function isInteractiveTarget(event: MouseEvent) {
 	return event.target instanceof Element
