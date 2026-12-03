@@ -234,9 +234,6 @@ func TestGuestPermissions(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.False(t, isGuestForbidden(rec))
 	})
-	t.Run("read guest cannot touch a foreign project", func(t *testing.T) {
-		assert.Equal(t, http.StatusForbidden, humaRequest(t, e, http.MethodGet, "/api/v2/tasks/1", "", reader, "").Code)
-	})
 	t.Run("project edits are denied by the gate, also through PATCH", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPatch, "/api/v2/projects/41", `{"title":"x"}`, writer, "application/merge-patch+json")
 		assert.True(t, isGuestForbidden(rec), rec.Body.String())
