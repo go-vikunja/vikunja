@@ -46,6 +46,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/google/uuid"
+	"xorm.io/builder"
 )
 
 func init() {
@@ -68,6 +69,7 @@ const (
 	FeatureTimeTracking
 	FeatureAuditLogs
 	FeatureUserInvites
+	FeatureGuests
 )
 
 var (
@@ -76,12 +78,14 @@ var (
 		FeatureTimeTracking: "time_tracking",
 		FeatureAuditLogs:    "audit_logs",
 		FeatureUserInvites:  "user_invites",
+		FeatureGuests:       "guest_users",
 	}
 	stringToFeature = map[string]Feature{
 		"admin_panel":   FeatureAdminPanel,
 		"time_tracking": FeatureTimeTracking,
 		"audit_logs":    FeatureAuditLogs,
 		"user_invites":  FeatureUserInvites,
+		"guest_users":   FeatureGuests,
 	}
 )
 
@@ -130,6 +134,7 @@ type state struct {
 	Licensed        bool
 	Features        map[Feature]bool
 	MaxUsers        int64
+	MaxGuests       MaxGuests
 	ExpiresAt       time.Time
 	LastCheckFailed bool
 }
@@ -312,7 +317,7 @@ func MaxUsersReached() bool {
 	s := db.NewSession()
 	defer s.Close()
 
-	count, err := s.Table("users").Where("status = ?", user.StatusActive).Count()
+	count, err := s.Table("users").Where(builder.Eq{"status": user.StatusActive, "is_guest": false}).Count()
 	if err != nil {
 		log.Errorf("Error counting users for license check: %s", err)
 		return false
@@ -406,6 +411,7 @@ func applyResponse(resp *Response) {
 		Licensed:        true,
 		Features:        make(map[Feature]bool),
 		MaxUsers:        resp.MaxUsers,
+		MaxGuests:       resp.MaxGuests,
 		ExpiresAt:       resp.ExpiresAt,
 		LastCheckFailed: false,
 	}
