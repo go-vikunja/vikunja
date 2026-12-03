@@ -3723,33 +3723,6 @@ func (err ErrGuestReenableUnbound) HTTPError() web.HTTPError {
 	}
 }
 
-// ErrGuestReenableNoSlot represents an error in the guest admin actions.
-type ErrGuestReenableNoSlot struct {
-	UserID int64
-}
-
-// IsErrGuestReenableNoSlot checks if an error is ErrGuestReenableNoSlot.
-func IsErrGuestReenableNoSlot(err error) bool {
-	_, ok := err.(ErrGuestReenableNoSlot)
-	return ok
-}
-
-func (err ErrGuestReenableNoSlot) Error() string {
-	return fmt.Sprintf("No guest slot available to re-enable the guest [UserID: %d]", err.UserID)
-}
-
-// ErrCodeGuestReenableNoSlot holds the unique world-error code of this error
-const ErrCodeGuestReenableNoSlot = 7015
-
-// HTTPError holds the http error description
-func (err ErrGuestReenableNoSlot) HTTPError() web.HTTPError {
-	return web.HTTPError{
-		HTTPCode: http.StatusForbidden,
-		Code:     ErrCodeGuestReenableNoSlot,
-		Message:  "No guest slot is available to re-enable this guest. The license does not allow more guests.",
-	}
-}
-
 // ErrGuestCannotBePromoted represents an error in the guest admin actions.
 type ErrGuestCannotBePromoted struct {
 	UserID int64

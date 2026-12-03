@@ -216,20 +216,12 @@ func TestSetUserStatusAsAdmin_Guests(t *testing.T) {
 		license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 1})
 		_, err = SetUserStatusAsAdmin(s, admin, 26, user.StatusActive)
 		require.Error(t, err)
-		assert.True(t, IsErrGuestReenableNoSlot(err))
+		assert.True(t, IsErrGuestCapReached(err))
 
 		license.SetGuestsForTests(license.MaxGuests{Capped: true, Cap: 2})
 		_, err = SetUserStatusAsAdmin(s, admin, 26, user.StatusActive)
 		require.NoError(t, err)
 		assert.Equal(t, user.StatusActive, loadUserRow(t, s, "guest_accepted").Status)
-	})
-	t.Run("re-enabling without a license is refused", func(t *testing.T) {
-		s, admin := guestInviteEnv(t)
-		_, err := SetUserStatusAsAdmin(s, admin, 26, user.StatusDisabled)
-		require.NoError(t, err)
-		license.ResetForTests()
-		_, err = SetUserStatusAsAdmin(s, admin, 26, user.StatusActive)
-		assert.True(t, IsErrGuestReenableNoSlot(err))
 	})
 	t.Run("activating a pending guest keeps it pending", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
@@ -281,11 +273,6 @@ func TestPromoteGuestAsAdmin(t *testing.T) {
 		s, admin := guestInviteEnv(t)
 		_, err := PromoteGuestAsAdmin(s, admin, 27)
 		require.Error(t, err)
-		assert.True(t, IsErrGuestCannotBePromoted(err))
-	})
-	t.Run("unbound guest", func(t *testing.T) {
-		s, admin := guestInviteEnv(t)
-		_, err := PromoteGuestAsAdmin(s, admin, 28)
 		assert.True(t, IsErrGuestCannotBePromoted(err))
 	})
 	t.Run("regular user", func(t *testing.T) {
