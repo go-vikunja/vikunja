@@ -28,6 +28,7 @@ VIKUNJA_DATABASE_TYPE=sqlite VIKUNJA_DATABASE_PATH=memory \
 VIKUNJA_AUTH_OPENID_ENABLED=0 VIKUNJA_REDIS_ENABLED=0 \
 VIKUNJA_MAILER_ENABLED=1 VIKUNJA_MAILER_HOST=127.0.0.1 \
 VIKUNJA_MAILER_PORT=1025 VIKUNJA_MAILER_FORCESSL=0 \
+VIKUNJA_SERVICE_TESTINGTOKEN=mailer-token \
 ./vikunja web
 rm -rf "$mail_test_root"
 ```
@@ -37,6 +38,14 @@ confirmation links point to the test frontend:
 
 ```shell
 VIKUNJA_E2E_FRONTEND_PORT=4173 mage test:e2e 'tests/e2e/user/registration.spec.ts'
+```
+
+`guests/guest-invite-mail.spec.ts` also seeds the mail-enabled API, so it needs
+the testing token the API was started with:
+
+```shell
+VIKUNJA_E2E_TESTING_TOKEN=mailer-token VIKUNJA_E2E_FRONTEND_PORT=4173 \
+  mage test:e2e 'tests/e2e/guests/guest-invite-mail.spec.ts'
 ```
 
 Stop Mailpit and the mail-enabled API when finished.
