@@ -160,7 +160,7 @@ func checkGuestReenable(s *xorm.Session, guest *user.User) error {
 		return err
 	}
 	if !ok {
-		return ErrGuestReenableNoSlot{UserID: guest.ID}
+		return ErrGuestCapReached{}
 	}
 	return nil
 }
