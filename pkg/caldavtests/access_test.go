@@ -351,6 +351,53 @@ func TestAccessCollectionOnly(t *testing.T) {
 	}
 }
 
+// Unreadable must look missing, body included: the id of a project or saved filter is no secret to keep otherwise.
+func TestMissingAndUnreadableCollectionsAnswerAlike(t *testing.T) {
+	e := setupTestEnv(t)
+
+	// user15 reads neither user1's project 1 nor user1's saved filter -2.
+	tests := []struct {
+		name, unreadable, missing string
+	}{
+		{
+			name:       "project",
+			unreadable: "/dav/projects/1",
+			missing:    "/dav/projects/999999",
+		},
+		{
+			name:       "saved filter",
+			unreadable: "/dav/projects/-2",
+			missing:    "/dav/projects/-999",
+		},
+	}
+	requests := []struct {
+		method, suffix, body string
+	}{
+		{method: http.MethodGet},
+		{method: http.MethodOptions},
+		{method: "PROPFIND", body: PropfindCalendarCollectionProperties},
+		{method: "REPORT", body: ReportCalendarQuery},
+		{method: "PROPPATCH", body: proppatchIOSColor},
+		{method: http.MethodGet, suffix: "/task.ics"},
+		{method: http.MethodDelete, suffix: "/task.ics"},
+		{method: http.MethodPut, suffix: "/task.ics", body: NewVTodo("task", "Created").Build()},
+	}
+
+	for _, tc := range tests {
+		for _, req := range requests {
+			t.Run(tc.name+" "+req.method+" "+req.suffix, func(t *testing.T) {
+				unreadable := caldavRequest(t, e, req.method, tc.unreadable+req.suffix, req.body, nil)
+				missing := caldavRequest(t, e, req.method, tc.missing+req.suffix, req.body, nil)
+
+				require.Equal(t, http.StatusNotFound, unreadable.Code)
+				assert.Equal(t, unreadable.Code, missing.Code)
+				assert.Equal(t, unreadable.Header().Get("Content-Type"), missing.Header().Get("Content-Type"))
+				assert.Equal(t, unreadable.Body.String(), missing.Body.String())
+			})
+		}
+	}
+}
+
 func TestAccessForeignPrincipal(t *testing.T) {
 	e := setupTestEnv(t)
 
