@@ -234,14 +234,19 @@ func checkIfUserIsValid(user *User) error {
 		return ErrNoUsernamePassword{}
 	}
 
-	if err := checkUsernameFormat(user.Username); err != nil {
+	return checkNewUsername(user.Username)
+}
+
+// checkNewUsername validates a username for a newly created non-bot user.
+func checkNewUsername(username string) error {
+	if err := checkUsernameFormat(username); err != nil {
 		return err
 	}
 
 	// Reserve the bot- prefix for bot users (created via CreateBotUser)
-	if strings.HasPrefix(user.Username, "bot-") {
+	if strings.HasPrefix(username, "bot-") {
 		return ErrUsernameReserved{
-			Username: user.Username,
+			Username: username,
 		}
 	}
 

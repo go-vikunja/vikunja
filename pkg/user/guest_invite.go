@@ -17,7 +17,6 @@
 package user
 
 import (
-	"strings"
 	"time"
 
 	"code.vikunja.io/api/pkg/events"
@@ -44,11 +43,8 @@ func (u *User) IsPendingGuest() bool {
 
 // ValidateNewUsername refuses an invalid or taken username.
 func ValidateNewUsername(s *xorm.Session, username string) error {
-	if err := checkUsernameFormat(username); err != nil {
+	if err := checkNewUsername(username); err != nil {
 		return err
-	}
-	if strings.HasPrefix(username, "bot-") {
-		return ErrUsernameReserved{Username: username}
 	}
 	_, err := GetUserByUsername(s, username)
 	if err == nil || IsErrUserStatusError(err) {
