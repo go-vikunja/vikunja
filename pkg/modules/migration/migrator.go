@@ -17,6 +17,7 @@
 package migration
 
 import (
+	"context"
 	"io"
 
 	"code.vikunja.io/api/pkg/user"
@@ -47,7 +48,7 @@ type OAuthMigrator interface {
 // migrate request (instead of an OAuth code). The handlers call it before queueing the migration
 // so bad credentials fail the request instead of a background job.
 type CredentialsChecker interface {
-	CheckCredentials() error
+	CheckCredentials(ctx context.Context) error
 }
 
 // FileMigrator handles importing Vikunja data from a file. The implementation of it determines the format.
