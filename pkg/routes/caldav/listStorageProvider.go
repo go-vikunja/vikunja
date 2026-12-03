@@ -40,15 +40,6 @@ import (
 	"xorm.io/xorm"
 )
 
-// DavBasePath is the base url path
-const DavBasePath = `/dav`
-
-// ProjectBasePath is the base path for all projects resources
-const ProjectBasePath = DavBasePath + `/projects`
-
-// PrincipalBasePath is the base path for all principal resources
-const PrincipalBasePath = DavBasePath + `/principals`
-
 // ProjectHomeSetPath is the CalDAV home-set path Apple clients use after discovery.
 const ProjectHomeSetPath = ProjectBasePath + `/`
 
@@ -180,10 +171,6 @@ func withTrailingSlash(path string) string {
 		return path
 	}
 	return path + "/"
-}
-
-func principalPathForUser(username string) string {
-	return withTrailingSlash(PrincipalBasePath + `/` + username)
 }
 
 // GetResourcesByList fetches a list of resources from a slice of paths
@@ -340,16 +327,6 @@ type todoResource struct {
 
 func (todoResource) ComponentName() string {
 	return lib.VTODO
-}
-
-// WebDAV requires every Depth: 1 child to live under the collection's own URI.
-func taskURL(collectionProjectID int64, task *models.Task) string {
-	return ProjectBasePath + "/" + strconv.FormatInt(collectionProjectID, 10) + `/` + encodeURIPathSegment(task.UID) + `.ics`
-}
-
-// url.PathEscape leaves & alone, and caldav-go writes hrefs into XML unescaped.
-func encodeURIPathSegment(segment string) string {
-	return strings.ReplaceAll(url.PathEscape(segment), "&", "%26")
 }
 
 // caldav-go builds rpath from the decoded request path, so echoing it back for a
