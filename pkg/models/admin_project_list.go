@@ -45,6 +45,9 @@ func ReassignProjectOwner(s *xorm.Session, doer *user.User, projectID, newOwnerI
 	if err != nil {
 		return nil, err
 	}
+	if newOwner.IsGuest {
+		return nil, ErrGuestCannotOwnProject{UserID: newOwner.ID}
+	}
 	if !newOwner.DeletionScheduledAt.IsZero() {
 		return nil, ErrInvalidData{Message: "new owner is scheduled for deletion"}
 	}
