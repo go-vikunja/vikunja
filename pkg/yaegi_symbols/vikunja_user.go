@@ -12,6 +12,7 @@ import (
 func init() {
 	Symbols["code.vikunja.io/api/pkg/user/user"] = map[string]reflect.Value{
 		// function, constant and variable definitions
+		"AcceptGuestInvite":                    reflect.ValueOf(user.AcceptGuestInvite),
 		"AttachBotOwners":                      reflect.ValueOf(user.AttachBotOwners),
 		"AuthTypeUser":                         reflect.ValueOf(user.AuthTypeUser),
 		"CancelDeletion":                       reflect.ValueOf(user.CancelDeletion),
@@ -28,6 +29,7 @@ func init() {
 		"ConfirmDeletion":                      reflect.ValueOf(user.ConfirmDeletion),
 		"ConfirmEmail":                         reflect.ValueOf(user.ConfirmEmail),
 		"CreateBotUser":                        reflect.ValueOf(user.CreateBotUser),
+		"CreateGuest":                          reflect.ValueOf(user.CreateGuest),
 		"CreateIdentity":                       reflect.ValueOf(user.CreateIdentity),
 		"CreateUser":                           reflect.ValueOf(user.CreateUser),
 		"DeleteCaldavTokenByID":                reflect.ValueOf(user.DeleteCaldavTokenByID),
@@ -39,6 +41,7 @@ func init() {
 		"EnrollTOTP":                           reflect.ValueOf(user.EnrollTOTP),
 		"ErrCodeAccountDisabled":               reflect.ValueOf(constant.MakeFromLiteral("1020", token.INT, 0)),
 		"ErrCodeAccountIsBot":                  reflect.ValueOf(constant.MakeFromLiteral("1031", token.INT, 0)),
+		"ErrCodeAccountIsGuest":                reflect.ValueOf(constant.MakeFromLiteral("1043", token.INT, 0)),
 		"ErrCodeAccountIsNotLocal":             reflect.ValueOf(constant.MakeFromLiteral("1021", token.INT, 0)),
 		"ErrCodeAccountLocked":                 reflect.ValueOf(constant.MakeFromLiteral("1040", token.INT, 0)),
 		"ErrCodeBotNotOwned":                   reflect.ValueOf(constant.MakeFromLiteral("1033", token.INT, 0)),
@@ -48,9 +51,11 @@ func init() {
 		"ErrCodeEmailNotConfirmed":             reflect.ValueOf(constant.MakeFromLiteral("1012", token.INT, 0)),
 		"ErrCodeEmptyNewPassword":              reflect.ValueOf(constant.MakeFromLiteral("1013", token.INT, 0)),
 		"ErrCodeEmptyOldPassword":              reflect.ValueOf(constant.MakeFromLiteral("1014", token.INT, 0)),
+		"ErrCodeGuestCannotBeAdmin":            reflect.ValueOf(constant.MakeFromLiteral("1042", token.INT, 0)),
 		"ErrCodeInvalidAvatarProvider":         reflect.ValueOf(constant.MakeFromLiteral("1018", token.INT, 0)),
 		"ErrCodeInvalidClaimData":              reflect.ValueOf(constant.MakeFromLiteral("1024", token.INT, 0)),
 		"ErrCodeInvalidEmailConfirmToken":      reflect.ValueOf(constant.MakeFromLiteral("1010", token.INT, 0)),
+		"ErrCodeInvalidGuestInviteToken":       reflect.ValueOf(constant.MakeFromLiteral("1044", token.INT, 0)),
 		"ErrCodeInvalidPasswordResetToken":     reflect.ValueOf(constant.MakeFromLiteral("1009", token.INT, 0)),
 		"ErrCodeInvalidTOTPPasscode":           reflect.ValueOf(constant.MakeFromLiteral("1017", token.INT, 0)),
 		"ErrCodeLastAdmin":                     reflect.ValueOf(constant.MakeFromLiteral("1030", token.INT, 0)),
@@ -98,6 +103,8 @@ func init() {
 		"GetUsersByIDs":                        reflect.ValueOf(user.GetUsersByIDs),
 		"GetUsersByUsername":                   reflect.ValueOf(user.GetUsersByUsername),
 		"GuardLastAdmin":                       reflect.ValueOf(user.GuardLastAdmin),
+		"GuestInviteTokenLifetime":             reflect.ValueOf(user.GuestInviteTokenLifetime),
+		"GuestPendingLifetime":                 reflect.ValueOf(user.GuestPendingLifetime),
 		"HandleFailedTOTPAuth":                 reflect.ValueOf(user.HandleFailedTOTPAuth),
 		"HasIdentityForIssuer":                 reflect.ValueOf(user.HasIdentityForIssuer),
 		"HashPassword":                         reflect.ValueOf(user.HashPassword),
@@ -106,6 +113,7 @@ func init() {
 		"InvalidateSessionAuthCacheOnCommit":   reflect.ValueOf(user.InvalidateSessionAuthCacheOnCommit),
 		"IsErrAccountDisabled":                 reflect.ValueOf(user.IsErrAccountDisabled),
 		"IsErrAccountIsBot":                    reflect.ValueOf(user.IsErrAccountIsBot),
+		"IsErrAccountIsGuest":                  reflect.ValueOf(user.IsErrAccountIsGuest),
 		"IsErrAccountIsNotLocal":               reflect.ValueOf(user.IsErrAccountIsNotLocal),
 		"IsErrAccountLocked":                   reflect.ValueOf(user.IsErrAccountLocked),
 		"IsErrBotNotOwned":                     reflect.ValueOf(user.IsErrBotNotOwned),
@@ -115,10 +123,12 @@ func init() {
 		"IsErrEmailNotConfirmed":               reflect.ValueOf(user.IsErrEmailNotConfirmed),
 		"IsErrEmptyNewPassword":                reflect.ValueOf(user.IsErrEmptyNewPassword),
 		"IsErrEmptyOldPassword":                reflect.ValueOf(user.IsErrEmptyOldPassword),
+		"IsErrGuestCannotBeAdmin":              reflect.ValueOf(user.IsErrGuestCannotBeAdmin),
 		"IsErrInvalidAvatarProvider":           reflect.ValueOf(user.IsErrInvalidAvatarProvider),
 		"IsErrInvalidClaimData":                reflect.ValueOf(user.IsErrInvalidClaimData),
 		"IsErrInvalidDeletionToken":            reflect.ValueOf(user.IsErrInvalidDeletionToken),
 		"IsErrInvalidEmailConfirmToken":        reflect.ValueOf(user.IsErrInvalidEmailConfirmToken),
+		"IsErrInvalidGuestInviteToken":         reflect.ValueOf(user.IsErrInvalidGuestInviteToken),
 		"IsErrInvalidPasswordResetToken":       reflect.ValueOf(user.IsErrInvalidPasswordResetToken),
 		"IsErrInvalidTOTPPasscode":             reflect.ValueOf(user.IsErrInvalidTOTPPasscode),
 		"IsErrInvalidTimezone":                 reflect.ValueOf(user.IsErrInvalidTimezone),
@@ -143,6 +153,7 @@ func init() {
 		"IsErrUsernameMustNotContainSpaces":    reflect.ValueOf(user.IsErrUsernameMustNotContainSpaces),
 		"IsErrUsernameReserved":                reflect.ValueOf(user.IsErrUsernameReserved),
 		"IsErrWrongUsernameOrPassword":         reflect.ValueOf(user.IsErrWrongUsernameOrPassword),
+		"IssueGuestInvite":                     reflect.ValueOf(user.IssueGuestInvite),
 		"IssuerLDAP":                           reflect.ValueOf(constant.MakeFromLiteral("\"ldap\"", token.STRING, 0)),
 		"IssuerLocal":                          reflect.ValueOf(constant.MakeFromLiteral("\"local\"", token.STRING, 0)),
 		"ListAllUsers":                         reflect.ValueOf(user.ListAllUsers),
@@ -171,11 +182,13 @@ func init() {
 		"TokenAccountDeletion":                 reflect.ValueOf(user.TokenAccountDeletion),
 		"TokenCaldavAuth":                      reflect.ValueOf(user.TokenCaldavAuth),
 		"TokenEmailConfirm":                    reflect.ValueOf(user.TokenEmailConfirm),
+		"TokenGuestInvite":                     reflect.ValueOf(user.TokenGuestInvite),
 		"TokenPasswordReset":                   reflect.ValueOf(user.TokenPasswordReset),
 		"TokenUnknown":                         reflect.ValueOf(user.TokenUnknown),
 		"UpdateEmail":                          reflect.ValueOf(user.UpdateEmail),
 		"UpdateUser":                           reflect.ValueOf(user.UpdateUser),
 		"UpdateUserPassword":                   reflect.ValueOf(user.UpdateUserPassword),
+		"ValidateNewUsername":                  reflect.ValueOf(user.ValidateNewUsername),
 		"ValidateTOTPPasscode":                 reflect.ValueOf(user.ValidateTOTPPasscode),
 
 		// type definitions
@@ -187,12 +200,14 @@ func init() {
 		"AccountLockedEvent":                                reflect.ValueOf((*user.AccountLockedEvent)(nil)),
 		"CreateUserOptions":                                 reflect.ValueOf((*user.CreateUserOptions)(nil)),
 		"CreatedEvent":                                      reflect.ValueOf((*user.CreatedEvent)(nil)),
+		"DeliveredToPendingGuest":                           reflect.ValueOf((*user.DeliveredToPendingGuest)(nil)),
 		"EmailChangeRequestedNotification":                  reflect.ValueOf((*user.EmailChangeRequestedNotification)(nil)),
 		"EmailConfirm":                                      reflect.ValueOf((*user.EmailConfirm)(nil)),
 		"EmailConfirmNotification":                          reflect.ValueOf((*user.EmailConfirmNotification)(nil)),
 		"EmailUpdate":                                       reflect.ValueOf((*user.EmailUpdate)(nil)),
 		"ErrAccountDisabled":                                reflect.ValueOf((*user.ErrAccountDisabled)(nil)),
 		"ErrAccountIsBot":                                   reflect.ValueOf((*user.ErrAccountIsBot)(nil)),
+		"ErrAccountIsGuest":                                 reflect.ValueOf((*user.ErrAccountIsGuest)(nil)),
 		"ErrAccountIsNotLocal":                              reflect.ValueOf((*user.ErrAccountIsNotLocal)(nil)),
 		"ErrAccountLocked":                                  reflect.ValueOf((*user.ErrAccountLocked)(nil)),
 		"ErrBotNotOwned":                                    reflect.ValueOf((*user.ErrBotNotOwned)(nil)),
@@ -202,10 +217,12 @@ func init() {
 		"ErrEmailNotConfirmed":                              reflect.ValueOf((*user.ErrEmailNotConfirmed)(nil)),
 		"ErrEmptyNewPassword":                               reflect.ValueOf((*user.ErrEmptyNewPassword)(nil)),
 		"ErrEmptyOldPassword":                               reflect.ValueOf((*user.ErrEmptyOldPassword)(nil)),
+		"ErrGuestCannotBeAdmin":                             reflect.ValueOf((*user.ErrGuestCannotBeAdmin)(nil)),
 		"ErrInvalidAvatarProvider":                          reflect.ValueOf((*user.ErrInvalidAvatarProvider)(nil)),
 		"ErrInvalidClaimData":                               reflect.ValueOf((*user.ErrInvalidClaimData)(nil)),
 		"ErrInvalidDeletionToken":                           reflect.ValueOf((*user.ErrInvalidDeletionToken)(nil)),
 		"ErrInvalidEmailConfirmToken":                       reflect.ValueOf((*user.ErrInvalidEmailConfirmToken)(nil)),
+		"ErrInvalidGuestInviteToken":                        reflect.ValueOf((*user.ErrInvalidGuestInviteToken)(nil)),
 		"ErrInvalidPasswordResetToken":                      reflect.ValueOf((*user.ErrInvalidPasswordResetToken)(nil)),
 		"ErrInvalidTOTPPasscode":                            reflect.ValueOf((*user.ErrInvalidTOTPPasscode)(nil)),
 		"ErrInvalidTimezone":                                reflect.ValueOf((*user.ErrInvalidTimezone)(nil)),
@@ -249,5 +266,18 @@ func init() {
 		"Token":                                             reflect.ValueOf((*user.Token)(nil)),
 		"TokenKind":                                         reflect.ValueOf((*user.TokenKind)(nil)),
 		"User":                                              reflect.ValueOf((*user.User)(nil)),
+
+		// interface wrapper definitions
+		"_DeliveredToPendingGuest": reflect.ValueOf((*_code_vikunja_io_api_pkg_user_DeliveredToPendingGuest)(nil)),
 	}
+}
+
+// _code_vikunja_io_api_pkg_user_DeliveredToPendingGuest is an interface wrapper for DeliveredToPendingGuest type
+type _code_vikunja_io_api_pkg_user_DeliveredToPendingGuest struct {
+	IValue                   interface{}
+	WDeliveredToPendingGuest func()
+}
+
+func (W _code_vikunja_io_api_pkg_user_DeliveredToPendingGuest) DeliveredToPendingGuest() {
+	W.WDeliveredToPendingGuest()
 }
