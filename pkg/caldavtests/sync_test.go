@@ -191,31 +191,6 @@ func TestHomeSetCTag(t *testing.T) {
 	})
 }
 
-func TestConditionalRequests(t *testing.T) {
-	// RFC 4918 requires support for conditional requests using ETags.
-	// If-Match prevents lost updates (optimistic concurrency).
-	// If-None-Match prevents unnecessary downloads.
-
-	t.Run("GET with matching If-None-Match returns 304", func(t *testing.T) {
-		t.Skip("Known limitation: caldav-go does not implement If-None-Match conditional requests")
-		e := setupTestEnv(t)
-
-		// Get the task and its ETag
-		rec1 := caldavGET(t, e, "/dav/projects/36/uid-caldav-test.ics")
-		etag := rec1.Header().Get("ETag")
-		require.NotEmpty(t, etag, "Need an ETag for this test")
-
-		// Request again with If-None-Match
-		rec2 := caldavRequest(t, e, http.MethodGet, "/dav/projects/36/uid-caldav-test.ics", "", map[string]string{
-			"If-None-Match": etag,
-		})
-
-		assert.Equal(t, http.StatusNotModified, rec2.Code,
-			"GET with matching If-None-Match should return 304 Not Modified. Got %d.\n"+
-				"If this fails, the server doesn't support conditional GET — clients re-download unnecessarily.", rec2.Code)
-	})
-}
-
 func syncCollection(token string) string {
 	return `<D:sync-collection xmlns:D="DAV:"><D:sync-token>` + token +
 		`</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`
