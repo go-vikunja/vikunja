@@ -1,0 +1,136 @@
+import type {Page} from '@playwright/test'
+import {test, expect} from '../../support/fixtures'
+import {TaskFactory} from '../../factories/task'
+import {createProjects} from './prepareProjects'
+
+const TITLES = ['Alpha task', 'Bravo task', 'Charlie task', 'Delta task']
+
+async function seedTasks() {
+	await createProjects(2)
+	await TaskFactory.create(TITLES.length, {
+		id: '{increment}',
+		project_id: 1,
+		title: (i: number) => TITLES[i - 1],
+	}, false)
+}
+
+const tableRow = (page: Page, title: string) =>
+	page.locator('.project-table tbody tr').filter({has: page.getByRole('link', {name: title, exact: true})})
+
+const listRow = (page: Page, title: string) =>
+	page.locator('.tasks .single-task').filter({hasText: title})
+
+// Padding in the table, empty space in the list: keeps clear of links and the checkbox.
+const edge = {x: 2, y: 2}
+const listEdge = {x: 500, y: 10}
+
+const waitForBulk = (page: Page) =>
+	page.waitForResponse(r => r.url().includes('tasks/bulk') && r.request().method() === 'PUT')
+
+test.describe('Bulk edit', () => {
+	test('Table: ctrl-click selects rows, mark done keeps the selection', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
+
+		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'true')
+		await expect(tableRow(page, TITLES[2])).toHaveAttribute('aria-selected', 'true')
+		await expect(tableRow(page, TITLES[1])).toHaveAttribute('aria-selected', 'false')
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		const bulk = waitForBulk(page)
+		await bar.getByRole('button', {name: 'Mark done'}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		await expect(tableRow(page, TITLES[0]).locator('.is-done')).toBeVisible()
+		await expect(tableRow(page, TITLES[2]).locator('.is-done')).toBeVisible()
+		await expect(tableRow(page, TITLES[1]).locator('.is-done')).toHaveCount(0)
+		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'true')
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+	})
+
+	test('Table: shift-click selects the range in between', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[2]).click({modifiers: ['Shift'], position: edge})
+
+		for (const title of TITLES.slice(0, 3)) {
+			await expect(tableRow(page, title)).toHaveAttribute('aria-selected', 'true')
+		}
+		await expect(tableRow(page, TITLES[3])).toHaveAttribute('aria-selected', 'false')
+		await expect(page.getByRole('status').filter({hasText: 'selected'})).toHaveText('3 tasks selected')
+	})
+
+	test('List: ctrl-click selects, bulk priority applies', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/1')
+		await expect(page.locator('.tasks .single-task')).toHaveCount(TITLES.length)
+
+		await listRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: listEdge})
+		await listRow(page, TITLES[3]).click({modifiers: ['ControlOrMeta'], position: listEdge})
+		await expect(listRow(page, TITLES[1])).toHaveAttribute('data-selected', 'true')
+		await expect(listRow(page, TITLES[3])).toHaveAttribute('data-selected', 'true')
+		await expect(listRow(page, TITLES[0])).not.toHaveAttribute('data-selected', 'true')
+
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+		await bar.getByRole('button', {name: 'Priority'}).click()
+		await page.getByLabel('Priority', {exact: true}).last().selectOption({label: 'Urgent'})
+
+		const bulk = waitForBulk(page)
+		await page.getByRole('button', {name: 'Set priority'}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toBeVisible()
+		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toBeVisible()
+		await expect(listRow(page, TITLES[0]).locator('.priority-label')).toHaveCount(0)
+	})
+
+	test('Table: moving to another project removes the tasks and clears the selection', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: edge})
+
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Move', exact: true}).click()
+		await page.getByRole('combobox', {name: /project/i}).pressSequentially('Project 3')
+
+		const bulk = waitForBulk(page)
+		await page.getByRole('option', {name: /Project 3/}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(2)
+		await expect(tableRow(page, TITLES[0])).toHaveCount(0)
+		await expect(tableRow(page, TITLES[1])).toHaveCount(0)
+		await expect(bar).toHaveCount(0)
+
+		await page.goto('/projects/2/7')
+		await expect(tableRow(page, TITLES[0])).toBeVisible()
+		await expect(tableRow(page, TITLES[1])).toBeVisible()
+	})
+
+	test('Esc clears the selection', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar).toBeVisible()
+
+		await page.keyboard.press('Escape')
+
+		await expect(bar).toHaveCount(0)
+		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'false')
+	})
+})
