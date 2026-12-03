@@ -26,8 +26,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// RestrictGuests must run after SetupTokenMiddleware. It trusts the JWT claim
-// so a stale token stays restricted (fails closed) without a DB read.
+// Trusts the JWT claim without a DB read, so a stale guest token fails closed.
 func RestrictGuests() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

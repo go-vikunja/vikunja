@@ -2,8 +2,7 @@ import type {RouteLocationRaw, RouteRecordNameGeneric} from 'vue-router'
 
 type CapabilityUser = {is_guest?: boolean} | null | undefined
 
-// The backend allowlist (pkg/models/guest_routes.go) is the real boundary;
-// this only keeps guests from UI that would answer 403.
+// UI only: pkg/models/guest_routes.go is the real boundary.
 const GUEST_HIDDEN_ROUTES: ReadonlySet<string> = new Set([
 	'project.create',
 	'project.createFromParent',

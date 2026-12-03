@@ -49,7 +49,6 @@ func guestFixtureUser(t *testing.T, id int64) *user.User {
 	return u
 }
 
-// guestAPIToken issues an API token carrying every advertised permission.
 func guestAPIToken(t *testing.T, u *user.User) string {
 	t.Helper()
 	perms := models.APIPermissions{}

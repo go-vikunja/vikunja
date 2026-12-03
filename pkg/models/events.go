@@ -671,7 +671,6 @@ type AdminInviteLinkDeletedEvent struct {
 
 func (e *AdminInviteLinkDeletedEvent) Name() string { return "admin.invite_link.deleted" }
 
-// GuestInvitedEvent is dispatched when a guest account is created by an invite.
 type GuestInvitedEvent struct {
 	Doer      *user.User `json:"doer"`
 	Guest     *user.User `json:"guest"`
@@ -680,7 +679,6 @@ type GuestInvitedEvent struct {
 
 func (e *GuestInvitedEvent) Name() string { return "guest.invited" }
 
-// GuestInviteResentEvent is dispatched when a guest gets a fresh invite.
 type GuestInviteResentEvent struct {
 	Doer      *user.User `json:"doer"`
 	Guest     *user.User `json:"guest"`
@@ -689,7 +687,6 @@ type GuestInviteResentEvent struct {
 
 func (e *GuestInviteResentEvent) Name() string { return "guest.invite.resent" }
 
-// GuestInviteAcceptedEvent is dispatched when a guest accepts its invite.
 type GuestInviteAcceptedEvent struct {
 	Guest     *user.User `json:"guest"`
 	ProjectID int64      `json:"project_id"`
@@ -697,7 +694,6 @@ type GuestInviteAcceptedEvent struct {
 
 func (e *GuestInviteAcceptedEvent) Name() string { return "guest.invite.accepted" }
 
-// GuestReactivatedEvent is dispatched when a disabled guest is bound to a project again.
 type GuestReactivatedEvent struct {
 	Doer      *user.User `json:"doer"`
 	Guest     *user.User `json:"guest"`
@@ -706,7 +702,7 @@ type GuestReactivatedEvent struct {
 
 func (e *GuestReactivatedEvent) Name() string { return "guest.reactivated" }
 
-// GuestUnboundEvent is dispatched when a guest loses its project. Doer is nil for the system.
+// Doer is nil for the system.
 type GuestUnboundEvent struct {
 	Doer      *user.User `json:"doer"`
 	Guest     *user.User `json:"guest"`
@@ -715,7 +711,6 @@ type GuestUnboundEvent struct {
 
 func (e *GuestUnboundEvent) Name() string { return "guest.unbound" }
 
-// GuestPromotedEvent is dispatched when an admin turns a guest into a regular user.
 type GuestPromotedEvent struct {
 	Doer      *user.User `json:"doer"`
 	Guest     *user.User `json:"guest"`

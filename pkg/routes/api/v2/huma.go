@@ -168,7 +168,7 @@ func withUploadLimits(op huma.Operation) huma.Operation {
 	return op
 }
 
-// featureGate 404s when the feature is unlicensed. It is middleware because license state changes at runtime.
+// Middleware because license state changes at runtime.
 func featureGate(api huma.API, feature license.Feature) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		if !license.IsFeatureEnabled(feature) {

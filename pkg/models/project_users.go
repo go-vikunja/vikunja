@@ -303,7 +303,7 @@ func (lu *ProjectUser) Update(s *xorm.Session, _ web.Auth) (err error) {
 	return
 }
 
-// excludeGuestShares leaves guests out; their single share is only created by the invite flow.
+// A guest's single share is only created by the invite flow.
 func excludeGuestShares() builder.Cond {
 	return builder.NotIn("user_id", builder.Select("id").From("users").Where(builder.Eq{"is_guest": true}))
 }

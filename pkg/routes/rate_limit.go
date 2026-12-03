@@ -128,7 +128,7 @@ func unauthRateLimit() echo.MiddlewareFunc {
 	return perMinuteIPRateLimit("noauth", config.RateLimitNoAuthRoutesLimit.GetInt64())
 }
 
-// guestInviteRateLimit is always on, like the pre-auth limiters: the global limiter is off by default.
+// Always on, like the pre-auth limiters: the global limiter is off by default.
 func guestInviteRateLimit() echo.MiddlewareFunc {
 	return RateLimit(createRateLimiter("guestinvite", limiter.Rate{Period: time.Hour, Limit: 20}), "user")
 }

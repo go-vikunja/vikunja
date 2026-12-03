@@ -268,13 +268,11 @@ func ListUsersAsAdmin(s *xorm.Session, doer *user.User, search string, guestsOnl
 	return users, total, nil
 }
 
-// GuestProjectRef is the project a guest is bound to.
 type GuestProjectRef struct {
 	ID    int64  `json:"id" readOnly:"true" doc:"The ID of the project the guest is bound to."`
 	Title string `json:"title" readOnly:"true" doc:"The title of the project the guest is bound to."`
 }
 
-// GuestProjectsForUsers returns the bound project per guest in the list. Unbound guests have no entry.
 func GuestProjectsForUsers(s *xorm.Session, users []*user.User) (map[int64]*GuestProjectRef, error) {
 	guestIDs := []int64{}
 	for _, u := range users {

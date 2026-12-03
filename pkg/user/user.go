@@ -101,7 +101,6 @@ type User struct {
 
 	IsAdmin bool `xorm:"not null default false" json:"-"`
 
-	// Guests can only access the one project they are bound to.
 	IsGuest bool `xorm:"not null default false" json:"is_guest" readOnly:"true" doc:"Whether this user is a guest, limited to a single project."`
 
 	AvatarProvider string `xorm:"varchar(255) null" json:"-"`
@@ -169,7 +168,6 @@ type deliveredToLockedAccount interface {
 	deliveredToLockedAccount()
 }
 
-// DeliveredToDisabledGuest marks the notifications a disabled guest may still receive.
 type DeliveredToDisabledGuest interface {
 	DeliveredToDisabledGuest()
 }

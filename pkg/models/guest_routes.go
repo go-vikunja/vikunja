@@ -18,10 +18,9 @@ package models
 
 import "slices"
 
-// methods. Everything else, including all of /api/v1, is denied. A PATCH
-// entry needs the matching GET and PUT entries too: autopatch dispatches both.
+// GuestAllowedRoutes maps each v2 route path to the methods a guest may call; everything else, including /api/v1, is denied.
+// A PATCH entry needs the matching GET and PUT too: autopatch dispatches both.
 var GuestAllowedRoutes = map[string][]string{
-	// Projects and views: read only.
 	"/api/v2/projects":                                            {"GET"},
 	"/api/v2/projects/:id":                                        {"GET"},
 	"/api/v2/projects/:project/background":                        {"GET"},
@@ -33,7 +32,6 @@ var GuestAllowedRoutes = map[string][]string{
 	"/api/v2/projects/:project/views/:view/buckets/:bucket/tasks": {"PUT"},
 	"/api/v2/projects/:project/users/search":                      {"GET"},
 
-	// Tasks and everything hanging off them.
 	"/api/v2/tasks":                                          {"GET"},
 	"/api/v2/tasks/bulk":                                     {"PUT"},
 	"/api/v2/projects/:project/tasks":                        {"GET", "POST"},
@@ -59,17 +57,14 @@ var GuestAllowedRoutes = map[string][]string{
 	"/api/v2/:entitykind/:entityid/reactions":                {"GET", "POST"},
 	"/api/v2/:entitykind/:entityid/reactions/delete":         {"POST"},
 
-	// Labels: full access.
 	"/api/v2/labels":     {"GET", "POST"},
 	"/api/v2/labels/:id": {"GET", "PUT", "PATCH", "DELETE"},
 
-	// Notifications, subscriptions, websocket.
 	"/api/v2/notifications":                   {"GET", "POST", "DELETE"},
 	"/api/v2/notifications/:notificationid":   {"PUT"},
 	"/api/v2/subscriptions/:entity/:entityID": {"POST", "DELETE"},
 	"/api/v2/ws": {"GET"},
 
-	// Session basics.
 	"/api/v2/user":               {"GET"},
 	"/api/v2/logout":             {"POST"},
 	"/api/v2/user/token/refresh": {"POST"},
@@ -78,7 +73,6 @@ var GuestAllowedRoutes = map[string][]string{
 	"/api/v2/avatar/:username":   {"GET"},
 	"/api/v2/user/timezones":     {"GET"},
 
-	// Own account.
 	"/api/v2/user/settings/general":          {"GET", "PUT", "PATCH"},
 	"/api/v2/user/settings/avatar":           {"PUT"},
 	"/api/v2/user/settings/avatar/provider":  {"GET", "PUT", "PATCH"},
@@ -110,7 +104,6 @@ func IsGuestRouteAllowed(method, path string) bool {
 	return slices.Contains(GuestAllowedRoutes[path], method)
 }
 
-// FilterAPITokenRoutesForGuest drops every route a guest may not call.
 func FilterAPITokenRoutesForGuest(in map[string]APITokenRoute) map[string]APITokenRoute {
 	out := make(map[string]APITokenRoute, len(in))
 	for group, perms := range in {

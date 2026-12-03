@@ -25,23 +25,18 @@ import (
 )
 
 const (
-	// GuestInviteTokenLifetime is how long an invite link can be accepted.
 	GuestInviteTokenLifetime = 7 * 24 * time.Hour
-	// GuestPendingLifetime is how long a guest may stay pending after the last invite mail.
-	GuestPendingLifetime = 30 * 24 * time.Hour
+	GuestPendingLifetime     = 30 * 24 * time.Hour
 )
 
-// DeliveredToPendingGuest marks the notifications a guest who has not accepted yet may receive.
 type DeliveredToPendingGuest interface {
 	DeliveredToPendingGuest()
 }
 
-// IsPendingGuest reports whether the guest has not accepted its invite yet.
 func (u *User) IsPendingGuest() bool {
 	return u.IsGuest && u.Status == StatusEmailConfirmationRequired
 }
 
-// ValidateNewUsername refuses an invalid or taken username.
 func ValidateNewUsername(s *xorm.Session, username string) error {
 	if err := checkNewUsername(username); err != nil {
 		return err
@@ -56,7 +51,6 @@ func ValidateNewUsername(s *xorm.Session, username string) error {
 	return nil
 }
 
-// CreateGuest inserts a pending guest without a password and without a personal project.
 func CreateGuest(s *xorm.Session, guest *User) (*User, error) {
 	guest.ID = 0
 	guest.IsGuest = true
@@ -76,8 +70,7 @@ func CreateGuest(s *xorm.Session, guest *User) (*User, error) {
 	return created, nil
 }
 
-// IssueGuestInvite makes the guest pending, replaces any earlier invite token and
-// restarts the 30 day clock after which a pending guest is deleted.
+// Also restarts the clock after which a pending guest is deleted.
 func IssueGuestInvite(s *xorm.Session, guest *User) (*Token, error) {
 	if err := removeTokens(s, guest, TokenGuestInvite); err != nil {
 		return nil, err
@@ -98,7 +91,6 @@ func IssueGuestInvite(s *xorm.Session, guest *User) (*Token, error) {
 	return token, InvalidateSessionAuthCacheOnCommit(s, guest.ID)
 }
 
-// AcceptGuestInvite activates the guest the token was issued for.
 func AcceptGuestInvite(s *xorm.Session, token, name, password string) (*User, error) {
 	t, err := getToken(s, token, TokenGuestInvite)
 	if err != nil {
