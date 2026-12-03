@@ -120,7 +120,11 @@ func requestedProps(parts []propfindPart) (propfindRequest, error) {
 }
 
 // xmlLimits bounds the elements after the root and their nesting; zero is unbounded.
-type xmlLimits struct{ elements, depth int }
+// textBeforeRoot tolerates character data before the root element.
+type xmlLimits struct {
+	elements, depth int
+	textBeforeRoot  bool
+}
 
 // decodeXMLBody unmarshals the root element of body into v. It reports false
 // for a body without a root element.
@@ -167,7 +171,7 @@ func (b *bodyTokens) Token() (xml.Token, error) {
 	case xml.EndElement:
 		b.depth--
 	case xml.CharData:
-		if b.depth == 0 && len(bytes.TrimSpace(t)) > 0 {
+		if b.depth == 0 && !b.limits.textBeforeRoot && len(bytes.TrimSpace(t)) > 0 {
 			return nil, errors.New("text outside the root element")
 		}
 	}
