@@ -79,11 +79,10 @@ func parseMultistatus(t *testing.T, rec *httptest.ResponseRecorder) testMultista
 	return ms
 }
 
-func (ms testMultistatus) props(t *testing.T, href string) (statuses map[xml.Name]string, values map[xml.Name]string) {
+func (ms testMultistatus) props(t *testing.T, href string) map[xml.Name]string {
 	t.Helper()
 
-	statuses = map[xml.Name]string{}
-	values = map[xml.Name]string{}
+	statuses := map[xml.Name]string{}
 	found := false
 	for _, r := range ms.Responses {
 		if r.Href != href {
@@ -95,12 +94,11 @@ func (ms testMultistatus) props(t *testing.T, href string) (statuses map[xml.Nam
 				_, twice := statuses[p.XMLName]
 				require.False(t, twice, "%v is answered twice", p.XMLName)
 				statuses[p.XMLName] = ps.Status
-				values[p.XMLName] = p.Value
 			}
 		}
 	}
 	require.True(t, found, "no response for %s", href)
-	return statuses, values
+	return statuses
 }
 
 func proppatch(t *testing.T, u *user.User, projectID int64, body string) map[xml.Name]string {
@@ -108,7 +106,7 @@ func proppatch(t *testing.T, u *user.User, projectID int64, body string) map[xml
 
 	rec, err := callCaldavHandler(t, ProjectHandler, u, "PROPPATCH", projectPath(projectID), body, projectParams(projectID))
 	requireHTTPStatus(t, http.StatusMultiStatus, rec, err)
-	statuses, _ := parseMultistatus(t, rec).props(t, projectPath(projectID))
+	statuses := parseMultistatus(t, rec).props(t, projectPath(projectID))
 	return statuses
 }
 
@@ -299,7 +297,7 @@ func TestPropPatchCalendarColor(t *testing.T) {
 		path := projectPath(36) + "uid-caldav-test.ics"
 		rec, err := callCaldavHandler(t, TaskHandler, caldavFilterUser, "PROPPATCH", path, iosSetColor, taskParams(36, "uid-caldav-test"))
 		requireHTTPStatus(t, http.StatusMultiStatus, rec, err)
-		statuses, _ := parseMultistatus(t, rec).props(t, path)
+		statuses := parseMultistatus(t, rec).props(t, path)
 		assert.Equal(t, map[xml.Name]string{appleCalendarColor: forbidden}, statuses)
 		assert.Empty(t, storedProject(t, 36).HexColor)
 	})

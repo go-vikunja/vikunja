@@ -48,22 +48,27 @@ func getBasicAuthUserFromContext(c *echo.Context) (*user.User, error) {
 }
 
 var (
-	entryOptions = handle(resolveEntry, serveOptions)
-	entryGet     = handle(resolveEntry, getEmptyCalendar)
+	entryOptions  = handle(resolveEntry, serveOptions)
+	entryGet      = handle(resolveEntry, getEmptyCalendar)
+	entryPropfind = handle(resolveEntry, propfindEntry)
 
-	principalOptions = handle(resolvePrincipal, serveOptions)
-	principalGet     = handle(resolvePrincipal, getEmptyCalendar)
+	principalOptions  = handle(resolvePrincipal, serveOptions)
+	principalGet      = handle(resolvePrincipal, getEmptyCalendar)
+	principalPropfind = handle(resolvePrincipal, propfindPrincipal)
 
-	homeSetOptions = handle(resolveHomeSet, serveOptions)
+	homeSetOptions  = handle(resolveHomeSet, serveOptions)
+	homeSetPropfind = handle(resolveHomeSet, propfindHomeSet)
 
-	collectionOptions = handle(resolveCollection, serveOptions)
-	collectionGet     = handle(resolveCollection, getCollection)
-	collectionPut     = handle(resolveCollection, putCollection)
+	collectionOptions  = handle(resolveCollection, serveOptions)
+	collectionGet      = handle(resolveCollection, getCollection)
+	collectionPut      = handle(resolveCollection, putCollection)
+	collectionPropfind = handle(resolveCollection, propfindCollection)
 
-	taskOptions = handle(resolveTask, serveOptions)
-	taskGet     = handle(resolveTask, getTask)
-	taskPut     = handle(resolveTask, putTask)
-	taskDelete  = handle(resolveTask, deleteTask)
+	taskOptions  = handle(resolveTask, serveOptions)
+	taskGet      = handle(resolveTask, getTask)
+	taskPut      = handle(resolveTask, putTask)
+	taskDelete   = handle(resolveTask, deleteTask)
+	taskPropfind = handle(resolveTask, propfindTask)
 )
 
 func handle[T target](resolve func(*echo.Context, *user.User) (T, error), serve func(*echo.Context, *user.User, T) error) echo.HandlerFunc {
@@ -80,6 +85,8 @@ func handle[T target](resolve func(*echo.Context, *user.User) (T, error), serve 
 	}
 }
 
+const maxPropRequestBodySize = 64 * 1024
+
 // Access is decided first, in its own session: a bad body must not turn a 404 into a 400, nor hold a connection.
 func readBody(c *echo.Context, u *user.User, t target, limit int) ([]byte, error) {
 	if calendar := targetCalendar(t); calendar != nil {
@@ -87,7 +94,23 @@ func readBody(c *echo.Context, u *user.User, t target, limit int) ([]byte, error
 			return nil, err
 		}
 	}
+	return readBoundedBody(c, limit)
+}
 
+// A missing object answers 404 whatever the body holds.
+func readObjectBody(c *echo.Context, u *user.User, t taskTarget, limit int) (*taskResource, []byte, error) {
+	object, err := objectResource(u, t)
+	if err != nil {
+		return nil, nil, err
+	}
+	body, err := readBoundedBody(c, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	return object, body, nil
+}
+
+func readBoundedBody(c *echo.Context, limit int) ([]byte, error) {
 	body, err := io.ReadAll(io.LimitReader(c.Request().Body, int64(limit)+1))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errMalformedBody, err)
