@@ -670,3 +670,38 @@ type AdminInviteLinkDeletedEvent struct {
 }
 
 func (e *AdminInviteLinkDeletedEvent) Name() string { return "admin.invite_link.deleted" }
+
+// GuestInvitedEvent is dispatched when a guest account is created by an invite.
+type GuestInvitedEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestInvitedEvent) Name() string { return "guest.invited" }
+
+// GuestInviteResentEvent is dispatched when a guest gets a fresh invite.
+type GuestInviteResentEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestInviteResentEvent) Name() string { return "guest.invite.resent" }
+
+// GuestInviteAcceptedEvent is dispatched when a guest accepts its invite.
+type GuestInviteAcceptedEvent struct {
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestInviteAcceptedEvent) Name() string { return "guest.invite.accepted" }
+
+// GuestReactivatedEvent is dispatched when a disabled guest is bound to a project again.
+type GuestReactivatedEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestReactivatedEvent) Name() string { return "guest.reactivated" }
