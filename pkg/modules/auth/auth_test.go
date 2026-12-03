@@ -181,3 +181,27 @@ func TestIssuedJWTsCarryIssuedAt(t *testing.T) {
 		})
 	}
 }
+
+func TestUserJWTCarriesGuestClaim(t *testing.T) {
+	original := config.ServiceSecret.GetString()
+	t.Cleanup(func() { config.ServiceSecret.Set(original) })
+	config.ServiceSecret.Set("test-secret")
+	config.ServiceJWTTTLShort.Set(600)
+
+	for _, isGuest := range []bool{true, false} {
+		token, err := NewUserJWTAuthtoken(&user.User{
+			ID:       1,
+			Username: "user1",
+			IsGuest:  isGuest,
+		}, "session-id")
+		require.NoError(t, err)
+
+		parsed, err := jwt.Parse(token, func(_ *jwt.Token) (any, error) {
+			return []byte("test-secret"), nil
+		})
+		require.NoError(t, err)
+		u, err := user.GetUserFromClaims(parsed.Claims.(jwt.MapClaims))
+		require.NoError(t, err)
+		assert.Equal(t, isGuest, u.IsGuest)
+	}
+}

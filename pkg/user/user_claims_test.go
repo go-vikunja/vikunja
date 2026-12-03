@@ -69,3 +69,26 @@ func TestGetUserFromClaims_TypeMissing(t *testing.T) {
 	assert.True(t, IsErrInvalidUserContext(err))
 	assert.Nil(t, u)
 }
+
+func TestGetUserFromClaims_IsGuest(t *testing.T) {
+	claims := jwt.MapClaims{
+		"type":     float64(AuthTypeUser),
+		"id":       float64(1),
+		"username": "u1",
+		"is_guest": true,
+	}
+	u, err := GetUserFromClaims(claims)
+	require.NoError(t, err)
+	assert.True(t, u.IsGuest)
+}
+
+func TestGetUserFromClaims_IsGuestMissing(t *testing.T) {
+	claims := jwt.MapClaims{
+		"type":     float64(AuthTypeUser),
+		"id":       float64(1),
+		"username": "u1",
+	}
+	u, err := GetUserFromClaims(claims)
+	require.NoError(t, err)
+	assert.False(t, u.IsGuest)
+}
