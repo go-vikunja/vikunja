@@ -18,6 +18,7 @@ import {MIGRATORS, isMigratorOfKind} from '@/views/migrate/migrators'
 const sdk = vi.hoisted(() => ({
 	migrationCsvStatus: vi.fn(),
 	migrationMicrosoftTodoStatus: vi.fn(),
+	migrationKaneoStatus: vi.fn(),
 	migrationPlankaStatus: vi.fn(),
 	migrationTicktickStatus: vi.fn(),
 	migrationTodoistStatus: vi.fn(),
@@ -29,6 +30,7 @@ const sdk = vi.hoisted(() => ({
 	migrationMicrosoftTodoAuth: vi.fn(),
 	migrationCsvMigrate: vi.fn(),
 	migrationMicrosoftTodoMigrate: vi.fn(),
+	migrationKaneoMigrate: vi.fn(),
 	migrationPlankaMigrate: vi.fn(),
 	migrationTicktickMigrate: vi.fn(),
 	migrationTodoistMigrate: vi.fn(),
@@ -61,7 +63,7 @@ function startInputFor(provider: MigrationProvider): StartMigrationInput {
 		return {
 			kind: 'credentials',
 			provider,
-			body: {url: 'https://planka.example'},
+			body: {url: `https://${provider}.example`, token: 'key'},
 		}
 	}
 	if (isMigratorOfKind(provider, 'csv')) {

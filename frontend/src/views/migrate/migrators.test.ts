@@ -22,7 +22,7 @@ describe('MIGRATORS', () => {
 	it.each([
 		['file', ['ticktick', 'vikunja-file', 'wekan']],
 		['oauth', ['microsoft-todo', 'todoist', 'trello']],
-		['credentials', ['planka']],
+		['credentials', ['kaneo', 'planka']],
 		['csv', ['csv']],
 	] as const)('derives the %s providers', (kind, providers) => {
 		expect(PROVIDERS.filter(provider => isMigratorOfKind(provider, kind)).sort()).toEqual(providers)
