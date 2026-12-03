@@ -30,6 +30,7 @@
 				variant="secondary"
 				icon="check"
 				:shadow="false"
+				:wrap="false"
 				:loading="isPending"
 				@click="apply(['done'], {done: true})"
 			>
@@ -39,6 +40,7 @@
 				variant="secondary"
 				icon="undo"
 				:shadow="false"
+				:wrap="false"
 				:loading="isPending"
 				@click="apply(['done'], {done: false})"
 			>
@@ -57,6 +59,7 @@
 						variant="secondary"
 						icon="calendar"
 						:shadow="false"
+						:wrap="false"
 						@click.stop="toggle()"
 					>
 						{{ $t('task.detail.properties.dueDate') }}
@@ -91,6 +94,7 @@
 						variant="secondary"
 						icon="exclamation"
 						:shadow="false"
+						:wrap="false"
 						@click.stop="toggle()"
 					>
 						{{ $t('task.attributes.priority') }}
@@ -125,6 +129,7 @@
 						variant="secondary"
 						icon="users"
 						:shadow="false"
+						:wrap="false"
 						@click.stop="toggle()"
 					>
 						{{ $t('task.bulkEdit.replaceAssignees') }}
@@ -165,6 +170,7 @@
 						variant="secondary"
 						icon="list"
 						:shadow="false"
+						:wrap="false"
 						@click.stop="toggle()"
 					>
 						{{ $t('task.detail.actions.moveProject') }}
@@ -184,23 +190,25 @@
 			</Popup>
 
 			<XButton
+				v-tooltip="$t('task.detail.actions.favorite')"
 				variant="secondary"
 				icon="star"
 				:shadow="false"
+				:wrap="false"
 				:loading="isPending"
+				:aria-label="$t('task.detail.actions.favorite')"
 				@click="apply(['is_favorite'], {is_favorite: true})"
-			>
-				{{ $t('task.detail.actions.favorite') }}
-			</XButton>
+			/>
 			<XButton
+				v-tooltip="$t('task.detail.actions.unfavorite')"
 				variant="secondary"
 				:icon="['far', 'star']"
 				:shadow="false"
+				:wrap="false"
 				:loading="isPending"
+				:aria-label="$t('task.detail.actions.unfavorite')"
 				@click="apply(['is_favorite'], {is_favorite: false})"
-			>
-				{{ $t('task.detail.actions.unfavorite') }}
-			</XButton>
+			/>
 		</div>
 	</section>
 </template>
@@ -336,12 +344,21 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 	box-shadow: var(--shadow-lg);
 }
 
-.bulk-edit-bar__selection,
-.bulk-edit-bar__actions {
+.bulk-edit-bar__selection {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: .5rem;
+}
+
+// One scrollable row keeps the sticky bar short on narrow screens; the popups live in the top layer.
+.bulk-edit-bar__actions {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	max-inline-size: 100%;
+	padding: .25rem;
+	overflow-x: auto;
 }
 
 .bulk-edit-bar__count {
@@ -354,6 +371,10 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 	flex-direction: column;
 	gap: .75rem;
 	min-inline-size: min(20rem, 80vw);
+	padding: 1rem;
+	border-radius: $radius;
+	background: var(--white);
+	box-shadow: var(--shadow-lg);
 }
 
 .bulk-edit-bar__hint {
