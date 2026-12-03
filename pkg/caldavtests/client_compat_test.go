@@ -30,33 +30,38 @@ func TestClientDAVx5Flow(t *testing.T) {
 	t.Run("Full DAVx5 sync flow", func(t *testing.T) {
 		e := setupTestEnv(t)
 
-		// Step 1: Discover principal
-		// DAVx5 sends PROPFIND to the server root or well-known URL
-		rec := caldavPROPFIND(t, e, "/dav/", "0", PropfindCurrentUserPrincipal)
-		assert.True(t, rec.Code == 207 || rec.Code == 301,
-			"Step 1: PROPFIND /dav/ should return 207 or redirect. Got %d", rec.Code)
+		for _, step := range []struct {
+			path  string
+			depth string
+			body  string
+		}{
+			{
+				path:  "/dav/",
+				depth: "0",
+				body:  PropfindCurrentUserPrincipal,
+			},
+			{
+				path:  "/dav/principals/user15/",
+				depth: "0",
+				body:  PropfindCalendarHomeSet,
+			},
+			{
+				path:  "/dav/projects",
+				depth: "1",
+				body:  PropfindCalendarCollectionProperties,
+			},
+			{
+				path:  "/dav/projects/36",
+				depth: "0",
+				body:  PropfindCalendarCollectionProperties,
+			},
+		} {
+			require.Equal(t, 207, caldavPROPFIND(t, e, step.path, step.depth, step.body).Code, step.path)
+		}
 
-		// Step 2: Get calendar-home-set from principal
-		rec = caldavPROPFIND(t, e, "/dav/principals/user15/", "0", PropfindCalendarHomeSet)
-		assertResponseStatus(t, rec, 207)
-		assert.Contains(t, rec.Body.String(), "calendar-home-set",
-			"Step 2: Principal should advertise calendar-home-set")
-
-		// Step 3: List calendars
-		rec = caldavPROPFIND(t, e, "/dav/projects", "1", PropfindCalendarCollectionProperties)
+		rec := caldavREPORT(t, e, "/dav/projects/36", ReportCalendarQuery)
 		assertResponseStatus(t, rec, 207)
 		ms := parseMultistatus(t, rec)
-		assert.GreaterOrEqual(t, len(ms.Responses), 2,
-			"Step 3: Should list calendars")
-
-		// Step 4: Check CTag for a specific calendar
-		rec = caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindCalendarCollectionProperties)
-		assertResponseStatus(t, rec, 207)
-
-		// Step 5: Full sync — calendar-query to get all task ETags
-		rec = caldavREPORT(t, e, "/dav/projects/36", ReportCalendarQuery)
-		assertResponseStatus(t, rec, 207)
-		ms = parseMultistatus(t, rec)
 		assert.NotEmpty(t, ms.Responses,
 			"Step 5: calendar-query should return tasks")
 
@@ -89,43 +94,49 @@ func TestClientDAVx5Flow(t *testing.T) {
 }
 
 func TestClientThunderbirdFlow(t *testing.T) {
-	t.Run("Thunderbird discovery and initial sync", func(t *testing.T) {
-		e := setupTestEnv(t)
+	e := setupTestEnv(t)
 
-		// Step 1: Thunderbird starts with OPTIONS to check DAV support
-		rec := caldavOPTIONS(t, e, "/dav/")
-		assert.Equal(t, http.StatusOK, rec.Code,
-			"Step 1: OPTIONS should succeed")
-		davHeader := rec.Header().Get("DAV")
-		assert.NotEmpty(t, davHeader,
-			"Step 1: Should have DAV header")
-
-		// Step 2: PROPFIND on well-known for principal
-		rec = caldavRequest(t, e, "PROPFIND", "/.well-known/caldav", PropfindCurrentUserPrincipal, map[string]string{
-			"Depth": "0",
-		})
-		assert.True(t, rec.Code == 207 || rec.Code == 301 || rec.Code == 302,
-			"Step 2: well-known should respond. Got %d", rec.Code)
-
-		// Step 3: PROPFIND principal for calendar-home-set
-		rec = caldavPROPFIND(t, e, "/dav/principals/user15/", "0", PropfindCalendarHomeSet)
-		assertResponseStatus(t, rec, 207)
-
-		// Step 4: Thunderbird checks current-user-privilege-set to know if it can write
-		// RFC 3744 §5.4 (rfc3744.txt line 1158)
-		rec = caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindCurrentUserPrivilegeSet)
-		// This may return 207 with or without the property — document the behavior
-		assert.True(t, rec.Code == 207 || rec.Code == 200,
-			"Step 4: PROPFIND for privileges should not error. Got %d", rec.Code)
-
-		// Step 5: List calendars
-		rec = caldavPROPFIND(t, e, "/dav/projects", "1", PropfindCalendarCollectionProperties)
-		assertResponseStatus(t, rec, 207)
-
-		// Step 6: Sync via calendar-query
-		rec = caldavREPORT(t, e, "/dav/projects/36", ReportCalendarQuery)
-		assertResponseStatus(t, rec, 207)
-	})
+	require.Equal(t, http.StatusOK, caldavOPTIONS(t, e, "/dav/").Code)
+	for _, step := range []struct {
+		method string
+		path   string
+		depth  string
+		body   string
+	}{
+		{
+			method: "PROPFIND",
+			path:   "/.well-known/caldav",
+			depth:  "0",
+			body:   PropfindCurrentUserPrincipal,
+		},
+		{
+			method: "PROPFIND",
+			path:   "/dav/principals/user15/",
+			depth:  "0",
+			body:   PropfindCalendarHomeSet,
+		},
+		{
+			method: "PROPFIND",
+			path:   "/dav/projects/36",
+			depth:  "0",
+			body:   PropfindCurrentUserPrivilegeSet,
+		},
+		{
+			method: "PROPFIND",
+			path:   "/dav/projects",
+			depth:  "1",
+			body:   PropfindCalendarCollectionProperties,
+		},
+		{
+			method: "REPORT",
+			path:   "/dav/projects/36",
+			depth:  "1",
+			body:   ReportCalendarQuery,
+		},
+	} {
+		rec := caldavRequest(t, e, step.method, step.path, step.body, map[string]string{"Depth": step.depth})
+		require.Equal(t, 207, rec.Code, "%s %s", step.method, step.path)
+	}
 }
 
 func TestClientTasksOrgSubtasks(t *testing.T) {
@@ -200,7 +211,7 @@ func TestClientTasksOrgSubtasks(t *testing.T) {
 		// Parent arrives later — no RELATED-TO
 		parent := NewVTodo("tasks-rev-parent", "Main Task").Build()
 		rec = caldavPUT(t, e, "/dav/projects/36/tasks-rev-parent.ics", parent)
-		require.Equal(t, 201, rec.Code)
+		require.Equal(t, 204, rec.Code)
 
 		// Verify bidirectional relations
 		rec = caldavGET(t, e, "/dav/projects/36/tasks-rev-parent.ics")

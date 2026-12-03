@@ -1313,6 +1313,21 @@ export type MigrationStartedBodyBody = {
     readonly message?: string;
 };
 
+export type MigrationTokenBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * An API key or access token for the instance.
+     */
+    token: string;
+    /**
+     * The base url of the instance to import from.
+     */
+    url: string;
+};
+
 export type OpenIdAuthInfo = {
     enabled?: boolean;
     providers?: Array<Provider> | null;
@@ -4721,6 +4736,17 @@ export type MigrationMigrateBodyWritable = {
     state?: string;
 };
 
+export type MigrationTokenBodyWritable = {
+    /**
+     * An API key or access token for the instance.
+     */
+    token: string;
+    /**
+     * The base url of the instance to import from.
+     */
+    url: string;
+};
+
 export type OverviewWritable = {
     [key: string]: never;
 };
@@ -7320,6 +7346,56 @@ export type MigrationCsvStatusResponses = {
 };
 
 export type MigrationCsvStatusResponse = MigrationCsvStatusResponses[keyof MigrationCsvStatusResponses];
+
+export type MigrationKaneoMigrateData = {
+    body: MigrationTokenBodyWritable;
+    path?: never;
+    query?: never;
+    url: '/migration/kaneo/migrate';
+};
+
+export type MigrationKaneoMigrateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type MigrationKaneoMigrateError = MigrationKaneoMigrateErrors[keyof MigrationKaneoMigrateErrors];
+
+export type MigrationKaneoMigrateResponses = {
+    /**
+     * OK
+     */
+    200: MigrationStartedBodyBody;
+};
+
+export type MigrationKaneoMigrateResponse = MigrationKaneoMigrateResponses[keyof MigrationKaneoMigrateResponses];
+
+export type MigrationKaneoStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/migration/kaneo/status';
+};
+
+export type MigrationKaneoStatusErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type MigrationKaneoStatusError = MigrationKaneoStatusErrors[keyof MigrationKaneoStatusErrors];
+
+export type MigrationKaneoStatusResponses = {
+    /**
+     * OK
+     */
+    200: Status;
+};
+
+export type MigrationKaneoStatusResponse = MigrationKaneoStatusResponses[keyof MigrationKaneoStatusResponses];
 
 export type MigrationMicrosoftTodoAuthData = {
     body?: never;

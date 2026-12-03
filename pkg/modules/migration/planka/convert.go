@@ -354,7 +354,7 @@ func (c *converter) convertBoard(bd *plankaBoardData, project *models.ProjectWit
 				buf, err := c.download(a)
 				if err != nil {
 					// Budget failures abort; ordinary download failures remain skippable.
-					var budgetErr *ErrImportBudgetExceeded
+					var budgetErr *migration.ErrImportBudgetExceeded
 					if errors.As(err, &budgetErr) {
 						return err
 					}

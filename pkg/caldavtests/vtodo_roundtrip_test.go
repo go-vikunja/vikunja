@@ -213,19 +213,14 @@ func TestVTodoRoundTrip(t *testing.T) {
 	})
 
 	t.Run("COLOR via X-APPLE-CALENDAR-COLOR round-trips", func(t *testing.T) {
-		t.Skip("Known bug: Color field is not included in CalDAV export — Color: t.HexColor missing in parsing.go")
 		vtodo := NewVTodo("rt-color", "Color Test").
 			Color("#ff0000FF").
 			Build()
 		result := putAndGet(t, "rt-color", "/dav/projects/36/rt-color.ics", vtodo)
 
 		body := result.Serialize(&ics.SerializationConfiguration{MaxLength: 75, PropertyMaxLength: 75, NewLine: "\r\n"})
-		// Vikunja should preserve the color in at least one of the color properties
-		colorFound := strings.Contains(body, "ff0000") ||
-			strings.Contains(body, "FF0000") ||
-			strings.Contains(body, "#ff0000")
-		assert.True(t, colorFound,
-			"Color should be preserved in some form. Got:\n%s", body)
+		assert.Contains(t, body, "\r\nCOLOR:#ff0000FF\r\n")
+		assert.Contains(t, body, "\r\nX-APPLE-CALENDAR-COLOR:#ff0000FF\r\n")
 	})
 }
 

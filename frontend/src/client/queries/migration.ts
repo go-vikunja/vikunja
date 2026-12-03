@@ -2,6 +2,7 @@ import {queryOptions, useMutation} from '@tanstack/vue-query'
 import {
 	migrationCsvStatus,
 	migrationMicrosoftTodoStatus,
+	migrationKaneoStatus,
 	migrationPlankaStatus,
 	migrationTicktickStatus,
 	migrationTodoistStatus,
@@ -13,6 +14,7 @@ import {
 	migrationMicrosoftTodoAuth,
 	migrationCsvMigrate,
 	migrationMicrosoftTodoMigrate,
+	migrationKaneoMigrate,
 	migrationPlankaMigrate,
 	migrationTicktickMigrate,
 	migrationTodoistMigrate,
@@ -25,6 +27,7 @@ import {
 import type {
 	MigrationCredentialsBodyWritable,
 	MigrationMigrateBodyWritable,
+	MigrationTokenBodyWritable,
 	MigrationCsvMigrateData,
 	MigrationCsvPreviewData,
 } from '@/client/generated'
@@ -36,6 +39,7 @@ import {taskKeys} from './tasks'
 const statusOperations = {
 	'csv': migrationCsvStatus,
 	'microsoft-todo': migrationMicrosoftTodoStatus,
+	'kaneo': migrationKaneoStatus,
 	'planka': migrationPlankaStatus,
 	'ticktick': migrationTicktickStatus,
 	'todoist': migrationTodoistStatus,
@@ -80,9 +84,6 @@ const oauthOperations = {
 	'trello': migrationTrelloMigrate,
 	'microsoft-todo': migrationMicrosoftTodoMigrate,
 } satisfies Record<MigrationProviderOfKind<'oauth'>, unknown>
-const credentialsOperations = {
-	'planka': migrationPlankaMigrate,
-} satisfies Record<MigrationProviderOfKind<'credentials'>, unknown>
 const csvOperations = {
 	'csv': migrationCsvMigrate,
 } satisfies Record<MigrationProviderOfKind<'csv'>, unknown>
@@ -99,8 +100,13 @@ export type StartMigrationInput =
 	}
 	| {
 		kind: 'credentials',
-		provider: MigrationProviderOfKind<'credentials'>,
+		provider: 'planka',
 		body: MigrationCredentialsBodyWritable,
+	}
+	| {
+		kind: 'credentials',
+		provider: 'kaneo',
+		body: MigrationTokenBodyWritable,
 	}
 	| {
 		kind: 'csv',
@@ -113,7 +119,12 @@ export function startMigrationMutationOptions() {
 			switch (input.kind) {
 				case 'file': return (await fileOperations[input.provider]({body: {import: input.file}})).data
 				case 'oauth': return (await oauthOperations[input.provider]({body: input.body})).data
-				case 'credentials': return (await credentialsOperations[input.provider]({body: input.body})).data
+				case 'credentials':
+					switch (input.provider) {
+						case 'kaneo': return (await migrationKaneoMigrate({body: input.body})).data
+						case 'planka': return (await migrationPlankaMigrate({body: input.body})).data
+						default: return input satisfies never
+					}
 				case 'csv': return (await csvOperations[input.provider]({body: input.body})).data
 			}
 		},

@@ -48,8 +48,8 @@ func (m *Migrator) validate() error {
 }
 
 // CheckCredentials logs in to Planka and out again. Used to fail fast before the async migration is queued.
-func (m *Migrator) CheckCredentials() error {
-	ctx, cancel := context.WithTimeout(context.Background(), credentialCheckTimeout)
+func (m *Migrator) CheckCredentials(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, credentialCheckTimeout)
 	defer cancel()
 
 	c, err := m.connect(ctx)

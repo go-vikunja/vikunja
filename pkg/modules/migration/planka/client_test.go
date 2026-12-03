@@ -313,30 +313,17 @@ func TestDownloadFollowsCrossHostRedirectsWithoutCredentials(t *testing.T) {
 	}
 }
 
-func TestRedirectPolicy(t *testing.T) {
+func TestDownloadRedirectPolicy(t *testing.T) {
 	newReq := func(target string) *http.Request {
 		req, err := http.NewRequest(http.MethodGet, target, nil) //nolint:noctx // no request is sent
 		require.NoError(t, err)
 		return req
 	}
 
-	origin := func(target string) *url.URL {
-		u, err := url.Parse(target)
-		require.NoError(t, err)
-		return u
-	}
+	origin, err := url.Parse("https://planka.example.com")
+	require.NoError(t, err)
 
-	policy := redirectPolicy(origin("https://planka.example.com"))
-	require.NoError(t, policy(newReq("https://PLANKA.example.com/api/users/me"), nil), "the host compare is case insensitive")
-	require.NoError(t, policy(newReq("https://planka.example.com:443/api/users/me"), nil), "the default port is not a different host")
-	require.ErrorIs(t, policy(newReq("http://planka.example.com/api/users/me"), nil), migration.ErrRedirectRefused, "https must not be downgraded")
-	require.ErrorIs(t, policy(newReq("https://evil.example.com/api/users/me"), nil), migration.ErrRedirectRefused)
-	require.ErrorIs(t, policy(newReq("https://planka.example.com/"), make([]*http.Request, 10)), migration.ErrRedirectRefused)
-
-	policy = redirectPolicy(origin("http://planka.example.com:80"))
-	require.NoError(t, policy(newReq("http://planka.example.com/api/users/me"), nil))
-
-	downloads := downloadRedirectPolicy(origin("https://planka.example.com"))
+	downloads := downloadRedirectPolicy(origin)
 	req := newReq("https://bucket.example.com/attachments/1")
 	req.Header.Set("X-Api-Key", "key")
 	req.Header.Set("Cookie", "accessToken=jwt")
@@ -377,10 +364,10 @@ func TestCheckCredentialsIsSSRFSafe(t *testing.T) {
 
 	m := &Migrator{URL: srv.URL, Token: "key"}
 	var errNotAllowed *ErrPlankaHostNotAllowed
-	require.ErrorAs(t, m.CheckCredentials(), &errNotAllowed)
+	require.ErrorAs(t, m.CheckCredentials(t.Context()), &errNotAllowed)
 
 	m = &Migrator{URL: srv.URL, Username: "user@example.com", Password: "secret"}
-	require.ErrorAs(t, m.CheckCredentials(), &errNotAllowed)
+	require.ErrorAs(t, m.CheckCredentials(t.Context()), &errNotAllowed)
 }
 
 func TestLoginWithAPIKey(t *testing.T) {

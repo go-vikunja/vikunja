@@ -195,6 +195,7 @@ const (
 	MigrationClaimTimeout              Key = `migration.claimtimeout`
 	MigrationMaxCSVRows                Key = `migration.maxcsvrows`
 	MigrationMaxItems                  Key = `migration.maxitems`
+	MigrationMaxUserStorage            Key = `migration.maxuserstorage`
 	MigrationVikunjaFileMaxSize        Key = `migration.vikunjafile.maxsize`
 	MigrationVikunjaFileMaxFiles       Key = `migration.vikunjafile.maxfiles`
 	MigrationVikunjaFileMaxUserStorage Key = `migration.vikunjafile.maxuserstorage`
@@ -513,9 +514,9 @@ func initDefaultConfig() {
 	MigrationClaimTimeout.setDefault("5m")
 	MigrationMaxCSVRows.setDefault(100000)
 	MigrationMaxItems.setDefault(100000)
+	MigrationMaxUserStorage.setDefault("1GB")
 	MigrationVikunjaFileMaxSize.setDefault("256MB")
 	MigrationVikunjaFileMaxFiles.setDefault(10000)
-	MigrationVikunjaFileMaxUserStorage.setDefault("1GB")
 	// Avatar
 	AvatarGravaterExpiration.setDefault(3600)
 	AvatarGravatarBaseURL.setDefault("https://www.gravatar.com")
@@ -566,6 +567,14 @@ func migrateDeprecatedWebhookKeys() {
 	if proxyPassword := WebhooksProxyPassword.GetString(); proxyPassword != "" && OutgoingRequestsProxyPassword.GetString() == "" {
 		log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", WebhooksProxyPassword, OutgoingRequestsProxyPassword)
 		OutgoingRequestsProxyPassword.Set(proxyPassword)
+	}
+}
+
+func migrateDeprecatedMigrationKeys() {
+	// The new key has a default, so only InConfig tells whether it was set.
+	if maxUserStorage := MigrationVikunjaFileMaxUserStorage.GetString(); maxUserStorage != "" && !viper.InConfig(string(MigrationMaxUserStorage)) {
+		log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", MigrationVikunjaFileMaxUserStorage, MigrationMaxUserStorage)
+		MigrationMaxUserStorage.Set(maxUserStorage)
 	}
 }
 
@@ -851,6 +860,7 @@ func InitConfig() {
 	}
 
 	migrateDeprecatedWebhookKeys()
+	migrateDeprecatedMigrationKeys()
 	warnDeprecatedLegalKeys()
 
 	generateServiceSecretIfEmpty()
