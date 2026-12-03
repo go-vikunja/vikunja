@@ -31,22 +31,71 @@
 				>{{ $t('project.share.userTeam.you') }}</b>
 			</td>
 		</template>
+		<template
+			v-if="canTransferOwner"
+			#actions="{share}"
+		>
+			<XButton
+				v-if="!share.bot_owner_id"
+				variant="secondary"
+				class="mie-2"
+				:aria-label="$t('project.share.transferOwner.actionLabel', {user: getDisplayName(share)})"
+				:disabled="transferOwner.isPending.value"
+				@click="transferTarget = share"
+			>
+				{{ $t('project.share.transferOwner.action') }}
+			</XButton>
+		</template>
 	</SharingList>
+
+	<Modal
+		:enabled="transferTarget !== null"
+		@close="transferTarget = null"
+		@submit="transfer()"
+	>
+		<template #header>
+			<span>{{ $t('project.share.transferOwner.header', {project: projectTitle}) }}</span>
+		</template>
+		<template #text>
+			<p v-if="transferTarget">
+				{{ $t('project.share.transferOwner.text', {user: getDisplayName(transferTarget), project: projectTitle}) }}
+			</p>
+		</template>
+		<template #actions>
+			<XButton
+				variant="tertiary"
+				@click="transferTarget = null"
+			>
+				{{ $t('misc.cancel') }}
+			</XButton>
+			<XButton
+				danger
+				:loading="transferOwner.isPending.value"
+				@click="transfer()"
+			>
+				{{ $t('project.share.transferOwner.confirm') }}
+			</XButton>
+		</template>
+	</Modal>
 </template>
 
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, ref, watch} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
-import {projectUserSharesQuery, useCreateProjectUserShareMutation, useUpdateProjectUserShareMutation, useDeleteProjectUserShareMutation} from '@/client/queries/projectShares'
+import {projectUserSharesQuery, useCreateProjectUserShareMutation, useUpdateProjectUserShareMutation, useDeleteProjectUserShareMutation, useTransferProjectOwnerMutation} from '@/client/queries/projectShares'
 import {useUserSearch} from '@/composables/useUserSearch'
 import {getDisplayName} from '@/helpers/user'
 import {useAuthStore} from '@/stores/auth'
 import SharingList from '@/components/sharing/SharingList.vue'
 import User from '@/components/misc/User.vue'
+import Modal from '@/components/misc/Modal.vue'
+import XButton from '@/components/input/Button.vue'
 
 const props = defineProps<{
 	projectId: number
 	userIsAdmin: boolean
+	canTransferOwner?: boolean
+	projectTitle?: string
 }>()
 
 const authStore = useAuthStore()
@@ -64,4 +113,16 @@ const candidates = computed(() => users.value.filter(hasUsername).filter(user =>
 const createShare = useCreateProjectUserShareMutation()
 const updateShare = useUpdateProjectUserShareMutation()
 const deleteShare = useDeleteProjectUserShareMutation()
+const transferOwner = useTransferProjectOwnerMutation()
+
+const transferTarget = ref<(typeof shares.value)[number] | null>(null)
+watch(() => props.projectId, () => { transferTarget.value = null })
+
+function transfer() {
+	const target = transferTarget.value
+	if (!target?.id || transferOwner.isPending.value) return
+	transferOwner.mutate({projectId: props.projectId, ownerId: target.id}, {
+		onSettled: () => { transferTarget.value = null },
+	})
+}
 </script>
