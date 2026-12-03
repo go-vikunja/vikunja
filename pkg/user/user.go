@@ -101,6 +101,9 @@ type User struct {
 
 	IsAdmin bool `xorm:"not null default false" json:"-"`
 
+	// Guests can only access the one project they are bound to.
+	IsGuest bool `xorm:"not null default false" json:"is_guest" readOnly:"true" doc:"Whether this user is a guest, limited to a single project."`
+
 	AvatarProvider string `xorm:"varchar(255) null" json:"-"`
 	AvatarFileID   int64  `xorm:"null index" json:"-"`
 
@@ -659,11 +662,13 @@ func GetUserFromClaims(claims jwt.MapClaims) (user *User, err error) {
 	}
 
 	isAdmin, _ := claims["is_admin"].(bool)
+	isGuest, _ := claims["is_guest"].(bool)
 
 	return &User{
 		ID:       userID,
 		Username: username,
 		IsAdmin:  isAdmin,
+		IsGuest:  isGuest,
 	}, nil
 }
 
