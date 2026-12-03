@@ -277,6 +277,22 @@ func (p *Project) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
 	return p.IsAdmin(s, a)
 }
 
+// CanTransferOwnership allows only the current owner, never an admin share, link share or instance admin.
+func (p *Project) CanTransferOwnership(s *xorm.Session, a web.Auth) (bool, error) {
+	if IsPseudoProjectID(p.ID) {
+		return false, nil
+	}
+	if _, isShare := a.(*LinkSharing); isShare {
+		return false, nil
+	}
+
+	project, err := GetProjectSimpleByID(s, p.ID)
+	if err != nil {
+		return false, err
+	}
+	return project.OwnerID == a.GetID(), nil
+}
+
 // CanCreate checks if the user can create a project
 func (p *Project) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
 	if isInstanceAdmin(s, a) {

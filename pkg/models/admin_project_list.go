@@ -34,6 +34,27 @@ type AdminProjectList struct {
 	OrderBy                []string `xorm:"-" json:"-"`
 }
 
+// getAssignableProjectOwner refuses owners scheduled for deletion because DeleteUser cascades to their projects.
+func getAssignableProjectOwner(s *xorm.Session, userID int64) (*user.User, error) {
+	u, err := user.GetUserByID(s, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !u.DeletionScheduledAt.IsZero() {
+		return nil, ErrInvalidData{Message: "new owner is scheduled for deletion"}
+	}
+	return u, nil
+}
+
+func setProjectOwner(s *xorm.Session, p *Project, newOwner *user.User) error {
+	p.OwnerID = newOwner.ID
+	if _, err := s.ID(p.ID).Cols("owner_id").Update(p); err != nil {
+		return err
+	}
+	p.Owner = newOwner
+	return nil
+}
+
 // ReassignProjectOwner refuses owners scheduled for deletion because DeleteUser cascades to their projects.
 func ReassignProjectOwner(s *xorm.Session, doer *user.User, projectID, newOwnerID int64) (*Project, error) {
 	p, err := GetProjectSimpleByID(s, projectID)
@@ -41,20 +62,15 @@ func ReassignProjectOwner(s *xorm.Session, doer *user.User, projectID, newOwnerI
 		return nil, err
 	}
 
-	newOwner, err := user.GetUserByID(s, newOwnerID)
+	newOwner, err := getAssignableProjectOwner(s, newOwnerID)
 	if err != nil {
 		return nil, err
 	}
-	if !newOwner.DeletionScheduledAt.IsZero() {
-		return nil, ErrInvalidData{Message: "new owner is scheduled for deletion"}
-	}
 
 	oldOwnerID := p.OwnerID
-	p.OwnerID = newOwnerID
-	if _, err := s.ID(p.ID).Cols("owner_id").Update(p); err != nil {
+	if err := setProjectOwner(s, p, newOwner); err != nil {
 		return nil, err
 	}
-	p.Owner = newOwner
 
 	if oldOwnerID != newOwnerID {
 		if err := cleanupAfterProjectAccessLoss(s, oldOwnerID, []int64{p.ID}); err != nil {
