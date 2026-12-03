@@ -103,6 +103,24 @@ describe('MigrationHandler', () => {
 		expect(wrapper.find(action).attributes('loading')).toBe('false')
 	})
 
+	it.each([
+		{errorKind: 'credentials', offersForm: true},
+		{errorKind: 'detail', offersForm: false},
+	])('offers the form again after a failed migration only if nothing was imported: $errorKind', async ({errorKind, offersForm}) => {
+		sdk.migrationPlankaStatus.mockResolvedValue({data: {started_at: '2026-01-01T00:00:00Z', finished_at: '2026-01-01T00:01:00Z', error_kind: errorKind}})
+		wrapper = mount(MigrationHandler, {
+			props: {service: 'planka'},
+			global: {
+				plugins: [i18n, [VueQueryPlugin, {queryClient}]],
+				stubs: {MigrationCredentialsForm: true},
+			},
+		})
+		await flushPromises()
+
+		expect(wrapper.find('migration-credentials-form-stub').exists()).toBe(offersForm)
+		expect(wrapper.text().includes('already imported')).toBe(!offersForm)
+	})
+
 	it('hands the callback state back with the code', async () => {
 		sdk.migrationTodoistStatus.mockResolvedValue({data: {}})
 		sdk.migrationTodoistAuth.mockResolvedValue({data: {url: 'https://todoist.example/auth'}})
