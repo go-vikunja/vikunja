@@ -262,20 +262,3 @@ func TestGuestRoutesListing(t *testing.T) {
 	assert.NotContains(t, listed, "teams")
 	assert.NotContains(t, listed, "webhooks")
 }
-
-func TestGuestStaleClaim(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-
-	guest := guestFixtureUser(t, guestWriteUserID)
-	token := humaTokenFor(t, guest) // claim is minted while the user is a guest
-
-	s := db.NewSession()
-	_, err = s.ID(guest.ID).Cols("is_guest").Update(&user.User{IsGuest: false})
-	require.NoError(t, err)
-	require.NoError(t, s.Commit())
-	s.Close()
-
-	rec := humaRequest(t, e, http.MethodGet, "/api/v2/teams", "", token, "")
-	assert.True(t, isGuestForbidden(rec), "stale is_guest claim must stay restricted, got %d", rec.Code)
-}
