@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
 	csvmigrator "code.vikunja.io/api/pkg/modules/migration/csv"
+	"code.vikunja.io/api/pkg/modules/migration/kaneo"
 	microsofttodo "code.vikunja.io/api/pkg/modules/migration/microsoft-todo"
 	"code.vikunja.io/api/pkg/modules/migration/planka"
 	"code.vikunja.io/api/pkg/modules/migration/ticktick"
@@ -166,6 +167,7 @@ func BuildInfo() VikunjaInfos {
 			(&wekan.Migrator{}).Name(),
 			(&csvmigrator.Migrator{}).Name(),
 			(&planka.Migrator{}).Name(),
+			(&kaneo.Migrator{}).Name(),
 		},
 		Legal: buildLegalInfo(),
 		AuthInfo: AuthInfo{
