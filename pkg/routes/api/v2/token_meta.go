@@ -22,6 +22,7 @@ import (
 
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -110,8 +111,14 @@ func tokenCheck(_ context.Context, _ *struct{}) (*tokenTestBody, error) {
 	return out, nil
 }
 
-func tokenRoutes(_ context.Context, _ *struct{}) (*apiRoutesBody, error) {
-	return &apiRoutesBody{Body: models.GetAPITokenRoutes()}, nil
+func tokenRoutes(ctx context.Context, _ *struct{}) (*apiRoutesBody, error) {
+	routes := models.GetAPITokenRoutes()
+	if a, err := authFromCtx(ctx); err == nil {
+		if u, ok := a.(*user.User); ok && u.IsGuest {
+			routes = models.FilterAPITokenRoutesForGuest(routes)
+		}
+	}
+	return &apiRoutesBody{Body: routes}, nil
 }
 
 func tokenRenew(ctx context.Context, _ *struct{}) (*renewTokenBody, error) {
