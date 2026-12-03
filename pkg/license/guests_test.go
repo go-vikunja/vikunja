@@ -27,25 +27,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMaxGuestsAllows(t *testing.T) {
-	var unlimited MaxGuests
-	assert.True(t, unlimited.Allows(1_000_000))
-
-	capped := MaxGuests{Capped: true, Cap: 3}
-	assert.True(t, capped.Allows(3))
-	assert.False(t, capped.Allows(4))
-
-	none := MaxGuests{Capped: true, Cap: 0}
-	assert.True(t, none.Allows(0))
-	assert.False(t, none.Allows(1))
-}
-
 func TestMaxGuestsJSON(t *testing.T) {
-	for raw, want := range map[string]MaxGuests{
-		`{"max_guests":null}`: {},
-		`{}`:                  {},
-		`{"max_guests":5}`:    {Capped: true, Cap: 5},
-		`{"max_guests":0}`:    {Capped: true, Cap: 0},
+	for raw, want := range map[string]*int64{
+		`{}`:                  nil,
+		`{"max_guests":null}`: nil,
+		`{"max_guests":0}`:    new(int64),
 	} {
 		resp, err := parseResponse(raw)
 		require.NoError(t, err, raw)
@@ -65,15 +51,15 @@ func TestMaxGuestsSurvivesState(t *testing.T) {
 	applyResponse(&Response{
 		Valid:     true,
 		Features:  []Feature{FeatureGuests},
-		MaxGuests: MaxGuests{Capped: true, Cap: 7},
+		MaxGuests: new(int64(7)),
 	})
-	assert.Equal(t, MaxGuests{Capped: true, Cap: 7}, loadState().MaxGuests)
+	assert.Equal(t, new(int64(7)), loadState().MaxGuests)
 
 	raw, err := json.Marshal(loadState())
 	require.NoError(t, err)
 	var st state
 	require.NoError(t, json.Unmarshal(raw, &st))
-	assert.Equal(t, MaxGuests{Capped: true, Cap: 7}, st.MaxGuests)
+	assert.Equal(t, new(int64(7)), st.MaxGuests)
 }
 
 func seedUsers(t *testing.T, users ...*user.User) {
@@ -116,12 +102,12 @@ func TestGuestSlotAvailable(t *testing.T) {
 		want bool
 	}{
 		{"unlimited", Response{Valid: true, Features: []Feature{FeatureGuests}}, true},
-		{"cap leaves a slot", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: MaxGuests{Capped: true, Cap: 3}}, true},
-		{"cap reached", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: MaxGuests{Capped: true, Cap: 2}}, false},
-		{"cap below count", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: MaxGuests{Capped: true, Cap: 1}}, false},
-		{"zero cap", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: MaxGuests{Capped: true, Cap: 0}}, false},
+		{"cap leaves a slot", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(3))}, true},
+		{"cap reached", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(2))}, false},
+		{"cap below count", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(1))}, false},
+		{"zero cap", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(0))}, false},
 		{"missing key without the feature", Response{Valid: true, Features: []Feature{FeatureAdminPanel}}, false},
-		{"cap without the feature", Response{Valid: true, MaxGuests: MaxGuests{Capped: true, Cap: 100}}, false},
+		{"cap without the feature", Response{Valid: true, MaxGuests: new(int64(100))}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

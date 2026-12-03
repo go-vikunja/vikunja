@@ -30,8 +30,8 @@ type ShareCounts struct {
 
 // GuestCounts reports the guests which hold a slot against the cap.
 type GuestCounts struct {
-	Count     int64             `json:"count" readOnly:"true" doc:"Number of guests holding a guest slot: accepted and pending, not disabled."`
-	MaxGuests license.MaxGuests `json:"max_guests" readOnly:"true" doc:"The guest cap from the license. null means unlimited, 0 means no guests."`
+	Count     int64  `json:"count" readOnly:"true" doc:"Number of guests holding a guest slot: accepted and pending, not disabled."`
+	MaxGuests *int64 `json:"max_guests" readOnly:"true" minimum:"0" doc:"The guest cap from the license. null means unlimited, 0 means no guests."`
 }
 
 type Overview struct {

@@ -17,48 +17,16 @@
 package license
 
 import (
-	"bytes"
-	"encoding/json"
 	"time"
 
 	"code.vikunja.io/api/pkg/user"
-
-	"github.com/danielgtaylor/huma/v2"
 
 	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
-// MaxGuests is the guest cap from the license. The zero value is unlimited,
-// which is also what a missing or null max_guests key decodes to.
-type MaxGuests struct {
-	Capped bool
-	Cap    int64
-}
-
-// Allows reports whether count guests fit under the cap.
-func (m MaxGuests) Allows(count int64) bool {
-	return !m.Capped || count <= m.Cap
-}
-
-func (m MaxGuests) MarshalJSON() ([]byte, error) {
-	if !m.Capped {
-		return []byte("null"), nil
-	}
-	return json.Marshal(m.Cap)
-}
-
-func (m *MaxGuests) UnmarshalJSON(data []byte) error {
-	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
-		*m = MaxGuests{}
-		return nil
-	}
-	var n int64
-	if err := json.Unmarshal(data, &n); err != nil {
-		return err
-	}
-	*m = MaxGuests{Capped: true, Cap: n}
-	return nil
+func guestsAllowed(maxGuests *int64, count int64) bool {
+	return maxGuests == nil || count <= *maxGuests
 }
 
 // GuestCount counts guests which hold a guest slot: accepted and pending, not disabled.
@@ -80,7 +48,7 @@ func GuestSlotAvailable(s *xorm.Session) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return st.MaxGuests.Allows(count + 1), nil
+	return guestsAllowed(st.MaxGuests, count+1), nil
 }
 
 // GuestsWithinCap reports whether the license allows the guests which exist now.
@@ -94,11 +62,11 @@ func GuestsWithinCap(s *xorm.Session) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return st.MaxGuests.Allows(count), nil
+	return guestsAllowed(st.MaxGuests, count), nil
 }
 
 // SetGuestsForTests licenses guest_users with the given cap. Pair with ResetForTests.
-func SetGuestsForTests(maxGuests MaxGuests) {
+func SetGuestsForTests(maxGuests *int64) {
 	applyResponse(&Response{
 		Valid:     true,
 		Features:  []Feature{FeatureGuests},
@@ -108,15 +76,10 @@ func SetGuestsForTests(maxGuests MaxGuests) {
 }
 
 // CurrentMaxGuests returns the effective cap. Without the license or the feature no guest may be added, which reads as a cap of 0.
-func CurrentMaxGuests() MaxGuests {
+func CurrentMaxGuests() *int64 {
 	st := loadState()
 	if !st.Licensed || !st.Features[FeatureGuests] {
-		return MaxGuests{Capped: true}
+		return new(int64)
 	}
 	return st.MaxGuests
-}
-
-// Schema documents the wire form: an integer, or null for unlimited.
-func (MaxGuests) Schema(huma.Registry) *huma.Schema {
-	return &huma.Schema{Type: huma.TypeInteger, Nullable: true, Minimum: new(float64)}
 }

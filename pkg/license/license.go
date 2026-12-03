@@ -134,7 +134,7 @@ type state struct {
 	Licensed        bool
 	Features        map[Feature]bool
 	MaxUsers        int64
-	MaxGuests       MaxGuests
+	MaxGuests       *int64
 	ExpiresAt       time.Time
 	LastCheckFailed bool
 }
