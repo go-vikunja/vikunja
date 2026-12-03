@@ -39,7 +39,9 @@ import (
 
 type accessExpectation struct {
 	propfind, get, report, options, putUpdate, putCreate, del, delCollection int
-	allowTask, allowCollection                                               string
+	// The colour's propstat status, or the response status if there is no multistatus.
+	proppatch                  int
+	allowTask, allowCollection string
 }
 
 var (
@@ -54,6 +56,7 @@ var (
 		putCreate:       403,
 		del:             403,
 		delCollection:   405,
+		proppatch:       403,
 	}
 	readWriteAccess = accessExpectation{
 		propfind:        207,
@@ -61,11 +64,12 @@ var (
 		report:          207,
 		options:         200,
 		allowTask:       allowReadWrite,
-		allowCollection: allowCollectionReadWrite,
+		allowCollection: allowCollectionWithColor,
 		putUpdate:       204,
 		putCreate:       201,
 		del:             204,
 		delCollection:   405,
+		proppatch:       200,
 	}
 	noAccess = accessExpectation{
 		propfind:      404,
@@ -76,6 +80,7 @@ var (
 		putCreate:     404,
 		del:           404,
 		delCollection: 404,
+		proppatch:     404,
 	}
 )
 
@@ -118,6 +123,24 @@ func assertAccess(t *testing.T, e *echo.Echo, username, project, taskUID, ownerU
 
 	delCollection := caldavRequest(t, e, http.MethodDelete, collection, "", as)
 	assert.Equal(t, want.delCollection, delCollection.Code, "DELETE %s", collection)
+	assert.Equal(t, want.allowCollection, delCollection.Header().Get("Allow"), "DELETE %s Allow", collection)
+
+	projectID, err := strconv.ParseInt(project, 10, 64)
+	require.NoError(t, err)
+	color := storedProject(t, projectID).HexColor
+	if want.proppatch == http.StatusNotFound {
+		assert.Equal(t, want.proppatch, caldavRequest(t, e, "PROPPATCH", collection, proppatchIOSColor, as).Code, "PROPPATCH %s", collection)
+	} else {
+		_, statuses := proppatch(t, e, collection, proppatchIOSColor, as)
+		assert.Equal(t, []propStatus{{
+			name:   calendarColor,
+			status: want.proppatch,
+		}}, statuses, "PROPPATCH %s", collection)
+		if want.proppatch == http.StatusOK {
+			color = "007AFF"
+		}
+	}
+	assert.Equal(t, color, storedProject(t, projectID).HexColor, "PROPPATCH %s colour", collection)
 
 	ownerAs := map[string]string{"Authorization": basicAuthHeader(ownerUsername, fixturePassword)}
 	ownerGet := func() *httptest.ResponseRecorder {
@@ -718,6 +741,16 @@ func TestDecidesAccessBeforeReadingTheBody(t *testing.T) {
 			method: "REPORT",
 			body:   ReportCalendarQuery,
 			limit:  1 << 20,
+			readable: map[string]int{
+				"malformed body":  http.StatusBadRequest,
+				"oversized body":  http.StatusRequestEntityTooLarge,
+				"unreadable body": http.StatusBadRequest,
+			},
+		},
+		{
+			method: "PROPPATCH",
+			body:   proppatchDisplayName,
+			limit:  64 * 1024,
 			readable: map[string]int{
 				"malformed body":  http.StatusBadRequest,
 				"oversized body":  http.StatusRequestEntityTooLarge,

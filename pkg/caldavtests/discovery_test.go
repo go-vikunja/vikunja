@@ -27,6 +27,7 @@ const (
 	davComplianceHeader      = "1, 3, calendar-access"
 	allowReadWrite           = "GET, HEAD, PUT, DELETE, OPTIONS, PROPFIND, REPORT"
 	allowCollectionReadWrite = "GET, HEAD, PUT, OPTIONS, PROPFIND, REPORT"
+	allowCollectionWithColor = "GET, HEAD, PUT, OPTIONS, PROPFIND, PROPPATCH, REPORT"
 	allowReadOnly            = "GET, HEAD, OPTIONS, PROPFIND, REPORT"
 	allowEntry               = "GET, HEAD, OPTIONS, PROPFIND"
 	allowHomeSet             = "OPTIONS, PROPFIND"
@@ -67,7 +68,7 @@ func TestOPTIONS(t *testing.T) {
 			name:   "own project",
 			path:   "/dav/projects/36",
 			status: http.StatusOK,
-			allow:  allowCollectionReadWrite,
+			allow:  allowCollectionWithColor,
 		},
 		{
 			name:   "favorites",

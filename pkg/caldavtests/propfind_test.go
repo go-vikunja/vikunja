@@ -614,3 +614,16 @@ func TestPropfindUnknownNamespace(t *testing.T) {
 		}},
 	}})
 }
+
+func TestPropfindCalendarColorOfAProjectWithoutOne(t *testing.T) {
+	const body = `<D:propfind xmlns:D="DAV:"><D:prop><I:calendar-color xmlns:I="http://apple.com/ns/ical/"/></D:prop></D:propfind>`
+	e := setupTestEnv(t)
+
+	rec := caldavPROPFIND(t, e, "/dav/projects/36", "0", body)
+
+	require.Equal(t, http.StatusMultiStatus, rec.Code, "Body:\n%s", rec.Body.String())
+	assertDAVResponses(t, rec, []expectedDAVResponse{{
+		href:     "/dav/projects/36",
+		notFound: []xml.Name{calendarColor},
+	}})
+}
