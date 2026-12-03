@@ -2,13 +2,13 @@ import {QueryClient} from '@tanstack/vue-query'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {projectKeys} from './projects'
 
-const sdk = vi.hoisted(() => ({projectUsersList: vi.fn(), projectUsersCreate: vi.fn(), projectUsersUpdate: vi.fn(), projectUsersDelete: vi.fn(), projectTeamsList: vi.fn(), projectTeamsCreate: vi.fn(), projectTeamsUpdate: vi.fn(), projectTeamsDelete: vi.fn()}))
+const sdk = vi.hoisted(() => ({projectUsersList: vi.fn(), projectUsersCreate: vi.fn(), projectUsersUpdate: vi.fn(), projectUsersDelete: vi.fn(), projectTeamsList: vi.fn(), projectTeamsCreate: vi.fn(), projectTeamsUpdate: vi.fn(), projectTeamsDelete: vi.fn(), projectsTransferOwner: vi.fn()}))
 vi.mock('@/client/generated', () => sdk)
 vi.mock('@/message', () => ({success: vi.fn(), error: vi.fn()}))
 vi.mock('@/helpers/apiUrl', () => ({getApiBaseUrl: () => '/api/v2/'}))
 vi.mock('@/helpers/auth', () => ({getAuthSessionEpoch: () => 1, getToken: () => null, getTokenIdentity: () => null}))
 
-import {projectShareKeys, projectUserSharesQuery, projectTeamSharesQuery, normalizeSharePermission, createProjectUserShareMutationOptions, updateProjectUserShareMutationOptions, deleteProjectUserShareMutationOptions, createProjectTeamShareMutationOptions, updateProjectTeamShareMutationOptions, deleteProjectTeamShareMutationOptions} from './projectShares'
+import {projectShareKeys, projectUserSharesQuery, projectTeamSharesQuery, normalizeSharePermission, createProjectUserShareMutationOptions, updateProjectUserShareMutationOptions, deleteProjectUserShareMutationOptions, createProjectTeamShareMutationOptions, updateProjectTeamShareMutationOptions, deleteProjectTeamShareMutationOptions, transferProjectOwnerMutationOptions} from './projectShares'
 
 let client: QueryClient
 beforeEach(() => {
@@ -76,5 +76,17 @@ describe('project shares', () => {
 		await client.getMutationCache().build(client, deleteProjectTeamShareMutationOptions()).execute({projectId: 1, teamId: 7})
 		expect(client.getQueryData(projectShareKeys.users(1))).toEqual([{username: 'alex'}])
 		expect(client.getQueryData(projectShareKeys.teams(1))).toEqual([{id: 8}])
+	})
+
+	it('transfers ownership and invalidates the project, its user shares and the project list', async () => {
+		client.setQueryData(projectShareKeys.users(7), [{id: 2, username: 'sam'}])
+		client.setQueryData(projectKeys.detail(7), {id: 7, owner: {id: 1}})
+		client.setQueryData(projectKeys.list(), {})
+		sdk.projectsTransferOwner.mockResolvedValue({data: {id: 7, owner: {id: 2}}})
+		await client.getMutationCache().build(client, transferProjectOwnerMutationOptions()).execute({projectId: 7, ownerId: 2})
+		expect(sdk.projectsTransferOwner.mock.calls).toStrictEqual([[{path: {id: 7}, body: {owner_id: 2}}]])
+		expect(client.getQueryState(projectShareKeys.users(7))?.isInvalidated).toBe(true)
+		expect(client.getQueryState(projectKeys.detail(7))?.isInvalidated).toBe(true)
+		expect(client.getQueryState(projectKeys.list())?.isInvalidated).toBe(true)
 	})
 })

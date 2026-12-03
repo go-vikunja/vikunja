@@ -1,5 +1,5 @@
 import {queryOptions, useMutation, type QueryClient} from '@tanstack/vue-query'
-import {projectUsersList, projectUsersCreate, projectUsersUpdate, projectUsersDelete, projectTeamsList, projectTeamsCreate, projectTeamsUpdate, projectTeamsDelete} from '@/client/generated'
+import {projectUsersList, projectUsersCreate, projectUsersUpdate, projectUsersDelete, projectTeamsList, projectTeamsCreate, projectTeamsUpdate, projectTeamsDelete, projectsTransferOwner} from '@/client/generated'
 import type {UserWithPermission, TeamWithPermission} from '@/client/generated'
 import {contextMutationOptions} from './contextMutation'
 import {fetchAllPages} from './fetchAllPages'
@@ -115,3 +115,15 @@ export function deleteProjectTeamShareMutationOptions() {
 	})
 }
 export const useDeleteProjectTeamShareMutation = () => useMutation(deleteProjectTeamShareMutationOptions())
+
+export function transferProjectOwnerMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({projectId, ownerId}: {projectId: number, ownerId: number}) => (await projectsTransferOwner({path: {id: projectId}, body: {owner_id: ownerId}})).data,
+		onSettled: ({projectId}, client) => Promise.all([
+			invalidateShares(client, projectId, 'users'),
+			client.invalidateQueries({queryKey: projectKeys.list()}),
+		]),
+		successMessage: () => i18n.global.t('project.share.transferOwner.success'),
+	})
+}
+export const useTransferProjectOwnerMutation = () => useMutation(transferProjectOwnerMutationOptions())
