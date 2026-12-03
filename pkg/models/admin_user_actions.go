@@ -52,6 +52,10 @@ func SetUserAdminFlag(s *xorm.Session, doer *user.User, id int64, isAdmin bool) 
 		return nil, err
 	}
 
+	if isAdmin && target.IsGuest {
+		return nil, user.ErrGuestCannotBeAdmin{UserID: target.ID}
+	}
+
 	if !isAdmin {
 		if err := user.GuardLastAdmin(s, target); err != nil {
 			return nil, err

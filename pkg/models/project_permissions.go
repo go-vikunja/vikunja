@@ -279,6 +279,10 @@ func (p *Project) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
 
 // CanCreate checks if the user can create a project
 func (p *Project) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
+	guest, err := isGuest(s, a)
+	if err != nil || guest {
+		return false, err
+	}
 	if isInstanceAdmin(s, a) {
 		return true, nil
 	}
