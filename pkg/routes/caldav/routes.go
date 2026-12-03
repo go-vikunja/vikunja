@@ -27,6 +27,7 @@ var principalHandlers = map[string]echo.HandlerFunc{
 	http.MethodOptions: principalOptions,
 	http.MethodGet:     principalGet,
 	http.MethodHead:    principalGet,
+	echo.PROPFIND:      principalPropfind,
 }
 
 // RegisterRoutes serves CalDAV on the /dav group and its RFC 6764 bootstrap on the /.well-known group.
@@ -40,16 +41,19 @@ func RegisterRoutes(dav, wellKnown *echo.Group) {
 		http.MethodOptions: entryOptions,
 		http.MethodGet:     entryGet,
 		http.MethodHead:    entryGet,
+		echo.PROPFIND:      entryPropfind,
 	}, "", "/")
 	registerRoute(dav, PrincipalHandler, principalHandlers, "/principals/*", "/principals/*/")
 	registerRoute(dav, ProjectHandler, map[string]echo.HandlerFunc{
 		http.MethodOptions: homeSetOptions,
+		echo.PROPFIND:      homeSetPropfind,
 	}, "/projects", "/projects/")
 	registerRoute(dav, ProjectHandler, map[string]echo.HandlerFunc{
 		http.MethodOptions: collectionOptions,
 		http.MethodGet:     collectionGet,
 		http.MethodHead:    collectionGet,
 		http.MethodPut:     collectionPut,
+		echo.PROPFIND:      collectionPropfind,
 	}, "/projects/:project", "/projects/:project/")
 	registerRoute(dav, TaskHandler, map[string]echo.HandlerFunc{
 		http.MethodOptions: taskOptions,
@@ -57,6 +61,7 @@ func RegisterRoutes(dav, wellKnown *echo.Group) {
 		http.MethodHead:    taskGet,
 		http.MethodPut:     taskPut,
 		http.MethodDelete:  taskDelete,
+		echo.PROPFIND:      taskPropfind,
 	}, "/projects/:project/:task")
 }
 
