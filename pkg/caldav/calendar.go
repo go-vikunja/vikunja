@@ -90,6 +90,27 @@ func refuseArchived(can bool, err error) (bool, error) {
 	return can, err
 }
 
+// projectsTasksUpdated is TasksUpdated of every project calendar among cals, from one query.
+func projectsTasksUpdated(s *xorm.Session, cals []Calendar) (map[Calendar]time.Time, error) {
+	var ids []int64
+	for _, cal := range cals {
+		if _, isProject := cal.(*projectCalendar); isProject {
+			ids = append(ids, cal.Project().ID)
+		}
+	}
+	latest, err := models.TasksLastUpdatedByProject(s, ids)
+	if err != nil {
+		return nil, err
+	}
+	updated := make(map[Calendar]time.Time, len(ids))
+	for _, cal := range cals {
+		if _, isProject := cal.(*projectCalendar); isProject {
+			updated[cal] = latest[cal.Project().ID]
+		}
+	}
+	return updated, nil
+}
+
 type projectCalendar struct {
 	project *models.Project
 }
