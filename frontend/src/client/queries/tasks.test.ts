@@ -1,7 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
 import {normalizeTask, taskKeys, taskQuery, tasksQuery, allTasksQuery} from './tasks'
-import {bucketHasMore, bucketKeys, bucketsQuery, kanbanKeys, kanbanQuery, TASKS_PER_BUCKET} from './kanban'
+import {bucketHasMore, bucketKeys, bucketsQuery, kanbanKeys, kanbanQuery, nextBucketPage, normalizeBucket, TASKS_PER_BUCKET} from './kanban'
 const sdk = vi.hoisted(() => ({
 	tasksRead: vi.fn(),
 	tasksList: vi.fn(),
@@ -124,7 +124,6 @@ describe('task queries', () => {
 			},
 		})
 		const board = await new QueryClient().fetchQuery(kanbanQuery(-1, 2))
-		expect(board.pages).toEqual({4: 1, 5: 1})
 		expect(board.buckets.map(bucketHasMore)).toEqual([true, false])
 		expect(board.buckets[0].tasks).toEqual([normalizeTask({id: 1})])
 		expect(sdk.projectViewBucketsTasksList).toHaveBeenCalledExactlyOnceWith({
@@ -132,6 +131,13 @@ describe('task queries', () => {
 			query: {per_page: TASKS_PER_BUCKET, expand: ['comment_count', 'is_unread']},
 			signal: expect.any(AbortSignal),
 		})
+	})
+	it('picks the next bucket page from the loaded tasks, which moves can shrink', () => {
+		const bucket = (loaded: number) => normalizeBucket({id: 4, count: 60, tasks: Array.from({length: loaded}, (_, id) => ({id}))})
+		expect(nextBucketPage(bucket(25))).toBe(2)
+		expect(nextBucketPage(bucket(20))).toBe(1)
+		expect(nextBucketPage(bucket(0))).toBe(1)
+		expect(nextBucketPage(bucket(50))).toBe(3)
 	})
 	it('defaults the fields board consumers rely on', async () => {
 		sdk.projectViewBucketsTasksList.mockResolvedValue({data: {items: [{id: 4}]}})

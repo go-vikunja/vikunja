@@ -76,7 +76,6 @@ async function seedScrolledBoard() {
 		expect(client.getQueryData(board.queryKey)).toBeDefined()
 		expect(client.getQueryData(list.queryKey)).toBeDefined()
 	})
-	client.setQueryData<BoardData>(board.queryKey, current => current && {...current, pages: {3: 2}})
 	return {client, board, list, unsubscribe: () => observers.forEach(stop => stop())}
 }
 
@@ -95,11 +94,9 @@ async function seedDefaultBucketBoards() {
 			normalizeBucket({id: 3, count: 0, tasks: []}),
 			normalizeBucket({id: 4, count: 0, tasks: []}),
 		],
-		pages: {3: 1, 4: 1},
 	})
 	client.setQueryData(kanbanKeys.board(1, 5), {
 		buckets: [normalizeBucket({id: 6, count: 0, tasks: []})],
-		pages: {6: 1},
 	})
 	return client
 }
@@ -149,7 +146,6 @@ describe('task mutations', () => {
 				normalizeBucket({id: 3, count: 1, tasks: [{id: 1, bucket_id: 3}]}),
 				normalizeBucket({id: 4, count: 0, tasks: []}),
 			],
-			pages: {3: 1, 4: 1},
 		}
 		client.setQueryData(key, original)
 		sdk.taskBucketUpdate.mockImplementation(() => {
@@ -237,7 +233,6 @@ describe('task mutations', () => {
 				{id: 3, count: 1, tasks: [{id: 1, position: 42, bucket_id: 3}]},
 				{id: 4, count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		sdk.taskBucketUpdate.mockResolvedValue({data: {bucket_id: 4, task: {id: 1, position: 0}}})
 		await client.getMutationCache()
@@ -262,7 +257,6 @@ describe('task mutations', () => {
 				{id: 3, project_view_id: 2, title: 'To-Do', count: 1, tasks: [{id: 1}]},
 				{id: 4, project_view_id: 2, title: 'Done', count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		sdk.taskBucketUpdate.mockResolvedValue({data: {bucket_id: 4, task: {id: 1}}})
 		await client.getMutationCache()
@@ -366,7 +360,6 @@ describe('task mutations', () => {
 				normalizeBucket({id: 6, count: 0, tasks: []}),
 				normalizeBucket({id: 7, count: 0, tasks: []}),
 			],
-			pages: {6: 1, 7: 1},
 		}
 		client.setQueryData(projectKeys.detail(1), {
 			id: 1,
@@ -377,7 +370,6 @@ describe('task mutations', () => {
 				{id: 3, count: 1, tasks: [{id: 1, done: false}]},
 				{id: 4, count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		client.setQueryData(otherKey, otherBoard)
 		sdk.patchTasksRead.mockResolvedValue({data: {id: 1, project_id: 1, done: true}})
@@ -399,7 +391,6 @@ describe('task mutations', () => {
 		expect(data.buckets[0].tasks[0]).toMatchObject({id: 99, bucket_id: 3})
 		expect(data.buckets[0].tasks).toHaveLength(31)
 		expect(data.buckets[0].count).toBe(31)
-		expect(data.pages).toEqual({3: 2})
 		expect(sdk.projectViewBucketsTasksList).toHaveBeenCalledOnce()
 		expect(sdk.projectTasksList).toHaveBeenCalledTimes(2)
 		expect(client.getQueryState(board.queryKey)?.isInvalidated).toBe(true)
@@ -416,7 +407,6 @@ describe('task mutations', () => {
 		const data = client.getQueryData<BoardData>(board.queryKey)!
 		expect(data.buckets[0].tasks.map(task => task.id)).not.toContain(1)
 		expect(data.buckets[0].count).toBe(29)
-		expect(data.pages).toEqual({3: 2})
 		expect(sdk.projectViewBucketsTasksList).toHaveBeenCalledOnce()
 		expect(sdk.projectTasksList).toHaveBeenCalledTimes(2)
 		unsubscribe()
@@ -535,7 +525,7 @@ describe('task mutations', () => {
 		const client = new QueryClient()
 		const filtered = kanbanKeys.board(1, 2)
 		const manual = kanbanKeys.board(1, 5)
-		const board = {buckets: [normalizeBucket({id: 3, count: 0, tasks: []})], pages: {3: 1}}
+		const board = {buckets: [normalizeBucket({id: 3, count: 0, tasks: []})]}
 		client.setQueryData(projectKeys.detail(1), {
 			id: 1,
 			views: [
@@ -546,7 +536,6 @@ describe('task mutations', () => {
 		client.setQueryData(filtered, board)
 		client.setQueryData(manual, {
 			buckets: [normalizeBucket({id: 6, count: 0, tasks: []})],
-			pages: {6: 1},
 		})
 		sdk.tasksCreate.mockResolvedValue({data: {id: 99, project_id: 1}})
 		await client.getMutationCache()
@@ -580,7 +569,6 @@ describe('task mutations', () => {
 				count: 0,
 				tasks: [],
 			})],
-			pages: {6: 1},
 		})
 		const readFilterView = vi.fn(emptyBoard)
 		const readSearched = vi.fn(emptyBoard)
@@ -634,7 +622,6 @@ describe('task mutations', () => {
 				{id: 3, project_view_id: 2, title: 'To-Do', count: 1, tasks: [{id: 1, done: false}]},
 				{id: 4, project_view_id: 2, title: 'Done', count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		client.setQueryData(detail, {
 			id: 1,

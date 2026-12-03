@@ -35,7 +35,6 @@ describe('board mutations', () => {
 				{id: 3, count: 2, tasks: [{id: 1}]},
 				{id: 4, count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 2}], total_pages: 2}})
 		await client.getMutationCache()
@@ -44,21 +43,31 @@ describe('board mutations', () => {
 		const board = client.getQueryData<BoardData>(key)!
 		expect(board).toMatchObject({
 			buckets: [{tasks: [{id: 1}, {id: 2}]}, {tasks: []}],
-			pages: {3: 2, 4: 1},
 		})
 		expect(board.buckets.map(bucketHasMore)).toEqual([false, false])
 	})
 
-	it('ignores a bucket page that arrives out of order', async () => {
+	it('appends only the unseen tasks of a page overlapping the loaded ones', async () => {
 		const client = new QueryClient()
 		const key = kanbanKeys.board(-1, 2)
-		const board = {buckets: [{id: 3, count: 5, tasks: [{id: 1}]}], pages: {3: 1}}
-		client.setQueryData(key, board)
-		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 7}], total_pages: 3}})
+		client.setQueryData(key, {buckets: [{id: 3, count: 3, tasks: [{id: 1}, {id: 2}]}]})
+		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 1}, {id: 2}, {id: 3}]}})
 		await client.getMutationCache()
 			.build(client, loadBucketPageMutationOptions())
-			.execute({project: -1, view: 2, params: {}, bucket: 3, page: 3})
-		expect(client.getQueryData<BoardData>(key)).toEqual(board)
+			.execute({project: -1, view: 2, params: {}, bucket: 3, page: 1})
+		expect(client.getQueryData<BoardData>(key)!.buckets[0].tasks.map(task => task.id)).toEqual([1, 2, 3])
+	})
+
+	it('keeps the board when a page holds no unseen tasks', async () => {
+		const client = new QueryClient()
+		const key = kanbanKeys.board(-1, 2)
+		const board = {buckets: [{id: 3, count: 5, tasks: [{id: 1}]}]}
+		client.setQueryData(key, board)
+		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 1}]}})
+		await client.getMutationCache()
+			.build(client, loadBucketPageMutationOptions())
+			.execute({project: -1, view: 2, params: {}, bucket: 3, page: 1})
+		expect(client.getQueryData<BoardData>(key)).toBe(board)
 	})
 
 	it('invalidates the cached bucket list after adding a column', async () => {
@@ -73,7 +82,7 @@ describe('board mutations', () => {
 
 	it('refetches the project after a delete, because the backend clears its default and done bucket', async () => {
 		const client = new QueryClient()
-		client.setQueryData(kanbanKeys.board(1, 2), {buckets: [{id: 3, tasks: []}], pages: {3: 1}})
+		client.setQueryData(kanbanKeys.board(1, 2), {buckets: [{id: 3, tasks: []}]})
 		const readProject = vi.fn().mockResolvedValue({id: 1})
 		const unsubscribe = new QueryObserver(client, {
 			queryKey: projectKeys.detail(1),
@@ -92,7 +101,6 @@ describe('board mutations', () => {
 		const client = new QueryClient()
 		client.setQueryData(kanbanKeys.board(1, 2), {
 			buckets: [{id: 3, title: 'old', count: 1, tasks: [{id: 1}]}],
-			pages: {3: 1},
 		})
 		sdk.bucketsUpdate.mockResolvedValue({data: {id: 3, title: 'new', count: 0, tasks: null}})
 		await client.getMutationCache()
