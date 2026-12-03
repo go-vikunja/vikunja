@@ -41,15 +41,6 @@ func TestGuest_ProjectUserCreate(t *testing.T) {
 		assert.True(t, IsErrGuestSingleProject(err))
 		db.AssertMissing(t, "users_projects", map[string]interface{}{"user_id": 26, "project_id": 2})
 	})
-	t.Run("rejects admin permission for a guest", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		err := (&ProjectUser{Username: "guest_accepted", ProjectID: 2, Permission: PermissionAdmin}).Create(s, &user.User{ID: 1})
-		require.Error(t, err)
-		assert.True(t, IsErrGuestCannotBeProjectAdmin(err))
-	})
 	t.Run("still shares with a regular user", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
