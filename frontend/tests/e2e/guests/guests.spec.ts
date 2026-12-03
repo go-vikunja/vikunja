@@ -106,7 +106,7 @@ test('pending guests are listed with a badge and can be removed', async ({page, 
 	await expect(row.getByTestId('guest-resend')).toBeVisible()
 
 	const members = async () => (await (await apiContext.get(`/api/v2/projects/${BOUND_PROJECT}/users`, {headers})).json())
-	const listed = (await members()).items ?? (await members())
+	const listed = (await members()).items
 	expect(listed).toContainEqual(expect.objectContaining({username: 'guest-user', is_guest: true, pending: true}))
 
 	await row.getByRole('button', {name: 'Remove this user'}).click()
