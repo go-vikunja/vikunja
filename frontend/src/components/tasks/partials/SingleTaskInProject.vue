@@ -8,6 +8,8 @@
 			class="task loader-container single-task"
 			tabindex="-1"
 			:data-is-overdue="isOverdue || undefined"
+			:data-selected="isSelected ? 'true' : undefined"
+			@mousedown="preventShiftTextSelection"
 			@click="openTaskDetail"
 			@keyup.enter="openTaskDetail"
 		>
@@ -198,6 +200,7 @@
 						:disabled="disabled"
 						:can-mark-as-done="canMarkAsDone"
 						:all-tasks="allTasks"
+						:selection="selection"
 						class="subtask-nested"
 					/>
 				</template>
@@ -210,7 +213,6 @@
 import type {InjectionKey} from 'vue'
 
 // Subtasks form a DAG: without dedup, a task shared by several parents renders once per path.
-const MAX_SUBTASK_DEPTH = 5
 const subtaskTreeKey: InjectionKey<{expandedTaskIds: Set<number>, depth: number}> = Symbol('subtaskTree')
 </script>
 
@@ -249,6 +251,8 @@ import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {MAX_SUBTASK_DEPTH} from '@/composables/useTaskListFiltering'
+import type {TaskSelection} from '@/composables/useTaskSelection'
 
 const props = withDefaults(defineProps<{
 	theTask: ITask,
@@ -257,12 +261,14 @@ const props = withDefaults(defineProps<{
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
 	allTasks?: ITask[],
+	selection?: Pick<TaskSelection, 'isSelected' | 'handleClick'>,
 }>(), {
 	isArchived: false,
 	showProject: false,
 	disabled: false,
 	canMarkAsDone: true,
 	allTasks: () => [],
+	selection: undefined,
 })
 
 const emit = defineEmits<{
@@ -415,12 +421,30 @@ function hasTextSelected() {
 	return !(typeof isTextSelected === 'undefined' || isTextSelected === '' || isTextSelected === '\n')
 }
 
+const isSelected = computed(() => task.value.id !== undefined && (props.selection?.isSelected(task.value.id) ?? false))
+
+function isInteractiveTarget(event: Event) {
+	return event.target instanceof HTMLElement
+		&& event.target.closest('a, button, label, input[type="checkbox"], .favorite, [role="button"]') !== null
+}
+
+function preventShiftTextSelection(event: MouseEvent) {
+	if (props.selection && event.shiftKey && !isInteractiveTarget(event)) {
+		event.preventDefault()
+	}
+}
+
 function openTaskDetail(event: MouseEvent | KeyboardEvent) {
-	if (event.target instanceof HTMLElement) {
-		const isInteractiveElement = event.target.closest('a, button, label, input[type="checkbox"], .favorite, [role="button"]')
-		if (isInteractiveElement || hasTextSelected()) {
-			return
-		}
+	if (isInteractiveTarget(event)) {
+		return
+	}
+
+	if (task.value.id !== undefined && props.selection?.handleClick(task.value.id, event)) {
+		return
+	}
+
+	if (event.target instanceof HTMLElement && hasTextSelected()) {
+		return
 	}
 
 	taskLinkRef.value?.$el.click()
@@ -445,6 +469,10 @@ defineExpose({
 
 	&:hover {
 		background-color: var(--grey-100);
+	}
+
+	&[data-selected="true"] {
+		background-color: hsla(var(--primary-hsl), .15);
 	}
 
 	&:has(*:focus-visible), &:focus {

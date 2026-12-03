@@ -21,6 +21,8 @@ vi.mock('vue-i18n', async importOriginal => ({
 }))
 
 import SingleTaskInProject from './SingleTaskInProject.vue'
+import {useTaskSelection} from '@/composables/useTaskSelection'
+import {listViewTaskOrder} from '@/composables/useTaskListFiltering'
 
 const theTask = {id: 7, project_id: 1, title: 'Water the plants', done: true, is_favorite: false} as ITask
 
@@ -40,9 +42,9 @@ function createTestRouter() {
 	})
 }
 
-function globalOptions() {
+function globalOptions(router = createTestRouter()) {
 	return {
-		plugins: [createPinia(), createTestRouter(), [VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}]] as never[],
+		plugins: [createPinia(), router, [VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}]] as never[],
 		directives: {tooltip: {}},
 		mocks: {$t: (key: string) => key},
 		stubs: {TaskGlanceTooltip: true, CommentCount: true, ChecklistSummary: true, FancyCheckbox: true},
@@ -98,6 +100,67 @@ describe('SingleTaskInProject', () => {
 		expect(wrapper.get('.task').classes()).not.toContain('is-loading')
 	})
 
+	describe('selection clicks', () => {
+		async function mountSelectable(selection?: ReturnType<typeof useTaskSelection>) {
+			const router = createTestRouter()
+			await router.push('/projects/1')
+			const global = globalOptions(router)
+			const wrapper = mount(SingleTaskInProject, {
+				props: {theTask, selection},
+				global: {
+					...global,
+					stubs: {
+						...global.stubs,
+						TaskGlanceTooltip: {template: '<slot />'},
+					},
+				},
+			})
+			return {wrapper, router}
+		}
+
+		it('toggles the selection on ctrl-click instead of opening the task', async () => {
+			const selection = useTaskSelection([7])
+			const {wrapper, router} = await mountSelectable(selection)
+
+			await wrapper.get('.task').trigger('click', {ctrlKey: true})
+			await flushPromises()
+
+			expect(selection.selectedIds.value).toEqual([7])
+			expect(wrapper.get('.task').attributes('data-selected')).toBe('true')
+			expect(router.currentRoute.value.name).toBe('project.index')
+		})
+
+		it('opens the task on a plain click', async () => {
+			const selection = useTaskSelection([7])
+			const {wrapper, router} = await mountSelectable(selection)
+
+			await wrapper.get('.task').trigger('click')
+			await flushPromises()
+
+			expect(selection.selectedIds.value).toEqual([])
+			expect(router.currentRoute.value.name).toBe('task.detail')
+		})
+
+		it('leaves a ctrl-click on the title link to the link', async () => {
+			const selection = useTaskSelection([7])
+			const {wrapper} = await mountSelectable(selection)
+
+			await wrapper.get('a.task-link').trigger('click', {ctrlKey: true})
+
+			expect(selection.selectedIds.value).toEqual([])
+		})
+
+		it('opens the task on ctrl-click when the row does not take part in selection', async () => {
+			const {wrapper, router} = await mountSelectable()
+
+			await wrapper.get('.task').trigger('click', {ctrlKey: true})
+			await flushPromises()
+
+			expect(wrapper.get('.task').attributes('data-selected')).toBeUndefined()
+			expect(router.currentRoute.value.name).toBe('task.detail')
+		})
+	})
+
 	describe('subtask rendering', () => {
 		function task(id: number, subtaskIds: number[] = []): ITask {
 			return {
@@ -137,6 +200,7 @@ describe('SingleTaskInProject', () => {
 			expect(new Set(rendered)).toEqual(new Set(tasks.map(t => t.id)))
 			const edgeCount = tasks.reduce((sum, t) => sum + (t.related_tasks?.subtask?.length ?? 0), 0)
 			expect(rendered.length).toBeLessThanOrEqual(edgeCount + 1)
+			expect(listViewTaskOrder([tasks[0]], tasks)).toEqual([...new Set(rendered)])
 		})
 
 		it('renders a plain tree completely', () => {
@@ -156,6 +220,7 @@ describe('SingleTaskInProject', () => {
 			const tasks = Array.from({length: 10}, (_, i) => task(i + 1, i < 9 ? [i + 2] : []))
 
 			expect(renderedTaskIds(mountTree(tasks))).toEqual([1, 2, 3, 4, 5, 6])
+			expect(listViewTaskOrder([tasks[0]], tasks)).toEqual([1, 2, 3, 4, 5, 6])
 		})
 	})
 })

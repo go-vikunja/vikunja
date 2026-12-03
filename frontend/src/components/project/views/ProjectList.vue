@@ -75,6 +75,7 @@
 								:can-mark-as-done="canWrite || isPseudoProject"
 								:the-task="t"
 								:all-tasks="allTasks"
+								:selection="canBulkEdit ? selection : undefined"
 								@taskUpdated="updateTasks"
 							>
 								<span
@@ -115,7 +116,8 @@ import SortPopup from '@/components/project/partials/SortPopup.vue'
 import {useTaskList} from '@/composables/useTaskList'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
 import {useCurrentProject} from '@/composables/useCurrentProject'
-import {shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
+import {listViewTaskOrder, shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
+import {useTaskSelection} from '@/composables/useTaskSelection'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
@@ -189,6 +191,9 @@ const canWrite = computed(() => {
 		project.value.max_permission > Permissions.READ &&
 		project.value.id > 0
 })
+
+const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
+const selection = useTaskSelection(() => canBulkEdit.value ? listViewTaskOrder(tasks.value, allTasks.value) : [])
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 
