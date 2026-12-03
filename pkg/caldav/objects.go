@@ -20,6 +20,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -31,10 +32,27 @@ import (
 	"xorm.io/xorm"
 )
 
+// StatusError carries its HTTP status to the app's global error handler. It is no
+// echo.HTTPStatusCoder: the static file middleware turns any such 404 into the frontend.
+type StatusError struct {
+	message string
+	status  int
+}
+
+func NewStatusError(status int, message string) *StatusError {
+	return &StatusError{message: message, status: status}
+}
+
+func (e *StatusError) Error() string { return "caldav: " + e.message }
+
+func (e *StatusError) HTTPError() web.HTTPError {
+	return web.HTTPError{HTTPCode: e.status, Message: e.message}
+}
+
 var (
 	// Also for whatever the auth cannot read: unreadable must look missing.
-	ErrNotFound           = errors.New("caldav: not found")
-	ErrPreconditionFailed = errors.New("caldav: precondition failed")
+	ErrNotFound           = NewStatusError(http.StatusNotFound, "not found")
+	ErrPreconditionFailed = NewStatusError(http.StatusPreconditionFailed, "precondition failed")
 	// RFC 4791 §5.3.2.1 CALDAV:no-uid-conflict: objects are addressed by UID.
 	ErrUIDConflict = errors.New("caldav: the body's UID does not match the object")
 	// RFC 4791 §5.3.2.1 CALDAV:valid-calendar-object-resource

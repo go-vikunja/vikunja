@@ -19,6 +19,7 @@ package caldav
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -603,8 +604,8 @@ const (
 )
 
 var (
-	ErrVCalendarTooLarge         = fmt.Errorf("calendar data must not exceed %d bytes", MaxVCalendarSize)
-	ErrTooManyPropertyParameters = fmt.Errorf("a calendar property must not have more than %d parameters", MaxPropertyParameters)
+	ErrVCalendarTooLarge         = NewStatusError(http.StatusRequestEntityTooLarge, fmt.Sprintf("calendar data must not exceed %d bytes", MaxVCalendarSize))
+	ErrTooManyPropertyParameters = NewStatusError(http.StatusBadRequest, fmt.Sprintf("a calendar property must not have more than %d parameters", MaxPropertyParameters))
 )
 
 var icalUnfolder = strings.NewReplacer("\r\n ", "", "\r\n\t", "", "\n ", "", "\n\t", "")
