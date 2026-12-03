@@ -377,10 +377,10 @@ func TestCheckCredentialsIsSSRFSafe(t *testing.T) {
 
 	m := &Migrator{URL: srv.URL, Token: "key"}
 	var errNotAllowed *ErrPlankaHostNotAllowed
-	require.ErrorAs(t, m.CheckCredentials(), &errNotAllowed)
+	require.ErrorAs(t, m.CheckCredentials(t.Context()), &errNotAllowed)
 
 	m = &Migrator{URL: srv.URL, Username: "user@example.com", Password: "secret"}
-	require.ErrorAs(t, m.CheckCredentials(), &errNotAllowed)
+	require.ErrorAs(t, m.CheckCredentials(t.Context()), &errNotAllowed)
 }
 
 func TestLoginWithAPIKey(t *testing.T) {
