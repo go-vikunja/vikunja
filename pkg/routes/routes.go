@@ -324,6 +324,7 @@ var unauthenticatedAPIPaths = map[string]bool{
 
 	"/api/v2/register":                       true,
 	"/api/v2/invite-links/check":             true,
+	"/api/v2/guest-invites/accept":           true,
 	"/api/v2/user/password/token":            true,
 	"/api/v2/user/password/reset":            true,
 	"/api/v2/user/confirm":                   true,
@@ -435,6 +436,7 @@ func unauthenticatedPathSet(paths ...string) pathSet {
 // endpoints only, never the docs/info/health ones.
 var v2CredentialPaths = unauthenticatedPathSet(
 	"/api/v2/invite-links/check",
+	"/api/v2/guest-invites/accept",
 	"/api/v2/register",
 	"/api/v2/user/password/token",
 	"/api/v2/user/password/reset",
@@ -478,6 +480,9 @@ func registerAPIRoutesV2(e *echo.Echo, a *echo.Group, noAuthRateLimit, refreshRa
 	// Match the authenticated v1 group: rate limiting and route metrics
 	// apply to v2 resource endpoints too.
 	setupRateLimit(a, config.RateLimitKind.GetString())
+	a.Use(pathScoped(func(p string) bool {
+		return p == "/api/v2/projects/:project/guests" || p == "/api/v2/projects/:project/guests/:user/invite"
+	}, guestInviteRateLimit()))
 	setupMetricsMiddleware(a)
 	// Must come after rate limiting: the gate does a per-request admin DB read,
 	// so an unauthenticated flood to /api/v2/admin/* would otherwise be unbounded.
