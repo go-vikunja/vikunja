@@ -54,12 +54,25 @@ func (s *SpooledFiles) Close() error {
 
 // DownloadAttachment returns files.ErrFileIsTooLarge for a file above files.maxsize.
 func (s *SpooledFiles) DownloadAttachment(hc *http.Client, url string, headers http.Header, name, mime string) (*models.TaskAttachment, error) {
+	return s.spool(name, mime, func(w io.Writer) (int64, error) {
+		return downloadTo(w, hc, url, headers, MaxDownloadSize())
+	})
+}
+
+// Spool returns files.ErrFileIsTooLarge for a file above files.maxsize.
+func (s *SpooledFiles) Spool(r io.Reader, name, mime string) (*models.TaskAttachment, error) {
+	return s.spool(name, mime, func(w io.Writer) (int64, error) {
+		return copyLimited(w, r, MaxDownloadSize())
+	})
+}
+
+func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, error)) (*models.TaskAttachment, error) {
 	f, err := os.CreateTemp(s.dir, "attachment-*")
 	if err != nil {
 		return nil, &ErrSpoolFailed{Err: err}
 	}
 
-	size, err := downloadTo(spoolWriter{f: f}, hc, url, headers, MaxDownloadSize())
+	size, err := write(spoolWriter{f: f})
 	if closeErr := f.Close(); err == nil && closeErr != nil {
 		err = &ErrSpoolFailed{Err: closeErr}
 	}
