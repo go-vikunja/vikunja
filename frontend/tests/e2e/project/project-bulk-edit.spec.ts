@@ -155,4 +155,27 @@ test.describe('Bulk edit', () => {
 		await expect(bar).toHaveCount(0)
 		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'false')
 	})
+
+	test('List: x toggles the highlighted row only while it has focus', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/1')
+		await expect(page.locator('.tasks .single-task')).toHaveCount(TITLES.length)
+		const input = page.locator('.task-add textarea')
+		await expect(input).toBeFocused()
+		await input.blur()
+
+		await page.keyboard.press('j')
+		await page.keyboard.press('x')
+
+		const firstRow = page.locator('.tasks .single-task').first()
+		await expect(firstRow).toHaveAttribute('data-selected', 'true')
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar.getByRole('status')).toHaveText('1 task selected')
+
+		await bar.getByRole('button', {name: 'Clear selection'}).focus()
+		await page.keyboard.press('x')
+
+		await expect(bar.getByRole('status')).toHaveText('1 task selected')
+		await expect(firstRow).toHaveAttribute('data-selected', 'true')
+	})
 })
