@@ -788,6 +788,27 @@ func TestAuditProjectPurged(t *testing.T) {
 	assert.Equal(t, audit.ProjectTarget(46), entries[1].Target)
 }
 
+func TestAuditProjectOwnerTransferred(t *testing.T) {
+	logfile := startAuditLogForTest(t)
+
+	require.NoError(t, events.Dispatch(&ProjectOwnerTransferredEvent{
+		Project:    &Project{ID: 3},
+		Doer:       &user.User{ID: 3},
+		OldOwnerID: 3,
+		NewOwnerID: 2,
+	}))
+	entries := waitForAuditEntries(t, logfile, 1)
+	require.Len(t, entries, 1)
+
+	assert.Equal(t, audit.ActionProjectOwnerTransferred, entries[0].Action)
+	assert.Equal(t, audit.ActorFromDoerID(3), entries[0].Actor)
+	assert.Equal(t, audit.ProjectTarget(3), entries[0].Target)
+	assert.Equal(t, map[string]any{
+		"old_owner_id": float64(3),
+		"new_owner_id": float64(2),
+	}, entries[0].Metadata)
+}
+
 func TestWebhookDeliveryListenerSkipsErrorReporting(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 
