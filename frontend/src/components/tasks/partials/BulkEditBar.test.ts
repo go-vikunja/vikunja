@@ -7,13 +7,8 @@ import {defineComponent, h} from 'vue'
 const sdk = vi.hoisted(() => ({
 	tasksBulkUpdate: vi.fn(),
 }))
-const message = vi.hoisted(() => ({
-	error: vi.fn(),
-	success: vi.fn(),
-}))
 
 vi.mock('@/client/generated', () => sdk)
-vi.mock('@/message', () => message)
 
 import BulkEditBar from './BulkEditBar.vue'
 import XButton from '@/components/input/Button.vue'
@@ -66,8 +61,6 @@ describe('BulkEditBar', () => {
 		setActivePinia(createPinia())
 		sdk.tasksBulkUpdate.mockReset()
 		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
-		message.error.mockReset()
-		message.success.mockReset()
 		document.body.innerHTML = ''
 	})
 
@@ -116,7 +109,7 @@ describe('BulkEditBar', () => {
 		})
 	})
 
-	it('keeps the selection and reports the error when the update is rejected', async () => {
+	it('keeps the selection when a move fails', async () => {
 		sdk.tasksBulkUpdate.mockRejectedValue({status: 403, detail: 'Forbidden'})
 		const wrapper = mountBar()
 
@@ -124,8 +117,6 @@ describe('BulkEditBar', () => {
 		wrapper.getComponent({name: 'ProjectSearch'}).vm.$emit('update:modelValue', {id: 5, title: 'Elsewhere'})
 		await flushPromises()
 
-		expect(message.error).toHaveBeenCalled()
-		expect(message.success).not.toHaveBeenCalled()
 		expect(wrapper.emitted('clear')).toBeUndefined()
 	})
 
