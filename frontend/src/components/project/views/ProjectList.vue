@@ -84,7 +84,7 @@
 								:can-mark-as-done="canWrite || isPseudoProject"
 								:the-task="t"
 								:all-tasks="allTasks"
-								:selection="canBulkEdit ? selection : undefined"
+								:selection="selection"
 								@taskUpdated="updateTasks"
 							>
 								<span
