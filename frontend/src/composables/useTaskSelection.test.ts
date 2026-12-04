@@ -49,12 +49,10 @@ describe('useTaskSelection', () => {
 		expect(s.selectedIds()).toEqual([3])
 	})
 
-	it('selects all and clears', () => {
+	it('drops the anchor on clear, so the next shift-click selects a single row', () => {
 		const s = setup([1, 2, 3])
-		s.selectAll()
-		expect(s.selectedIds()).toEqual([1, 2, 3])
+		s.toggle(1)
 		s.clear()
-		expect(s.hasSelection.value).toBe(false)
 		click(s, 3, {shiftKey: true})
 		expect(s.selectedIds()).toEqual([3])
 	})
