@@ -66,6 +66,9 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 	function preventShiftTextSelection(event: MouseEvent) {
 		if (orderedIds.value.length > 0 && event.shiftKey && !isInteractiveTarget(event)) {
 			event.preventDefault()
+			// preventDefault also blocks the focus move to the clicked row.
+			const row = event.currentTarget as HTMLElement
+			row.focus()
 		}
 	}
 

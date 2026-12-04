@@ -156,6 +156,20 @@ test.describe('Bulk edit', () => {
 		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'false')
 	})
 
+	test('List: Esc clears a selection started with shift-click', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/1')
+		await expect(page.locator('.tasks .single-task')).toHaveCount(TITLES.length)
+
+		await listRow(page, TITLES[0]).click({modifiers: ['Shift'], position: listEdge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar.getByRole('status')).toHaveText('1 task selected')
+
+		await page.keyboard.press('Escape')
+
+		await expect(bar).toHaveCount(0)
+	})
+
 	test('List: x toggles the highlighted row only while it has focus', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/1')
