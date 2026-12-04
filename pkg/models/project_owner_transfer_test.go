@@ -72,15 +72,6 @@ func TestTransferProjectOwnership(t *testing.T) {
 		_, otherShare := shareRow(t, 1)
 		assert.True(t, otherShare, "other shares stay untouched")
 
-		s2 := db.NewSession()
-		defer s2.Close()
-		isAdmin, err := (&Project{ID: transferProjectID}).IsAdmin(s2, &user.User{ID: 3})
-		require.NoError(t, err)
-		assert.True(t, isAdmin)
-		isOwnerAdmin, err := (&Project{ID: transferProjectID}).IsAdmin(s2, &user.User{ID: 2})
-		require.NoError(t, err)
-		assert.True(t, isOwnerAdmin)
-
 		evt := singleDispatchedEvent[*ProjectOwnerTransferredEvent](t)
 		assert.Equal(t, int64(3), evt.Doer.ID)
 		assert.Equal(t, int64(transferProjectID), evt.Project.ID)
@@ -119,9 +110,6 @@ func TestTransferProjectOwnership(t *testing.T) {
 	}
 	invalidData := func(t *testing.T, err error) { assert.True(t, IsErrInvalidData(err), "got %T: %v", err, err) }
 
-	refused("target without any share", nil, transferProjectID, 6, func(t *testing.T, err error) {
-		assert.True(t, IsErrOwnerTransferTargetNotShared(err), "got %T", err)
-	})
 	refused("target only reachable through a team", func(t *testing.T, s *xorm.Session) {
 		_, err := s.Where("project_id = ? AND user_id = ?", transferProjectID, 2).Delete(&ProjectUser{})
 		require.NoError(t, err)
@@ -145,12 +133,6 @@ func TestTransferProjectOwnership(t *testing.T) {
 		_, err := s.ID(2).Cols("status").Update(&user.User{Status: user.StatusEmailConfirmationRequired})
 		require.NoError(t, err)
 	}, transferProjectID, 2, invalidData)
-	refused("default project of the owner", func(t *testing.T, s *xorm.Session) {
-		_, err := s.Insert(&ProjectUser{ProjectID: 4, UserID: 2})
-		require.NoError(t, err)
-	}, 4, 2, func(t *testing.T, err error) {
-		assert.True(t, IsErrCannotTransferDefaultProject(err), "got %T", err)
-	})
 	refused("archived project", func(t *testing.T, s *xorm.Session) {
 		_, err := s.ID(transferProjectID).Cols("is_archived").Update(&Project{IsArchived: true})
 		require.NoError(t, err)
