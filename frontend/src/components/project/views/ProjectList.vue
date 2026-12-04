@@ -74,7 +74,7 @@
 								:show-list-color="false"
 								:can-mark-as-done="canWrite || isPseudoProject"
 								:the-task="t"
-								:all-tasks="allTasks"
+								:subtasks="taskTree[index].subtasks"
 								:selection="selection"
 								@taskUpdated="updateTasks"
 							>
@@ -126,11 +126,12 @@ import BulkEditBar from '@/components/tasks/partials/BulkEditBar.vue'
 import {useTaskList} from '@/composables/useTaskList'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
 import {useCurrentProject} from '@/composables/useCurrentProject'
-import {listViewTaskOrder, shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
+import {shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
 import {useTaskSelection} from '@/composables/useTaskSelection'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
+import {buildListViewTaskTree, listViewTaskIds} from '@/helpers/listViewTaskTree'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
@@ -193,6 +194,7 @@ const tasks = computed({
 	set: value => { dragTasks.value = value },
 })
 watch([projectId, () => props.viewId], () => { dragTasks.value = null })
+const taskTree = computed(() => buildListViewTaskTree(tasks.value, allTasks.value))
 
 const isPositionSorting = computed(() => 'position' in sortByParam.value)
 
@@ -203,7 +205,7 @@ const canWrite = computed(() => {
 })
 
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
-const selectableIds = computed(() => canBulkEdit.value ? listViewTaskOrder(tasks.value, allTasks.value) : [])
+const selectableIds = computed(() => canBulkEdit.value ? listViewTaskIds(taskTree.value) : [])
 const selection = useTaskSelection(selectableIds)
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)

@@ -1,5 +1,4 @@
 import type {TaskResponse} from '@/client/queries/tasks'
-import type {Task} from '@/client/generated'
 
 /**
  * Determines if a task should be displayed in the List view.
@@ -29,32 +28,4 @@ export function shouldShowTaskInListView(
 
 	// Show task if parent is NOT in the current view (cross-project subtask)
 	return !hasParentInView
-}
-
-export const MAX_SUBTASK_DEPTH = 5
-
-type TaskNode = Pick<Task, 'id' | 'related_tasks'>
-
-// Must mirror how SingleTaskInProject nests subtasks, so a shift-click range follows the rendered rows.
-export function listViewTaskOrder(topLevelTasks: TaskNode[], allTasks: TaskNode[]): number[] {
-	const tasksById = new Map(allTasks.map(task => [task.id, task]))
-	const order = new Set<number>()
-
-	function visit(task: TaskNode, expanded: Set<number>, depth: number) {
-		if (task.id === undefined) return
-
-		order.add(task.id)
-		if (depth >= MAX_SUBTASK_DEPTH || expanded.has(task.id)) return
-
-		expanded.add(task.id)
-		for (const subtask of task.related_tasks?.subtask ?? []) {
-			const child = tasksById.get(subtask.id)
-			if (child) visit(child, expanded, depth + 1)
-		}
-	}
-
-	for (const task of topLevelTasks) {
-		visit(task, new Set(), 0)
-	}
-	return [...order]
 }

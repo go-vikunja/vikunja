@@ -195,33 +195,21 @@
 			</BaseButton>
 			<slot />
 		</div>
-		<template v-if="expandsSubtasks && typeof task.related_tasks?.subtask !== 'undefined'">
-			<template v-for="subtask in task.related_tasks.subtask">
-				<template v-if="getTaskById(subtask.id)">
-					<single-task-in-project
-						:key="subtask.id"
-						:the-task="getTaskById(subtask.id)!"
-						:disabled="disabled"
-						:can-mark-as-done="canMarkAsDone"
-						:all-tasks="allTasks"
-						:selection="selection"
-						class="subtask-nested"
-					/>
-				</template>
-			</template>
-		</template>
+		<single-task-in-project
+			v-for="subtask in subtasks"
+			:key="subtask.task.id"
+			:the-task="subtask.task"
+			:subtasks="subtask.subtasks"
+			:disabled="disabled"
+			:can-mark-as-done="canMarkAsDone"
+			:selection="selection"
+			class="subtask-nested"
+		/>
 	</div>
 </template>
 
-<script lang="ts">
-import type {InjectionKey} from 'vue'
-
-// Subtasks form a DAG: without dedup, a task shared by several parents renders once per path.
-const subtaskTreeKey: InjectionKey<{expandedTaskIds: Set<number>, depth: number}> = Symbol('subtaskTree')
-</script>
-
 <script setup lang="ts">
-import {ref, watch, onMounted, onBeforeUnmount, computed, inject, provide} from 'vue'
+import {ref, watch, onMounted, computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import {getHexColor} from '@/helpers/task'
@@ -255,7 +243,7 @@ import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
-import {MAX_SUBTASK_DEPTH} from '@/composables/useTaskListFiltering'
+import type {ListViewTaskNode} from '@/helpers/listViewTaskTree'
 import type {TaskSelection} from '@/composables/useTaskSelection'
 import {isInteractiveTarget} from '@/helpers/shortcut'
 
@@ -265,14 +253,14 @@ const props = withDefaults(defineProps<{
 	showProject?: boolean,
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
-	allTasks?: ITask[],
+	subtasks?: ListViewTaskNode[],
 	selection?: Pick<TaskSelection, 'isSelected' | 'handleClick' | 'preventShiftTextSelection'>,
 }>(), {
 	isArchived: false,
 	showProject: false,
 	disabled: false,
 	canMarkAsDone: true,
-	allTasks: () => [],
+	subtasks: () => [],
 	selection: undefined,
 })
 
@@ -280,36 +268,9 @@ const emit = defineEmits<{
 	'taskUpdated': [task: ITask],
 }>()
 
-function getTaskById(taskId: number | undefined): ITask | undefined {
-	if (typeof props.allTasks === 'undefined' || props.allTasks.length === 0) {
-		return undefined
-	}
-
-	return props.allTasks.find(t => t.id === taskId)
-}
-
 const {t} = useI18n({useScope: 'global'})
 
 const task = computed(() => props.theTask)
-
-const parentTree = inject(subtaskTreeKey, null)
-const subtaskTree = {
-	expandedTaskIds: parentTree?.expandedTaskIds ?? new Set<number>(),
-	depth: parentTree ? parentTree.depth + 1 : 0,
-}
-provide(subtaskTreeKey, subtaskTree)
-
-// Claimed once at setup, which runs in depth-first render order, so re-renders keep the first occurrence expanded.
-function claimSubtaskExpansion(taskId: number | undefined): boolean {
-	if (taskId === undefined || subtaskTree.depth >= MAX_SUBTASK_DEPTH || subtaskTree.expandedTaskIds.has(taskId)) {
-		return false
-	}
-	subtaskTree.expandedTaskIds.add(taskId)
-	onBeforeUnmount(() => subtaskTree.expandedTaskIds.delete(taskId))
-	return true
-}
-// eslint-disable-next-line vue/no-setup-props-reactivity-loss -- claim is intentionally fixed per instance
-const expandsSubtasks = claimSubtaskExpansion(props.theTask.id)
 
 const isRepeating = computed(() => (task.value.repeat_after ?? 0) > 0
 	|| ((task.value.repeat_after ?? 0) === 0
