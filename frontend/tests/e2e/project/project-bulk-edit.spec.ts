@@ -211,6 +211,42 @@ test.describe('Bulk edit', () => {
 		await expect(tableRow(page, TITLES[1])).toBeVisible()
 	})
 
+	test('Table: a row selected while a move is pending stays selected', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		let release!: () => void
+		let received!: () => void
+		const responseGate = new Promise<void>(resolve => { release = resolve })
+		const requestReceived = new Promise<void>(resolve => { received = resolve })
+		await page.route('**/api/v2/tasks/bulk', async route => {
+			const response = await route.fetch()
+			received()
+			await responseGate
+			await route.fulfill({response})
+		})
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Move', exact: true}).click()
+		await page.getByRole('combobox', {name: /project/i}).pressSequentially('Project 3')
+		const bulk = waitForBulk(page)
+		await page.getByRole('option', {name: /Project 3/}).click()
+		await requestReceived
+
+		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await expect(bar.getByRole('status')).toHaveText('3 tasks selected')
+		release()
+		expect((await bulk).ok()).toBe(true)
+
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(2)
+		await expect(tableRow(page, TITLES[0])).toHaveCount(0)
+		await expect(tableRow(page, TITLES[1])).toHaveCount(0)
+		await expect(bar.getByRole('status')).toHaveText('1 task selected')
+		await expect(tableRow(page, TITLES[2])).toHaveAttribute('aria-selected', 'true')
+	})
+
 	test('Table: x and space toggle the focused row', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/3')

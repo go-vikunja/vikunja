@@ -320,7 +320,6 @@ async function moveTo(project: ProjectResponse | null, close: () => void) {
 	}
 	if (await apply({project_id: project.id})) {
 		close()
-		emit('clear')
 	}
 }
 
