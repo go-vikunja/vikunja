@@ -534,7 +534,6 @@
       },
       "transferOwner": {
         "action": "Make owner",
-        "actionLabel": "Make {user} the owner of this project",
         "header": "Transfer ownership of \"{project}\"",
         "text": "{user} will become the owner of \"{project}\". You keep admin access, but only the new owner can transfer the project back to you.",
         "confirm": "Transfer ownership",

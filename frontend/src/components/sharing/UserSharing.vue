@@ -39,7 +39,6 @@
 				v-if="!share.bot_owner_id"
 				variant="secondary"
 				class="mie-2"
-				:aria-label="$t('project.share.transferOwner.actionLabel', {user: getDisplayName(share)})"
 				:disabled="transferOwner.isPending.value"
 				@click="transferTarget = share"
 			>
