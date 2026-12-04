@@ -68,6 +68,12 @@ test('guests only see their project tree and no hidden entries', async ({page, a
 	await expect(nav.getByRole('link', {name: 'Guest child project'})).toBeVisible()
 	await expect(nav.getByRole('link', {name: 'Unrelated project'})).toHaveCount(0)
 
+	const menu = nav.locator(`[data-project-id="${BOUND_PROJECT}"] > .navigation-item`).locator('.dropdown-menu')
+	await nav.getByRole('button', {name: 'Open project settings menu'}).first().click()
+	await expect(menu.getByText('Subscribe', {exact: true})).toBeVisible()
+	await expect(menu.getByRole('link', {name: 'Edit', exact: true})).toHaveCount(0)
+	await expect(menu.getByRole('link', {name: 'Share', exact: true})).toHaveCount(0)
+
 	const main = page.getByRole('navigation', {name: 'Main navigation'})
 	await expect(main.getByRole('link', {name: 'Labels'})).toBeVisible()
 	await expect(main.getByRole('link', {name: 'Teams'})).toHaveCount(0)
@@ -149,6 +155,7 @@ test('promoting a guest gives the user the full UI after a new login', async ({p
 	await page.getByTestId('admin-guests-filter').check()
 	const row = page.getByRole('row', {name: /guest-user/})
 	await expect(row).toBeVisible()
+	await expect(row.getByTestId('guest-badge')).toBeVisible()
 	await row.getByRole('button', {name: 'Details', exact: true}).click()
 	const promoted = page.waitForResponse(r => (
 		r.url().endsWith(`/admin/users/${GUEST_ID}/promote`) &&
