@@ -3,6 +3,7 @@ import {test, expect} from '../../support/fixtures'
 import {TaskFactory} from '../../factories/task'
 import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
+import {workerApiRootUrl} from '../../support/apiUrl'
 import {createProjects} from './prepareProjects'
 
 const TITLES = ['Alpha task', 'Bravo task', 'Charlie task', 'Delta task']
@@ -111,6 +112,71 @@ test.describe('Bulk edit', () => {
 		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[0]).locator('.priority-label')).toHaveCount(0)
+	})
+
+	test('Table: bulk due date sets and clears the date', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		const popup = page.locator('.popup.is-open')
+		const dueDate = (title: string) => tableRow(page, title).locator('time')
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await bar.getByRole('button', {name: /due date/i}).click()
+		await popup.getByRole('button', {name: 'Tomorrow'}).click()
+		let bulk = waitForBulk(page)
+		await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		await expect(dueDate(TITLES[0])).not.toHaveText('-')
+		await expect(dueDate(TITLES[2])).not.toHaveText('-')
+		await expect(dueDate(TITLES[1])).toHaveText('-')
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await bar.getByRole('button', {name: /due date/i}).click()
+		await popup.getByRole('button', {name: 'Clear', exact: true}).click()
+		bulk = waitForBulk(page)
+		await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		await expect(dueDate(TITLES[0])).toHaveText('-')
+		await expect(dueDate(TITLES[2])).toHaveText('-')
+	})
+
+	test('Table: replace assignees stores the picked user', async ({authenticatedPage: page, apiContext, userToken, currentUser}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Replace assignees'}).click()
+		const popup = page.locator('.popup.is-open')
+		await popup.getByRole('combobox').click()
+		await popup.getByRole('option', {name: currentUser.username}).click()
+
+		const bulk = waitForBulk(page)
+		await popup.getByRole('button', {name: 'Replace assignees'}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		const assignees = async (taskId: number) => {
+			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/${taskId}`, {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			expect(response.ok()).toBe(true)
+			return ((await response.json()).assignees ?? []).map((user: {username: string}) => user.username)
+		}
+		expect(await assignees(1)).toEqual([currentUser.username])
+		expect(await assignees(3)).toEqual([currentUser.username])
+		expect(await assignees(2)).toEqual([])
 	})
 
 	test('Table: moving to another project removes the tasks and clears the selection', async ({authenticatedPage: page}) => {

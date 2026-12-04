@@ -39,8 +39,6 @@ function mountBar(taskIds = [1, 2]) {
 			mocks: {$t: (key: string) => key},
 			stubs: {
 				Icon: true,
-				DatepickerPanel: emitterStub('DatepickerPanel'),
-				EditAssignees: emitterStub('EditAssignees'),
 				ProjectSearch: emitterStub('ProjectSearch'),
 			},
 		},
@@ -53,61 +51,12 @@ async function openPopup(label: string) {
 	await nextTick()
 }
 
-function sentBody() {
-	return sdk.tasksBulkUpdate.mock.calls[0][0].body
-}
-
 describe('BulkEditBar', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		sdk.tasksBulkUpdate.mockReset()
 		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
 		document.body.innerHTML = '<div id="bottom-banners-actions"></div>'
-	})
-
-	it('clears due dates when the picker is confirmed without a date', async () => {
-		const wrapper = mountBar()
-
-		await openPopup('task.detail.properties.dueDate')
-		wrapper.getComponent({name: 'DatepickerPanel'}).vm.$emit('confirm')
-		await flushPromises()
-
-		expect(sentBody()).toEqual({
-			task_ids: [1, 2],
-			fields: ['due_date'],
-			values: {due_date: '0001-01-01T00:00:00Z'},
-		})
-	})
-
-	it('sets the picked due date', async () => {
-		const wrapper = mountBar()
-		const date = new Date('2026-12-24T12:00:00Z')
-
-		await openPopup('task.detail.properties.dueDate')
-		const panel = wrapper.getComponent({name: 'DatepickerPanel'})
-		panel.vm.$emit('update:modelValue', date)
-		await flushPromises()
-		panel.vm.$emit('confirm')
-		await flushPromises()
-
-		expect(sentBody().values).toEqual({due_date: '2026-12-24T12:00:00.000Z'})
-	})
-
-	it('replaces the assignees with the picked list', async () => {
-		const wrapper = mountBar()
-		const user = {id: 9, username: 'jane'}
-
-		await openPopup('task.bulkEdit.replaceAssignees')
-		wrapper.getComponent({name: 'EditAssignees'}).vm.$emit('update:modelValue', [user])
-		await flushPromises()
-		document.querySelector('form')!.requestSubmit()
-		await flushPromises()
-
-		expect(sentBody()).toEqual({
-			task_ids: [1, 2],
-			fields: ['assignees'],
-			values: {assignees: [user]},
-		})
 	})
 
 	it('keeps the selection when a move fails', async () => {
