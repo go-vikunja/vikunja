@@ -7,9 +7,6 @@ export interface ListViewTaskNode {
 	subtasks: ListViewTaskNode[]
 }
 
-/**
- * Builds the List view rows: each top-level task with its subtasks nested below it, in render order.
- */
 export function buildListViewTaskTree(topLevelTasks: TaskResponse[], allTasks: TaskResponse[]): ListViewTaskNode[] {
 	const tasksById = new Map(allTasks.map(task => [task.id, task]))
 
