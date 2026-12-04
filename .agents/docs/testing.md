@@ -8,6 +8,13 @@
 - Fixtures live in `pkg/db/fixtures/`. Use them instead of inventing data.
 - Every permission path needs a positive and a negative test: the allowed user succeeds, an unrelated user is denied.
 
+## Mutation testing
+
+- Weekly job `.github/workflows/mutation-testing.yml` (also manual): gremlins mutates the pure packages listed in `magefile_mutation.go` and fails below the efficacy threshold. A survived mutant means no test noticed the change.
+- Locally: `mage test:mutation` (about 16 min). Reports land in `dist/mutation/`.
+- The threshold is `mutationThreshold` in `magefile_mutation.go`. Raise it when the score rises, never lower it to get green.
+- On failure the job POSTs a signed JSON body to the hook in secrets `ZWEIGWERK_HOOK_URL` and `ZWEIGWERK_HOOK_SECRET`; without them it only warns.
+
 ## Frontend
 
 - E2E: invoke the `run-e2e-tests` skill (`mage test:e2e`). Never run `pnpm test:e2e` directly.
