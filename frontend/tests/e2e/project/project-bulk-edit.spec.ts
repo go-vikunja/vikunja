@@ -88,8 +88,8 @@ test.describe('Bulk edit', () => {
 		await page.getByRole('button', {name: 'Set priority'}).click()
 		expect((await bulk).ok()).toBe(true)
 
-		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toBeVisible()
-		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toBeVisible()
+		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toHaveText('Urgent')
+		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[0]).locator('.priority-label')).toHaveCount(0)
 	})
 
