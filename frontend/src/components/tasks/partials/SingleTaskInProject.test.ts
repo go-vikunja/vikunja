@@ -132,7 +132,7 @@ describe('SingleTaskInProject', () => {
 
 		it('opens the task on enter in selection mode', async () => {
 			const selection = useTaskSelection(ref([7]))
-			selection.selectionMode.value = true
+			selection.toggleSelectionMode()
 			const {wrapper, router} = await mountSelectable(selection)
 
 			await wrapper.get('.task').trigger('keyup.enter')

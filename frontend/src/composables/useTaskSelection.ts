@@ -1,5 +1,6 @@
 import {
 	computed,
+	readonly,
 	ref,
 	shallowRef,
 	watch,
@@ -61,6 +62,9 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 
 	function toggleSelectionMode() {
 		selectionMode.value = !selectionMode.value
+		if (!selectionMode.value) {
+			clear()
+		}
 	}
 
 	function preventShiftTextSelection(event: MouseEvent) {
@@ -95,12 +99,6 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		}
 	}, {flush: 'sync'})
 
-	watch(selectionMode, enabled => {
-		if (!enabled) {
-			clear()
-		}
-	}, {flush: 'sync'})
-
 	return {
 		selectedIds,
 		count,
@@ -111,7 +109,7 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		selectRange,
 		selectAll,
 		clear,
-		selectionMode,
+		selectionMode: readonly(selectionMode),
 		toggleSelectionMode,
 		preventShiftTextSelection,
 		handleClick,
