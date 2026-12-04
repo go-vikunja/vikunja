@@ -37,8 +37,8 @@ type BulkTaskSelector struct {
 type BulkTask struct {
 	TaskIDs  []int64           `json:"task_ids,omitempty" doc:"The ids of the tasks to update. Exactly one of task_ids and selector is required. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
 	Selector *BulkTaskSelector `json:"selector,omitempty" doc:"Selects the tasks to update by what a task list request for a project view would return, across all pages. Exactly one of task_ids and selector is required. The selection is whatever matches when the request runs, and the same write checks as for task_ids apply to it. Echoed back with the resolved task_ids."`
-	Fields   []string          `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. At least one field is required."`
-	Values   *Task             `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task."`
+	Fields   []string          `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. At least one field is required. When project_id is named, naming bucket_id as well chooses the bucket tasks land in (see values)."`
+	Values   *Task             `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task. For a move, a non-zero bucket_id names the bucket of a kanban view with manual buckets in the target project where the moved tasks land, at the end; other kanban views of the target use their default bucket. Done tasks go to the view's done bucket, and choosing the done bucket marks open tasks done. Tasks already in the target project are not affected by bucket_id."`
 	Tasks    []*Task           `json:"tasks,omitempty" readOnly:"true" doc:"The updated tasks, returned in the response."`
 
 	selectionResolved bool
