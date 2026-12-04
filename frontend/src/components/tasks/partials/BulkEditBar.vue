@@ -170,7 +170,7 @@
 				placement="top-start"
 				:anchor="moveTrigger?.$el"
 				sheet-on-mobile
-				:sheet-title="$t('task.detail.move')"
+				:sheet-title="$t('task.detail.actions.moveProject')"
 			>
 				<template #trigger="{toggle}">
 					<XButton
