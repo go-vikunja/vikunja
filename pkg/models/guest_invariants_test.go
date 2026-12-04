@@ -35,17 +35,28 @@ func TestGuest_ProjectUserCreate(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		err := (&ProjectUser{Username: "guest_accepted", ProjectID: 2, Permission: PermissionRead}).Create(s, &user.User{ID: 1})
+		err := (&ProjectUser{
+			Username:   "guest_accepted",
+			ProjectID:  2,
+			Permission: PermissionRead,
+		}).Create(s, &user.User{ID: 1})
 		require.Error(t, err)
 		assert.True(t, IsErrGuestSingleProject(err))
-		db.AssertMissing(t, "users_projects", map[string]interface{}{"user_id": 26, "project_id": 2})
+		db.AssertMissing(t, "users_projects", map[string]interface{}{
+			"user_id":    26,
+			"project_id": 2,
+		})
 	})
 	t.Run("still shares with a regular user", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()
 
-		err := (&ProjectUser{Username: "user1", ProjectID: 2, Permission: PermissionAdmin}).Create(s, &user.User{ID: 1})
+		err := (&ProjectUser{
+			Username:   "user1",
+			ProjectID:  2,
+			Permission: PermissionAdmin,
+		}).Create(s, &user.User{ID: 1})
 		require.NoError(t, err)
 	})
 }
@@ -56,20 +67,36 @@ func TestGuest_ProjectUserUpdate(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		err := (&ProjectUser{Username: "guest_accepted", ProjectID: 41, Permission: PermissionAdmin}).Update(s, &user.User{ID: 6})
+		err := (&ProjectUser{
+			Username:   "guest_accepted",
+			ProjectID:  41,
+			Permission: PermissionAdmin,
+		}).Update(s, &user.User{ID: 6})
 		require.Error(t, err)
 		assert.True(t, IsErrGuestCannotBeProjectAdmin(err))
-		db.AssertExists(t, "users_projects", map[string]interface{}{"user_id": 26, "project_id": 41, "permission": PermissionWrite}, false)
+		db.AssertExists(t, "users_projects", map[string]interface{}{
+			"user_id":    26,
+			"project_id": 41,
+			"permission": PermissionWrite,
+		}, false)
 	})
 	t.Run("changes between read and write", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()
 
-		err := (&ProjectUser{Username: "guest_accepted", ProjectID: 41, Permission: PermissionRead}).Update(s, &user.User{ID: 6})
+		err := (&ProjectUser{
+			Username:   "guest_accepted",
+			ProjectID:  41,
+			Permission: PermissionRead,
+		}).Update(s, &user.User{ID: 6})
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
-		db.AssertExists(t, "users_projects", map[string]interface{}{"user_id": 26, "project_id": 41, "permission": PermissionRead}, false)
+		db.AssertExists(t, "users_projects", map[string]interface{}{
+			"user_id":    26,
+			"project_id": 41,
+			"permission": PermissionRead,
+		}, false)
 	})
 }
 
@@ -78,7 +105,10 @@ func TestGuest_TeamMemberCreate(t *testing.T) {
 	s := db.NewSession()
 	defer s.Close()
 
-	err := (&TeamMember{TeamID: 1, Username: "guest_accepted"}).Create(s, &user.User{ID: 1})
+	err := (&TeamMember{
+		TeamID:   1,
+		Username: "guest_accepted",
+	}).Create(s, &user.User{ID: 1})
 	require.Error(t, err)
 	assert.True(t, IsErrGuestCannotBeTeamMember(err))
 	db.AssertMissing(t, "team_members", map[string]interface{}{"user_id": 26})
@@ -107,7 +137,10 @@ func TestGuest_ProjectCanCreate(t *testing.T) {
 		require.True(t, canWrite)
 
 		parentID := int64(41)
-		can, err := (&Project{Title: "sub", ParentProjectID: &parentID}).CanCreate(s, guest)
+		can, err := (&Project{
+			Title:           "sub",
+			ParentProjectID: &parentID,
+		}).CanCreate(s, guest)
 		require.NoError(t, err)
 		assert.False(t, can)
 	})
@@ -117,7 +150,13 @@ func TestGuest_ProjectCanCreate(t *testing.T) {
 		defer s.Close()
 
 		parentID := int64(42)
-		can, err := (&Project{Title: "sub", ParentProjectID: &parentID}).CanCreate(s, &user.User{ID: 26, IsGuest: false})
+		can, err := (&Project{
+			Title:           "sub",
+			ParentProjectID: &parentID,
+		}).CanCreate(s, &user.User{
+			ID:      26,
+			IsGuest: false,
+		})
 		require.NoError(t, err)
 		assert.False(t, can)
 	})
@@ -141,7 +180,10 @@ func TestGuest_ReassignProjectOwner(t *testing.T) {
 		_, err := ReassignProjectOwner(s, &user.User{ID: 1}, 41, 26)
 		require.Error(t, err)
 		assert.True(t, IsErrGuestCannotOwnProject(err))
-		db.AssertExists(t, "projects", map[string]interface{}{"id": 41, "owner_id": 6}, false)
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":       41,
+			"owner_id": 6,
+		}, false)
 	})
 }
 
@@ -153,7 +195,10 @@ func TestGuest_SetUserAdminFlag(t *testing.T) {
 	_, err := SetUserAdminFlag(s, &user.User{ID: 1}, 26, true)
 	require.Error(t, err)
 	assert.True(t, user.IsErrGuestCannotBeAdmin(err))
-	db.AssertExists(t, "users", map[string]interface{}{"id": 26, "is_admin": false}, false)
+	db.AssertExists(t, "users", map[string]interface{}{
+		"id":       26,
+		"is_admin": false,
+	}, false)
 }
 
 func TestGuest_GlobalUserSearch(t *testing.T) {
@@ -164,7 +209,12 @@ func TestGuest_GlobalUserSearch(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		for _, search := range []string{"guest_accepted", "guest_pending", "guest_accepted@example.com", "guest_pending@example.com"} {
+		for _, search := range []string{
+			"guest_accepted",
+			"guest_pending",
+			"guest_accepted@example.com",
+			"guest_pending@example.com",
+		} {
 			found, err := user.SearchUsers(s, search, searcher)
 			require.NoError(t, err)
 			assert.Empty(t, found, search)
@@ -192,7 +242,10 @@ func TestGuest_GlobalUserSearch(t *testing.T) {
 			ids = append(ids, u.ID)
 			assert.True(t, u.IsGuest)
 		}
-		assert.ElementsMatch(t, []int64{26, 27}, ids)
+		assert.ElementsMatch(t, []int64{
+			26,
+			27,
+		}, ids)
 	})
 }
 
@@ -202,19 +255,35 @@ func TestGuest_ProjectDuplicateSkipsGuestShares(t *testing.T) {
 	defer s.Close()
 	doer := &user.User{ID: 6}
 
-	_, err := s.Insert(&ProjectUser{ProjectID: 41, UserID: 2, Permission: PermissionRead})
+	_, err := s.Insert(&ProjectUser{
+		ProjectID:  41,
+		UserID:     2,
+		Permission: PermissionRead,
+	})
 	require.NoError(t, err)
 
-	duplicate := &ProjectDuplicate{ProjectID: 41, DuplicateShares: true}
+	duplicate := &ProjectDuplicate{
+		ProjectID:       41,
+		DuplicateShares: true,
+	}
 	can, err := duplicate.CanCreate(s, doer)
 	require.NoError(t, err)
 	require.True(t, can)
 	require.NoError(t, duplicate.Create(s, doer))
 	require.NoError(t, s.Commit())
 
-	db.AssertExists(t, "users_projects", map[string]interface{}{"project_id": duplicate.Project.ID, "user_id": 2}, false)
-	db.AssertMissing(t, "users_projects", map[string]interface{}{"project_id": duplicate.Project.ID, "user_id": 26})
-	db.AssertMissing(t, "users_projects", map[string]interface{}{"project_id": duplicate.Project.ID, "user_id": 27})
+	db.AssertExists(t, "users_projects", map[string]interface{}{
+		"project_id": duplicate.Project.ID,
+		"user_id":    2,
+	}, false)
+	db.AssertMissing(t, "users_projects", map[string]interface{}{
+		"project_id": duplicate.Project.ID,
+		"user_id":    26,
+	})
+	db.AssertMissing(t, "users_projects", map[string]interface{}{
+		"project_id": duplicate.Project.ID,
+		"user_id":    27,
+	})
 }
 
 func TestGuest_DeleteOwnerHandover(t *testing.T) {
@@ -225,19 +294,41 @@ func TestGuest_DeleteOwnerHandover(t *testing.T) {
 		notifications.Fake()
 		t.Cleanup(notifications.Unfake)
 
-		project := &Project{Title: "owned by user22", OwnerID: 22}
+		project := &Project{
+			Title:   "owned by user22",
+			OwnerID: 22,
+		}
 		insertTestProject(t, s, project)
 		_, err := s.Insert(
-			&ProjectUser{ProjectID: project.ID, UserID: 26, Permission: PermissionWrite},
-			&ProjectUser{ProjectID: project.ID, UserID: 2, Permission: PermissionRead},
+			&ProjectUser{
+				ProjectID:  project.ID,
+				UserID:     26,
+				Permission: PermissionWrite,
+			},
+			&ProjectUser{
+				ProjectID:  project.ID,
+				UserID:     2,
+				Permission: PermissionRead,
+			},
 		)
 		require.NoError(t, err)
 
 		require.NoError(t, DeleteUser(s, &user.User{ID: 22}))
 		require.NoError(t, s.Commit())
 
-		db.AssertExists(t, "projects", map[string]interface{}{"id": project.ID, "owner_id": 2}, false)
-		db.AssertExists(t, "users_projects", map[string]interface{}{"project_id": project.ID, "user_id": 2, "permission": PermissionAdmin}, false)
-		db.AssertExists(t, "users_projects", map[string]interface{}{"project_id": project.ID, "user_id": 26, "permission": PermissionWrite}, false)
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":       project.ID,
+			"owner_id": 2,
+		}, false)
+		db.AssertExists(t, "users_projects", map[string]interface{}{
+			"project_id": project.ID,
+			"user_id":    2,
+			"permission": PermissionAdmin,
+		}, false)
+		db.AssertExists(t, "users_projects", map[string]interface{}{
+			"project_id": project.ID,
+			"user_id":    26,
+			"permission": PermissionWrite,
+		}, false)
 	})
 }
