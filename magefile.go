@@ -77,6 +77,7 @@ var (
 		"plugins:build":            Plugins.Build,
 		"lint":                     Check.Golangci,
 		"lint:fix":                 Check.GolangciFix,
+		"lint:budget":              Check.GolangciBudget,
 		"generate:config-yaml":     Generate.ConfigYAML,
 		"generate:frontend-client": Generate.FrontendClient,
 		"generate:swagger-docs":    Generate.SwaggerDocs,
@@ -1369,6 +1370,14 @@ func (Check) GolangciFix(ctx context.Context) error {
 		return err
 	}
 	return runAndStreamOutput(ctx, "golangci-lint", "run", "--fix")
+}
+
+// GolangciBudget runs the complexity/suppression ratchet; it only reports code changed since origin/main.
+func (Check) GolangciBudget(ctx context.Context) error {
+	if err := checkGolangCiLintInstalled(ctx); err != nil {
+		return err
+	}
+	return runAndStreamOutput(ctx, "golangci-lint", "run", "-c", ".golangci.budget.yml")
 }
 
 // All runs golangci and the swagger test in parallel
