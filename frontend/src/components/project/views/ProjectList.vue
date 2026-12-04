@@ -352,7 +352,7 @@ function handleListNavigation(e: KeyboardEvent) {
 		return
 	}
 
-	const row = shortcut === 'KeyX' && canBulkEdit.value && e.target instanceof HTMLElement
+	const row = shortcut === 'KeyX' && e.target instanceof HTMLElement
 		? e.target.closest<HTMLElement>('[data-task-id]')
 		: null
 	if (row) {

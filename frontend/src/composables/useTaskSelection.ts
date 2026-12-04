@@ -22,6 +22,9 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 	}
 
 	function toggle(id: number) {
+		if (!orderedIds.value.includes(id)) {
+			return
+		}
 		const next = new Set(selection.value)
 		if (!next.delete(id)) {
 			next.add(id)

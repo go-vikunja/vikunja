@@ -61,6 +61,12 @@ describe('useTaskSelection', () => {
 		expect(s.selectedIds.value).toEqual([3])
 	})
 
+	it('ignores toggling an id outside orderedIds', () => {
+		const s = setup([1, 2])
+		s.toggle(3)
+		expect(s.selectedIds.value).toEqual([])
+	})
+
 	it('drops ids that leave orderedIds and keeps the rest', () => {
 		const s = setup([1, 2, 3])
 		s.selectAll()
