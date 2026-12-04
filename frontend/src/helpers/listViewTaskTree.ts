@@ -1,6 +1,6 @@
 import type {TaskResponse} from '@/client/queries/tasks'
 
-export const MAX_SUBTASK_DEPTH = 5
+const MAX_SUBTASK_DEPTH = 5
 
 export interface ListViewTaskNode {
 	task: TaskResponse
