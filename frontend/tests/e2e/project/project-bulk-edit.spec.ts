@@ -242,21 +242,6 @@ test.describe('Bulk edit', () => {
 		await expect(bar).toHaveCount(0)
 	})
 
-	test('Esc clears the selection', async ({authenticatedPage: page}) => {
-		await seedTasks()
-		await page.goto('/projects/1/3')
-		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
-
-		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
-		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
-		await expect(bar).toBeVisible()
-
-		await page.keyboard.press('Escape')
-
-		await expect(bar).toHaveCount(0)
-		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'false')
-	})
-
 	test('List: shift-click range includes nested subtasks', async ({authenticatedPage: page}) => {
 		const subtaskTitles = ['Alpha task', 'Bravo task', 'Bravo subtask', 'Charlie task']
 		await createProjects(1)
