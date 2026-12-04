@@ -14,10 +14,6 @@ const message = vi.hoisted(() => ({
 
 vi.mock('@/client/generated', () => sdk)
 vi.mock('@/message', () => message)
-vi.mock('vue-i18n', async importOriginal => ({
-	...(await importOriginal<typeof import('vue-i18n')>()),
-	useI18n: () => ({t: (key: string) => key}),
-}))
 
 import BulkEditBar from './BulkEditBar.vue'
 import XButton from '@/components/input/Button.vue'

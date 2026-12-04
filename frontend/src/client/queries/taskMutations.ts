@@ -42,6 +42,7 @@ import {invalidateAfterTrashChange} from './trash'
 import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
 import {translatedError} from '@/message'
+import {i18n} from '@/i18n'
 
 const API_ZERO_DATE = '0001-01-01T00:00:00Z'
 
@@ -250,6 +251,7 @@ export function bulkUpdateTasksMutationOptions() {
 			await Promise.all(taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})))
 			if ('is_favorite' in values) await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
+		successMessage: (_tasks, {taskIds}) => i18n.global.t('task.bulkEdit.success', {count: taskIds.length}, taskIds.length),
 	})
 }
 

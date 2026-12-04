@@ -225,7 +225,6 @@
 
 <script setup lang="ts">
 import {ref, type ComponentPublicInstance} from 'vue'
-import {useI18n} from 'vue-i18n'
 import {useEventListener} from '@vueuse/core'
 
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -240,7 +239,6 @@ import type {ProjectResponse} from '@/client/queries/projects'
 import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
 import {isTypingTarget} from '@/helpers/shortcut'
-import {success} from '@/message'
 
 const props = defineProps<{
 	taskIds: number[],
@@ -252,8 +250,6 @@ const emit = defineEmits<{
 	selectAll: [],
 	clear: [],
 }>()
-
-const {t} = useI18n({useScope: 'global'})
 
 const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
 
@@ -270,14 +266,12 @@ async function apply(values: BulkUpdateTasksInput['values']): Promise<boolean> {
 	if (isPending.value) {
 		return false
 	}
-	const taskIds = [...props.taskIds]
 	try {
-		await mutateAsync({taskIds, values})
+		await mutateAsync({taskIds: props.taskIds, values})
 	} catch {
 		// The mutation shows the error.
 		return false
 	}
-	success({message: t('task.bulkEdit.success', {count: taskIds.length}, taskIds.length)})
 	return true
 }
 
