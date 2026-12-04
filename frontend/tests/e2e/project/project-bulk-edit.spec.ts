@@ -237,4 +237,27 @@ test.describe('Bulk edit', () => {
 		await expect(bar.getByRole('status')).toHaveText('1 task selected')
 		await expect(firstRow).toHaveAttribute('data-selected', 'true')
 	})
+
+	test('List: the bar floats in the bottom banners and the page keeps room for it', async ({authenticatedPage: page}) => {
+		await createProjects(1)
+		await TaskFactory.create(30, {
+			id: '{increment}',
+			project_id: 1,
+			title: (i: number) => `Task ${i}`,
+		}, false)
+		await page.goto('/projects/1/1')
+		const rows = page.locator('.tasks .single-task')
+		await expect(rows).toHaveCount(30)
+
+		await rows.first().click({modifiers: ['ControlOrMeta'], position: listEdge})
+		const bar = page.locator('.bottom-banners').getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar).toBeInViewport({ratio: 1})
+
+		await page.mouse.wheel(0, 100000)
+		const barTop = (await bar.boundingBox())!.y
+		await expect.poll(async () => {
+			const row = (await rows.last().boundingBox())!
+			return row.y + row.height
+		}).toBeLessThanOrEqual(barTop)
+	})
 })
