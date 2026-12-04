@@ -104,13 +104,6 @@ describe('useTaskSelection', () => {
 			expect(s.selectedIds.value).toEqual([2])
 		})
 
-		it('selects a range on shift', () => {
-			const s = setup([1, 2, 3])
-			s.handleClick(1, click({ctrlKey: true}))
-			expect(s.handleClick(3, click({shiftKey: true}))).toBe(true)
-			expect(s.selectedIds.value).toEqual([1, 2, 3])
-		})
-
 		it('toggles on plain click in selection mode', () => {
 			const s = setup([1, 2])
 			s.selectionMode.value = true

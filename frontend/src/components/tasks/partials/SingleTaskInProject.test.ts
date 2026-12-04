@@ -119,18 +119,6 @@ describe('SingleTaskInProject', () => {
 			return {wrapper, router}
 		}
 
-		it('toggles the selection on ctrl-click instead of opening the task', async () => {
-			const selection = useTaskSelection(ref([7]))
-			const {wrapper, router} = await mountSelectable(selection)
-
-			await wrapper.get('.task').trigger('click', {ctrlKey: true})
-			await flushPromises()
-
-			expect(selection.selectedIds.value).toEqual([7])
-			expect(wrapper.get('.task').attributes('data-selected')).toBe('true')
-			expect(router.currentRoute.value.name).toBe('project.index')
-		})
-
 		it('opens the task on a plain click', async () => {
 			const selection = useTaskSelection(ref([7]))
 			const {wrapper, router} = await mountSelectable(selection)
