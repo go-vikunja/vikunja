@@ -37,7 +37,7 @@ func TestTOTPPasscodeCannotBeReused(t *testing.T) {
 
 	// Generate a valid TOTP passcode for user10's secret from the fixture
 	// user10 has TOTP enabled with this secret in pkg/db/fixtures/totp.yml
-	secret := "JBSWY3DPEHPK3PXP" //nolint:gosec
+	secret := "JBSWY3DPEHPK3PXP" //nolint:gosec // fixture secret, not a real credential
 	passcode, err := totp.GenerateCode(secret, time.Now())
 	require.NoError(t, err)
 
@@ -64,7 +64,7 @@ func TestTOTPPasscodeWhitespaceVariantsCannotBeReused(t *testing.T) {
 	s := db.NewSession()
 	defer s.Close()
 
-	secret := "JBSWY3DPEHPK3PXP" //nolint:gosec
+	secret := "JBSWY3DPEHPK3PXP" //nolint:gosec // fixture secret, not a real credential
 	// Previous window: still valid, but not consumed by TestTOTPPasscodeCannotBeReused.
 	passcode, err := totp.GenerateCode(secret, time.Now().Add(-30*time.Second))
 	require.NoError(t, err)
