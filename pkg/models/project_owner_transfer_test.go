@@ -50,17 +50,32 @@ func shareRow(t *testing.T, userID int64) (*ProjectUser, bool) {
 	return pu, exists
 }
 
-func TestTransferProjectOwnership(t *testing.T) {
+// Loads the project like CanUpdate does, skipping the permission check.
+func transferOwner(s *xorm.Session, projectID, newOwnerID int64) (*ProjectOwnerTransfer, error) {
+	p, err := GetProjectSimpleByID(s, projectID)
+	if err != nil {
+		return nil, err
+	}
+	pt := &ProjectOwnerTransfer{
+		ProjectID: projectID,
+		OwnerID:   newOwnerID,
+		Project:   p,
+	}
+	return pt, pt.Update(s, transferDoer())
+}
+
+func TestProjectOwnerTransfer_Update(t *testing.T) {
 	t.Run("hands the project over and keeps the old owner as admin", func(t *testing.T) {
 		adminActionsSetup(t)
 		s := db.NewSession()
 		defer s.Close()
 
-		p, err := TransferProjectOwnership(s, transferDoer(), transferProjectID, 2)
+		pt, err := transferOwner(s, transferProjectID, 2)
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 		events.DispatchPending(context.Background(), s)
 
+		p := pt.Project
 		assert.Equal(t, int64(2), p.OwnerID)
 		require.NotNil(t, p.Owner)
 		assert.Equal(t, int64(2), p.Owner.ID)
@@ -91,7 +106,7 @@ func TestTransferProjectOwnership(t *testing.T) {
 		_, err := s.ID(1).Cols("parent_project_id").Update(&Project{ParentProjectID: new(int64(transferProjectID))})
 		require.NoError(t, err)
 
-		_, err = TransferProjectOwnership(s, transferDoer(), transferProjectID, 2)
+		_, err = transferOwner(s, transferProjectID, 2)
 		require.NoError(t, err)
 		child, err := GetProjectSimpleByID(s, 1)
 		require.NoError(t, err)
@@ -106,7 +121,7 @@ func TestTransferProjectOwnership(t *testing.T) {
 			if setup != nil {
 				setup(t, s)
 			}
-			_, err := TransferProjectOwnership(s, transferDoer(), projectID, target)
+			_, err := transferOwner(s, projectID, target)
 			require.Error(t, err)
 			check(t, err)
 			events.DispatchPending(context.Background(), s)
@@ -149,13 +164,13 @@ func TestTransferProjectOwnership(t *testing.T) {
 	})
 }
 
-func TestProject_CanTransferOwnership(t *testing.T) {
+func TestProjectOwnerTransfer_CanUpdate(t *testing.T) {
 	check := func(name string, projectID int64, a web.Auth, want bool) {
 		t.Run(name, func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
 			s := db.NewSession()
 			defer s.Close()
-			can, err := (&Project{ID: projectID}).CanTransferOwnership(s, a)
+			can, err := (&ProjectOwnerTransfer{ProjectID: projectID}).CanUpdate(s, a)
 			require.NoError(t, err)
 			assert.Equal(t, want, can)
 		})
@@ -178,7 +193,7 @@ func TestProject_CanTransferOwnership(t *testing.T) {
 		defer s.Close()
 		_, err := s.ID(4).Cols("is_admin").Update(&user.User{IsAdmin: true})
 		require.NoError(t, err)
-		can, err := (&Project{ID: transferProjectID}).CanTransferOwnership(s, &user.User{
+		can, err := (&ProjectOwnerTransfer{ProjectID: transferProjectID}).CanUpdate(s, &user.User{
 			ID:      4,
 			IsAdmin: true,
 		})

@@ -50,12 +50,14 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 		var resp struct {
-			Owner struct {
-				ID int64 `json:"id"`
-			} `json:"owner"`
+			Project struct {
+				Owner struct {
+					ID int64 `json:"id"`
+				} `json:"owner"`
+			} `json:"project"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, int64(2), resp.Owner.ID)
+		assert.Equal(t, int64(2), resp.Project.Owner.ID)
 
 		s := db.NewSession()
 		defer s.Close()
