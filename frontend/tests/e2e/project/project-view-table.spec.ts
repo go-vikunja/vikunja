@@ -149,6 +149,12 @@ test.describe('Project View Table', () => {
 
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(1)
 		await expect(page.locator('.project-table .task-add')).toHaveCount(0)
+
+		await expect(page.getByRole('button', {name: 'Select', exact: true})).toHaveCount(0)
+		const row = page.locator('.project-table tbody tr').first()
+		await row.click({modifiers: ['ControlOrMeta'], position: {x: 2, y: 2}})
+		await expect(row).not.toHaveAttribute('aria-selected')
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
 
 	test('Should not show the task input for a project shared read only', async ({authenticatedPage: page}) => {
@@ -169,5 +175,11 @@ test.describe('Project View Table', () => {
 
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(1)
 		await expect(page.locator('.project-table .task-add')).toHaveCount(0)
+
+		await expect(page.getByRole('button', {name: 'Select', exact: true})).toHaveCount(0)
+		const row = page.locator('.project-table tbody tr').first()
+		await row.click({modifiers: ['ControlOrMeta'], position: {x: 2, y: 2}})
+		await expect(row).not.toHaveAttribute('aria-selected')
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
 })
