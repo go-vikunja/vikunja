@@ -134,15 +134,6 @@ describe('SingleTaskInProject', () => {
 			expect(router.currentRoute.value.name).toBe('task.detail')
 		})
 
-		it('leaves a ctrl-click on the title link to the link', async () => {
-			const selection = useTaskSelection(ref([7]))
-			const {wrapper} = await mountSelectable(selection)
-
-			await wrapper.get('a.task-link').trigger('click', {ctrlKey: true})
-
-			expect(selection.selectedIds.value).toEqual([])
-		})
-
 		it('opens the task on ctrl-click when the row does not take part in selection', async () => {
 			const {wrapper, router} = await mountSelectable()
 

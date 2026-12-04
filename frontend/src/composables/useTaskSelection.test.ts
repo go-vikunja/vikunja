@@ -70,8 +70,8 @@ describe('useTaskSelection', () => {
 	describe('handleClick', () => {
 		it('toggles on ctrl and meta', () => {
 			const s = setup([1, 2])
-			expect(s.handleClick(1, click({ctrlKey: true}))).toBe(true)
-			expect(s.handleClick(2, click({metaKey: true}))).toBe(true)
+			s.handleClick(1, click({ctrlKey: true}))
+			s.handleClick(2, click({metaKey: true}))
 			expect(s.selectedIds.value).toEqual([1, 2])
 			s.handleClick(1, click({ctrlKey: true}))
 			expect(s.selectedIds.value).toEqual([2])

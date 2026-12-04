@@ -9,7 +9,8 @@
 			tabindex="-1"
 			:data-is-overdue="isOverdue || undefined"
 			:data-selected="isSelected ? 'true' : undefined"
-			@mousedown="selection?.preventShiftTextSelection"
+			@mousedown.capture="selection?.preventShiftTextSelection"
+			@click.capture="handleSelectionClick"
 			@click="openTaskDetail"
 			@keyup.enter="openTaskDetail"
 		>
@@ -389,16 +390,14 @@ function hasTextSelected() {
 
 const isSelected = computed(() => task.value.id !== undefined && (props.selection?.isSelected(task.value.id) ?? false))
 
+function handleSelectionClick(event: MouseEvent) {
+	if (task.value.id !== undefined) {
+		props.selection?.handleClick(task.value.id, event)
+	}
+}
+
 function openTaskDetail(event: MouseEvent | KeyboardEvent) {
 	if (isInteractiveTarget(event)) {
-		return
-	}
-
-	if (
-		event instanceof MouseEvent
-		&& task.value.id !== undefined
-		&& props.selection?.handleClick(task.value.id, event)
-	) {
 		return
 	}
 

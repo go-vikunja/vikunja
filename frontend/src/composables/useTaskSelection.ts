@@ -6,8 +6,6 @@ import {
 	type Ref,
 } from 'vue'
 
-import {isInteractiveTarget} from '@/helpers/shortcut'
-
 export function useTaskSelection(orderedIds: Ref<number[]>) {
 	const selection = shallowRef(new Set<number>())
 	const anchor = ref<number | null>(null)
@@ -59,7 +57,7 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 	}
 
 	function preventShiftTextSelection(event: MouseEvent) {
-		if (orderedIds.value.length > 0 && event.shiftKey && !isInteractiveTarget(event)) {
+		if (orderedIds.value.length > 0 && event.shiftKey) {
 			event.preventDefault()
 			// preventDefault also blocks the focus move to the clicked row.
 			const row = event.currentTarget as HTMLElement
@@ -67,19 +65,21 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		}
 	}
 
-	function handleClick(id: number, event: MouseEvent): boolean {
-		if (!orderedIds.value.includes(id) || isInteractiveTarget(event)) {
-			return false
+	// Bind in the capture phase so a handled click never reaches the row's links and buttons.
+	function handleClick(id: number, event: MouseEvent) {
+		if (!orderedIds.value.includes(id)) {
+			return
 		}
 		if (event.shiftKey) {
 			selectRange(id)
-			return true
-		}
-		if (event.ctrlKey || event.metaKey) {
+		} else if (event.ctrlKey || event.metaKey) {
 			toggle(id)
-			return true
+		} else {
+			return
 		}
-		return false
+		event.preventDefault()
+		// Immediate: a click on the row itself would still reach the row's own bubble listener.
+		event.stopImmediatePropagation()
 	}
 
 	// Sync so a stale id is never observable between the change and the flush.

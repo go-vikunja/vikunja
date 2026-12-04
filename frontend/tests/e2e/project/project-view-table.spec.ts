@@ -167,7 +167,7 @@ test.describe('Project View Table', () => {
 			permission: 0,
 		})
 		await createDefaultViews(2)
-		await TaskFactory.create(1, {
+		const [task] = await TaskFactory.create(1, {
 			project_id: 2,
 		})
 		await page.goto('/projects/2/3')
@@ -179,5 +179,12 @@ test.describe('Project View Table', () => {
 		await row.click({modifiers: ['ControlOrMeta'], position: {x: 2, y: 2}})
 		await expect(row).not.toHaveAttribute('aria-selected')
 		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
+
+		const [newTab] = await Promise.all([
+			page.context().waitForEvent('page'),
+			row.getByRole('link', {name: task.title, exact: true}).click({modifiers: ['ControlOrMeta']}),
+		])
+		await expect(newTab).toHaveURL(new RegExp(`/tasks/${task.id}$`))
+		await expect(page).toHaveURL(/\/projects\/2\/3$/)
 	})
 })
