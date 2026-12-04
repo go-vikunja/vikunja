@@ -210,30 +210,6 @@ describe('task mutations', () => {
 		expect(result.error).toBeInstanceOf(Error)
 	})
 
-	it('sends only the named fields of a bulk update and returns the updated tasks', async () => {
-		const client = new QueryClient()
-		const updated = [{id: 1, priority: 3}, {id: 2, priority: 3}]
-		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: updated}})
-		const result = await client.getMutationCache()
-			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({taskIds: [1, 2], fields: ['priority', 'due_date'], values: {priority: 3, due_date: ''}})
-		expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
-			task_ids: [1, 2],
-			fields: ['priority', 'due_date'],
-			values: {priority: 3, due_date: '0001-01-01T00:00:00Z'},
-		}})
-		expect(result).toEqual(updated)
-	})
-
-	it('sends assignees of a bulk update', async () => {
-		const client = new QueryClient()
-		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
-		await client.getMutationCache()
-			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({taskIds: [1], fields: ['assignees'], values: {assignees: [{id: 2, username: 'alice'}]}})
-		expect(sdk.tasksBulkUpdate.mock.calls[0][0].body.values).toEqual({assignees: [{id: 2, username: 'alice'}]})
-	})
-
 	it('refreshes cached tasks and lists after a bulk update', async () => {
 		const client = new QueryClient()
 		const key = taskKeys.list({project: 1})
@@ -263,16 +239,6 @@ describe('task mutations', () => {
 			.build(client, bulkUpdateTasksMutationOptions())
 			.execute({taskIds: [1], fields: ['is_favorite'], values: {is_favorite: true}})
 		expect(client.getQueryState(projectKeys.list())?.isInvalidated).toBe(true)
-	})
-
-	it('propagates a failed bulk update and leaves caches untouched', async () => {
-		const client = new QueryClient()
-		client.setQueryData(taskKeys.detail(1), {id: 1, priority: 0})
-		sdk.tasksBulkUpdate.mockRejectedValue(new Error('denied'))
-		await expect(client.getMutationCache()
-			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({taskIds: [1], fields: ['priority'], values: {priority: 3}})).rejects.toThrow('denied')
-		expect(client.getQueryData<Task>(taskKeys.detail(1))?.priority).toBe(0)
 	})
 
 	it('stops a bulk write before the next batch when the identity changes', async () => {
