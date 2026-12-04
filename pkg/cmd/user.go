@@ -107,6 +107,9 @@ func setUserAdmin(s *xorm.Session, identifier string, value bool) error {
 	if err != nil && !user.IsErrUserStatusError(err) {
 		return err
 	}
+	if value && u.IsGuest {
+		return user.ErrGuestCannotBeAdmin{UserID: u.ID}
+	}
 	if !value {
 		if err := user.GuardLastAdmin(s, u); err != nil {
 			return err
