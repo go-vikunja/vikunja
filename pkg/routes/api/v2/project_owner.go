@@ -29,7 +29,7 @@ import (
 )
 
 type projectOwnerTransferBody struct {
-	OwnerID int64 `json:"owner_id" minimum:"1" doc:"The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project."`
+	OwnerID int64 `json:"owner_id" required:"true" minimum:"1" doc:"The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project."`
 }
 
 func RegisterProjectOwnerRoutes(api huma.API) {

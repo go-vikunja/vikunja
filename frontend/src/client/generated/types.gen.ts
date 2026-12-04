@@ -1895,7 +1895,7 @@ export type ProjectOwnerTransferBody = {
     /**
      * The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project.
      */
-    owner_id?: number;
+    owner_id: number;
 };
 
 export type ProjectReadBody = {
@@ -5116,7 +5116,7 @@ export type ProjectOwnerTransferBodyWritable = {
     /**
      * The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project.
      */
-    owner_id?: number;
+    owner_id: number;
 };
 
 export type ProjectReadBodyWritable = {
