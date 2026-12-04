@@ -3,7 +3,7 @@
 		ref="stack"
 		class="bottom-banners"
 	>
-		<!-- Teleport target for BulkEditBar; first, so it sits above the persistent banners. -->
+		<!-- First, so it sits above the persistent banners. -->
 		<div
 			id="bottom-banners-actions"
 			class="bottom-banners__actions"

@@ -357,7 +357,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 	gap: .5rem;
 }
 
-// One scrollable row keeps the bar short on narrow screens; the popups live in the top layer.
+// The popups live in the top layer, so overflow-x does not clip them.
 .bulk-edit-bar__actions {
 	display: flex;
 	align-items: center;
