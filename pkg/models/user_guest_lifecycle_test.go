@@ -251,6 +251,19 @@ func TestSetUserStatusAsAdmin_Guests(t *testing.T) {
 	})
 }
 
+func TestChangeUserStatus_Guests(t *testing.T) {
+	t.Run("re-enabling an unbound guest is refused", func(t *testing.T) {
+		s, _ := guestInviteEnv(t)
+		u, err := user.GetUserWithEmail(s, &user.User{ID: 28})
+		require.True(t, user.IsErrAccountDisabled(err))
+
+		err = ChangeUserStatus(s, nil, u, user.StatusActive)
+		require.Error(t, err)
+		assert.True(t, IsErrGuestReenableUnbound(err))
+		assert.Equal(t, user.StatusDisabled, loadUserRow(t, s, "guest_disabled").Status)
+	})
+}
+
 func TestPromoteGuestAsAdmin(t *testing.T) {
 	t.Run("accepted bound guest", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
