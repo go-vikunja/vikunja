@@ -37,9 +37,6 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		const ids = orderedIds.value
 		const from = anchor.value === null ? -1 : ids.indexOf(anchor.value)
 		const to = ids.indexOf(id)
-		if (to === -1) {
-			return
-		}
 		if (from === -1) {
 			selection.value = new Set(selection.value).add(id)
 			anchor.value = id
