@@ -5,12 +5,9 @@
 		class="d-print-none"
 		:style="{blockSize: `${bannersOffset}px`}"
 	>
-		<Teleport
-			to="#bottom-banners-actions"
-			:disabled="!hasStack"
-		>
+		<Teleport to="#bottom-banners-actions">
 			<section
-				class="bulk-edit-bar d-print-none"
+				class="bulk-edit-bar"
 				:aria-label="$t('task.bulkEdit.label')"
 			>
 				<div class="bulk-edit-bar__selection">
@@ -278,8 +275,6 @@ const priorityTrigger = ref<ComponentPublicInstance | null>(null)
 const assigneesTrigger = ref<ComponentPublicInstance | null>(null)
 const moveTrigger = ref<ComponentPublicInstance | null>(null)
 
-// BottomBanners is not mounted in quick-add mode or unit tests.
-const hasStack = document.getElementById('bottom-banners-actions') !== null
 const {left, right} = useElementBounding(useTemplateRef('spacer'))
 const bannersOffset = useBottomBannersOffset(() => ({left: left.value, right: right.value}))
 

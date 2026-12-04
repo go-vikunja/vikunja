@@ -2,7 +2,7 @@ import {describe, it, expect, vi, beforeEach} from 'vitest'
 import {mount, flushPromises} from '@vue/test-utils'
 import {createPinia, setActivePinia} from 'pinia'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
-import {defineComponent, h} from 'vue'
+import {defineComponent, h, nextTick} from 'vue'
 
 const sdk = vi.hoisted(() => ({
 	tasksBulkUpdate: vi.fn(),
@@ -47,9 +47,10 @@ function mountBar(taskIds = [1, 2]) {
 	})
 }
 
-async function openPopup(wrapper: ReturnType<typeof mountBar>, label: string) {
-	const trigger = wrapper.findAll('button').find(button => button.text() === label)
-	await trigger!.trigger('click')
+async function openPopup(label: string) {
+	const trigger = [...document.querySelectorAll('button')].find(button => button.textContent?.trim() === label)
+	trigger!.click()
+	await nextTick()
 }
 
 function sentBody() {
@@ -61,13 +62,13 @@ describe('BulkEditBar', () => {
 		setActivePinia(createPinia())
 		sdk.tasksBulkUpdate.mockReset()
 		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
-		document.body.innerHTML = ''
+		document.body.innerHTML = '<div id="bottom-banners-actions"></div>'
 	})
 
 	it('clears due dates when the picker is confirmed without a date', async () => {
 		const wrapper = mountBar()
 
-		await openPopup(wrapper, 'task.detail.properties.dueDate')
+		await openPopup('task.detail.properties.dueDate')
 		wrapper.getComponent({name: 'DatepickerPanel'}).vm.$emit('confirm')
 		await flushPromises()
 
@@ -82,7 +83,7 @@ describe('BulkEditBar', () => {
 		const wrapper = mountBar()
 		const date = new Date('2026-12-24T12:00:00Z')
 
-		await openPopup(wrapper, 'task.detail.properties.dueDate')
+		await openPopup('task.detail.properties.dueDate')
 		const panel = wrapper.getComponent({name: 'DatepickerPanel'})
 		panel.vm.$emit('update:modelValue', date)
 		await flushPromises()
@@ -96,10 +97,10 @@ describe('BulkEditBar', () => {
 		const wrapper = mountBar()
 		const user = {id: 9, username: 'jane'}
 
-		await openPopup(wrapper, 'task.bulkEdit.replaceAssignees')
+		await openPopup('task.bulkEdit.replaceAssignees')
 		wrapper.getComponent({name: 'EditAssignees'}).vm.$emit('update:modelValue', [user])
 		await flushPromises()
-		await wrapper.get('form').trigger('submit')
+		document.querySelector('form')!.requestSubmit()
 		await flushPromises()
 
 		expect(sentBody()).toEqual({
@@ -113,7 +114,7 @@ describe('BulkEditBar', () => {
 		sdk.tasksBulkUpdate.mockRejectedValue({status: 403, detail: 'Forbidden'})
 		const wrapper = mountBar()
 
-		await openPopup(wrapper, 'task.detail.actions.moveProject')
+		await openPopup('task.detail.actions.moveProject')
 		wrapper.getComponent({name: 'ProjectSearch'}).vm.$emit('update:modelValue', {id: 5, title: 'Elsewhere'})
 		await flushPromises()
 
@@ -123,7 +124,7 @@ describe('BulkEditBar', () => {
 	it('keeps the selection on Escape while a popup is open', async () => {
 		const wrapper = mountBar()
 
-		await openPopup(wrapper, 'task.attributes.priority')
+		await openPopup('task.attributes.priority')
 		document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
 		expect(wrapper.emitted('clear')).toBeUndefined()
 	})
