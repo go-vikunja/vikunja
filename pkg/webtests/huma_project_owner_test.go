@@ -19,6 +19,7 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -33,32 +34,23 @@ import (
 // Project 3 is owned by user 3 and shared directly (read) with users 1 and 2.
 func TestProjectTransferOwnerV2(t *testing.T) {
 	owner := &user.User{ID: 3, Username: "user3", Issuer: "local"}
-	put := func(t *testing.T, path, body string, u *user.User) (int, string) {
+	put := func(t *testing.T, path, body string, u *user.User) *httptest.ResponseRecorder {
 		t.Helper()
 		e, err := setupTestEnv()
 		require.NoError(t, err)
-		rec := humaRequest(t, e, http.MethodPut, path, body, humaTokenFor(t, u), "")
-		return rec.Code, rec.Body.String()
-	}
-	errorCode := func(t *testing.T, body string) int {
-		t.Helper()
-		var resp struct {
-			Code int `json:"code"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(body), &resp))
-		return resp.Code
+		return humaRequest(t, e, http.MethodPut, path, body, humaTokenFor(t, u), "")
 	}
 
 	t.Run("owner transfers to a direct share", func(t *testing.T) {
-		code, body := put(t, "/api/v2/projects/3/owner", `{"owner_id":2}`, owner)
-		require.Equal(t, http.StatusOK, code, body)
+		rec := put(t, "/api/v2/projects/3/owner", `{"owner_id":2}`, owner)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 		var resp struct {
 			Owner struct {
 				ID int64 `json:"id"`
 			} `json:"owner"`
 		}
-		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		assert.Equal(t, int64(2), resp.Owner.ID)
 
 		s := db.NewSession()
@@ -75,8 +67,8 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 
 	t.Run("project admin who is not the owner gets 403", func(t *testing.T) {
 		// user 13 holds an admin share on project 29
-		code, _ := put(t, "/api/v2/projects/29/owner", `{"owner_id":12}`, &user.User{ID: 13, Username: "user13", Issuer: "local"})
-		assert.Equal(t, http.StatusForbidden, code)
+		rec := put(t, "/api/v2/projects/29/owner", `{"owner_id":12}`, &user.User{ID: 13, Username: "user13", Issuer: "local"})
+		assert.Equal(t, http.StatusForbidden, rec.Code)
 	})
 
 	t.Run("link share gets 403", func(t *testing.T) {
@@ -92,19 +84,19 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 	})
 
 	t.Run("nonexistent project gets 404", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/99999/owner", `{"owner_id":2}`, owner)
-		assert.Equal(t, http.StatusNotFound, code)
+		rec := put(t, "/api/v2/projects/99999/owner", `{"owner_id":2}`, owner)
+		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 
 	t.Run("owner_id below 1 gets 422", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/3/owner", `{"owner_id":0}`, owner)
-		assert.Equal(t, http.StatusUnprocessableEntity, code)
+		rec := put(t, "/api/v2/projects/3/owner", `{"owner_id":0}`, owner)
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	})
 
 	t.Run("target without a direct share gets 412 with code 3022", func(t *testing.T) {
-		code, body := put(t, "/api/v2/projects/3/owner", `{"owner_id":6}`, owner)
-		assert.Equal(t, http.StatusPreconditionFailed, code, body)
-		assert.Equal(t, models.ErrCodeOwnerTransferTargetNotShared, errorCode(t, body))
+		rec := put(t, "/api/v2/projects/3/owner", `{"owner_id":6}`, owner)
+		assert.Equal(t, http.StatusPreconditionFailed, rec.Code, rec.Body.String())
+		assert.Equal(t, models.ErrCodeOwnerTransferTargetNotShared, problemCode(t, rec))
 	})
 
 	t.Run("default project gets 412 with code 3023", func(t *testing.T) {
@@ -119,6 +111,6 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 
 		rec := humaRequest(t, e, http.MethodPut, "/api/v2/projects/4/owner", `{"owner_id":2}`, humaTokenFor(t, owner), "")
 		assert.Equal(t, http.StatusPreconditionFailed, rec.Code, rec.Body.String())
-		assert.Equal(t, models.ErrCodeCannotTransferDefaultProject, errorCode(t, rec.Body.String()))
+		assert.Equal(t, models.ErrCodeCannotTransferDefaultProject, problemCode(t, rec))
 	})
 }
