@@ -2,17 +2,16 @@ import {
 	computed,
 	ref,
 	shallowRef,
-	toValue,
 	watch,
-	type MaybeRefOrGetter,
+	type Ref,
 } from 'vue'
 
-export function useTaskSelection(orderedIds: MaybeRefOrGetter<number[]>) {
+export function useTaskSelection(orderedIds: Ref<number[]>) {
 	const selection = shallowRef(new Set<number>())
 	const anchor = ref<number | null>(null)
 	const selectionMode = ref(false)
 
-	const selectedIds = computed(() => toValue(orderedIds).filter(id => selection.value.has(id)))
+	const selectedIds = computed(() => [...selection.value])
 	const count = computed(() => selectedIds.value.length)
 	const hasSelection = computed(() => count.value > 0)
 
@@ -30,7 +29,7 @@ export function useTaskSelection(orderedIds: MaybeRefOrGetter<number[]>) {
 	}
 
 	function selectRange(id: number) {
-		const ids = toValue(orderedIds)
+		const ids = orderedIds.value
 		const from = anchor.value === null ? -1 : ids.indexOf(anchor.value)
 		const to = ids.indexOf(id)
 		if (to === -1) {
@@ -49,7 +48,7 @@ export function useTaskSelection(orderedIds: MaybeRefOrGetter<number[]>) {
 	}
 
 	function selectAll() {
-		selection.value = new Set(toValue(orderedIds))
+		selection.value = new Set(orderedIds.value)
 	}
 
 	function clear() {
@@ -70,11 +69,8 @@ export function useTaskSelection(orderedIds: MaybeRefOrGetter<number[]>) {
 	}
 
 	// Sync so a stale id is never observable between the change and the flush.
-	watch(() => toValue(orderedIds), ids => {
+	watch(orderedIds, ids => {
 		const present = new Set(ids)
-		if (anchor.value !== null && !present.has(anchor.value)) {
-			anchor.value = null
-		}
 		if ([...selection.value].some(id => !present.has(id))) {
 			selection.value = new Set([...selection.value].filter(id => present.has(id)))
 		}

@@ -1,4 +1,5 @@
 import {describe, it, expect, vi, beforeEach} from 'vitest'
+import {ref} from 'vue'
 import {mount, shallowMount, flushPromises} from '@vue/test-utils'
 import {createPinia, setActivePinia} from 'pinia'
 import {createRouter, createMemoryHistory} from 'vue-router'
@@ -119,7 +120,7 @@ describe('SingleTaskInProject', () => {
 		}
 
 		it('toggles the selection on ctrl-click instead of opening the task', async () => {
-			const selection = useTaskSelection([7])
+			const selection = useTaskSelection(ref([7]))
 			const {wrapper, router} = await mountSelectable(selection)
 
 			await wrapper.get('.task').trigger('click', {ctrlKey: true})
@@ -131,7 +132,7 @@ describe('SingleTaskInProject', () => {
 		})
 
 		it('opens the task on a plain click', async () => {
-			const selection = useTaskSelection([7])
+			const selection = useTaskSelection(ref([7]))
 			const {wrapper, router} = await mountSelectable(selection)
 
 			await wrapper.get('.task').trigger('click')
@@ -142,7 +143,7 @@ describe('SingleTaskInProject', () => {
 		})
 
 		it('leaves a ctrl-click on the title link to the link', async () => {
-			const selection = useTaskSelection([7])
+			const selection = useTaskSelection(ref([7]))
 			const {wrapper} = await mountSelectable(selection)
 
 			await wrapper.get('a.task-link').trigger('click', {ctrlKey: true})

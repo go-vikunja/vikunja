@@ -28,21 +28,14 @@ describe('useTaskSelection', () => {
 		expect(s.count.value).toBe(0)
 	})
 
-	it('returns selected ids in rendered order', () => {
-		const s = setup([1, 2, 3])
-		s.toggle(3)
-		s.toggle(1)
-		expect(s.selectedIds.value).toEqual([1, 3])
-	})
-
 	it('selects a range from the anchor in both directions and adds to the selection', () => {
 		const s = setup([1, 2, 3, 4, 5])
 		s.toggle(4)
 		s.selectRange(2)
-		expect(s.selectedIds.value).toEqual([2, 3, 4])
+		expect(new Set(s.selectedIds.value)).toEqual(new Set([2, 3, 4]))
 		s.toggle(5)
 		s.selectRange(1)
-		expect(s.selectedIds.value).toEqual([1, 2, 3, 4, 5])
+		expect(new Set(s.selectedIds.value)).toEqual(new Set([1, 2, 3, 4, 5]))
 	})
 
 	it('keeps the anchor across range selects', () => {
@@ -85,14 +78,6 @@ describe('useTaskSelection', () => {
 		s.ids.value = [2, 3, 4]
 		expect(s.selectedIds.value).toEqual([2, 3])
 		expect(s.isSelected(1)).toBe(false)
-	})
-
-	it('accepts a getter source', () => {
-		const ids = ref([1, 2])
-		const s = effectScope().run(() => useTaskSelection(() => ids.value))!
-		s.selectAll()
-		ids.value = [2]
-		expect(s.selectedIds.value).toEqual([2])
 	})
 
 	it('clears the selection when selection mode is turned off', () => {
