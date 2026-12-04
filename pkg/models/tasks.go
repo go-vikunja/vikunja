@@ -813,7 +813,7 @@ func addBucketsToTasks(s *xorm.Session, a web.Auth, taskIDs []int64, taskMap map
 // This function takes a map with pointers and returns a slice with pointers to tasks
 // It adds more stuff like assignees/labels/etc to a bunch of tasks
 //
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, view *ProjectView, expand []TaskCollectionExpandable) (err error) {
 
 	// No need to iterate over users and stuff if the project doesn't have tasks
@@ -1434,7 +1434,7 @@ func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) er
 	return t.updateSingleTaskInViews(s, a, fields, tasks[t.ID], views)
 }
 
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView) (err error) {
 
 	if t.ProjectID == 0 {

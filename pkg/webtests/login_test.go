@@ -88,7 +88,7 @@ func TestLogin(t *testing.T) {
 
 func TestLoginTOTPLockout(t *testing.T) {
 	// user10 fixture: TOTP secret JBSWY3DPEHPK3PXP, password 12345678.
-	const totpSecret = "JBSWY3DPEHPK3PXP" //nolint:gosec
+	const totpSecret = "JBSWY3DPEHPK3PXP" //nolint:gosec // fixture secret, not a real credential
 
 	// Share one env across requests: setupTestEnv re-inits keyvalue on each
 	// call, so using newTestRequest would reset the attempt counter every
