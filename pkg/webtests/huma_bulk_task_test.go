@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -187,4 +188,121 @@ func TestBulkTaskV2(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("selector", func(t *testing.T) {
+		put := func(t *testing.T, body string) (*httptest.ResponseRecorder, bulkResponse) {
+			t.Helper()
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body, humaTokenFor(t, &testuser1), "")
+			var res bulkResponse
+			if rec.Code == http.StatusOK {
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+			}
+			return rec, res
+		}
+
+		t.Run("updates what the list endpoint returns for the same filter and search", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			token := humaTokenFor(t, &testuser1)
+
+			list := humaRequest(t, e, http.MethodGet, "/api/v2/projects/1/views/1/tasks?filter=done%3Dfalse&q=task&per_page=100", "", token, "")
+			require.Equal(t, http.StatusOK, list.Code, "body: %s", list.Body.String())
+			var listed struct {
+				Items []struct {
+					ID int64 `json:"id"`
+				} `json:"items"`
+			}
+			require.NoError(t, json.Unmarshal(list.Body.Bytes(), &listed))
+			want := []int64{}
+			for _, it := range listed.Items {
+				want = append(want, it.ID)
+			}
+			require.Greater(t, len(want), 1)
+
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"selector":{"project_id":1,"project_view_id":1,"filter":"done=false","s":"task"},"fields":["title"],"values":{"title":"bulkupdated"}}`, token, "")
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+			var res bulkResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+			got := []int64{}
+			for _, tk := range res.Tasks {
+				got = append(got, tk.ID)
+			}
+			assert.ElementsMatch(t, want, got)
+			for _, id := range want {
+				db.AssertExists(t, "tasks", map[string]interface{}{"id": id, "title": "bulkupdated"}, false)
+			}
+			db.AssertMissing(t, "tasks", map[string]interface{}{"id": 2, "title": "bulkupdated"})
+		})
+
+		t.Run("task_ids together with a selector is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"task_ids":[1],"selector":{"project_id":1,"project_view_id":1},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeBulkTaskSelectionConflict))
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("selector matching nothing is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":1,"filter":"id = 99999"},"fields":["title"],"values":{"title":"bulkupdated"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeBulkTasksNeedAtLeastOne))
+		})
+
+		t.Run("missing project or view id is rejected", func(t *testing.T) {
+			// Absent ids fail schema validation (422); explicit zeros reach the model (400).
+			for name, tc := range map[string]struct {
+				selector string
+				status   int
+			}{
+				"no project": {`{"project_view_id":1}`, http.StatusUnprocessableEntity},
+				"no view":    {`{"project_id":1}`, http.StatusUnprocessableEntity},
+				"zero ids":   {`{"project_id":0,"project_view_id":0}`, http.StatusBadRequest},
+			} {
+				t.Run(name, func(t *testing.T) {
+					rec, _ := put(t, `{"selector":`+tc.selector+`,"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+					require.Equal(t, tc.status, rec.Code, "body: %s", rec.Body.String())
+					db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+				})
+			}
+		})
+
+		t.Run("saved filter project is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":-2,"project_view_id":1},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeInvalidData))
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("forbidden without read access on the selector's project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":2,"project_view_id":5},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("forbidden with read-only access on the selector's project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":3,"project_view_id":9},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("move is forbidden without write on the target project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":1,"filter":"id = 1"},"fields":["project_id"],"values":{"project_id":3}}`)
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 1}, false)
+		})
+
+		t.Run("move succeeds with write on the target project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":1,"filter":"id = 1"},"fields":["project_id"],"values":{"project_id":10}}`)
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 10}, false)
+		})
+	})
+}
+
+type bulkResponse struct {
+	Tasks []struct {
+		ID int64 `json:"id"`
+	} `json:"tasks"`
 }
