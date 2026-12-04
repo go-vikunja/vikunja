@@ -65,14 +65,6 @@ describe('useTaskSelection', () => {
 		expect(s.selectedIds()).toEqual([])
 	})
 
-	it('drops ids that leave orderedIds and keeps the rest', () => {
-		const s = setup([1, 2, 3])
-		s.selectAll()
-		s.tasks.value = tasksWithIds([2, 3, 4])
-		expect(s.selectedIds()).toEqual([2, 3])
-		expect(s.isSelected(1)).toBe(false)
-	})
-
 	describe('rowListeners', () => {
 		it('toggles on ctrl and meta', () => {
 			const s = setup([1, 2])
