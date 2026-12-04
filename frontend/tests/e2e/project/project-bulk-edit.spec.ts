@@ -309,6 +309,26 @@ test.describe('Bulk edit', () => {
 		await expect(bar).toHaveCount(0)
 	})
 
+	test('Table: bulk favorite shows the Favorites project in the sidebar', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		const favorites = page.locator('.menu-container').getByRole('link', {name: 'Favorites', exact: true})
+		await expect(favorites).toHaveCount(0)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		const bulk = waitForBulk(page)
+		await bar.getByRole('button', {name: 'Add to favorites'}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		await favorites.click()
+		await expect(page.locator('.tasks .single-task')).toHaveCount(2)
+		await expect(listRow(page, TITLES[0])).toBeVisible()
+		await expect(listRow(page, TITLES[2])).toBeVisible()
+	})
+
 	test('Table: x and space toggle the focused row', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/3')
