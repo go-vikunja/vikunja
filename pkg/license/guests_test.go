@@ -86,10 +86,40 @@ func TestGuestSlotAvailable(t *testing.T) {
 		resp Response
 		want bool
 	}{
-		{"unlimited", Response{Valid: true, Features: []Feature{FeatureGuests}}, true},
-		{"cap leaves a slot", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(3))}, true},
-		{"cap reached", Response{Valid: true, Features: []Feature{FeatureGuests}, MaxGuests: new(int64(2))}, false},
-		{"feature missing", Response{Valid: true, Features: []Feature{FeatureAdminPanel}}, false},
+		{
+			name: "unlimited",
+			resp: Response{
+				Valid:    true,
+				Features: []Feature{FeatureGuests},
+			},
+			want: true,
+		},
+		{
+			name: "cap leaves a slot",
+			resp: Response{
+				Valid:     true,
+				Features:  []Feature{FeatureGuests},
+				MaxGuests: new(int64(3)),
+			},
+			want: true,
+		},
+		{
+			name: "cap reached",
+			resp: Response{
+				Valid:     true,
+				Features:  []Feature{FeatureGuests},
+				MaxGuests: new(int64(2)),
+			},
+			want: false,
+		},
+		{
+			name: "feature missing",
+			resp: Response{
+				Valid:    true,
+				Features: []Feature{FeatureAdminPanel},
+			},
+			want: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
