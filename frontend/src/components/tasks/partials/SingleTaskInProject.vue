@@ -14,6 +14,10 @@
 			@keyup.enter="openTaskDetail"
 		>
 			<span
+				v-if="isSelected"
+				class="is-sr-only"
+			>{{ $t('task.bulkEdit.rowSelected') }}</span>
+			<span
 				v-tooltip="!canMarkAsDone ? $t('task.readOnlyCheckbox') : ''"
 				class="is-inline-flex is-align-items-center"
 			>

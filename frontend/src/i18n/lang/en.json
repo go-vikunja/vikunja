@@ -1182,7 +1182,8 @@
       "setPriority": "Set priority",
       "replaceAssignees": "Replace assignees",
       "replaceAssigneesHint": "The selected tasks get exactly these assignees. Anyone currently assigned but not listed here is removed.",
-      "success": "{count} task updated. | {count} tasks updated."
+      "success": "{count} task updated. | {count} tasks updated.",
+      "rowSelected": "Selected"
     },
     "new": "Create a task",
     "createSuccess": "The task was successfully created.",
