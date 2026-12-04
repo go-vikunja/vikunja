@@ -29,8 +29,14 @@ func TestTransferProjectOwnership_Notification(t *testing.T) {
 	events.Fake()
 
 	events.TestListener(t, &ProjectOwnerTransferredEvent{
-		Project:    &Project{ID: transferProjectID, Title: "Test3"},
-		Doer:       &user.User{ID: 3, Username: "user3"},
+		Project: &Project{
+			ID:    transferProjectID,
+			Title: "Test3",
+		},
+		Doer: &user.User{
+			ID:       3,
+			Username: "user3",
+		},
 		OldOwnerID: 3,
 		NewOwnerID: 2,
 	}, &SendProjectOwnerTransferredNotification{})
