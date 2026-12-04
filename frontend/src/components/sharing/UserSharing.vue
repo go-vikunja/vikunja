@@ -56,7 +56,10 @@
 		</template>
 		<template #text>
 			<p v-if="transferTarget">
-				{{ $t('project.share.transferOwner.text', {user: getDisplayName(transferTarget), project: projectTitle}) }}
+				{{ $t('project.share.transferOwner.text', {
+					user: getDisplayName(transferTarget),
+					project: projectTitle,
+				}) }}
 			</p>
 		</template>
 		<template #actions>

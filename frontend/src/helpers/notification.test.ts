@@ -119,7 +119,9 @@ describe('notificationRoute', () => {
 			name: 'project.index',
 			params: {projectId: 4},
 		})
-		expect(notificationRoute(notification(NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED, {project: PROJECT}))).toEqual({
+		expect(notificationRoute(
+			notification(NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED, {project: PROJECT}),
+		)).toEqual({
 			name: 'project.index',
 			params: {projectId: 4},
 		})
