@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue'
+import {computed, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useQuery, useMutation} from '@tanstack/vue-query'
@@ -21,7 +21,7 @@ const props = defineProps<{projectId:number,viewId:number,isLoadingProject?:bool
 const {t, locale} = useI18n({useScope: 'global'})
 const router = useRouter()
 const calendar = ref<InstanceType<typeof FullCalendar>>()
-const tasks = ref<TaskResponse[]>([]), error = ref('')
+const saveError = ref('')
 const createOpen = ref(false), createDay = ref(localDay(new Date()))
 
 const createDueDate = computed(()=>{
@@ -32,7 +32,7 @@ function openCreate(day=localDay(new Date())) {createDay.value=day;createOpen.va
 async function tasksAdded() {createOpen.value=false;await refreshTasks()}
 const mutation = useMutation(updateTaskMutationOptions())
 const taskListQuery = useQuery(computed(()=>allTasksQuery({project:props.projectId,view:props.viewId})))
-watch(taskListQuery.data,data=>{if(data) tasks.value=data},{immediate:true})
+const error = computed(()=>saveError.value || (taskListQuery.isError.value ? t('project.calendar.loadError') : ''))
 function date(value?:string) {
 	if(!value||value.startsWith('0001-')) return null
 	const parsed=new Date(value)
@@ -47,7 +47,7 @@ function localDay(d:Date) { return `${d.getFullYear()}-${String(d.getMonth()+1).
 function shift(value:Date,days:number) { const moved=new Date(value);moved.setDate(moved.getDate()+days);return moved.toISOString() }
 // Calendar-only compact label; keep the persisted title and detail popup unchanged.
 function calendarTitle(title:string) { return title.replace(/\s*·\s*\d{1,2}\.\d{1,2}(?:\.\d{4})?\s*·\s*/g,' · ') }
-const events=computed<EventInput[]>(()=>tasks.value.flatMap(task=>{
+const events=computed<EventInput[]>(()=>(taskListQuery.data.value??[]).flatMap(task=>{
 	const {start,end}=schedule(task)
 	if(!start) return []
 	// Display dates only; keep the original instants on extendedProps.task.
@@ -63,10 +63,8 @@ const calendarTitleFormat:CalendarOptions['titleFormat']=arg=>{
 	return `${month} ${date.getFullYear()}`
 }
 async function refreshTasks() {
-	error.value=''
-	try {
-		await taskListQuery.refetch()
-	} catch { error.value=t('project.calendar.loadError') }
+	saveError.value=''
+	await taskListQuery.refetch()
 }
 async function moveEvent(info:EventDropArg|EventResizeDoneArg) {
 	const task=info.event.extendedProps.task as TaskResponse
@@ -88,7 +86,7 @@ async function moveEvent(info:EventDropArg|EventResizeDoneArg) {
 	try {
 		await mutation.mutateAsync(changes)
 	}
-	catch {info.revert();error.value=t('project.calendar.saveError')}
+	catch {info.revert();saveError.value=t('project.calendar.saveError')}
 }
 const options=computed<CalendarOptions>(()=>({
 	plugins:[dayGridPlugin,interactionPlugin],locales:calendarLocales,locale:locale.value,initialView:'dayGridMonth',firstDay:1,
