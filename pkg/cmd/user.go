@@ -407,6 +407,7 @@ var userChangeStatusCmd = &cobra.Command{
 				status = user.StatusActive
 			}
 		}
+		oldStatus := u.Status
 		if err := models.ChangeUserStatus(s, nil, u, status); err != nil {
 			_ = s.Rollback()
 			log.Fatalf("Could not change the user status: %s", err)
@@ -418,6 +419,10 @@ var userChangeStatusCmd = &cobra.Command{
 
 		events.DispatchPending(cmd.Context(), s)
 
+		if u.Status == oldStatus {
+			fmt.Printf("User status unchanged, status is \"%s\"\n", u.Status)
+			return
+		}
 		fmt.Printf("User status successfully changed, status is now \"%s\"\n", u.Status)
 	},
 }
