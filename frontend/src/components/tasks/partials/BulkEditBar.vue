@@ -318,7 +318,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 	if (event.key !== 'Escape' || event.defaultPrevented) {
 		return
 	}
-	// That Escape belongs to the open popup, dialog or field.
 	if (document.querySelector('.popup.is-open, dialog[open]')) {
 		return
 	}
