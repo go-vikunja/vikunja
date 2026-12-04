@@ -13,11 +13,11 @@
 			</FancyCheckbox>
 
 			<div
-				v-if="caps.canCreateProjects"
+				v-if="isRouteAllowed(authStore.info, 'project.create')"
 				class="action-buttons"
 			>
 				<XButton
-					v-if="caps.canUseSavedFilters"
+					v-if="isRouteAllowed(authStore.info, 'filters.create')"
 					:to="{name: 'filters.create'}"
 					icon="filter"
 				>
@@ -52,11 +52,12 @@ import {useStorage} from '@vueuse/core'
 
 import {useProjects} from '@/composables/useProjects'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
-import {useCapabilities} from '@/composables/useCapabilities'
+import {useAuthStore} from '@/stores/auth'
+import {isRouteAllowed} from '@/helpers/capabilities'
 
 const {t} = useI18n()
 const projectList = useProjects()
-const caps = useCapabilities()
+const authStore = useAuthStore()
 
 useTitle(() => t('project.title'))
 const showArchived = useStorage('showArchived', false)

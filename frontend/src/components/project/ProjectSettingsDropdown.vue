@@ -52,42 +52,42 @@
 		</template>
 		<template v-else>
 			<DropdownItem
-				v-if="caps.canEditProjects"
+				v-if="isRouteAllowed(authStore.info, 'project.settings.edit')"
 				:to="{ name: 'project.settings.edit', params: { projectId: project.id } }"
 				icon="pen"
 			>
 				{{ $t('menu.edit') }}
 			</DropdownItem>
 			<DropdownItem
-				v-if="caps.canEditProjects"
+				v-if="isRouteAllowed(authStore.info, 'project.settings.views')"
 				:to="{ name: 'project.settings.views', params: { projectId: project.id } }"
 				icon="eye"
 			>
 				{{ $t('menu.views') }}
 			</DropdownItem>
 			<DropdownItem
-				v-if="backgroundsEnabled && caps.canEditProjects"
+				v-if="backgroundsEnabled && isRouteAllowed(authStore.info, 'project.settings.background')"
 				:to="{ name: 'project.settings.background', params: { projectId: project.id } }"
 				icon="image"
 			>
 				{{ $t('menu.setBackground') }}
 			</DropdownItem>
 			<DropdownItem
-				v-if="caps.canShareProjects"
+				v-if="isRouteAllowed(authStore.info, 'project.settings.share')"
 				:to="{ name: 'project.settings.share', params: { projectId: project.id } }"
 				icon="share-alt"
 			>
 				{{ $t('menu.share') }}
 			</DropdownItem>
 			<DropdownItem
-				v-if="caps.canEditProjects"
+				v-if="isRouteAllowed(authStore.info, 'project.settings.duplicate')"
 				:to="{ name: 'project.settings.duplicate', params: { projectId: project.id } }"
 				icon="paste"
 			>
 				{{ $t('menu.duplicate') }}
 			</DropdownItem>
 			<DropdownItem
-				v-if="caps.canEditProjects"
+				v-if="isRouteAllowed(authStore.info, 'project.settings.archive')"
 				v-tooltip="isDefaultProject ? $t('menu.cantArchiveIsDefault') : ''"
 				:to="{ name: 'project.settings.archive', params: { projectId: project.id } }"
 				icon="archive"
@@ -104,14 +104,14 @@
 				@toggle="subscribed => subscriptionMutation.mutateAsync({projectId: project.id, subscribed})"
 			/>
 			<DropdownItem
-				v-if="caps.canUseWebhooks"
+				v-if="isRouteAllowed(authStore.info, 'project.settings.webhooks')"
 				:to="{ name: 'project.settings.webhooks', params: { projectId: project.id } }"
 				icon="bolt"
 			>
 				{{ $t('project.webhooks.title') }}
 			</DropdownItem>
 			<DropdownItem
-				v-if="caps.canCreateProjects"
+				v-if="isRouteAllowed(authStore.info, 'project.createFromParent')"
 				:to="{ name: 'project.createFromParent', params: { parentProjectId: project.id } }"
 				icon="layer-group"
 			>
@@ -119,7 +119,8 @@
 			</DropdownItem>
 			<slot name="before-delete" />
 			<DropdownItem
-				v-if="caps.canEditProjects && (forceAllActions || project.max_permission === PERMISSIONS.ADMIN)"
+				v-if="isRouteAllowed(authStore.info, 'project.settings.delete')
+					&& (forceAllActions || project.max_permission === PERMISSIONS.ADMIN)"
 				v-tooltip="isDefaultProject ? $t('menu.cantDeleteIsDefault') : ''"
 				:to="{ name: 'project.settings.delete', params: { projectId: project.id } }"
 				icon="trash-alt"
@@ -144,7 +145,7 @@ import type {Project} from '@/client/generated'
 import {isSavedFilterProject, useSetProjectSubscriptionMutation} from '@/client/queries/projects'
 import {useConfigStore} from '@/stores/config'
 import {useAuthStore} from '@/stores/auth'
-import {useCapabilities} from '@/composables/useCapabilities'
+import {isRouteAllowed} from '@/helpers/capabilities'
 import {PERMISSIONS} from '@/constants/permissions'
 
 const props = withDefaults(defineProps<{
@@ -160,6 +161,5 @@ const configStore = useConfigStore()
 const backgroundsEnabled = computed(() => configStore.enabled_background_providers?.length > 0)
 
 const authStore = useAuthStore()
-const caps = useCapabilities()
 const isDefaultProject = computed(() => props.project?.id === authStore.settings.default_project_id)
 </script>
