@@ -45,8 +45,8 @@ describe('useTaskSelection', () => {
 		const s = setup([1, 2, 3])
 		s.toggle(1)
 		s.tasks.value = tasksWithIds([2, 3, 4])
-		click(s, 4, {shiftKey: true})
-		expect(s.selectedIds()).toEqual([4])
+		click(s, 3, {shiftKey: true})
+		expect(s.selectedIds()).toEqual([3])
 	})
 
 	it('selects all and clears', () => {
