@@ -101,19 +101,23 @@
 					</XButton>
 				</template>
 				<template #content="{isOpen, close}">
-					<form
+					<Card
 						v-if="isOpen"
-						class="bulk-edit-bar__form"
-						@submit.prevent="applyPriority(close)"
+						class="bulk-edit-bar__card"
 					>
-						<PrioritySelect v-model="priority" />
-						<XButton
-							type="submit"
-							:loading="isPending"
+						<form
+							class="bulk-edit-bar__form"
+							@submit.prevent="applyPriority(close)"
 						>
-							{{ $t('task.bulkEdit.setPriority') }}
-						</XButton>
-					</form>
+							<PrioritySelect v-model="priority" />
+							<XButton
+								type="submit"
+								:loading="isPending"
+							>
+								{{ $t('task.bulkEdit.setPriority') }}
+							</XButton>
+						</form>
+					</Card>
 				</template>
 			</Popup>
 
@@ -136,25 +140,29 @@
 					</XButton>
 				</template>
 				<template #content="{isOpen, close}">
-					<form
+					<Card
 						v-if="isOpen"
-						class="bulk-edit-bar__form"
-						@submit.prevent="applyAssignees(close)"
+						class="bulk-edit-bar__card"
 					>
-						<p class="bulk-edit-bar__hint">
-							{{ $t('task.bulkEdit.replaceAssigneesHint') }}
-						</p>
-						<EditAssignees
-							v-model="assignees"
-							:project-id="projectId"
-						/>
-						<XButton
-							type="submit"
-							:loading="isPending"
+						<form
+							class="bulk-edit-bar__form"
+							@submit.prevent="applyAssignees(close)"
 						>
-							{{ $t('task.bulkEdit.replaceAssignees') }}
-						</XButton>
-					</form>
+							<p class="bulk-edit-bar__hint has-text-grey is-size-7">
+								{{ $t('task.bulkEdit.replaceAssigneesHint') }}
+							</p>
+							<EditAssignees
+								v-model="assignees"
+								:project-id="projectId"
+							/>
+							<XButton
+								type="submit"
+								:loading="isPending"
+							>
+								{{ $t('task.bulkEdit.replaceAssignees') }}
+							</XButton>
+						</form>
+					</Card>
 				</template>
 			</Popup>
 
@@ -177,15 +185,17 @@
 					</XButton>
 				</template>
 				<template #content="{isOpen, close}">
-					<div
+					<Card
 						v-if="isOpen"
-						class="bulk-edit-bar__form"
+						class="bulk-edit-bar__card"
 					>
-						<ProjectSearch
-							:filter="project => project.id !== projectId"
-							@update:modelValue="project => moveTo(project, close)"
-						/>
-					</div>
+						<div class="bulk-edit-bar__form">
+							<ProjectSearch
+								:filter="project => project.id !== projectId"
+								@update:modelValue="project => moveTo(project, close)"
+							/>
+						</div>
+					</Card>
 				</template>
 			</Popup>
 
@@ -354,20 +364,18 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 	font-variant-numeric: tabular-nums;
 }
 
+.bulk-edit-bar__card {
+	margin: 0;
+}
+
 .bulk-edit-bar__form {
 	display: flex;
 	flex-direction: column;
 	gap: .75rem;
 	min-inline-size: min(20rem, 80vw);
-	padding: 1rem;
-	border-radius: $radius;
-	background: var(--white);
-	box-shadow: var(--shadow-lg);
 }
 
 .bulk-edit-bar__hint {
 	max-inline-size: 20rem;
-	color: var(--grey-500);
-	font-size: .875rem;
 }
 </style>
