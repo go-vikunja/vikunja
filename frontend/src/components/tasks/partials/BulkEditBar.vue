@@ -164,6 +164,7 @@
 									<EditAssignees
 										v-model="assignees"
 										:project-id="projectId"
+										:inline="isMobile"
 									/>
 									<XButton
 										type="submit"
@@ -251,6 +252,7 @@ import type {ProjectResponse} from '@/client/queries/projects'
 import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
 import {isTypingTarget} from '@/helpers/shortcut'
+import {useIsMobile} from '@/composables/useIsMobile'
 import {useBottomBannersOffset} from '@/composables/useBottomBanners'
 
 const props = defineProps<{
@@ -265,6 +267,7 @@ const emit = defineEmits<{
 }>()
 
 const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
+const isMobile = useIsMobile()
 
 const dueDate = ref<Date | null>(null)
 const priority = ref<number>(PRIORITIES.UNSET)
