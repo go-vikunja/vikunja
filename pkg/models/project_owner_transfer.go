@@ -58,8 +58,8 @@ func (pt *ProjectOwnerTransfer) Update(s *xorm.Session, a web.Auth) error {
 	}
 
 	p := pt.Project
-	if err := p.CheckIsArchived(s); err != nil {
-		return err
+	if p.IsArchived {
+		return ErrProjectIsArchived{ProjectID: p.ID}
 	}
 
 	oldOwnerID := p.OwnerID
