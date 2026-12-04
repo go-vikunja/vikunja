@@ -225,10 +225,13 @@ func TestSetUserStatusAsAdmin_Guests(t *testing.T) {
 	})
 	t.Run("activating a pending guest keeps it pending", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
+		events.ClearDispatchedEvents()
 		_, err := SetUserStatusAsAdmin(s, admin, 27, user.StatusActive)
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
+		dispatchPending(s)
 		assert.Equal(t, user.StatusEmailConfirmationRequired, loadUserRow(t, s, "guest_pending").Status)
+		assert.Zero(t, events.CountDispatchedEvents((&AdminUserStatusChangedEvent{}).Name()))
 	})
 	t.Run("re-enabling a guest without password returns it to pending", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)

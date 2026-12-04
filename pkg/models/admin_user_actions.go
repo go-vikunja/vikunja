@@ -100,6 +100,9 @@ func SetUserStatusAsAdmin(s *xorm.Session, doer *user.User, id int64, status use
 	// A guest who never set a password cannot be active.
 	if target.IsGuest && target.Password == "" && status == user.StatusActive {
 		status = user.StatusEmailConfirmationRequired
+		if target.Status == status {
+			return target, nil
+		}
 	}
 
 	if err := ChangeUserStatus(s, doer, target, status); err != nil {
