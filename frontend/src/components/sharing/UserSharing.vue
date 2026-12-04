@@ -93,8 +93,8 @@ import XButton from '@/components/input/Button.vue'
 const props = defineProps<{
 	projectId: number
 	userIsAdmin: boolean
-	canTransferOwner?: boolean
-	projectTitle?: string
+	canTransferOwner: boolean
+	projectTitle: string
 }>()
 
 const authStore = useAuthStore()
