@@ -52,11 +52,6 @@ func (pt *ProjectOwnerTransfer) CanUpdate(s *xorm.Session, a web.Auth) (bool, er
 }
 
 func (pt *ProjectOwnerTransfer) Update(s *xorm.Session, a web.Auth) error {
-	doer, err := user.GetFromAuth(a)
-	if err != nil {
-		return err
-	}
-
 	p := pt.Project
 	if p.IsArchived {
 		return ErrProjectIsArchived{ProjectID: p.ID}
@@ -115,7 +110,7 @@ func (pt *ProjectOwnerTransfer) Update(s *xorm.Session, a web.Auth) error {
 
 	events.DispatchOnCommit(s, &ProjectOwnerTransferredEvent{
 		Project:    p,
-		Doer:       doer,
+		Doer:       doerFromAuth(s, a),
 		OldOwnerID: oldOwnerID,
 		NewOwnerID: pt.OwnerID,
 	})
