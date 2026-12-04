@@ -92,12 +92,6 @@ func guestInviter(s *xorm.Session, doer *user.User, projectID int64) (*user.User
 	if !inviter.IsAdmin {
 		return nil, ErrNotInstanceAdmin{}
 	}
-	if !config.AuthLocalEnabled.GetBool() {
-		return nil, ErrGuestsRequireLocalAuth{}
-	}
-	if !config.MailerEnabled.GetBool() {
-		return nil, ErrGuestsRequireMailer{}
-	}
 	return inviter, nil
 }
 

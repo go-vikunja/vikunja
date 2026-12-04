@@ -1763,8 +1763,6 @@
     "7008": "An account with this email address already exists. Share the project with that user normally instead.",
     "7009": "This guest already has access to a different project. Remove the guest there first.",
     "7010": "No guest slot is available. The license does not allow more guests.",
-    "7011": "Guests need local authentication, which is disabled on this instance.",
-    "7012": "Guests need the mailer to receive invites, but it is disabled on this instance.",
     "7014": "This guest has no project anymore and cannot be re-enabled. Invite the guest to a project again instead.",
     "7016": "Only guests who accepted their invite and still have a project can be promoted.",
     "8001": "This label already exists on that task.",

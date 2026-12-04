@@ -34,14 +34,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// setGuestInviteConfig must run before setupTestEnv: the invite routes are registered from it.
+func setGuestInviteConfig(t *testing.T, mailer bool) {
+	t.Helper()
+	oldMailer := config.MailerEnabled.GetBool()
+	oldLocalAuth := config.AuthLocalEnabled.GetBool()
+	config.MailerEnabled.Set(mailer)
+	config.AuthLocalEnabled.Set(true)
+	t.Cleanup(func() {
+		config.MailerEnabled.Set(oldMailer)
+		config.AuthLocalEnabled.Set(oldLocalAuth)
+	})
+}
+
+func infoProFeatures(t *testing.T, e *echo.Echo) []string {
+	t.Helper()
+	rec := humaRequest(t, e, http.MethodGet, "/api/v2/info", "", "", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var info struct {
+		EnabledProFeatures []string `json:"enabled_pro_features"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &info))
+	return info.EnabledProFeatures
+}
+
 // guestInviteSetup returns an instance admin (user 6, owner of project 41) and its token.
 func guestInviteSetup(t *testing.T) (*echo.Echo, string) {
 	t.Helper()
+	setGuestInviteConfig(t, true)
 	e, err := setupTestEnv()
 	require.NoError(t, err)
-	oldMailer := config.MailerEnabled.GetBool()
-	config.MailerEnabled.Set(true)
-	t.Cleanup(func() { config.MailerEnabled.Set(oldMailer) })
 	license.SetGuestsForTests(nil)
 	t.Cleanup(license.ResetForTests)
 	notifications.Fake()
@@ -62,6 +84,7 @@ func errorCode(t *testing.T, body []byte) int {
 
 func TestGuestInviteAndAccept(t *testing.T) {
 	e, adminToken := guestInviteSetup(t)
+	assert.Contains(t, infoProFeatures(t, e), "guest_users")
 
 	rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/41/guests", `{"email":"new@example.com","permission":1,"username":"client-jane"}`, adminToken, "")
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -192,6 +215,18 @@ func TestGuestInviteErrors(t *testing.T) {
 	})
 }
 
+func TestGuestInvitesWithoutMailerAreNotRegistered(t *testing.T) {
+	setGuestInviteConfig(t, false)
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	license.SetGuestsForTests(nil)
+	t.Cleanup(license.ResetForTests)
+
+	rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/41/guests", `{"email":"new@example.com"}`, humaTokenFor(t, promoteToAdmin(t, 6)), "")
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	assert.NotContains(t, infoProFeatures(t, e), "guest_users")
+}
+
 func TestGuestInviteRateLimit(t *testing.T) {
 	e, adminToken := guestInviteSetup(t)
 	const resend = "/api/v2/projects/41/guests/guest_pending/invite"
@@ -222,6 +257,7 @@ func TestGuestInviteRateLimit(t *testing.T) {
 }
 
 func TestGuestRoutesNeedTheLicenseInTheTokenUI(t *testing.T) {
+	setGuestInviteConfig(t, true)
 	_, err := setupTestEnv()
 	require.NoError(t, err)
 

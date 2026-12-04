@@ -3621,56 +3621,6 @@ func (err ErrGuestCapReached) HTTPError() web.HTTPError {
 	}
 }
 
-// ErrGuestsRequireLocalAuth represents an error in the guest invite flow.
-type ErrGuestsRequireLocalAuth struct{}
-
-// IsErrGuestsRequireLocalAuth checks if an error is ErrGuestsRequireLocalAuth.
-func IsErrGuestsRequireLocalAuth(err error) bool {
-	_, ok := err.(ErrGuestsRequireLocalAuth)
-	return ok
-}
-
-func (err ErrGuestsRequireLocalAuth) Error() string {
-	return "Guests require local authentication"
-}
-
-// ErrCodeGuestsRequireLocalAuth holds the unique world-error code of this error
-const ErrCodeGuestsRequireLocalAuth = 7011
-
-// HTTPError holds the http error description
-func (err ErrGuestsRequireLocalAuth) HTTPError() web.HTTPError {
-	return web.HTTPError{
-		HTTPCode: http.StatusPreconditionFailed,
-		Code:     ErrCodeGuestsRequireLocalAuth,
-		Message:  "Guests need local authentication, which is disabled on this instance.",
-	}
-}
-
-// ErrGuestsRequireMailer represents an error in the guest invite flow.
-type ErrGuestsRequireMailer struct{}
-
-// IsErrGuestsRequireMailer checks if an error is ErrGuestsRequireMailer.
-func IsErrGuestsRequireMailer(err error) bool {
-	_, ok := err.(ErrGuestsRequireMailer)
-	return ok
-}
-
-func (err ErrGuestsRequireMailer) Error() string {
-	return "Guests require the mailer"
-}
-
-// ErrCodeGuestsRequireMailer holds the unique world-error code of this error
-const ErrCodeGuestsRequireMailer = 7012
-
-// HTTPError holds the http error description
-func (err ErrGuestsRequireMailer) HTTPError() web.HTTPError {
-	return web.HTTPError{
-		HTTPCode: http.StatusPreconditionFailed,
-		Code:     ErrCodeGuestsRequireMailer,
-		Message:  "Guests need the mailer to receive invites, but it is disabled on this instance.",
-	}
-}
-
 // ErrGuestReenableUnbound represents an error in the guest admin actions.
 type ErrGuestReenableUnbound struct {
 	UserID int64

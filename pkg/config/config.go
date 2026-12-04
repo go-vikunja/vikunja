@@ -966,3 +966,8 @@ func GetMaxFileSizeInMBytes() uint64 {
 	}
 	return maxFileSizeInBytes
 }
+
+// Guests set a local password from a mailed invite.
+func GuestInvitesAvailable() bool {
+	return AuthLocalEnabled.GetBool() && MailerEnabled.GetBool()
+}

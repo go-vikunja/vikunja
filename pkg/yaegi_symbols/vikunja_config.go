@@ -89,6 +89,7 @@ func init() {
 		"GetLegalLinks":                              reflect.ValueOf(config.GetLegalLinks),
 		"GetMaxFileSizeInMBytes":                     reflect.ValueOf(config.GetMaxFileSizeInMBytes),
 		"GetTimeZone":                                reflect.ValueOf(config.GetTimeZone),
+		"GuestInvitesAvailable":                      reflect.ValueOf(config.GuestInvitesAvailable),
 		"HealthPassword":                             reflect.ValueOf(config.HealthPassword),
 		"HealthUsername":                             reflect.ValueOf(config.HealthUsername),
 		"InitConfig":                                 reflect.ValueOf(config.InitConfig),

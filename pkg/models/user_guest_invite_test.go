@@ -121,21 +121,6 @@ func TestInviteGuest_Who(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrGuestCannotBeProjectAdmin(err))
 	})
-	t.Run("local auth off", func(t *testing.T) {
-		s, admin := guestInviteEnv(t)
-		config.AuthLocalEnabled.Set(false)
-		t.Cleanup(func() { config.AuthLocalEnabled.Set(true) })
-		_, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com"})
-		assert.True(t, IsErrGuestsRequireLocalAuth(err))
-	})
-	t.Run("mailer off", func(t *testing.T) {
-		s, admin := guestInviteEnv(t)
-		config.MailerEnabled.Set(false)
-		_, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com"})
-		assert.True(t, IsErrGuestsRequireMailer(err))
-		_, err = ResendGuestInvite(s, admin, 41, "guest_pending")
-		assert.True(t, IsErrGuestsRequireMailer(err))
-	})
 }
 
 func TestInviteGuest_Outcomes(t *testing.T) {

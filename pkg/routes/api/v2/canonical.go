@@ -31,6 +31,7 @@ func NewCanonicalAPI() (huma.API, error) {
 	config.InitDefaultConfig()
 	config.AuthLocalEnabled.Set(true)
 	config.AuthOpenIDEnabled.Set(true)
+	config.MailerEnabled.Set(true)
 	config.ServiceEnableRegistration.Set(true)
 	config.ServiceEnableLinkSharing.Set(true)
 	config.ServiceEnableTotp.Set(true)
