@@ -73,14 +73,17 @@ test.describe('Bulk edit', () => {
 		await page.goto('/projects/1/3')
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
 
-		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
-		await tableRow(page, TITLES[2]).click({modifiers: ['Shift'], position: edge})
+		await tableRow(page, TITLES[0]).getByRole('link', {name: TITLES[0]}).click({modifiers: ['ControlOrMeta']})
+		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'true')
+		await tableRow(page, TITLES[2]).getByRole('link', {name: TITLES[2]}).click({modifiers: ['Shift']})
 
 		for (const title of TITLES.slice(0, 3)) {
 			await expect(tableRow(page, title)).toHaveAttribute('aria-selected', 'true')
 		}
 		await expect(tableRow(page, TITLES[3])).toHaveAttribute('aria-selected', 'false')
 		await expect(page.getByRole('status').filter({hasText: 'selected'})).toHaveText('3 tasks selected')
+		await expect(page).toHaveURL(/\/projects\/1\/3$/)
+		expect(page.context().pages()).toHaveLength(1)
 
 		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
 		await bar.getByRole('button', {name: 'Select all on this page'}).click()
@@ -89,16 +92,23 @@ test.describe('Bulk edit', () => {
 		await expect(bar.getByRole('button', {name: 'Select all on this page'})).toHaveCount(0)
 	})
 
-	test('List: ctrl-click selects, bulk priority applies', async ({authenticatedPage: page}) => {
+	test('List: ctrl-click on the title link or the checkbox selects, bulk priority applies', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await seedTasks()
 		await page.goto('/projects/1/1')
 		await expect(page.locator('.tasks .single-task')).toHaveCount(TITLES.length)
 
-		await listRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: listEdge})
-		await listRow(page, TITLES[3]).click({modifiers: ['ControlOrMeta'], position: listEdge})
+		await listRow(page, TITLES[1]).getByRole('link', {name: TITLES[1]}).click({modifiers: ['ControlOrMeta']})
+		await listRow(page, TITLES[3]).locator('.fancy-checkbox').click({modifiers: ['ControlOrMeta']})
 		await expect(listRow(page, TITLES[1])).toHaveAttribute('data-selected', 'true')
 		await expect(listRow(page, TITLES[3])).toHaveAttribute('data-selected', 'true')
 		await expect(listRow(page, TITLES[0])).not.toHaveAttribute('data-selected', 'true')
+		await expect(page).toHaveURL(/\/projects\/1\/1$/)
+		expect(page.context().pages()).toHaveLength(1)
+		const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/4`, {
+			headers: {Authorization: `Bearer ${userToken}`},
+		})
+		expect(response.ok()).toBe(true)
+		expect((await response.json()).done).toBe(false)
 
 		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
 		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
@@ -119,44 +129,6 @@ test.describe('Bulk edit', () => {
 		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[0]).locator('.priority-label')).toHaveCount(0)
-	})
-
-	test('List: ctrl-click on the title link or the checkbox only selects', async ({authenticatedPage: page, apiContext, userToken}) => {
-		await seedTasks()
-		await page.goto('/projects/1/1')
-		await expect(page.locator('.tasks .single-task')).toHaveCount(TITLES.length)
-
-		await listRow(page, TITLES[1]).locator('.fancy-checkbox').click({modifiers: ['ControlOrMeta']})
-		await listRow(page, TITLES[0]).getByRole('link', {name: TITLES[0]}).click({modifiers: ['ControlOrMeta']})
-
-		await expect(listRow(page, TITLES[0])).toHaveAttribute('data-selected', 'true')
-		await expect(listRow(page, TITLES[1])).toHaveAttribute('data-selected', 'true')
-		await expect(page.getByRole('region', {name: 'Edit selected tasks'}).getByRole('status')).toHaveText('2 tasks selected')
-		await expect(page).toHaveURL(/\/projects\/1\/1$/)
-		expect(page.context().pages()).toHaveLength(1)
-
-		const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/2`, {
-			headers: {Authorization: `Bearer ${userToken}`},
-		})
-		expect(response.ok()).toBe(true)
-		expect((await response.json()).done).toBe(false)
-	})
-
-	test('Table: ctrl- and shift-click on title links only select', async ({authenticatedPage: page}) => {
-		await seedTasks()
-		await page.goto('/projects/1/3')
-		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
-
-		await tableRow(page, TITLES[0]).getByRole('link', {name: TITLES[0]}).click({modifiers: ['ControlOrMeta']})
-		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'true')
-		await tableRow(page, TITLES[2]).getByRole('link', {name: TITLES[2]}).click({modifiers: ['Shift']})
-
-		for (const title of TITLES.slice(0, 3)) {
-			await expect(tableRow(page, title)).toHaveAttribute('aria-selected', 'true')
-		}
-		await expect(tableRow(page, TITLES[3])).toHaveAttribute('aria-selected', 'false')
-		await expect(page).toHaveURL(/\/projects\/1\/3$/)
-		expect(page.context().pages()).toHaveLength(1)
 	})
 
 	test('Table: bulk due date sets and clears the date', async ({authenticatedPage: page, apiContext, userToken}) => {
