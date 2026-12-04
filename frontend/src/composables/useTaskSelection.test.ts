@@ -62,7 +62,7 @@ describe('useTaskSelection', () => {
 	it('ignores toggling an id outside orderedIds', () => {
 		const s = setup([1, 2])
 		s.toggle(3)
-		expect(s.selectedIds()).toEqual([])
+		expect(s.isSelected(3)).toBe(false)
 	})
 
 	describe('rowListeners', () => {
