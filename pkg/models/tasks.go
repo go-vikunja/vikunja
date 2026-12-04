@@ -1118,6 +1118,46 @@ func unwrapBulkCreateError(err error) error {
 	return err
 }
 
+// getBucketInProject loads a bucket and its view, answering ErrBucketDoesNotExist for a bucket of another project so foreign buckets aren't disclosed.
+func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *ProjectView, error) {
+	bucket, err := getBucketByID(s, bucketID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	view, err := GetProjectViewByID(s, bucket.ProjectViewID)
+	if err != nil {
+		// Deleted views leave orphaned buckets behind; reporting the missing view would disclose they exist.
+		if IsErrProjectViewDoesNotExist(err) {
+			return nil, nil, ErrBucketDoesNotExist{BucketID: bucketID}
+		}
+		return nil, nil, err
+	}
+	if view.ProjectID != projectID {
+		return nil, nil, ErrBucketDoesNotExist{BucketID: bucketID}
+	}
+	return bucket, view, nil
+}
+
+// checkBatchBucketLimit checks the limit for members all entering the bucket, none of them stored in it yet.
+// On overflow it returns the index of the first member which no longer fits, with ErrBucketLimitExceeded naming it.
+func checkBatchBucketLimit(s *xorm.Session, a web.Auth, bucket *Bucket, view *ProjectView, members []*Task) (overflowing int, err error) {
+	if len(members) == 0 {
+		return 0, nil
+	}
+	existing, err := checkBucketLimit(s, a, members[0], bucket, view, int64(len(members))-1)
+	if err != nil {
+		var limitErr ErrBucketLimitExceeded
+		if errors.As(err, &limitErr) {
+			// Name the first member which no longer fits, not the batch's first one.
+			overflowing = max(min(int(bucket.Limit-existing), len(members)-1), 0)
+			limitErr.TaskID = members[overflowing].ID
+			return overflowing, limitErr
+		}
+	}
+	return 0, err
+}
+
 // resolveProvidedBuckets maps task id → explicitly requested bucket, checking each bucket's limit once with the batch's own members added since their rows are inserted later.
 func resolveProvidedBuckets(s *xorm.Session, a web.Auth, projectID int64, tasks []*Task) (map[int64]*Bucket, error) {
 	bucketOrder := make([]int64, 0, len(tasks))
@@ -1135,31 +1175,20 @@ func resolveProvidedBuckets(s *xorm.Session, a web.Auth, projectID int64, tasks 
 
 	buckets := make(map[int64]*Bucket, len(bucketOrder))
 	for _, bucketID := range bucketOrder {
-		bucket, err := getBucketByID(s, bucketID)
+		bucket, view, err := getBucketInProject(s, bucketID, projectID)
 		if err != nil {
 			return nil, err
-		}
-
-		view, err := GetProjectViewByID(s, bucket.ProjectViewID)
-		if err != nil {
-			// Deleted views leave orphaned buckets behind; reporting the missing view would disclose they exist.
-			if IsErrProjectViewDoesNotExist(err) {
-				return nil, ErrBucketDoesNotExist{BucketID: bucketID}
-			}
-			return nil, err
-		}
-		if view.ProjectID != projectID {
-			return nil, ErrBucketDoesNotExist{BucketID: bucketID}
 		}
 
 		members := batches[bucketID]
-		existing, err := checkBucketLimit(s, a, tasks[members[0]], bucket, view, int64(len(members))-1)
+		memberTasks := make([]*Task, 0, len(members))
+		for _, i := range members {
+			memberTasks = append(memberTasks, tasks[i])
+		}
+		overflowing, err := checkBatchBucketLimit(s, a, bucket, view, memberTasks)
 		if err != nil {
 			var limitErr ErrBucketLimitExceeded
 			if errors.As(err, &limitErr) {
-				// Name the first member which no longer fits, not the batch's first one.
-				overflowing := max(min(int(bucket.Limit-existing), len(members)-1), 0)
-				limitErr.TaskID = tasks[members[overflowing]].ID
 				return nil, ErrInvalidTaskInBulkCreation{Index: members[overflowing], Err: limitErr}
 			}
 			return nil, err

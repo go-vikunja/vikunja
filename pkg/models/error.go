@@ -2425,6 +2425,34 @@ func (err ErrTooManyBuckets) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrBucketNotInManualKanbanView represents an error where a bucket is requested whose view is not a kanban view with manual buckets.
+type ErrBucketNotInManualKanbanView struct {
+	BucketID      int64
+	ProjectViewID int64
+}
+
+// IsErrBucketNotInManualKanbanView checks if an error is ErrBucketNotInManualKanbanView.
+func IsErrBucketNotInManualKanbanView(err error) bool {
+	_, ok := err.(ErrBucketNotInManualKanbanView)
+	return ok
+}
+
+func (err ErrBucketNotInManualKanbanView) Error() string {
+	return fmt.Sprintf("Bucket is not in a kanban view with manual buckets [BucketID: %d, ProjectViewID: %d]", err.BucketID, err.ProjectViewID)
+}
+
+// ErrCodeBucketNotInManualKanbanView holds the unique world-error code of this error
+const ErrCodeBucketNotInManualKanbanView = 10008
+
+// HTTPError holds the http error description
+func (err ErrBucketNotInManualKanbanView) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBucketNotInManualKanbanView,
+		Message:  "This bucket is not in a kanban view with manual buckets.",
+	}
+}
+
 // =============
 // Saved Filters
 // =============
