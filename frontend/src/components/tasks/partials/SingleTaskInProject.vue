@@ -437,7 +437,7 @@ function openTaskDetail(event: MouseEvent | KeyboardEvent) {
 		return
 	}
 
-	if (event.target instanceof HTMLElement && hasTextSelected()) {
+	if (hasTextSelected()) {
 		return
 	}
 
