@@ -53,6 +53,12 @@ test.describe('Bulk edit', () => {
 		await expect(tableRow(page, TITLES[1]).locator('.is-done')).toHaveCount(0)
 		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'true')
 		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		await page.reload()
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		await expect(tableRow(page, TITLES[0]).locator('.is-done')).toBeVisible()
+		await expect(tableRow(page, TITLES[2]).locator('.is-done')).toBeVisible()
+		await expect(tableRow(page, TITLES[1]).locator('.is-done')).toHaveCount(0)
 	})
 
 	test('Table: shift-click selects the range in between, select all adds the rest', async ({authenticatedPage: page}) => {
@@ -96,6 +102,12 @@ test.describe('Bulk edit', () => {
 		await page.getByRole('button', {name: 'Set priority'}).click()
 		expect((await bulk).ok()).toBe(true)
 
+		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toHaveText('Urgent')
+		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toHaveText('Urgent')
+		await expect(listRow(page, TITLES[0]).locator('.priority-label')).toHaveCount(0)
+
+		await page.reload()
+		await expect(page.locator('.tasks .single-task')).toHaveCount(TITLES.length)
 		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[0]).locator('.priority-label')).toHaveCount(0)
