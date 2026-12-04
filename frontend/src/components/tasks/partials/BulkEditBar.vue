@@ -49,7 +49,7 @@
 
 			<Popup
 				placement="top-start"
-				:anchor="dueDateTriggerEl"
+				:anchor="dueDateTrigger?.$el"
 				sheet-on-mobile
 				:sheet-title="$t('task.detail.properties.dueDate')"
 			>
@@ -84,7 +84,7 @@
 
 			<Popup
 				placement="top-start"
-				:anchor="priorityTriggerEl"
+				:anchor="priorityTrigger?.$el"
 				sheet-on-mobile
 				:sheet-title="$t('task.attributes.priority')"
 			>
@@ -119,7 +119,7 @@
 
 			<Popup
 				placement="top-start"
-				:anchor="assigneesTriggerEl"
+				:anchor="assigneesTrigger?.$el"
 				sheet-on-mobile
 				:sheet-title="$t('task.bulkEdit.replaceAssignees')"
 			>
@@ -160,7 +160,7 @@
 
 			<Popup
 				placement="top-start"
-				:anchor="moveTriggerEl"
+				:anchor="moveTrigger?.$el"
 				sheet-on-mobile
 				:sheet-title="$t('task.detail.move')"
 			>
@@ -214,7 +214,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, type ComponentPublicInstance} from 'vue'
+import {ref, type ComponentPublicInstance} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useEventListener} from '@vueuse/core'
 
@@ -245,29 +245,24 @@ const emit = defineEmits<{
 
 const {t} = useI18n({useScope: 'global'})
 
-const bulkUpdate = useBulkUpdateTasksMutation()
-const isPending = computed(() => bulkUpdate.isPending.value)
+const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
 
 const dueDate = ref<Date | null>(null)
 const priority = ref<number>(PRIORITIES.UNSET)
 const assignees = ref<User[]>([])
 
-function useTriggerEl() {
-	const trigger = ref<ComponentPublicInstance | null>(null)
-	return [trigger, computed<HTMLElement | null>(() => trigger.value?.$el ?? null)] as const
-}
-const [dueDateTrigger, dueDateTriggerEl] = useTriggerEl()
-const [priorityTrigger, priorityTriggerEl] = useTriggerEl()
-const [assigneesTrigger, assigneesTriggerEl] = useTriggerEl()
-const [moveTrigger, moveTriggerEl] = useTriggerEl()
+const dueDateTrigger = ref<ComponentPublicInstance | null>(null)
+const priorityTrigger = ref<ComponentPublicInstance | null>(null)
+const assigneesTrigger = ref<ComponentPublicInstance | null>(null)
+const moveTrigger = ref<ComponentPublicInstance | null>(null)
 
 async function apply(values: BulkUpdateTasksInput['values']): Promise<boolean> {
-	if (bulkUpdate.isPending.value) {
+	if (isPending.value) {
 		return false
 	}
 	const taskIds = [...props.taskIds]
 	try {
-		await bulkUpdate.mutateAsync({taskIds, values})
+		await mutateAsync({taskIds, values})
 	} catch {
 		// The mutation shows the error.
 		return false
