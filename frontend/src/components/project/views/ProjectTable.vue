@@ -347,11 +347,8 @@
 
 				<BulkEditBar
 					v-if="selection.hasSelection.value"
-					:tasks="selectedTasks"
-					:all-selected="selection.allSelected.value"
+					:selection="selection"
 					:project-id="projectId"
-					@selectAll="selection.selectAll()"
-					@clear="selection.clear()"
 				/>
 			</div>
 		</template>
@@ -473,9 +470,7 @@ function setActiveColumnsSortParam() {
 		}, {})
 }
 
-const selectableIds = computed(() => canWrite.value ? tasks.value.map(({id}) => id) : [])
-const selection = useTaskSelection(selectableIds)
-const selectedTasks = computed(() => tasks.value.filter(({id}) => selection.isSelected(id)))
+const selection = useTaskSelection(computed(() => canWrite.value ? tasks.value : []))
 
 function toggleFocusedRow(id: number, e: KeyboardEvent) {
 	if (e.target === e.currentTarget && ['KeyX', ' '].includes(eventToShortcutString(e))) {

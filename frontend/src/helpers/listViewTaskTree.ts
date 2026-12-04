@@ -27,14 +27,14 @@ export function buildListViewTaskTree(topLevelTasks: TaskResponse[], allTasks: T
 	return topLevelTasks.map(task => build(task, new Set(), 0))
 }
 
-export function listViewTaskIds(nodes: ListViewTaskNode[]): number[] {
-	const ids = new Set<number>()
+export function listViewTasks(nodes: ListViewTaskNode[]): TaskResponse[] {
+	const tasks = new Map<number, TaskResponse>()
 
 	function collect(node: ListViewTaskNode) {
-		ids.add(node.task.id)
+		tasks.set(node.task.id, node.task)
 		node.subtasks.forEach(collect)
 	}
 
 	nodes.forEach(collect)
-	return [...ids]
+	return [...tasks.values()]
 }

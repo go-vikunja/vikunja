@@ -1,7 +1,7 @@
 import {describe, it, expect} from 'vitest'
 
 import {normalizeTask, type TaskResponse} from '@/client/queries/tasks'
-import {buildListViewTaskTree, listViewTaskIds, type ListViewTaskNode} from './listViewTaskTree'
+import {buildListViewTaskTree, listViewTasks, type ListViewTaskNode} from './listViewTaskTree'
 
 function task(id: number, subtaskIds: number[] = []): TaskResponse {
 	return normalizeTask({id, related_tasks: {subtask: subtaskIds.map(subId => ({id: subId}))}})
@@ -36,7 +36,7 @@ describe('buildListViewTaskTree', () => {
 				[3, [[4, []]]],
 			]],
 		])
-		expect(listViewTaskIds(tree)).toEqual([1, 2, 4, 5, 3])
+		expect(listViewTasks(tree)).toEqual([tasks[0], tasks[1], tasks[3], tasks[4], tasks[2]])
 	})
 
 	it('stops nesting subtasks after five levels', () => {

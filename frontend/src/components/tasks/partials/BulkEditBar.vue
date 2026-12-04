@@ -15,12 +15,12 @@
 						class="bulk-edit-bar__count"
 						role="status"
 					>
-						{{ $t('task.bulkEdit.selected', {count: tasks.length}, tasks.length) }}
+						{{ $t('task.bulkEdit.selected', {count: selection.selectedTasks.value.length}, selection.selectedTasks.value.length) }}
 					</span>
 					<XButton
-						v-if="!allSelected"
+						v-if="!selection.allSelected.value"
 						variant="tertiary"
-						@click="emit('selectAll')"
+						@click="selection.selectAll()"
 					>
 						{{ $t('task.bulkEdit.selectAll') }}
 					</XButton>
@@ -221,7 +221,7 @@
 					icon="times"
 					:wrap="false"
 					:aria-label="$t('input.multiselect.clear')"
-					@click="emit('clear')"
+					@click="selection.clear()"
 				/>
 			</section>
 		</Teleport>
@@ -242,28 +242,22 @@ import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 
 import {useBulkUpdateTasksMutation, type BulkUpdateTasksInput} from '@/client/queries/taskMutations'
 import type {ProjectResponse} from '@/client/queries/projects'
-import type {TaskResponse} from '@/client/queries/tasks'
+import type {TaskSelection} from '@/composables/useTaskSelection'
 import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
 import {isTypingTarget} from '@/helpers/shortcut'
 import {useBottomBannersOffset} from '@/composables/useBottomBanners'
 
 const props = defineProps<{
-	tasks: TaskResponse[],
-	allSelected: boolean,
+	selection: Pick<TaskSelection, 'selectedTasks' | 'allSelected' | 'selectAll' | 'clear'>,
 	projectId: number,
-}>()
-
-const emit = defineEmits<{
-	selectAll: [],
-	clear: [],
 }>()
 
 const {t} = useI18n({useScope: 'global'})
 
 const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
 
-const allFavorite = computed(() => props.tasks.every(task => task.is_favorite))
+const allFavorite = computed(() => props.selection.selectedTasks.value.every(task => task.is_favorite))
 const favoriteLabel = computed(() => allFavorite.value
 	? t('task.detail.actions.unfavorite')
 	: t('task.detail.actions.favorite'))
@@ -285,7 +279,7 @@ async function apply(values: BulkUpdateTasksInput['values']): Promise<boolean> {
 		return false
 	}
 	try {
-		await mutateAsync({taskIds: props.tasks.map(({id}) => id), values})
+		await mutateAsync({taskIds: props.selection.selectedTasks.value.map(({id}) => id), values})
 	} catch {
 		// The mutation shows the error.
 		return false
@@ -335,7 +329,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 	if (isTypingTarget(event)) {
 		return
 	}
-	emit('clear')
+	props.selection.clear()
 })
 </script>
 

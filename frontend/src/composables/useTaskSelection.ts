@@ -6,12 +6,15 @@ import {
 	type Ref,
 } from 'vue'
 
-export function useTaskSelection(orderedIds: Ref<number[]>) {
+import type {TaskResponse} from '@/client/queries/tasks'
+
+export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
 	const selection = shallowRef(new Set<number>())
 	const anchor = ref<number | null>(null)
 
-	const selectedIds = computed(() => [...selection.value])
-	const count = computed(() => selectedIds.value.length)
+	const orderedIds = computed(() => orderedTasks.value.map(({id}) => id))
+	const selectedTasks = computed(() => orderedTasks.value.filter(({id}) => selection.value.has(id)))
+	const count = computed(() => selectedTasks.value.length)
 	const hasSelection = computed(() => count.value > 0)
 	const allSelected = computed(() => count.value === orderedIds.value.length)
 
@@ -98,7 +101,7 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 	}, {flush: 'sync'})
 
 	return {
-		selectedIds,
+		selectedTasks,
 		hasSelection,
 		allSelected,
 		isSelected,

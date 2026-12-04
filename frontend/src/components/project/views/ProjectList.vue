@@ -96,11 +96,8 @@
 
 				<BulkEditBar
 					v-if="selection.hasSelection.value"
-					:tasks="selectedTasks"
-					:all-selected="selection.allSelected.value"
+					:selection="selection"
 					:project-id="projectId"
-					@selectAll="selection.selectAll()"
-					@clear="selection.clear()"
 				/>
 			</div>
 		</template>
@@ -131,7 +128,7 @@ import {useTaskSelection} from '@/composables/useTaskSelection'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
-import {buildListViewTaskTree, listViewTaskIds} from '@/helpers/listViewTaskTree'
+import {buildListViewTaskTree, listViewTasks} from '@/helpers/listViewTaskTree'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
@@ -205,9 +202,7 @@ const canWrite = computed(() => {
 })
 
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
-const selectableIds = computed(() => canBulkEdit.value ? listViewTaskIds(taskTree.value) : [])
-const selection = useTaskSelection(selectableIds)
-const selectedTasks = computed(() => allTasks.value.filter(({id}) => selection.isSelected(id)))
+const selection = useTaskSelection(computed(() => canBulkEdit.value ? listViewTasks(taskTree.value) : []))
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 

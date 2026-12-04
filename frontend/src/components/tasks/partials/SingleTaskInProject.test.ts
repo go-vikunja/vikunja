@@ -124,13 +124,13 @@ describe('SingleTaskInProject', () => {
 		}
 
 		it('opens the task on a plain click', async () => {
-			const selection = useTaskSelection(ref([7]))
+			const selection = useTaskSelection(ref([theTask as TaskResponse]))
 			const {wrapper, router} = await mountSelectable(selection)
 
 			await wrapper.get('.task').trigger('click')
 			await flushPromises()
 
-			expect(selection.selectedIds.value).toEqual([])
+			expect(selection.hasSelection.value).toBe(false)
 			expect(router.currentRoute.value.name).toBe('task.detail')
 		})
 
