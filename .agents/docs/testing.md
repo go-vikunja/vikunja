@@ -10,9 +10,9 @@
 
 ## Mutation testing
 
-- Weekly job `.github/workflows/mutation-testing.yml` (also manual): gremlins mutates the pure packages listed in `magefile_mutation.go` and fails below the efficacy threshold. A survived mutant means no test noticed the change.
-- Locally: `mage test:mutation` (about 16 min). Reports land in `dist/mutation/`.
-- The threshold is `mutationThreshold` in `magefile_mutation.go`. Raise it when the score rises, never lower it to get green.
+- Weekly job `.github/workflows/mutation-testing.yml` (also manual): gremlins mutates the pure Go packages listed in `magefile_mutation.go`, Stryker the helpers in `frontend/stryker.config.json`. Each fails below its efficacy threshold. A survived mutant means no test noticed the change.
+- Locally: `mage test:mutation` (about 15 min, reports in `dist/mutation/`) and `pnpm test:mutation` in `frontend/` (about 1 min).
+- Thresholds: `mutationThreshold` in `magefile_mutation.go`, `thresholds.break` in the Stryker config. Raise them when the score rises, never lower one to get green. Scores wobble by about 1 point between runs (timeouts).
 - On failure the job POSTs a signed JSON body to the hook in secrets `ZWEIGWERK_HOOK_URL` and `ZWEIGWERK_HOOK_SECRET`; without them it only warns.
 
 ## Frontend
