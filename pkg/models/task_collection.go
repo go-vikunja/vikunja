@@ -544,6 +544,21 @@ func (tf *TaskCollection) TasksByUIDs(s *xorm.Session, a web.Auth, uids []string
 	return tasks, nil
 }
 
+// AllFlatTasks returns every task ReadAll lists for search, unpaginated and flat.
+func (tf *TaskCollection) AllFlatTasks(s *xorm.Session, a web.Auth, search string) ([]*Task, error) {
+	tf.forceFlatTasks = true
+
+	result, _, _, err := tf.ReadAll(s, a, search, 0, -1)
+	if err != nil {
+		return nil, err
+	}
+	tasks, ok := result.([]*Task)
+	if !ok {
+		return nil, fmt.Errorf("unexpected task collection result type %T", result)
+	}
+	return tasks, nil
+}
+
 // TasksLastUpdated is the latest update of the tasks ReadAll lists, from one aggregate query.
 func (tf *TaskCollection) TasksLastUpdated(s *xorm.Session, a web.Auth) (time.Time, error) {
 	var latest time.Time

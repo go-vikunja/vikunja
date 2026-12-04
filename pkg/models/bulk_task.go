@@ -22,15 +22,67 @@ import (
 	"xorm.io/xorm"
 )
 
+// BulkTaskSelector picks tasks the way the task list of a project view does.
+type BulkTaskSelector struct {
+	ProjectID          int64  `json:"project_id" required:"true" doc:"The project to select tasks from. Needs read access. Saved filters are not accepted."`
+	ProjectViewID      int64  `json:"project_view_id" required:"true" doc:"The view of that project to select tasks from. Its own filter and search apply on top of the rest of the selector."`
+	Filter             string `json:"filter" doc:"The filter query to match tasks by, as for the task list, e.g. \"done = false\"."`
+	Search             string `json:"s" doc:"A search term to match tasks by their title or description, as for the task list."`
+	FilterIncludeNulls bool   `json:"filter_include_nulls" doc:"If true, the selection also includes tasks whose filtered field is null."`
+	IncludeSubprojects bool   `json:"include_subprojects" doc:"If true, also selects tasks from the descendant subprojects the user can access."`
+	FilterTimezone     string `json:"filter_timezone" doc:"The time zone in which dates like \"now\" in the filter are resolved, e.g. Europe/Berlin."`
+}
+
 // BulkTask represents a bulk task update payload.
 type BulkTask struct {
-	TaskIDs []int64  `json:"task_ids" doc:"The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
-	Fields  []string `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. At least one field is required."`
-	Values  *Task    `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task."`
-	Tasks   []*Task  `json:"tasks,omitempty" readOnly:"true" doc:"The updated tasks, returned in the response."`
+	TaskIDs  []int64           `json:"task_ids,omitempty" doc:"The ids of the tasks to update. Exactly one of task_ids and selector is required. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
+	Selector *BulkTaskSelector `json:"selector,omitempty" doc:"Selects the tasks to update by what a task list request for a project view would return, across all pages. Exactly one of task_ids and selector is required. The selection is whatever matches when the request runs, and the same write checks as for task_ids apply to it. Echoed back with the resolved task_ids."`
+	Fields   []string          `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. At least one field is required."`
+	Values   *Task             `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task."`
+	Tasks    []*Task           `json:"tasks,omitempty" readOnly:"true" doc:"The updated tasks, returned in the response."`
+
+	selectionResolved bool
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
+}
+
+// resolveSelection turns the selector into TaskIDs, once. Update calls it too,
+// so it never runs on an unresolved selector.
+func (bt *BulkTask) resolveSelection(s *xorm.Session, a web.Auth) error {
+	if bt.selectionResolved || bt.Selector == nil {
+		return nil
+	}
+	if len(bt.TaskIDs) > 0 {
+		return ErrBulkTaskSelectionConflict{}
+	}
+
+	sel := bt.Selector
+	if sel.ProjectID == 0 || sel.ProjectViewID == 0 {
+		return ErrInvalidData{Message: "A selector needs a project id and a project view id."}
+	}
+	if sel.ProjectID < -1 {
+		return ErrInvalidData{Message: "A selector cannot target a saved filter."}
+	}
+
+	tc := &TaskCollection{
+		ProjectID:          sel.ProjectID,
+		ProjectViewID:      sel.ProjectViewID,
+		Filter:             sel.Filter,
+		FilterTimezone:     sel.FilterTimezone,
+		FilterIncludeNulls: sel.FilterIncludeNulls,
+		IncludeSubprojects: sel.IncludeSubprojects,
+	}
+	tasks, err := tc.AllFlatTasks(s, a, sel.Search)
+	if err != nil {
+		return err
+	}
+	bt.TaskIDs = make([]int64, 0, len(tasks))
+	for _, t := range tasks {
+		bt.TaskIDs = append(bt.TaskIDs, t.ID)
+	}
+	bt.selectionResolved = true
+	return nil
 }
 
 // CanUpdate checks if the user can update all provided tasks.
@@ -38,6 +90,10 @@ func (bt *BulkTask) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	// Without fields, updateSingleTask would replace every task wholesale with values.
 	if len(bt.Fields) == 0 {
 		return false, ErrBulkTaskFieldsRequired{}
+	}
+
+	if err := bt.resolveSelection(s, a); err != nil {
+		return false, err
 	}
 
 	tasks, err := GetTasksSimpleByIDs(s, bt.TaskIDs)
@@ -86,6 +142,9 @@ func (bt *BulkTask) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /tasks/bulk [post]
 func (bt *BulkTask) Update(s *xorm.Session, a web.Auth) (err error) {
+	if err := bt.resolveSelection(s, a); err != nil {
+		return err
+	}
 	if bt.Values == nil {
 		bt.Values = &Task{}
 	}
