@@ -34,7 +34,6 @@ type AdminProjectList struct {
 	OrderBy                []string `xorm:"-" json:"-"`
 }
 
-// ReassignProjectOwner lets an instance admin make any assignable user the project owner.
 func ReassignProjectOwner(s *xorm.Session, doer *user.User, projectID, newOwnerID int64) (*Project, error) {
 	p, err := GetProjectSimpleByID(s, projectID)
 	if err != nil {
