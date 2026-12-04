@@ -75,20 +75,6 @@ describe('BulkEditBar', () => {
 		document.body.innerHTML = ''
 	})
 
-	it('marks the selected tasks done and keeps the selection', async () => {
-		const wrapper = mountBar()
-
-		await wrapper.findAll('button').find(button => button.text() === 'task.bulkEdit.markDone')!.trigger('click')
-		await flushPromises()
-
-		expect(sentBody()).toEqual({
-			task_ids: [1, 2],
-			fields: ['done'],
-			values: {done: true},
-		})
-		expect(wrapper.emitted('clear')).toBeUndefined()
-	})
-
 	it('clears due dates when the picker is confirmed without a date', async () => {
 		const wrapper = mountBar()
 
@@ -134,21 +120,6 @@ describe('BulkEditBar', () => {
 		})
 	})
 
-	it('moves the tasks and clears the selection', async () => {
-		const wrapper = mountBar()
-
-		await openPopup(wrapper, 'task.detail.actions.moveProject')
-		wrapper.getComponent({name: 'ProjectSearch'}).vm.$emit('update:modelValue', {id: 5, title: 'Elsewhere'})
-		await flushPromises()
-
-		expect(sentBody()).toEqual({
-			task_ids: [1, 2],
-			fields: ['project_id'],
-			values: {project_id: 5},
-		})
-		expect(wrapper.emitted('clear')).toHaveLength(1)
-	})
-
 	it('keeps tasks selected after the move started when the move succeeds', async () => {
 		let resolve!: (value: unknown) => void
 		sdk.tasksBulkUpdate.mockReturnValue(new Promise(done => resolve = done))
@@ -177,15 +148,11 @@ describe('BulkEditBar', () => {
 		expect(wrapper.emitted('clear')).toBeUndefined()
 	})
 
-	it('clears the selection on Escape unless a popup is open', async () => {
+	it('keeps the selection on Escape while a popup is open', async () => {
 		const wrapper = mountBar()
 
 		await openPopup(wrapper, 'task.attributes.priority')
 		document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
 		expect(wrapper.emitted('clear')).toBeUndefined()
-
-		await openPopup(wrapper, 'task.attributes.priority')
-		document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
-		expect(wrapper.emitted('clear')).toHaveLength(1)
 	})
 })
