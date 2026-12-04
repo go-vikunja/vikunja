@@ -38,12 +38,9 @@ import (
 func setGuestInviteConfig(t *testing.T, mailer bool) {
 	t.Helper()
 	oldMailer := config.MailerEnabled.GetBool()
-	oldLocalAuth := config.AuthLocalEnabled.GetBool()
 	config.MailerEnabled.Set(mailer)
-	config.AuthLocalEnabled.Set(true)
 	t.Cleanup(func() {
 		config.MailerEnabled.Set(oldMailer)
-		config.AuthLocalEnabled.Set(oldLocalAuth)
 	})
 }
 
