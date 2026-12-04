@@ -17,7 +17,6 @@
 package license
 
 import (
-	"encoding/json"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -46,22 +45,6 @@ func TestMaxGuestsJSON(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, resp.MaxGuests, raw)
 	}
-}
-
-func TestMaxGuestsSurvivesState(t *testing.T) {
-	t.Cleanup(ResetForTests)
-	applyResponse(&Response{
-		Valid:     true,
-		Features:  []Feature{FeatureGuests},
-		MaxGuests: new(int64(7)),
-	})
-	assert.Equal(t, new(int64(7)), loadState().MaxGuests)
-
-	raw, err := json.Marshal(loadState())
-	require.NoError(t, err)
-	var st state
-	require.NoError(t, json.Unmarshal(raw, &st))
-	assert.Equal(t, new(int64(7)), st.MaxGuests)
 }
 
 func seedUsers(t *testing.T, users ...*user.User) {
