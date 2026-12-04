@@ -106,7 +106,7 @@ describe('SingleTaskInProject', () => {
 	})
 
 	describe('selection clicks', () => {
-		async function mountSelectable(selection?: ReturnType<typeof useTaskSelection>) {
+		async function mountSelectable(selection: ReturnType<typeof useTaskSelection>) {
 			const router = createTestRouter()
 			await router.push('/projects/1')
 			const global = globalOptions(router)
@@ -134,8 +134,8 @@ describe('SingleTaskInProject', () => {
 			expect(router.currentRoute.value.name).toBe('task.detail')
 		})
 
-		it('opens the task on ctrl-click when the row does not take part in selection', async () => {
-			const {wrapper, router} = await mountSelectable()
+		it('opens the task on ctrl-click when the row is not selectable', async () => {
+			const {wrapper, router} = await mountSelectable(useTaskSelection(ref([])))
 
 			await wrapper.get('.task').trigger('click', {ctrlKey: true})
 			await flushPromises()
