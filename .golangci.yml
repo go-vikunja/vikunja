@@ -181,8 +181,6 @@ linters:
             - "!**/pkg/webtests/**"
             - "!**/pkg/e2etests/**"
             - "!**/pkg/caldavtests/**"
-            # Existing offender: require in production code; remove once it returns errors instead.
-            - "!**/pkg/files/filehandling.go"
           deny:
             - pkg: github.com/stretchr/testify
               desc: testify belongs in _test.go files and test helper packages; return errors from production code
