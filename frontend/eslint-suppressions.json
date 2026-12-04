@@ -1,0 +1,85 @@
+{
+  "src/client/queries/serverEvents.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/queries/taskMutations.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "src/client/queries/tasks.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/components/gantt/GanttChart.vue": {
+    "max-depth": {
+      "count": 2
+    }
+  },
+  "src/components/input/editor/editorExtensions.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "src/components/input/filter/FilterAutocomplete.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/components/token/ApiTokenForm.vue": {
+    "max-depth": {
+      "count": 2
+    }
+  },
+  "src/composables/useRouteWithModal.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/helpers/auth.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/helpers/ganttRelationArrows.ts": {
+    "max-depth": {
+      "count": 5
+    }
+  },
+  "src/helpers/shortcut.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "src/helpers/task.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/modules/quickAddMagic/repeatParser.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/router/index.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/stores/auth.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 4
+    }
+  },
+  "src/views/sharing/LinkSharingAuth.vue": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}
