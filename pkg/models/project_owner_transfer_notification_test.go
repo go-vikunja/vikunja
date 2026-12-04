@@ -24,7 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 )
 
-func TestTransferProjectOwnership_Notification(t *testing.T) {
+func TestProjectOwnerTransfer_Notification(t *testing.T) {
 	adminActionsSetup(t)
 	events.Fake()
 

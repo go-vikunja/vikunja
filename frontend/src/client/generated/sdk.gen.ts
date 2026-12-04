@@ -1597,7 +1597,7 @@ export const projectsCount = <ThrowOnError extends boolean = true>(options: Opti
 /**
  * Transfer project ownership
  *
- * Hands the project over to a user it is already shared with directly; team membership or access inherited from a parent project does not count. Only the current owner may do this, not project admins, link shares or instance admins (admins have a separate admin endpoint). The new owner's share is removed and the previous owner keeps admin access through a user share. Subprojects keep their own owners. The new owner is notified. Refused for the owner's default project and for archived projects; the new owner must be an active, non-bot user not scheduled for deletion.
+ * Hands the project over to a user it is already shared with directly; team membership or access inherited from a parent project does not count. Only the current owner may do this, not project admins, link shares or instance admins (admins have a separate admin endpoint). The new owner's share is removed and the previous owner keeps admin access through a user share. Subprojects keep their own owners. The new owner is notified. Refused for the owner's default project and for archived projects; the new owner must be an active, non-bot user not scheduled for deletion. Returns the updated project in project.
  */
 export const projectsTransferOwner = <ThrowOnError extends boolean = true>(options: Options<ProjectsTransferOwnerData, ThrowOnError>): RequestResult<ProjectsTransferOwnerResponses, ProjectsTransferOwnerErrors, ThrowOnError> => (options.client ?? client).put<ProjectsTransferOwnerResponses, ProjectsTransferOwnerErrors, ThrowOnError>({
     security: [{

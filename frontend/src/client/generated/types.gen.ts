@@ -1887,7 +1887,7 @@ export type ProjectDuplicate = {
     parent_project_id?: number;
 };
 
-export type ProjectOwnerTransferBody = {
+export type ProjectOwnerTransfer = {
     /**
      * A URL to the JSON Schema for this object.
      */
@@ -1896,6 +1896,10 @@ export type ProjectOwnerTransferBody = {
      * The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project.
      */
     owner_id: number;
+    /**
+     * The project with its new owner, populated by the server in the response.
+     */
+    readonly project?: Project;
 };
 
 export type ProjectReadBody = {
@@ -5112,7 +5116,7 @@ export type ProjectDuplicateWritable = {
     parent_project_id?: number;
 };
 
-export type ProjectOwnerTransferBodyWritable = {
+export type ProjectOwnerTransferWritable = {
     /**
      * The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project.
      */
@@ -8451,7 +8455,7 @@ export type ProjectsCountResponses = {
 export type ProjectsCountResponse = ProjectsCountResponses[keyof ProjectsCountResponses];
 
 export type ProjectsTransferOwnerData = {
-    body: ProjectOwnerTransferBodyWritable;
+    body: ProjectOwnerTransferWritable;
     path: {
         /**
          * The numeric ID of the project.
@@ -8475,7 +8479,7 @@ export type ProjectsTransferOwnerResponses = {
     /**
      * OK
      */
-    200: Project;
+    200: ProjectOwnerTransfer;
 };
 
 export type ProjectsTransferOwnerResponse = ProjectsTransferOwnerResponses[keyof ProjectsTransferOwnerResponses];

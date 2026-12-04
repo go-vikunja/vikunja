@@ -20,23 +20,17 @@ import (
 	"context"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-type projectOwnerTransferBody struct {
-	OwnerID int64 `json:"owner_id" required:"true" minimum:"1" doc:"The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project."`
-}
 
 func RegisterProjectOwnerRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "projects-transfer-owner",
 		Summary:     "Transfer project ownership",
-		Description: "Hands the project over to a user it is already shared with directly; team membership or access inherited from a parent project does not count. Only the current owner may do this, not project admins, link shares or instance admins (admins have a separate admin endpoint). The new owner's share is removed and the previous owner keeps admin access through a user share. Subprojects keep their own owners. The new owner is notified. Refused for the owner's default project and for archived projects; the new owner must be an active, non-bot user not scheduled for deletion.",
+		Description: "Hands the project over to a user it is already shared with directly; team membership or access inherited from a parent project does not count. Only the current owner may do this, not project admins, link shares or instance admins (admins have a separate admin endpoint). The new owner's share is removed and the previous owner keeps admin access through a user share. Subprojects keep their own owners. The new owner is notified. Refused for the owner's default project and for archived projects; the new owner must be an active, non-bot user not scheduled for deletion. Returns the updated project in project.",
 		Method:      http.MethodPut,
 		Path:        "/projects/{id}/owner",
 		Tags:        []string{"projects"},
@@ -47,42 +41,16 @@ func init() { AddRouteRegistrar(RegisterProjectOwnerRoutes) }
 
 func projectsTransferOwner(ctx context.Context, in *struct {
 	ID   int64 `path:"id" doc:"The numeric ID of the project."`
-	Body projectOwnerTransferBody
-}) (*singleBody[models.Project], error) {
+	Body models.ProjectOwnerTransfer
+}) (*singleBody[models.ProjectOwnerTransfer], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	s := db.NewSession()
-	defer s.Close()
-
-	can, err := (&models.Project{ID: in.ID}).CanTransferOwnership(s, a)
-	if err != nil {
-		_ = s.Rollback()
+	pt := &in.Body
+	pt.ProjectID = in.ID
+	if err := handler.DoUpdate(ctx, pt, a); err != nil {
 		return nil, translateDomainError(err)
 	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-
-	doer, err := user.GetFromAuth(a)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, translateDomainError(err)
-	}
-
-	p, err := models.TransferProjectOwnership(s, doer, in.ID, in.Body.OwnerID)
-	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return nil, translateDomainError(err)
-	}
-	if err := s.Commit(); err != nil {
-		events.CleanupPending(s)
-		return nil, translateDomainError(err)
-	}
-	events.DispatchPending(ctx, s)
-	return &singleBody[models.Project]{Body: p}, nil
+	return &singleBody[models.ProjectOwnerTransfer]{Body: pt}, nil
 }

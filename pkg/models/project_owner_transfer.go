@@ -19,78 +19,107 @@ package models
 import (
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
 )
 
-// TransferProjectOwnership does not check permissions, see Project.CanTransferOwnership.
-func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOwnerID int64) (*Project, error) {
-	p, err := GetProjectSimpleByID(s, projectID)
-	if err != nil {
-		return nil, err
+type ProjectOwnerTransfer struct {
+	ProjectID int64 `json:"-"`
+	OwnerID   int64 `json:"owner_id" required:"true" minimum:"1" doc:"The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project."`
+
+	Project *Project `json:"project" readOnly:"true" doc:"The project with its new owner, populated by the server in the response."`
+
+	web.Permissions `json:"-"`
+	web.CRUDable    `json:"-"`
+}
+
+// CanUpdate allows only the current owner, never an admin share, link share or instance admin.
+func (pt *ProjectOwnerTransfer) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
+	if IsPseudoProjectID(pt.ProjectID) {
+		return false, nil
 	}
+	if _, isShare := a.(*LinkSharing); isShare {
+		return false, nil
+	}
+
+	p, err := GetProjectSimpleByID(s, pt.ProjectID)
+	if err != nil {
+		return false, err
+	}
+	pt.Project = p
+	return p.OwnerID == a.GetID(), nil
+}
+
+func (pt *ProjectOwnerTransfer) Update(s *xorm.Session, a web.Auth) error {
+	doer, err := user.GetFromAuth(a)
+	if err != nil {
+		return err
+	}
+
+	p := pt.Project
 	if err := p.CheckIsArchived(s); err != nil {
-		return nil, err
+		return err
 	}
 
 	oldOwnerID := p.OwnerID
-	if newOwnerID == oldOwnerID {
-		return nil, ErrInvalidData{Message: "the project already belongs to this user"}
+	if pt.OwnerID == oldOwnerID {
+		return ErrInvalidData{Message: "the project already belongs to this user"}
 	}
 
 	isDefault, err := p.isDefaultProject(s)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if isDefault {
-		return nil, &ErrCannotTransferDefaultProject{ProjectID: p.ID}
+		return &ErrCannotTransferDefaultProject{ProjectID: p.ID}
 	}
 
 	// Team or inherited access does not count, only a direct share.
-	deleted, err := s.Where("project_id = ? AND user_id = ?", p.ID, newOwnerID).Delete(&ProjectUser{})
+	deleted, err := s.Where("project_id = ? AND user_id = ?", p.ID, pt.OwnerID).Delete(&ProjectUser{})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if deleted == 0 {
-		return nil, &ErrOwnerTransferTargetNotShared{
+		return &ErrOwnerTransferTargetNotShared{
 			ProjectID: p.ID,
-			UserID:    newOwnerID,
+			UserID:    pt.OwnerID,
 		}
 	}
 
-	newOwner, err := getAssignableProjectOwner(s, newOwnerID)
+	newOwner, err := getAssignableProjectOwner(s, pt.OwnerID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if newOwner.IsBot() {
-		return nil, ErrInvalidData{Message: "bot users cannot own projects"}
+		return ErrInvalidData{Message: "bot users cannot own projects"}
 	}
 	if newOwner.Status != user.StatusActive {
-		return nil, ErrInvalidData{Message: "new owner is not an active user"}
+		return ErrInvalidData{Message: "new owner is not an active user"}
 	}
 
 	if err := setProjectOwner(s, p, newOwner); err != nil {
-		return nil, err
+		return err
 	}
 
 	if _, err := s.Where("project_id = ? AND user_id = ?", p.ID, oldOwnerID).Delete(&ProjectUser{}); err != nil {
-		return nil, err
+		return err
 	}
 	if _, err := s.Insert(&ProjectUser{
 		ProjectID:  p.ID,
 		UserID:     oldOwnerID,
 		Permission: PermissionAdmin,
 	}); err != nil {
-		return nil, err
+		return err
 	}
 
 	events.DispatchOnCommit(s, &ProjectOwnerTransferredEvent{
 		Project:    p,
 		Doer:       doer,
 		OldOwnerID: oldOwnerID,
-		NewOwnerID: newOwnerID,
+		NewOwnerID: pt.OwnerID,
 	})
-	return p, nil
+	return nil
 }
 
 // getAssignableProjectOwner refuses owners scheduled for deletion because DeleteUser cascades to their projects.
