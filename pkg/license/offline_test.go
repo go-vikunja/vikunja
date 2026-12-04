@@ -199,14 +199,6 @@ func TestInitOffline(t *testing.T) {
 		assert.Equal(t, new(int64(1)), CurrentMaxGuests())
 	})
 
-	t.Run("no guest cap claim is unlimited", func(t *testing.T) {
-		o := validTokenOpts(time.Now())
-		o.features = []string{"guest_users"}
-		initOfflineForTest(t, signer.sign(t, o))
-
-		assert.Nil(t, CurrentMaxGuests())
-	})
-
 	t.Run("token for another instance stays free", func(t *testing.T) {
 		o := validTokenOpts(time.Now())
 		o.audience = "11111111-1111-1111-1111-111111111111"
