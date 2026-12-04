@@ -243,7 +243,9 @@
 									v-for="t in tasks"
 									:key="t.id"
 									:aria-selected="canWrite ? selection.isSelected(t.id) : undefined"
+									:tabindex="canWrite ? 0 : undefined"
 									@mousedown="selection.preventShiftTextSelection"
+									@keydown="toggleFocusedRow(t.id, $event)"
 									@click="selection.handleClick(t.id, $event)"
 								>
 									<td v-if="activeColumns.index">
@@ -392,6 +394,7 @@ import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {useTaskSelection} from '@/composables/useTaskSelection'
+import {eventToShortcutString} from '@/helpers/shortcut'
 
 const props = defineProps<{
 	isLoadingProject: boolean,
@@ -474,6 +477,13 @@ function setActiveColumnsSortParam() {
 const selectableIds = computed(() => canWrite.value ? tasks.value.map(({id}) => id) : [])
 const selection = useTaskSelection(selectableIds)
 
+function toggleFocusedRow(id: number, e: KeyboardEvent) {
+	if (e.target === e.currentTarget && ['KeyX', ' '].includes(eventToShortcutString(e))) {
+		e.preventDefault()
+		selection.toggle(id)
+	}
+}
+
 // TODO: re-enable opening task detail in modal
 // const router = useRouter()
 const taskDetailRoutes = computed(() => Object.fromEntries(
@@ -497,6 +507,13 @@ const taskDetailRoutes = computed(() => Object.fromEntries(
 	tr[aria-selected="true"],
 	&.is-hoverable tbody tr[aria-selected="true"]:hover {
 		background-color: hsla(var(--primary-hsl), .15);
+	}
+
+	// box-shadow, the global focus ring, does not paint on rows of a collapsed table.
+	tbody tr[tabindex]:focus-visible {
+		box-shadow: none;
+		outline: 2px solid hsla(var(--primary-hsl), .5);
+		outline-offset: -2px;
 	}
 
 	th {

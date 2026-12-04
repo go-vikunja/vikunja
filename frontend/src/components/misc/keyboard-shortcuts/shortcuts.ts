@@ -72,10 +72,6 @@ export const KEYBOARD_SHORTCUTS: ShortcutGroup[] = [
 				title: 'keyboardShortcuts.list.open',
 				keys: ['enter'],
 			},
-			{
-				title: 'keyboardShortcuts.list.toggleSelection',
-				keys: ['x'],
-			},
 		],
 	},
 	{
@@ -89,6 +85,14 @@ export const KEYBOARD_SHORTCUTS: ShortcutGroup[] = [
 			{
 				title: 'keyboardShortcuts.selection.range',
 				keys: ['shift', 'click'],
+			},
+			{
+				title: 'keyboardShortcuts.selection.toggleFocused',
+				keys: ['x'],
+			},
+			{
+				title: 'keyboardShortcuts.selection.toggleFocusedRow',
+				keys: ['space'],
 			},
 			{
 				title: 'keyboardShortcuts.selection.clear',

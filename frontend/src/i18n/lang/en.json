@@ -1566,13 +1566,14 @@
       "title": "Task List",
       "navigateDown": "Highlight next task",
       "navigateUp": "Highlight previous task",
-      "open": "Open highlighted task",
-      "toggleSelection": "Select or deselect highlighted task"
+      "open": "Open highlighted task"
     },
     "selection": {
       "title": "Selecting Tasks",
       "toggle": "Select or deselect a task",
       "range": "Select all tasks up to this one",
+      "toggleFocused": "Select or deselect the focused task",
+      "toggleFocusedRow": "Select or deselect the focused table row",
       "clear": "Clear the selection"
     },
     "gantt": {
