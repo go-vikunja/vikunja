@@ -359,14 +359,12 @@ function handleListNavigation(e: KeyboardEvent) {
 		return
 	}
 
-	if (
-		shortcut === 'KeyX' && canBulkEdit.value && focusedIndex.value >= 0
-		&& e.target instanceof HTMLElement
-		&& e.target.closest<HTMLElement>('[data-task-id]')?.dataset.taskId === String(tasks.value[focusedIndex.value]?.id)
-	) {
+	const row = shortcut === 'KeyX' && canBulkEdit.value && e.target instanceof HTMLElement
+		? e.target.closest<HTMLElement>('[data-task-id]')
+		: null
+	if (row) {
 		e.preventDefault()
-		const task = tasks.value[focusedIndex.value]
-		if (task) selection.toggle(task.id)
+		selection.toggle(Number(row.dataset.taskId))
 		return
 	}
 
