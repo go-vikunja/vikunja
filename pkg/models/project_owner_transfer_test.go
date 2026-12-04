@@ -69,6 +69,8 @@ func TestProjectOwnerTransfer_Update(t *testing.T) {
 		adminActionsSetup(t)
 		s := db.NewSession()
 		defer s.Close()
+		_, err := s.ID(3).Cols("name").Update(&user.User{Name: "Owner Three"})
+		require.NoError(t, err)
 
 		pt, err := transferOwner(s, transferProjectID, 2)
 		require.NoError(t, err)
@@ -94,6 +96,7 @@ func TestProjectOwnerTransfer_Update(t *testing.T) {
 
 		evt := singleDispatchedEvent[*ProjectOwnerTransferredEvent](t)
 		assert.Equal(t, int64(3), evt.Doer.ID)
+		assert.Equal(t, "Owner Three", evt.Doer.Name)
 		assert.Equal(t, int64(transferProjectID), evt.Project.ID)
 		assert.Equal(t, int64(3), evt.OldOwnerID)
 		assert.Equal(t, int64(2), evt.NewOwnerID)
