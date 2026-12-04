@@ -224,21 +224,19 @@ export function bulkCreateTasksMutationOptions() {
 	})
 }
 
-export type BulkTaskField = keyof TaskWritable | 'assignees'
 export type BulkTaskValues = TaskWritable & {assignees?: User[]}
 export type BulkUpdateTasksInput = {
 	taskIds: number[]
-	fields: [BulkTaskField, ...BulkTaskField[]]
 	values: BulkTaskValues
 }
 
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({taskIds, fields, values}: BulkUpdateTasksInput): Promise<Task[]> => {
+		mutationFn: async ({taskIds, values}: BulkUpdateTasksInput): Promise<Task[]> => {
 			const {assignees} = values
 			const body = {
 				task_ids: taskIds,
-				fields,
+				fields: Object.keys(values),
 				values: {...taskWriteBody(values), ...(assignees && {assignees})},
 			}
 			return (await tasksBulkUpdate({body})).data.tasks ?? []
@@ -247,10 +245,10 @@ export function bulkUpdateTasksMutationOptions() {
 			replaceTaskEverywhere(client, task)
 			reconcileDoneBuckets(client, normalizeTask(task))
 		}),
-		onSettled: async ({taskIds, fields}, client) => {
+		onSettled: async ({taskIds, values}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
 			await Promise.all(taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})))
-			if (fields.includes('is_favorite')) await client.invalidateQueries({queryKey: projectKeys.list()})
+			if ('is_favorite' in values) await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
 	})
 }

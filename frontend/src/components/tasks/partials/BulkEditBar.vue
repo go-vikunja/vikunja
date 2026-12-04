@@ -32,7 +32,7 @@
 				:shadow="false"
 				:wrap="false"
 				:loading="isPending"
-				@click="apply(['done'], {done: true})"
+				@click="apply({done: true})"
 			>
 				{{ $t('task.bulkEdit.markDone') }}
 			</XButton>
@@ -42,7 +42,7 @@
 				:shadow="false"
 				:wrap="false"
 				:loading="isPending"
-				@click="apply(['done'], {done: false})"
+				@click="apply({done: false})"
 			>
 				{{ $t('task.bulkEdit.markUndone') }}
 			</XButton>
@@ -197,7 +197,7 @@
 				:wrap="false"
 				:loading="isPending"
 				:aria-label="$t('task.detail.actions.favorite')"
-				@click="apply(['is_favorite'], {is_favorite: true})"
+				@click="apply({is_favorite: true})"
 			/>
 			<XButton
 				v-tooltip="$t('task.detail.actions.unfavorite')"
@@ -207,7 +207,7 @@
 				:wrap="false"
 				:loading="isPending"
 				:aria-label="$t('task.detail.actions.unfavorite')"
-				@click="apply(['is_favorite'], {is_favorite: false})"
+				@click="apply({is_favorite: false})"
 			/>
 		</div>
 	</section>
@@ -260,16 +260,13 @@ const [priorityTrigger, priorityTriggerEl] = useTriggerEl()
 const [assigneesTrigger, assigneesTriggerEl] = useTriggerEl()
 const [moveTrigger, moveTriggerEl] = useTriggerEl()
 
-async function apply(
-	fields: BulkUpdateTasksInput['fields'],
-	values: BulkUpdateTasksInput['values'],
-): Promise<number[] | null> {
+async function apply(values: BulkUpdateTasksInput['values']): Promise<number[] | null> {
 	if (bulkUpdate.isPending.value) {
 		return null
 	}
 	const taskIds = [...props.taskIds]
 	try {
-		await bulkUpdate.mutateAsync({taskIds, fields, values})
+		await bulkUpdate.mutateAsync({taskIds, values})
 	} catch {
 		// The mutation shows the error.
 		return null
@@ -279,19 +276,19 @@ async function apply(
 }
 
 async function applyDueDate(close: () => void) {
-	if (await apply(['due_date'], {due_date: dueDate.value?.toISOString() ?? ''})) {
+	if (await apply({due_date: dueDate.value?.toISOString() ?? ''})) {
 		close()
 	}
 }
 
 async function applyPriority(close: () => void) {
-	if (await apply(['priority'], {priority: priority.value})) {
+	if (await apply({priority: priority.value})) {
 		close()
 	}
 }
 
 async function applyAssignees(close: () => void) {
-	if (await apply(['assignees'], {assignees: assignees.value})) {
+	if (await apply({assignees: assignees.value})) {
 		close()
 	}
 }
@@ -300,7 +297,7 @@ async function moveTo(project: ProjectResponse | null, close: () => void) {
 	if (project === null) {
 		return
 	}
-	const movedIds = await apply(['project_id'], {project_id: project.id})
+	const movedIds = await apply({project_id: project.id})
 	if (!movedIds) {
 		return
 	}

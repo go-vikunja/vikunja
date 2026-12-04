@@ -222,7 +222,7 @@ describe('task mutations', () => {
 		]}})
 		await client.getMutationCache()
 			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({taskIds: [1, 2], fields: ['priority'], values: {priority: 3}})
+			.execute({taskIds: [1, 2], values: {priority: 3}})
 		expect(client.getQueryData<Task>(taskKeys.detail(1))?.priority).toBe(3)
 		expect(client.getQueryData<Task>(taskKeys.detail(2))?.priority).toBe(3)
 		expect(client.getQueryData<PaginatedTask>(key)?.items).toMatchObject([{priority: 3}, {priority: 3}])
@@ -237,7 +237,7 @@ describe('task mutations', () => {
 		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
 		await client.getMutationCache()
 			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({taskIds: [1], fields: ['is_favorite'], values: {is_favorite: true}})
+			.execute({taskIds: [1], values: {is_favorite: true}})
 		expect(client.getQueryState(projectKeys.list())?.isInvalidated).toBe(true)
 	})
 
