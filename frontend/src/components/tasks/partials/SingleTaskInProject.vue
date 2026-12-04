@@ -466,7 +466,13 @@ defineExpose({
 	}
 
 	&[data-selected="true"] {
+		--selected-edge: inset 3px 0 0 var(--primary);
 		background-color: hsla(var(--primary-hsl), .15);
+		box-shadow: var(--selected-edge);
+
+		[dir="rtl"] & {
+			--selected-edge: inset -3px 0 0 var(--primary);
+		}
 	}
 
 	&:has(*:focus-visible), &:focus {
@@ -475,6 +481,10 @@ defineExpose({
 		a.task-link {
 			box-shadow: none;
 		}
+	}
+
+	&[data-selected="true"]:has(*:focus-visible), &[data-selected="true"]:focus {
+		box-shadow: var(--selected-edge), 0 0 0 2px hsla(var(--primary-hsl), 0.5);
 	}
 
 	@supports not selector(:focus-within) {

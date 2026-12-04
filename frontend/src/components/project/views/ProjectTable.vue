@@ -509,6 +509,14 @@ const taskDetailRoutes = computed(() => Object.fromEntries(
 		background-color: hsla(var(--primary-hsl), .15);
 	}
 
+	tr[aria-selected="true"] > td:first-child {
+		box-shadow: inset 3px 0 0 var(--primary);
+
+		[dir="rtl"] & {
+			box-shadow: inset -3px 0 0 var(--primary);
+		}
+	}
+
 	// box-shadow, the global focus ring, does not paint on rows of a collapsed table.
 	tbody tr[tabindex]:focus-visible {
 		box-shadow: none;
