@@ -114,7 +114,7 @@
 			</nav>
 			
 			<nav
-				v-if="!authStore.isGuest && savedFilterProjects.length"
+				v-if="savedFilterProjects.length"
 				class="menu"
 				:aria-label="$t('navigation.savedFilters')"
 			>
