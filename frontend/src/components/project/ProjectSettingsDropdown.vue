@@ -44,6 +44,7 @@
 
 		<template v-else-if="project.is_archived">
 			<DropdownItem
+				v-if="isRouteAllowed(authStore.info, 'project.settings.archive')"
 				:to="{ name: 'project.settings.archive', params: { projectId: project.id } }"
 				icon="archive"
 			>
