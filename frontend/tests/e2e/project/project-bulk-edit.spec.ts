@@ -119,6 +119,28 @@ test.describe('Bulk edit', () => {
 		await expect(tableRow(page, TITLES[1])).toBeVisible()
 	})
 
+	test('Table: Select mode selects rows with plain clicks', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+
+		const selectButton = page.getByRole('button', {name: 'Select', exact: true})
+		await selectButton.click()
+		await tableRow(page, TITLES[0]).click({position: edge})
+		await tableRow(page, TITLES[1]).click({position: edge})
+
+		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'true')
+		await expect(tableRow(page, TITLES[1])).toHaveAttribute('aria-selected', 'true')
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		await selectButton.click()
+
+		await expect(bar).toHaveCount(0)
+		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'false')
+		await expect(tableRow(page, TITLES[1])).toHaveAttribute('aria-selected', 'false')
+	})
+
 	test('Esc clears the selection', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/3')
