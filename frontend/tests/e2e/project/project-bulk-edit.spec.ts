@@ -66,6 +66,23 @@ test.describe('Bulk edit', () => {
 		await expect(tableRow(page, TITLES[0]).locator('.is-done')).toBeVisible()
 		await expect(tableRow(page, TITLES[2]).locator('.is-done')).toBeVisible()
 		await expect(tableRow(page, TITLES[1]).locator('.is-done')).toHaveCount(0)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const undoneBulk = waitForBulk(page)
+		await bar.getByRole('button', {name: 'Mark not done'}).click()
+		expect((await undoneBulk).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		await expect(tableRow(page, TITLES[0]).locator('.is-done')).toHaveCount(0)
+		await expect(tableRow(page, TITLES[2]).locator('.is-done')).toHaveCount(0)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await expect(bar).toBeVisible()
+		await bar.getByRole('button', {name: 'Clear selection'}).click()
+		await expect(bar).toHaveCount(0)
+		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'false')
 	})
 
 	test('Table: shift-click selects the range in between, select all adds the rest', async ({authenticatedPage: page}) => {
