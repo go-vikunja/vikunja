@@ -192,6 +192,32 @@ func TestGuestInviteErrors(t *testing.T) {
 	})
 }
 
+func TestGuestInviteRateLimit(t *testing.T) {
+	e, adminToken := guestInviteSetup(t)
+	const resend = "/api/v2/projects/41/guests/guest_pending/invite"
+
+	for i := 0; i < 20; i++ {
+		rec := humaRequest(t, e, http.MethodPost, resend, ``, adminToken, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+	rec := humaRequest(t, e, http.MethodPost, resend, ``, adminToken, "")
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.Insert(&models.ProjectUser{
+		UserID:     1,
+		ProjectID:  41,
+		Permission: models.PermissionAdmin,
+	})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	other := humaTokenFor(t, promoteToAdmin(t, 1))
+	rec = humaRequest(t, e, http.MethodPost, resend, ``, other, "")
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
 func TestGuestRoutesNeedTheLicenseInTheTokenUI(t *testing.T) {
 	_, err := setupTestEnv()
 	require.NoError(t, err)
