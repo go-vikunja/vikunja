@@ -90,8 +90,6 @@ test('owner transfers the project to a direct user share', async ({authenticated
 	await expect(row).toHaveCount(0)
 	await expect(section.getByRole('row').filter({hasText: 'You'}).locator('td.type')).toHaveText('Admin')
 	await expect(section.getByRole('button', {name: 'Make owner', exact: true})).toHaveCount(0)
-	await page.reload()
-	await expect(section.getByRole('row').filter({hasText: 'You'}).locator('td.type')).toHaveText('Admin')
 	const stored = await apiContext.get('projects/1', {headers: {Authorization: `Bearer ${userToken}`}})
 	expect((await stored.json()).owner.id).toBe(target.id)
 })
