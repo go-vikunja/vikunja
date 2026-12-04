@@ -252,7 +252,6 @@
 								<tr
 									v-for="t in tasks"
 									:key="t.id"
-									:class="{'is-selected': selection.isSelected(t.id)}"
 									:aria-selected="canWrite ? selection.isSelected(t.id) : undefined"
 									@mousedown="selection.preventShiftTextSelection"
 									@click="selection.handleClick(t.id, $event)"
@@ -501,16 +500,13 @@ const taskDetailRoutes = computed(() => Object.fromEntries(
 
 <style lang="scss" scoped>
 .table {
-	// Bulma's solid primary row would differ from the list view's selection tint.
-	--table-row-active-background-color: hsla(var(--primary-hsl), .15);
-	--table-row-active-color: var(--text);
-
 	background: transparent;
 	overflow-x: auto;
 	overflow-y: hidden;
 
-	tr.is-selected td {
-		border-color: var(--border);
+	tr[aria-selected="true"],
+	&.is-hoverable tbody tr[aria-selected="true"]:hover {
+		background-color: hsla(var(--primary-hsl), .15);
 	}
 
 	th {
