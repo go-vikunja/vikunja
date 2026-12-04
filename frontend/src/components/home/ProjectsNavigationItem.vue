@@ -47,7 +47,13 @@
 						<Icon icon="star" />
 					</span>
 					<span
-						v-if="canEditOrder && caps.canEditProjects && project.id > 0 && typeof project.max_permission === 'number' && project.max_permission > PERMISSIONS.READ"
+						v-if="
+							canEditOrder &&
+								caps.canEditProjects &&
+								project.id > 0 &&
+								typeof project.max_permission === 'number' &&
+								project.max_permission > PERMISSIONS.READ
+						"
 						class="icon menu-item-icon handle drag-handle"
 						@mousedown.stop
 						@click.stop.prevent

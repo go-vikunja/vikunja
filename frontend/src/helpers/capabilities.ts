@@ -57,7 +57,11 @@ export function isRouteAllowed(user: CapabilityUser, routeName: RouteRecordNameG
 	return !user?.is_guest || typeof routeName !== 'string' || !GUEST_HIDDEN_ROUTES.has(routeName)
 }
 
-export function guestRedirect(user: CapabilityUser, routeName: RouteRecordNameGeneric, defaultProjectId?: number): RouteLocationRaw | undefined {
+export function guestRedirect(
+	user: CapabilityUser,
+	routeName: RouteRecordNameGeneric,
+	defaultProjectId?: number,
+): RouteLocationRaw | undefined {
 	if (isRouteAllowed(user, routeName)) return undefined
 	return defaultProjectId
 		? {name: 'project.index', params: {projectId: defaultProjectId}}

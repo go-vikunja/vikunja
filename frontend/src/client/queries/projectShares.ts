@@ -1,5 +1,16 @@
 import {queryOptions, useMutation, type QueryClient} from '@tanstack/vue-query'
-import {projectGuestsInvite, projectGuestsResend, projectUsersList, projectUsersCreate, projectUsersUpdate, projectUsersDelete, projectTeamsList, projectTeamsCreate, projectTeamsUpdate, projectTeamsDelete} from '@/client/generated'
+import {
+	projectGuestsInvite,
+	projectGuestsResend,
+	projectUsersList,
+	projectUsersCreate,
+	projectUsersUpdate,
+	projectUsersDelete,
+	projectTeamsList,
+	projectTeamsCreate,
+	projectTeamsUpdate,
+	projectTeamsDelete,
+} from '@/client/generated'
 import type {UserWithPermission, TeamWithPermission} from '@/client/generated'
 import {contextMutationOptions} from './contextMutation'
 import {fetchAllPages} from './fetchAllPages'
@@ -81,7 +92,9 @@ type GuestInviteInput = {projectId: number, email: string, permission: Permissio
 // The form shows failures inline, so the mutation does not toast them.
 export function inviteProjectGuestMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({projectId, ...body}: GuestInviteInput) => (await projectGuestsInvite({path: {project: projectId}, body})).data,
+		mutationFn: async ({projectId, ...body}: GuestInviteInput) => (
+			await projectGuestsInvite({path: {project: projectId}, body})
+		).data,
 		onSettled: ({projectId}, client) => invalidateShares(client, projectId, 'users'),
 		successMessage: (_data, {email}) => i18n.global.t('project.share.guest.inviteSuccess', {email}),
 		toastError: () => false,
@@ -91,7 +104,9 @@ export const useInviteProjectGuestMutation = () => useMutation(inviteProjectGues
 
 export function resendProjectGuestInviteMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({projectId, username}: UserShareInput) => (await projectGuestsResend({path: {project: projectId, user: username}})).data,
+		mutationFn: async ({projectId, username}: UserShareInput) => (
+			await projectGuestsResend({path: {project: projectId, user: username}})
+		).data,
 		onSettled: ({projectId}, client) => invalidateShares(client, projectId, 'users'),
 		successMessage: () => i18n.global.t('project.share.guest.resendSuccess'),
 	})

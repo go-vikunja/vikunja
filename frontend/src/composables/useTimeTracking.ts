@@ -14,7 +14,10 @@ export function useTimeTracking() {
 	const caps = useCapabilities()
 	const query = useQuery(computed(() => ({
 		...activeTimerQuery(auth.info?.id ?? 0),
-		enabled: !!auth.info?.id && !auth.isLinkShareAuth && caps.value.canTrackTime && config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
+		enabled: !!auth.info?.id &&
+			!auth.isLinkShareAuth &&
+			caps.value.canTrackTime &&
+			config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
 	})))
 	const activeTimer = computed(() => query.data.value ?? null)
 	return {activeTimer, hasActiveTimer: computed(() => activeTimer.value !== null)}
@@ -63,7 +66,10 @@ export function useTimeEntries(
 			Intl.DateTimeFormat().resolvedOptions().timeZone,
 			toValue(page),
 		),
-		enabled: toValue(enabled) && !auth.isLinkShareAuth && caps.value.canTrackTime && config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
+		enabled: toValue(enabled) &&
+			!auth.isLinkShareAuth &&
+			caps.value.canTrackTime &&
+			config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
 		...(keepPrevious ? {placeholderData: keepPreviousData} : {}),
 	})))
 	return {

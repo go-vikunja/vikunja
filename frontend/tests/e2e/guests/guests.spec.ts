@@ -27,7 +27,12 @@ async function seed({pending = false}: {pending?: boolean} = {}) {
 	}, false)
 	const [member] = await UserFactory.create(1, {id: MEMBER_ID, username: 'regular-member'}, false)
 	await ProjectFactory.create(1, {id: BOUND_PROJECT, title: 'Guest project', owner_id: ADMIN_ID})
-	await ProjectFactory.create(1, {id: CHILD_PROJECT, title: 'Guest child project', owner_id: ADMIN_ID, parent_project_id: BOUND_PROJECT}, false)
+	await ProjectFactory.create(1, {
+		id: CHILD_PROJECT,
+		title: 'Guest child project',
+		owner_id: ADMIN_ID,
+		parent_project_id: BOUND_PROJECT,
+	}, false)
 	await ProjectFactory.create(1, {id: OTHER_PROJECT, title: 'Unrelated project', owner_id: ADMIN_ID}, false)
 	for (const id of [BOUND_PROJECT, CHILD_PROJECT, OTHER_PROJECT]) {
 		await createDefaultViews(id, id * 4 - 3)
@@ -150,7 +155,10 @@ test('promoting a guest gives the user the full UI after a new login', async ({p
 	const row = page.getByRole('row', {name: /guest-user/})
 	await expect(row).toBeVisible()
 	await row.getByRole('button', {name: 'Details', exact: true}).click()
-	const promoted = page.waitForResponse(r => r.url().endsWith(`/admin/users/${GUEST_ID}/promote`) && r.request().method() === 'POST')
+	const promoted = page.waitForResponse(r => (
+		r.url().endsWith(`/admin/users/${GUEST_ID}/promote`) &&
+		r.request().method() === 'POST'
+	))
 	await page.getByTestId('admin-promote-guest').click()
 	expect((await promoted).ok()).toBe(true)
 

@@ -27,7 +27,11 @@
 						{{ data.guests?.count ?? 0 }}
 					</p>
 					<p class="admin-overview__hint">
-						{{ data.guests?.max_guests == null ? $t('admin.overview.guestsUnlimited') : $t('admin.overview.guestsOfMax', {max: data.guests.max_guests}) }}
+						{{
+							data.guests?.max_guests == null
+								? $t('admin.overview.guestsUnlimited')
+								: $t('admin.overview.guestsOfMax', {max: data.guests.max_guests})
+						}}
 					</p>
 				</div>
 				<div class="admin-overview__card">

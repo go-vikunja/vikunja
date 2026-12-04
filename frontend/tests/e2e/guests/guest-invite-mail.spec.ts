@@ -66,7 +66,8 @@ async function inviteLinks(request: APIRequestContext, email: string, count: num
 		// Mailpit lists newest first.
 		links = []
 		for (const message of result.messages.slice().reverse()) {
-			const mail: {Text: string} = await (await request.get(new URL(`/api/v1/message/${message.ID}`, mailpitUrl).href)).json()
+			const mailRes = await request.get(new URL(`/api/v1/message/${message.ID}`, mailpitUrl).href)
+			const mail: {Text: string} = await mailRes.json()
 			const link = mail.Text.match(/https?:\/\/[^\s<>]+#guestInvite=[^\s<>]+/)?.[0]
 			if (link) links.push(link)
 		}
@@ -91,7 +92,10 @@ test('an instance admin invites a guest who accepts from the mail and sees only 
 		const form = page.getByTestId('guest-invite-form')
 		await form.getByTestId('guest-invite-email').fill(guestEmail)
 		await form.getByTestId('guest-invite-permission').selectOption('1')
-		const invited = page.waitForResponse(r => r.url().endsWith(`/projects/${ids.project}/guests`) && r.request().method() === 'POST')
+		const invited = page.waitForResponse(r => (
+			r.url().endsWith(`/projects/${ids.project}/guests`) &&
+			r.request().method() === 'POST'
+		))
 		await form.getByTestId('guest-invite-submit').click()
 		expect((await invited).status()).toBe(201)
 
@@ -111,13 +115,22 @@ test('an instance admin invites a guest who accepts from the mail and sees only 
 		const nav = guest.getByRole('navigation', {name: 'Projects'})
 		await expect(nav.getByRole('link', {name: projectTitle})).toBeVisible()
 		await expect(nav.getByRole('link', {name: otherTitle})).toHaveCount(0)
-		await expect(guest.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Teams'})).toHaveCount(0)
+		await expect(
+			guest.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Teams'}),
+		).toHaveCount(0)
 
 		await page.reload()
 		await expect(row.getByTestId('guest-badge')).toBeVisible()
 		await expect(row.getByTestId('guest-pending-badge')).toHaveCount(0)
-		const stored = await request.get(`${mailerRoot}/api/v2/projects/${ids.project}/users`, {headers: {Authorization: `Bearer ${token}`}})
-		expect((await stored.json()).items).toContainEqual(expect.objectContaining({email: guestEmail, is_guest: true, pending: false, permission: 1}))
+		const stored = await request.get(`${mailerRoot}/api/v2/projects/${ids.project}/users`, {
+			headers: {Authorization: `Bearer ${token}`},
+		})
+		expect((await stored.json()).items).toContainEqual(expect.objectContaining({
+			email: guestEmail,
+			is_guest: true,
+			pending: false,
+			permission: 1,
+		}))
 	} finally {
 		await adminCtx.context.close()
 		await guestCtx.context.close()
@@ -129,7 +142,10 @@ test('resending an invite replaces the old link', async ({browser, baseURL, requ
 	const token = await mailerLogin(request, admin.username)
 	const headers = {Authorization: `Bearer ${token}`}
 	const guestEmail = `resend-${suffix}@example.com`
-	const invited = await request.post(`${mailerRoot}/api/v2/projects/${ids.project}/guests`, {headers, data: {email: guestEmail, permission: 0}})
+	const invited = await request.post(`${mailerRoot}/api/v2/projects/${ids.project}/guests`, {
+		headers,
+		data: {email: guestEmail, permission: 0},
+	})
 	expect(invited.status()).toBe(201)
 	const username = (await invited.json()).username as string
 	const [oldLink] = await inviteLinks(request, guestEmail, 1)
@@ -140,7 +156,10 @@ test('resending an invite replaces the old link', async ({browser, baseURL, requ
 		const page = adminCtx.page
 		await page.goto(`/projects/${ids.project}/settings/share`)
 		const row = page.getByRole('row').filter({hasText: guestEmail})
-		const resent = page.waitForResponse(r => r.url().endsWith(`/guests/${username}/invite`) && r.request().method() === 'POST')
+		const resent = page.waitForResponse(r => (
+			r.url().endsWith(`/guests/${username}/invite`) &&
+			r.request().method() === 'POST'
+		))
 		await row.getByTestId('guest-resend').click()
 		expect((await resent).ok()).toBe(true)
 
