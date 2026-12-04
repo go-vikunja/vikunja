@@ -119,10 +119,7 @@ export const useDeleteProjectTeamShareMutation = () => useMutation(deleteProject
 export function transferProjectOwnerMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({projectId, ownerId}: {projectId: number, ownerId: number}) => (await projectsTransferOwner({path: {id: projectId}, body: {owner_id: ownerId}})).data,
-		onSettled: ({projectId}, client) => Promise.all([
-			invalidateShares(client, projectId, 'users'),
-			client.invalidateQueries({queryKey: projectKeys.list()}),
-		]),
+		onSettled: ({projectId}, client) => invalidateShares(client, projectId, 'users'),
 		successMessage: () => i18n.global.t('project.share.transferOwner.success'),
 	})
 }
