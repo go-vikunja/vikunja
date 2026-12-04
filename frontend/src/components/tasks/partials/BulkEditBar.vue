@@ -260,19 +260,19 @@ const [priorityTrigger, priorityTriggerEl] = useTriggerEl()
 const [assigneesTrigger, assigneesTriggerEl] = useTriggerEl()
 const [moveTrigger, moveTriggerEl] = useTriggerEl()
 
-async function apply(values: BulkUpdateTasksInput['values']): Promise<number[] | null> {
+async function apply(values: BulkUpdateTasksInput['values']): Promise<boolean> {
 	if (bulkUpdate.isPending.value) {
-		return null
+		return false
 	}
 	const taskIds = [...props.taskIds]
 	try {
 		await bulkUpdate.mutateAsync({taskIds, values})
 	} catch {
 		// The mutation shows the error.
-		return null
+		return false
 	}
 	success({message: t('task.bulkEdit.success', {count: taskIds.length}, taskIds.length)})
-	return taskIds
+	return true
 }
 
 async function applyDueDate(close: () => void) {
@@ -297,13 +297,8 @@ async function moveTo(project: ProjectResponse | null, close: () => void) {
 	if (project === null) {
 		return
 	}
-	const movedIds = await apply({project_id: project.id})
-	if (!movedIds) {
-		return
-	}
-	close()
-	// Moved tasks may already be pruned from the selection; keep anything the user picked meanwhile.
-	if (props.taskIds.every(id => movedIds.includes(id))) {
+	if (await apply({project_id: project.id})) {
+		close()
 		emit('clear')
 	}
 }

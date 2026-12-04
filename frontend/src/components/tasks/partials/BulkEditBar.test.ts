@@ -120,21 +120,6 @@ describe('BulkEditBar', () => {
 		})
 	})
 
-	it('keeps tasks selected after the move started when the move succeeds', async () => {
-		let resolve!: (value: unknown) => void
-		sdk.tasksBulkUpdate.mockReturnValue(new Promise(done => resolve = done))
-		const wrapper = mountBar()
-
-		await openPopup(wrapper, 'task.detail.actions.moveProject')
-		wrapper.getComponent({name: 'ProjectSearch'}).vm.$emit('update:modelValue', {id: 5, title: 'Elsewhere'})
-		await flushPromises()
-		await wrapper.setProps({taskIds: [1, 2, 4]})
-		resolve({data: {tasks: []}})
-		await flushPromises()
-
-		expect(wrapper.emitted('clear')).toBeUndefined()
-	})
-
 	it('keeps the selection and reports the error when the update is rejected', async () => {
 		sdk.tasksBulkUpdate.mockRejectedValue({status: 403, detail: 'Forbidden'})
 		const wrapper = mountBar()
