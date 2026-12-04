@@ -1176,7 +1176,6 @@
       "selectMode": "Select",
       "selected": "{count} task selected | {count} tasks selected",
       "selectAll": "Select all on this page",
-      "clear": "Clear selection",
       "markDone": "Mark done",
       "markUndone": "Mark not done",
       "setPriority": "Set priority",

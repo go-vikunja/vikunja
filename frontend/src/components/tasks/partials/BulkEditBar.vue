@@ -21,7 +21,7 @@
 				variant="tertiary"
 				@click="emit('clear')"
 			>
-				{{ $t('task.bulkEdit.clear') }}
+				{{ $t('input.multiselect.clear') }}
 			</XButton>
 		</div>
 
