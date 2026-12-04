@@ -50,7 +50,6 @@
 	<Modal
 		:enabled="transferTarget !== null"
 		@close="transferTarget = null"
-		@submit="transfer()"
 	>
 		<template #header>
 			<span>{{ $t('project.share.transferOwner.header', {project: projectTitle}) }}</span>
