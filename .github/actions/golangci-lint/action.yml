@@ -15,6 +15,10 @@ inputs:
     description: 'Module directory to lint, relative to the repo root'
     required: false
     default: '.'
+  args:
+    description: 'Extra arguments for golangci-lint run'
+    required: false
+    default: ''
 runs:
   using: "composite"
   steps:
@@ -34,4 +38,5 @@ runs:
       with:
         version: ${{ inputs.version }}
         working-directory: ${{ inputs.working-directory }}
+        args: ${{ inputs.args }}
         skip-cache: true

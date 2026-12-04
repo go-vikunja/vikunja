@@ -35,6 +35,20 @@ jobs:
           touch frontend/dist/index.html
       - uses: ./.github/actions/golangci-lint
 
+  api-lint-budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the budget config diffs against the merge base with origin/main
+      - name: prepare frontend files
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/index.html
+      - uses: ./.github/actions/golangci-lint
+        with:
+          args: -c .golangci.budget.yml
+
   veans-lint:
     runs-on: ubuntu-latest
     steps:
