@@ -247,9 +247,10 @@ export function bulkUpdateTasksMutationOptions() {
 			replaceTaskEverywhere(client, task)
 			reconcileDoneBuckets(client, normalizeTask(task))
 		}),
-		onSettled: async ({taskIds}, client) => {
+		onSettled: async ({taskIds, fields}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
 			await Promise.all(taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})))
+			if (fields.includes('is_favorite')) await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
 	})
 }

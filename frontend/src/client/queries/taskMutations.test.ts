@@ -254,6 +254,17 @@ describe('task mutations', () => {
 		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
 	})
 
+	it('refreshes the project list after a bulk favorite update', async () => {
+		const {projectKeys} = await import('./projects')
+		const client = new QueryClient()
+		client.setQueryData(projectKeys.list(), [])
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({taskIds: [1], fields: ['is_favorite'], values: {is_favorite: true}})
+		expect(client.getQueryState(projectKeys.list())?.isInvalidated).toBe(true)
+	})
+
 	it('propagates a failed bulk update and leaves caches untouched', async () => {
 		const client = new QueryClient()
 		client.setQueryData(taskKeys.detail(1), {id: 1, priority: 0})
