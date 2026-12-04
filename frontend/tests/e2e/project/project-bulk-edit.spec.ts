@@ -54,7 +54,7 @@ test.describe('Bulk edit', () => {
 		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
 	})
 
-	test('Table: shift-click selects the range in between', async ({authenticatedPage: page}) => {
+	test('Table: shift-click selects the range in between, select all adds the rest', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/3')
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
@@ -67,6 +67,12 @@ test.describe('Bulk edit', () => {
 		}
 		await expect(tableRow(page, TITLES[3])).toHaveAttribute('aria-selected', 'false')
 		await expect(page.getByRole('status').filter({hasText: 'selected'})).toHaveText('3 tasks selected')
+
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Select all on this page'}).click()
+		await expect(bar.getByRole('status')).toHaveText('4 tasks selected')
+		await expect(tableRow(page, TITLES[3])).toHaveAttribute('aria-selected', 'true')
+		await expect(bar.getByRole('button', {name: 'Select all on this page'})).toHaveCount(0)
 	})
 
 	test('List: ctrl-click selects, bulk priority applies', async ({authenticatedPage: page}) => {
