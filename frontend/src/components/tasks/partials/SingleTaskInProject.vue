@@ -245,7 +245,6 @@ import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import type {ListViewTaskNode} from '@/helpers/listViewTaskTree'
 import type {TaskSelection} from '@/composables/useTaskSelection'
-import {isInteractiveTarget} from '@/helpers/shortcut'
 
 const props = withDefaults(defineProps<{
 	theTask: ITask,
@@ -392,12 +391,11 @@ const isSelected = computed(() => task.value.id !== undefined && (props.selectio
 const selectionListeners = computed(() => task.value.id !== undefined ? props.selection?.rowListeners(task.value.id) : undefined)
 
 function openTaskDetail(event: MouseEvent | KeyboardEvent) {
-	if (isInteractiveTarget(event)) {
-		return
-	}
-
-	if (hasTextSelected()) {
-		return
+	if (event.target instanceof HTMLElement) {
+		const isInteractiveElement = event.target.closest('a, button, label, input[type="checkbox"], .favorite, [role="button"]')
+		if (isInteractiveElement || hasTextSelected()) {
+			return
+		}
 	}
 
 	taskLinkRef.value?.$el.click()
