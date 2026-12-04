@@ -2,6 +2,7 @@ import type {Page} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
 import {TaskFactory} from '../../factories/task'
 import {TaskRelationFactory} from '../../factories/task_relation'
+import {UserFactory} from '../../factories/user'
 import {createProjects} from './prepareProjects'
 
 const TITLES = ['Alpha task', 'Bravo task', 'Charlie task', 'Delta task']
@@ -259,5 +260,33 @@ test.describe('Bulk edit', () => {
 			const row = (await rows.last().boundingBox())!
 			return row.y + row.height
 		}).toBeLessThanOrEqual(barTop)
+	})
+
+	test.describe('on a phone', () => {
+		// A long generated username wraps, and the taller suggestion list flips above the input.
+		// eslint-disable-next-line no-empty-pattern
+		test.use({currentUser: async ({}, use) => {
+			const [user] = await UserFactory.create(1, {username: 'sam'})
+			await use(user)
+		}})
+
+		test('List: the assignee sheet submits while its suggestions are open', async ({authenticatedPage: page}) => {
+			await page.setViewportSize({width: 390, height: 844})
+			await seedTasks()
+			await page.goto('/projects/1/1')
+			await expect(page.locator('.tasks .single-task')).toHaveCount(TITLES.length)
+
+			await listRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: {x: 250, y: 10}})
+			const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+			await bar.getByRole('button', {name: 'Replace assignees'}).click()
+
+			const sheet = page.getByRole('dialog', {name: 'Replace assignees'})
+			await expect(sheet.getByRole('combobox')).toBeFocused()
+			await expect(sheet.getByRole('option', {name: 'sam'})).toBeVisible()
+
+			const bulk = waitForBulk(page)
+			await sheet.getByRole('button', {name: 'Replace assignees'}).click()
+			expect((await bulk).ok()).toBe(true)
+		})
 	})
 })
