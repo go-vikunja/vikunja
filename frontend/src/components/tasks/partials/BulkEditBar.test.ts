@@ -96,7 +96,7 @@ describe('BulkEditBar', () => {
 		panel.vm.$emit('confirm')
 		await flushPromises()
 
-		expect(sentBody().values).toEqual({due_date: date.toISOString()})
+		expect(sentBody().values).toEqual({due_date: '2026-12-24T12:00:00.000Z'})
 	})
 
 	it('replaces the assignees with the picked list', async () => {
@@ -125,7 +125,7 @@ describe('BulkEditBar', () => {
 		await flushPromises()
 
 		expect(message.error).toHaveBeenCalled()
-		expect(message.success).not.toHaveBeenCalledWith(expect.objectContaining({message: 'task.bulkEdit.success'}))
+		expect(message.success).not.toHaveBeenCalled()
 		expect(wrapper.emitted('clear')).toBeUndefined()
 	})
 
