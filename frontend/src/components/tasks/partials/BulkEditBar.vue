@@ -24,35 +24,29 @@
 					>
 						{{ $t('task.bulkEdit.selectAll') }}
 					</XButton>
-					<XButton
-						variant="tertiary"
-						@click="emit('clear')"
-					>
-						{{ $t('input.multiselect.clear') }}
-					</XButton>
 				</div>
 
 				<div class="bulk-edit-bar__actions">
 					<XButton
+						v-tooltip="$t('task.bulkEdit.markDone')"
 						variant="secondary"
 						icon="check"
 						:shadow="false"
 						:wrap="false"
 						:loading="isPending"
+						:aria-label="$t('task.bulkEdit.markDone')"
 						@click="apply({done: true})"
-					>
-						{{ $t('task.bulkEdit.markDone') }}
-					</XButton>
+					/>
 					<XButton
+						v-tooltip="$t('task.bulkEdit.markUndone')"
 						variant="secondary"
 						icon="undo"
 						:shadow="false"
 						:wrap="false"
 						:loading="isPending"
+						:aria-label="$t('task.bulkEdit.markUndone')"
 						@click="apply({done: false})"
-					>
-						{{ $t('task.bulkEdit.markUndone') }}
-					</XButton>
+					/>
 
 					<Popup
 						placement="top-start"
@@ -63,14 +57,14 @@
 						<template #trigger="{toggle}">
 							<XButton
 								ref="dueDateTrigger"
+								v-tooltip="$t('task.detail.properties.dueDate')"
 								variant="secondary"
 								icon="calendar"
 								:shadow="false"
 								:wrap="false"
+								:aria-label="$t('task.detail.properties.dueDate')"
 								@click.stop="toggle()"
-							>
-								{{ $t('task.detail.properties.dueDate') }}
-							</XButton>
+							/>
 						</template>
 						<template #header-action>
 							<BaseButton
@@ -98,14 +92,14 @@
 						<template #trigger="{toggle}">
 							<XButton
 								ref="priorityTrigger"
+								v-tooltip="$t('task.attributes.priority')"
 								variant="secondary"
 								icon="exclamation"
 								:shadow="false"
 								:wrap="false"
+								:aria-label="$t('task.attributes.priority')"
 								@click.stop="toggle()"
-							>
-								{{ $t('task.attributes.priority') }}
-							</XButton>
+							/>
 						</template>
 						<template #content="{isOpen, close}">
 							<Card
@@ -137,14 +131,14 @@
 						<template #trigger="{toggle}">
 							<XButton
 								ref="assigneesTrigger"
+								v-tooltip="$t('task.bulkEdit.replaceAssignees')"
 								variant="secondary"
 								icon="users"
 								:shadow="false"
 								:wrap="false"
+								:aria-label="$t('task.bulkEdit.replaceAssignees')"
 								@click.stop="toggle()"
-							>
-								{{ $t('task.bulkEdit.replaceAssignees') }}
-							</XButton>
+							/>
 						</template>
 						<template #content="{isOpen, close}">
 							<Card
@@ -185,14 +179,14 @@
 						<template #trigger="{toggle}">
 							<XButton
 								ref="moveTrigger"
+								v-tooltip="$t('task.detail.actions.moveProject')"
 								variant="secondary"
 								icon="list"
 								:shadow="false"
 								:wrap="false"
+								:aria-label="$t('task.detail.actions.moveProject')"
 								@click.stop="toggle()"
-							>
-								{{ $t('task.detail.actions.moveProject') }}
-							</XButton>
+							/>
 						</template>
 						<template #content="{isOpen, close}">
 							<Card
@@ -230,6 +224,15 @@
 						@click="apply({is_favorite: false})"
 					/>
 				</div>
+
+				<XButton
+					v-tooltip="$t('input.multiselect.clear')"
+					variant="tertiary"
+					icon="times"
+					:wrap="false"
+					:aria-label="$t('input.multiselect.clear')"
+					@click="emit('clear')"
+				/>
 			</section>
 		</Teleport>
 	</div>
@@ -342,8 +345,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: .5rem 1rem;
+	gap: .5rem;
 	margin: 0 .75rem calc(.75rem + env(safe-area-inset-bottom));
 	padding: .5rem .75rem;
 	border-radius: $radius;
@@ -353,6 +355,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 
 .bulk-edit-bar__selection {
 	display: flex;
+	flex: 1 1 0;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: .5rem;
@@ -362,10 +365,15 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 .bulk-edit-bar__actions {
 	display: flex;
 	align-items: center;
-	gap: .5rem;
+	gap: .25rem;
 	max-inline-size: 100%;
 	padding: .25rem;
 	overflow-x: auto;
+
+	@media screen and (max-width: $tablet) {
+		order: 1;
+		flex-basis: 100%;
+	}
 }
 
 .bulk-edit-bar__count {
