@@ -262,6 +262,17 @@ func TestChangeUserStatus_Guests(t *testing.T) {
 		assert.True(t, IsErrGuestReenableUnbound(err))
 		assert.Equal(t, user.StatusDisabled, loadUserRow(t, s, "guest_disabled").Status)
 	})
+	t.Run("re-enabling a passwordless guest leaves the coerced status on the struct", func(t *testing.T) {
+		s, _ := guestInviteEnv(t)
+		pending, err := user.GetUserWithEmail(s, &user.User{ID: 27})
+		require.NoError(t, err)
+		require.NoError(t, ChangeUserStatus(s, nil, pending, user.StatusDisabled))
+		u, err := user.GetUserWithEmail(s, &user.User{ID: 27})
+		require.True(t, user.IsErrAccountDisabled(err))
+
+		require.NoError(t, ChangeUserStatus(s, nil, u, user.StatusActive))
+		assert.Equal(t, user.StatusEmailConfirmationRequired, u.Status)
+	})
 }
 
 func TestPromoteGuestAsAdmin(t *testing.T) {
