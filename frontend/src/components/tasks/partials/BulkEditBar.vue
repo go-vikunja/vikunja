@@ -163,9 +163,11 @@
 										:project-id="projectId"
 										inline
 									/>
+									<!-- Keeps focus in the input: closing the inline list would move the button mid-press. -->
 									<XButton
 										type="submit"
 										:loading="isPending"
+										@mousedown.prevent
 									>
 										{{ $t('task.bulkEdit.replaceAssignees') }}
 									</XButton>
