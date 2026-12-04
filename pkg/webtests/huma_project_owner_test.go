@@ -33,7 +33,11 @@ import (
 
 // Project 3 is owned by user 3 and shared directly (read) with users 1 and 2.
 func TestProjectTransferOwnerV2(t *testing.T) {
-	owner := &user.User{ID: 3, Username: "user3", Issuer: "local"}
+	owner := &user.User{
+		ID:       3,
+		Username: "user3",
+		Issuer:   "local",
+	}
 	put := func(t *testing.T, path, body string, u *user.User) *httptest.ResponseRecorder {
 		t.Helper()
 		e, err := setupTestEnv()
@@ -67,7 +71,11 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 
 	t.Run("project admin who is not the owner gets 403", func(t *testing.T) {
 		// user 13 holds an admin share on project 29
-		rec := put(t, "/api/v2/projects/29/owner", `{"owner_id":12}`, &user.User{ID: 13, Username: "user13", Issuer: "local"})
+		rec := put(t, "/api/v2/projects/29/owner", `{"owner_id":12}`, &user.User{
+			ID:       13,
+			Username: "user13",
+			Issuer:   "local",
+		})
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 	})
 
@@ -75,8 +83,12 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 		tok, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-			ID: 1, Hash: "test", ProjectID: 3, Permission: models.PermissionAdmin,
-			SharingType: models.SharingTypeWithoutPassword, SharedByID: 3,
+			ID:          1,
+			Hash:        "test",
+			ProjectID:   3,
+			Permission:  models.PermissionAdmin,
+			SharingType: models.SharingTypeWithoutPassword,
+			SharedByID:  3,
 		})
 		require.NoError(t, err)
 		rec := humaRequest(t, e, http.MethodPut, "/api/v2/projects/3/owner", `{"owner_id":2}`, tok, "")
@@ -104,7 +116,10 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 		s := db.NewSession()
-		_, err = s.Insert(&models.ProjectUser{ProjectID: 4, UserID: 2})
+		_, err = s.Insert(&models.ProjectUser{
+			ProjectID: 4,
+			UserID:    2,
+		})
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 		s.Close()

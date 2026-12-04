@@ -33,7 +33,12 @@ import (
 // Project 3 is owned by user 3 and directly shared (read) with users 1 and 2.
 const transferProjectID = 3
 
-func transferDoer() *user.User { return &user.User{ID: 3, Username: "user3"} }
+func transferDoer() *user.User {
+	return &user.User{
+		ID:       3,
+		Username: "user3",
+	}
+}
 
 func shareRow(t *testing.T, userID int64) (*ProjectUser, bool) {
 	t.Helper()
@@ -126,7 +131,10 @@ func TestTransferProjectOwnership(t *testing.T) {
 		assert.True(t, IsErrOwnerTransferTargetNotShared(err), "got %T", err)
 	})
 	refused("target scheduled for deletion", func(t *testing.T, s *xorm.Session) {
-		_, err := s.Insert(&ProjectUser{ProjectID: transferProjectID, UserID: 20})
+		_, err := s.Insert(&ProjectUser{
+			ProjectID: transferProjectID,
+			UserID:    20,
+		})
 		require.NoError(t, err)
 	}, transferProjectID, 20, invalidData)
 	refused("email confirmation pending", func(t *testing.T, s *xorm.Session) {
@@ -156,7 +164,12 @@ func TestProject_CanTransferOwnership(t *testing.T) {
 	check("owner", transferProjectID, &user.User{ID: 3}, true)
 	check("admin share on a project owned by someone else", 29, &user.User{ID: 13}, false)
 	check("link share even with admin permission", 1,
-		&LinkSharing{ID: 1, ProjectID: 1, Permission: PermissionAdmin, SharedByID: 1}, false)
+		&LinkSharing{
+			ID:         1,
+			ProjectID:  1,
+			Permission: PermissionAdmin,
+			SharedByID: 1,
+		}, false)
 	check("favorites pseudo project", FavoritesPseudoProjectID, &user.User{ID: 1}, false)
 
 	t.Run("instance admin gets no bypass", func(t *testing.T) {
@@ -165,7 +178,10 @@ func TestProject_CanTransferOwnership(t *testing.T) {
 		defer s.Close()
 		_, err := s.ID(4).Cols("is_admin").Update(&user.User{IsAdmin: true})
 		require.NoError(t, err)
-		can, err := (&Project{ID: transferProjectID}).CanTransferOwnership(s, &user.User{ID: 4, IsAdmin: true})
+		can, err := (&Project{ID: transferProjectID}).CanTransferOwnership(s, &user.User{
+			ID:      4,
+			IsAdmin: true,
+		})
 		require.NoError(t, err)
 		assert.False(t, can)
 	})

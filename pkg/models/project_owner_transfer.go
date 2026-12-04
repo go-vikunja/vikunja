@@ -52,7 +52,10 @@ func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOw
 		return nil, err
 	}
 	if deleted == 0 {
-		return nil, &ErrOwnerTransferTargetNotShared{ProjectID: p.ID, UserID: newOwnerID}
+		return nil, &ErrOwnerTransferTargetNotShared{
+			ProjectID: p.ID,
+			UserID:    newOwnerID,
+		}
 	}
 
 	newOwner, err := getAssignableProjectOwner(s, newOwnerID)
@@ -73,7 +76,11 @@ func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOw
 	if _, err := s.Where("project_id = ? AND user_id = ?", p.ID, oldOwnerID).Delete(&ProjectUser{}); err != nil {
 		return nil, err
 	}
-	if _, err := s.Insert(&ProjectUser{ProjectID: p.ID, UserID: oldOwnerID, Permission: PermissionAdmin}); err != nil {
+	if _, err := s.Insert(&ProjectUser{
+		ProjectID:  p.ID,
+		UserID:     oldOwnerID,
+		Permission: PermissionAdmin,
+	}); err != nil {
 		return nil, err
 	}
 
