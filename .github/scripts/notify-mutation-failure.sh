@@ -7,11 +7,12 @@ if [ -z "${HOOK_URL:-}" ] || [ -z "${HOOK_SECRET:-}" ]; then
   exit 0
 fi
 
-report="${REPORT_FILE:-dist/mutation/mutation-report-go.json}"
+reports="${REPORTS_DIR:-reports}"
 results='[]'
-# No report means the run crashed before finishing.
-if [ -s "$report" ]; then
-  results=$(jq -c '[{suite, score, threshold, survived, report_artifact: "mutation-report-go"}]' "$report")
+# Only failing suites; a crashed suite leaves no report.
+mapfile -t files < <(find "$reports" -name 'mutation-report-*.json' 2>/dev/null | sort)
+if [ "${#files[@]}" -gt 0 ]; then
+  results=$(jq -s -c '[.[] | select(.score < .threshold) | {suite, score, threshold, survived, report_artifact: ("mutation-report-" + .suite)}]' "${files[@]}")
 fi
 
 body=$(mktemp)
