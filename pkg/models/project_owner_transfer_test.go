@@ -134,8 +134,9 @@ func TestTransferProjectOwnership(t *testing.T) {
 	})
 	refused("transfer to yourself", nil, transferProjectID, 3, invalidData)
 	refused("bot target", nil, 44, 23, invalidData)
-	refused("disabled target", nil, transferProjectID, 17, func(t *testing.T, err error) { assert.Error(t, err) })
-	refused("locked target", nil, transferProjectID, 18, func(t *testing.T, err error) { assert.Error(t, err) })
+	refused("unshared target's account status is not revealed", nil, transferProjectID, 17, func(t *testing.T, err error) {
+		assert.True(t, IsErrOwnerTransferTargetNotShared(err), "got %T", err)
+	})
 	refused("target scheduled for deletion", func(t *testing.T, s *xorm.Session) {
 		_, err := s.Insert(&ProjectUser{ProjectID: transferProjectID, UserID: 20})
 		require.NoError(t, err)
@@ -157,9 +158,6 @@ func TestTransferProjectOwnership(t *testing.T) {
 		require.NoError(t, err)
 	}, transferProjectID, 2, func(t *testing.T, err error) {
 		assert.True(t, IsErrProjectIsArchived(err), "got %T", err)
-	})
-	refused("nonexistent target user", nil, transferProjectID, 99999, func(t *testing.T, err error) {
-		assert.True(t, user.IsErrUserDoesNotExist(err), "got %T", err)
 	})
 	refused("nonexistent project", nil, 99999, 2, func(t *testing.T, err error) {
 		assert.True(t, IsErrProjectDoesNotExist(err), "got %T", err)

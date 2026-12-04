@@ -53,6 +53,16 @@ func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOw
 		return nil, &ErrCannotTransferDefaultProject{ProjectID: p.ID}
 	}
 
+	// Team membership or inherited access is not enough: the share row is
+	// what keeps the new owner's access explicit and the old owner's replaceable.
+	deleted, err := s.Where("project_id = ? AND user_id = ?", p.ID, newOwnerID).Delete(&ProjectUser{})
+	if err != nil {
+		return nil, err
+	}
+	if deleted == 0 {
+		return nil, &ErrOwnerTransferTargetNotShared{ProjectID: p.ID, UserID: newOwnerID}
+	}
+
 	newOwner, err := getAssignableProjectOwner(s, newOwnerID)
 	if err != nil {
 		return nil, err
@@ -62,16 +72,6 @@ func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOw
 	}
 	if newOwner.Status != user.StatusActive {
 		return nil, ErrInvalidData{Message: "new owner is not an active user"}
-	}
-
-	// Team membership or inherited access is not enough: the share row is
-	// what keeps the new owner's access explicit and the old owner's replaceable.
-	deleted, err := s.Where("project_id = ? AND user_id = ?", p.ID, newOwnerID).Delete(&ProjectUser{})
-	if err != nil {
-		return nil, err
-	}
-	if deleted == 0 {
-		return nil, &ErrOwnerTransferTargetNotShared{ProjectID: p.ID, UserID: newOwnerID}
 	}
 
 	if err := setProjectOwner(s, p, newOwner); err != nil {

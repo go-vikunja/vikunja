@@ -108,11 +108,6 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		assert.Equal(t, http.StatusUnprocessableEntity, code)
 	})
 
-	t.Run("nonexistent target user gets 404", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/3/owner", `{"owner_id":99999}`, owner)
-		assert.Equal(t, http.StatusNotFound, code)
-	})
-
 	t.Run("target without a direct share gets 412 with code 3022", func(t *testing.T) {
 		code, body := put(t, "/api/v2/projects/3/owner", `{"owner_id":6}`, owner)
 		assert.Equal(t, http.StatusPreconditionFailed, code, body)
@@ -127,16 +122,6 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 
 	t.Run("bot target gets 400", func(t *testing.T) {
 		code, _ := put(t, "/api/v2/projects/44/owner", `{"owner_id":23}`, &testuser21)
-		assert.Equal(t, http.StatusBadRequest, code)
-	})
-
-	t.Run("disabled target gets 412", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/3/owner", `{"owner_id":17}`, owner)
-		assert.Equal(t, http.StatusPreconditionFailed, code)
-	})
-
-	t.Run("target scheduled for deletion gets 400", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/3/owner", `{"owner_id":20}`, owner)
 		assert.Equal(t, http.StatusBadRequest, code)
 	})
 
