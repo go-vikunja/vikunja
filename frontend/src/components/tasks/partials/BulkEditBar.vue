@@ -15,7 +15,7 @@
 						class="bulk-edit-bar__count"
 						role="status"
 					>
-						{{ $t('task.bulkEdit.selected', {count: taskIds.length}, taskIds.length) }}
+						{{ $t('task.bulkEdit.selected', {count: tasks.length}, tasks.length) }}
 					</span>
 					<XButton
 						v-if="!allSelected"
@@ -204,24 +204,14 @@
 					</Popup>
 
 					<XButton
-						v-tooltip="$t('task.detail.actions.favorite')"
+						v-tooltip="favoriteLabel"
 						variant="secondary"
-						icon="star"
+						:icon="allFavorite ? 'star' : ['far', 'star']"
 						:shadow="false"
 						:wrap="false"
 						:loading="isPending"
-						:aria-label="$t('task.detail.actions.favorite')"
-						@click="apply({is_favorite: true})"
-					/>
-					<XButton
-						v-tooltip="$t('task.detail.actions.unfavorite')"
-						variant="secondary"
-						:icon="['far', 'star']"
-						:shadow="false"
-						:wrap="false"
-						:loading="isPending"
-						:aria-label="$t('task.detail.actions.unfavorite')"
-						@click="apply({is_favorite: false})"
+						:aria-label="favoriteLabel"
+						@click="apply({is_favorite: !allFavorite})"
 					/>
 				</div>
 
@@ -239,8 +229,9 @@
 </template>
 
 <script setup lang="ts">
-import {ref, useTemplateRef, type ComponentPublicInstance} from 'vue'
+import {computed, ref, useTemplateRef, type ComponentPublicInstance} from 'vue'
 import {useElementBounding, useEventListener} from '@vueuse/core'
+import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
 import Popup from '@/components/misc/Popup.vue'
@@ -251,13 +242,14 @@ import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 
 import {useBulkUpdateTasksMutation, type BulkUpdateTasksInput} from '@/client/queries/taskMutations'
 import type {ProjectResponse} from '@/client/queries/projects'
+import type {TaskResponse} from '@/client/queries/tasks'
 import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
 import {isTypingTarget} from '@/helpers/shortcut'
 import {useBottomBannersOffset} from '@/composables/useBottomBanners'
 
 const props = defineProps<{
-	taskIds: number[],
+	tasks: TaskResponse[],
 	allSelected: boolean,
 	projectId: number,
 }>()
@@ -267,7 +259,14 @@ const emit = defineEmits<{
 	clear: [],
 }>()
 
+const {t} = useI18n({useScope: 'global'})
+
 const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
+
+const allFavorite = computed(() => props.tasks.every(task => task.is_favorite))
+const favoriteLabel = computed(() => allFavorite.value
+	? t('task.detail.actions.unfavorite')
+	: t('task.detail.actions.favorite'))
 
 const dueDate = ref<Date | null>(null)
 const priority = ref<number>(PRIORITIES.UNSET)
@@ -286,7 +285,7 @@ async function apply(values: BulkUpdateTasksInput['values']): Promise<boolean> {
 		return false
 	}
 	try {
-		await mutateAsync({taskIds: props.taskIds, values})
+		await mutateAsync({taskIds: props.tasks.map(({id}) => id), values})
 	} catch {
 		// The mutation shows the error.
 		return false

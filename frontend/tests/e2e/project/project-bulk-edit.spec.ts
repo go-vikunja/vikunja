@@ -347,8 +347,15 @@ test.describe('Bulk edit', () => {
 		await expect(bar).toHaveCount(0)
 	})
 
-	test('Table: bulk favorite shows the Favorites project in the sidebar', async ({authenticatedPage: page}) => {
+	test('Table: bulk favorite shows the Favorites project in the sidebar', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await seedTasks()
+		const isFavorite = async (taskId: number): Promise<boolean> => {
+			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/${taskId}`, {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			expect(response.ok()).toBe(true)
+			return (await response.json()).is_favorite
+		}
 		await page.goto('/projects/1/3')
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
 		const favorites = page.locator('.menu-container').getByRole('link', {name: 'Favorites', exact: true})
@@ -357,14 +364,35 @@ test.describe('Bulk edit', () => {
 		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
 		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
 		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
-		const bulk = waitForBulk(page)
-		await bar.getByRole('button', {name: 'Add to favorites'}).click()
+		const add = bar.getByRole('button', {name: 'Add to favorites'})
+		const remove = bar.getByRole('button', {name: 'Remove from favorites'})
+		let bulk = waitForBulk(page)
+		await add.click()
 		expect((await bulk).ok()).toBe(true)
+		await expect(remove).toBeVisible()
+		await expect(add).toHaveCount(0)
 
+		await tableRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await expect(add).toBeVisible()
+		bulk = waitForBulk(page)
+		await add.click()
+		expect((await bulk).ok()).toBe(true)
+		expect([await isFavorite(1), await isFavorite(2), await isFavorite(3)]).toEqual([true, true, true])
+
+		bulk = waitForBulk(page)
+		await remove.click()
+		expect((await bulk).ok()).toBe(true)
+		expect([await isFavorite(1), await isFavorite(2), await isFavorite(3)]).toEqual([false, false, false])
+		await expect(add).toBeVisible()
+
+		bulk = waitForBulk(page)
+		await add.click()
+		expect((await bulk).ok()).toBe(true)
 		await favorites.click()
-		await expect(page.locator('.tasks .single-task')).toHaveCount(2)
-		await expect(listRow(page, TITLES[0])).toBeVisible()
-		await expect(listRow(page, TITLES[2])).toBeVisible()
+		await expect(page.locator('.tasks .single-task')).toHaveCount(3)
+		for (const title of TITLES.slice(0, 3)) {
+			await expect(listRow(page, title)).toBeVisible()
+		}
 	})
 
 	test('Table: x and space toggle the focused row', async ({authenticatedPage: page}) => {

@@ -96,7 +96,7 @@
 
 				<BulkEditBar
 					v-if="selection.hasSelection.value"
-					:task-ids="selection.selectedIds.value"
+					:tasks="selectedTasks"
 					:all-selected="selection.allSelected.value"
 					:project-id="projectId"
 					@selectAll="selection.selectAll()"
@@ -207,6 +207,7 @@ const canWrite = computed(() => {
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
 const selectableIds = computed(() => canBulkEdit.value ? listViewTaskIds(taskTree.value) : [])
 const selection = useTaskSelection(selectableIds)
+const selectedTasks = computed(() => allTasks.value.filter(({id}) => selection.isSelected(id)))
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 
