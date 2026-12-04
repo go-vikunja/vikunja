@@ -64,7 +64,7 @@ const userIsAdmin = computed(() => project.value?.max_permission === PERMISSIONS
 const authStore = useAuthStore()
 const canTransferOwner = computed(() => {
 	const p = project.value
-	return !!p && p.id > 0 && !p.is_archived
+	return !!p && !p.is_archived
 		&& !authStore.isLinkShareAuth
 		&& p.owner?.id === authStore.info?.id
 })
