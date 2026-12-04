@@ -23,9 +23,7 @@ import (
 	"xorm.io/xorm"
 )
 
-// TransferProjectOwnership hands a project to a user it is already shared
-// with directly. The old owner keeps admin access through a share. Callers
-// must have checked Project.CanTransferOwnership.
+// TransferProjectOwnership does not check permissions, see Project.CanTransferOwnership.
 func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOwnerID int64) (*Project, error) {
 	p, err := GetProjectSimpleByID(s, projectID)
 	if err != nil {
@@ -48,8 +46,7 @@ func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOw
 		return nil, &ErrCannotTransferDefaultProject{ProjectID: p.ID}
 	}
 
-	// Team membership or inherited access is not enough: the share row is
-	// what keeps the new owner's access explicit and the old owner's replaceable.
+	// Team or inherited access does not count, only a direct share.
 	deleted, err := s.Where("project_id = ? AND user_id = ?", p.ID, newOwnerID).Delete(&ProjectUser{})
 	if err != nil {
 		return nil, err

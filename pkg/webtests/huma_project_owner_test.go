@@ -30,8 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestProjectTransferOwnerV2 covers PUT /projects/{id}/owner. Project 3 is owned
-// by user 3 and shared directly (read) with users 1 and 2.
+// Project 3 is owned by user 3 and shared directly (read) with users 1 and 2.
 func TestProjectTransferOwnerV2(t *testing.T) {
 	owner := &user.User{ID: 3, Username: "user3", Issuer: "local"}
 	put := func(t *testing.T, path, body string, u *user.User) (int, string) {
