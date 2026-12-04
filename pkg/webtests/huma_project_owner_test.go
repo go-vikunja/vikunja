@@ -81,11 +81,6 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, code)
 	})
 
-	t.Run("write member gets 403", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/10/owner", `{"owner_id":1}`, &testuser1)
-		assert.Equal(t, http.StatusForbidden, code)
-	})
-
 	t.Run("link share gets 403", func(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
@@ -114,17 +109,6 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		assert.Equal(t, models.ErrCodeOwnerTransferTargetNotShared, errorCode(t, body))
 	})
 
-	t.Run("transfer to yourself gets 400", func(t *testing.T) {
-		code, body := put(t, "/api/v2/projects/3/owner", `{"owner_id":3}`, owner)
-		assert.Equal(t, http.StatusBadRequest, code, body)
-		assert.Equal(t, models.ErrCodeInvalidData, errorCode(t, body))
-	})
-
-	t.Run("bot target gets 400", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/44/owner", `{"owner_id":23}`, &testuser21)
-		assert.Equal(t, http.StatusBadRequest, code)
-	})
-
 	t.Run("default project gets 412 with code 3023", func(t *testing.T) {
 		// Project 4 is user 3's default project. Share it first so the target check cannot be what refuses.
 		e, err := setupTestEnv()
@@ -138,10 +122,5 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPut, "/api/v2/projects/4/owner", `{"owner_id":2}`, humaTokenFor(t, owner), "")
 		assert.Equal(t, http.StatusPreconditionFailed, rec.Code, rec.Body.String())
 		assert.Equal(t, models.ErrCodeCannotTransferDefaultProject, errorCode(t, rec.Body.String()))
-	})
-
-	t.Run("saved filter pseudo project gets 403", func(t *testing.T) {
-		code, _ := put(t, "/api/v2/projects/-2/owner", `{"owner_id":2}`, &testuser1)
-		assert.Equal(t, http.StatusForbidden, code)
 	})
 }

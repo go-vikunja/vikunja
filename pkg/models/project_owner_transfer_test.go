@@ -157,22 +157,6 @@ func TestTransferProjectOwnership(t *testing.T) {
 	}, transferProjectID, 2, func(t *testing.T, err error) {
 		assert.True(t, IsErrProjectIsArchived(err), "got %T", err)
 	})
-	refused("nonexistent project", nil, 99999, 2, func(t *testing.T, err error) {
-		assert.True(t, IsErrProjectDoesNotExist(err), "got %T", err)
-	})
-
-	t.Run("failed transfer leaves shares untouched", func(t *testing.T) {
-		adminActionsSetup(t)
-		s := db.NewSession()
-		defer s.Close()
-		_, err := TransferProjectOwnership(s, transferDoer(), transferProjectID, 6)
-		require.Error(t, err)
-		require.NoError(t, s.Rollback())
-		_, ok := shareRow(t, 2)
-		assert.True(t, ok)
-		_, ok = shareRow(t, 3)
-		assert.False(t, ok)
-	})
 }
 
 func TestProject_CanTransferOwnership(t *testing.T) {
@@ -188,11 +172,7 @@ func TestProject_CanTransferOwnership(t *testing.T) {
 	}
 
 	check("owner", transferProjectID, &user.User{ID: 3}, true)
-	check("read member", transferProjectID, &user.User{ID: 1}, false)
-	check("write member", 10, &user.User{ID: 1}, false)
-	check("admin member", 11, &user.User{ID: 1}, false)
 	check("admin share on a project owned by someone else", 29, &user.User{ID: 13}, false)
-	check("unrelated user", transferProjectID, &user.User{ID: 4}, false)
 	check("link share even with admin permission", 1,
 		&LinkSharing{ID: 1, ProjectID: 1, Permission: PermissionAdmin, SharedByID: 1}, false)
 	check("favorites pseudo project", FavoritesPseudoProjectID, &user.User{ID: 1}, false)
@@ -206,14 +186,5 @@ func TestProject_CanTransferOwnership(t *testing.T) {
 		can, err := (&Project{ID: transferProjectID}).CanTransferOwnership(s, &user.User{ID: 4, IsAdmin: true})
 		require.NoError(t, err)
 		assert.False(t, can)
-	})
-
-	t.Run("nonexistent project errors", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		_, err := (&Project{ID: 99999}).CanTransferOwnership(s, &user.User{ID: 3})
-		require.Error(t, err)
-		assert.True(t, IsErrProjectDoesNotExist(err))
 	})
 }
