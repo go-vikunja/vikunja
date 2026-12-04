@@ -24,8 +24,14 @@ const listRow = (page: Page, title: string) =>
 	page.locator('.tasks .single-task').filter({hasText: title})
 
 // Padding in the table, empty space in the list: keeps clear of links and the checkbox.
-const edge = {x: 2, y: 2}
-const listEdge = {x: 500, y: 10}
+const edge = {
+	x: 2,
+	y: 2,
+}
+const listEdge = {
+	x: 500,
+	y: 10,
+}
 
 const waitForBulk = (page: Page) =>
 	page.waitForResponse(r => r.url().includes('tasks/bulk') && r.request().method() === 'PUT')

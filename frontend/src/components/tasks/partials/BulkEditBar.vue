@@ -163,7 +163,7 @@
 										:project-id="projectId"
 										inline
 									/>
-									<!-- Keeps focus in the input: closing the inline list would move the button mid-press. -->
+									<!-- Focus stays in the input, so the inline list can't collapse mid-press. -->
 									<XButton
 										type="submit"
 										:loading="isPending"

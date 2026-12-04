@@ -45,7 +45,11 @@ function createTestRouter() {
 
 function globalOptions(router = createTestRouter()) {
 	return {
-		plugins: [createPinia(), router, [VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}]] as never[],
+		plugins: [
+			createPinia(),
+			router,
+			[VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}],
+		] as never[],
 		directives: {tooltip: {}},
 		mocks: {$t: (key: string) => key},
 		stubs: {TaskGlanceTooltip: true, CommentCount: true, ChecklistSummary: true, FancyCheckbox: true},
@@ -150,7 +154,13 @@ describe('SingleTaskInProject', () => {
 	})
 
 	it('renders the nested subtasks it is given', () => {
-		const task = (id: number) => ({id, project_id: 1, title: `Task ${id}`, done: false, is_favorite: false}) as TaskResponse
+		const task = (id: number) => ({
+			id,
+			project_id: 1,
+			title: `Task ${id}`,
+			done: false,
+			is_favorite: false,
+		}) as TaskResponse
 		const wrapper = mount(SingleTaskInProject, {
 			props: {
 				theTask: task(1),

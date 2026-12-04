@@ -250,7 +250,11 @@ export function bulkUpdateTasksMutationOptions() {
 			await Promise.all(taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})))
 			if ('is_favorite' in values) await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
-		successMessage: (_tasks, {taskIds}) => i18n.global.t('task.bulkEdit.success', {count: taskIds.length}, taskIds.length),
+		successMessage: (_tasks, {taskIds}) => i18n.global.t(
+			'task.bulkEdit.success',
+			{count: taskIds.length},
+			taskIds.length,
+		),
 	})
 }
 

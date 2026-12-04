@@ -152,7 +152,9 @@ test.describe('Project View List', () => {
 		await expect(page.locator('.project-title-wrapper .icon')).not.toBeVisible()
 		await expect(page.locator('input.input[placeholder="Add a task…"]')).not.toBeVisible()
 
-		await page.locator('.tasks .single-task').first().click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
+		await page.locator('.tasks .single-task')
+			.first()
+			.click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
 		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
 
