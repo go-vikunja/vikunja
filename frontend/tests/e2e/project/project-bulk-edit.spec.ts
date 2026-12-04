@@ -120,8 +120,16 @@ test.describe('Bulk edit', () => {
 		await expect(listRow(page, TITLES[0]).locator('.priority-label')).toHaveCount(0)
 	})
 
-	test('Table: bulk due date sets and clears the date', async ({authenticatedPage: page}) => {
+	test('Table: bulk due date sets and clears the date', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await seedTasks()
+		const storedDueDate = async (taskId: number): Promise<string> => {
+			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/${taskId}`, {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			expect(response.ok()).toBe(true)
+			return (await response.json()).due_date
+		}
+		const localDay = (iso: string) => page.evaluate(value => new Date(value).toDateString(), iso)
 		await page.goto('/projects/1/3')
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
 		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
@@ -136,6 +144,14 @@ test.describe('Bulk edit', () => {
 		await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
 		expect((await bulk).ok()).toBe(true)
 
+		const tomorrow = await page.evaluate(() => {
+			const date = new Date()
+			date.setDate(date.getDate() + 1)
+			return date.toDateString()
+		})
+		expect(await localDay(await storedDueDate(1))).toBe(tomorrow)
+		expect(await localDay(await storedDueDate(3))).toBe(tomorrow)
+
 		await page.reload()
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
 		await expect(dueDate(TITLES[0])).not.toHaveText('-')
@@ -149,6 +165,9 @@ test.describe('Bulk edit', () => {
 		bulk = waitForBulk(page)
 		await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
 		expect((await bulk).ok()).toBe(true)
+
+		expect(await storedDueDate(1)).toBe('0001-01-01T00:00:00Z')
+		expect(await storedDueDate(3)).toBe('0001-01-01T00:00:00Z')
 
 		await page.reload()
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
