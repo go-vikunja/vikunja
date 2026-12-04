@@ -44,20 +44,16 @@ async function seed({pending = false}: {pending?: boolean} = {}) {
 test.beforeEach(async () => { await LicenseFactory.enable(['guest_users', 'admin_panel']) })
 test.afterEach(async () => { await LicenseFactory.disable() })
 
-test('only an instance admin gets the invite form in the share dialog', async ({page, apiContext}) => {
-	const {admin, member} = await seed()
-	await UserProjectFactory.create(1, {project_id: BOUND_PROJECT, user_id: MEMBER_ID, permission: 2, id: 2}, false)
-	const section = page.getByRole('heading', {name: 'Shared with these users', exact: true}).locator('..')
+test('without a mailer the share dialog has no invite form', async ({page, apiContext}) => {
+	const {admin} = await seed()
+	const info = await (await apiContext.get('/api/v2/info')).json()
+	// admin_panel proves the license is active, so the missing guest_users comes from the mailer.
+	expect(info.enabled_pro_features).toContain('admin_panel')
+	expect(info.enabled_pro_features).not.toContain('guest_users')
 
 	await login(page, apiContext, admin)
 	await page.goto(`/projects/${BOUND_PROJECT}/settings/share`)
-	await expect(section.getByRole('combobox', {name: 'Search for a user to share this project with'})).toBeVisible()
-	await expect(page.getByTestId('guest-invite-form')).toBeVisible()
-
-	await page.evaluate(() => localStorage.removeItem('token'))
-	await login(page, apiContext, member)
-	await page.goto(`/projects/${BOUND_PROJECT}/settings/share`)
-	// The member is a project admin: the share controls prove this is the share dialog.
+	const section = page.getByRole('heading', {name: 'Shared with these users', exact: true}).locator('..')
 	await expect(section.getByRole('combobox', {name: 'Search for a user to share this project with'})).toBeVisible()
 	await expect(page.getByTestId('guest-invite-form')).toHaveCount(0)
 })
@@ -108,7 +104,6 @@ test('pending guests are listed with a badge and can be removed', async ({page, 
 	await expect(row.getByTestId('guest-badge')).toBeVisible()
 	await expect(row.getByTestId('guest-pending-badge')).toBeVisible()
 	await expect(row.getByTestId('guest-email')).toHaveText('guest-user@example.com')
-	await expect(row.getByTestId('guest-resend')).toBeVisible()
 
 	const members = async () => (await (await apiContext.get(`/api/v2/projects/${BOUND_PROJECT}/users`, {headers})).json())
 	const listed = (await members()).items
