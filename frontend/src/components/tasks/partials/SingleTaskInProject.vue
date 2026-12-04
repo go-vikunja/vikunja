@@ -256,7 +256,8 @@ import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {MAX_SUBTASK_DEPTH} from '@/composables/useTaskListFiltering'
-import {isInteractiveTarget, type TaskSelection} from '@/composables/useTaskSelection'
+import type {TaskSelection} from '@/composables/useTaskSelection'
+import {isInteractiveTarget} from '@/helpers/shortcut'
 
 const props = withDefaults(defineProps<{
 	theTask: ITask,

@@ -6,10 +6,7 @@ import {
 	type Ref,
 } from 'vue'
 
-export function isInteractiveTarget(event: Event) {
-	return event.target instanceof Element
-		&& event.target.closest('a, button, label, input, select, textarea, .favorite, [role="button"]') !== null
-}
+import {isInteractiveTarget} from '@/helpers/shortcut'
 
 export function useTaskSelection(orderedIds: Ref<number[]>) {
 	const selection = shallowRef(new Set<number>())

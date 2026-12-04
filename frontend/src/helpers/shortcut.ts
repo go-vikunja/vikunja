@@ -174,6 +174,11 @@ export function isTypingTarget(event: Event): boolean {
 	return isFormField(target)
 }
 
+export function isInteractiveTarget(event: Event) {
+	return event.target instanceof Element
+		&& event.target.closest('a, button, label, input, select, textarea, .favorite, [role="button"]') !== null
+}
+
 // --- Install / Uninstall ---
 
 const SEQUENCE_TIMEOUT = 1500
