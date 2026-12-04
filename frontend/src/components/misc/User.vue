@@ -26,7 +26,7 @@
 			{{ displayName }}
 			<GuestBadge
 				v-if="user.is_guest"
-				class="guest-badge"
+				class="mis-2"
 			/>
 		</span>
 	</div>
@@ -107,9 +107,5 @@ const botBadgeLabel = computed(() => props.user.bot_owner
 	border-radius: 100%;
 	text-transform: uppercase;
 	pointer-events: auto;
-}
-
-.guest-badge {
-	margin-inline-start: .5rem;
 }
 </style>
