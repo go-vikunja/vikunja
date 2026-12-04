@@ -247,6 +247,7 @@ import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
 import {isTypingTarget} from '@/helpers/shortcut'
 import {useBottomBannersOffset} from '@/composables/useBottomBanners'
+import {captureFocus} from '@/composables/useFocusAfterRemoval'
 
 const props = defineProps<{
 	selection: Pick<TaskSelection, 'selectedTasks' | 'allSelected' | 'selectAll' | 'clear'>,
@@ -292,12 +293,10 @@ async function applyFromPopup(
 	close: () => void,
 	trigger: ComponentPublicInstance | null,
 ) {
-	const focused = document.activeElement
+	const moveFocus = captureFocus()
 	if (await apply(values)) {
 		close()
-		if (document.activeElement === focused) {
-			trigger?.$el.focus()
-		}
+		await moveFocus(() => trigger?.$el)
 	}
 }
 

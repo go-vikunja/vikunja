@@ -294,6 +294,48 @@ test.describe('Bulk edit', () => {
 		await expect(tableRow(page, TITLES[2])).toHaveAttribute('aria-selected', 'true')
 	})
 
+	test('Table: a pending priority returns focus to the trigger only if focus was lost', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		let received!: () => void
+		let responseGate!: Promise<void>
+		await page.route('**/api/v2/tasks/bulk', async route => {
+			const response = await route.fetch()
+			const gate = responseGate
+			received()
+			await gate
+			await route.fulfill({response})
+		})
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		const trigger = bar.getByRole('button', {name: 'Priority', exact: true})
+		const popup = page.locator('.popup.is-open')
+		const setPriorityWhile = async (moveFocus: () => Promise<void>) => {
+			let release!: () => void
+			responseGate = new Promise<void>(resolve => { release = resolve })
+			const requestReceived = new Promise<void>(resolve => { received = resolve })
+			await trigger.click()
+			await popup.getByLabel('Priority', {exact: true}).selectOption({label: 'Urgent'})
+			const bulk = waitForBulk(page)
+			await popup.getByRole('button', {name: 'Set priority'}).click()
+			await requestReceived
+			await moveFocus()
+			release()
+			expect((await bulk).ok()).toBe(true)
+			await expect(popup).toHaveCount(0)
+		}
+
+		await setPriorityWhile(() => tableRow(page, TITLES[3]).focus())
+		await expect(tableRow(page, TITLES[3])).toBeFocused()
+		await expect(trigger).not.toBeFocused()
+
+		await setPriorityWhile(() => popup.getByLabel('Priority', {exact: true}).focus())
+		await expect(trigger).toBeFocused()
+	})
+
 	test('Table: a failed move keeps the tasks and the selection', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/3')
