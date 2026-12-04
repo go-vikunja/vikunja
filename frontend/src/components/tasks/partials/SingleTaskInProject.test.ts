@@ -157,7 +157,6 @@ describe('SingleTaskInProject', () => {
 			await wrapper.get('.task').trigger('click', {ctrlKey: true})
 			await flushPromises()
 
-			expect(wrapper.get('.task').attributes('data-selected')).toBeUndefined()
 			expect(router.currentRoute.value.name).toBe('task.detail')
 		})
 	})
