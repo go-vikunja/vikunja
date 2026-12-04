@@ -281,22 +281,27 @@ async function apply(values: BulkUpdateTasksInput['values']): Promise<boolean> {
 	return true
 }
 
-async function applyDueDate(close: () => void) {
-	if (await apply({due_date: dueDate.value?.toISOString() ?? ''})) {
+async function applyFromPopup(
+	values: BulkUpdateTasksInput['values'],
+	close: () => void,
+	trigger: ComponentPublicInstance | null,
+) {
+	if (await apply(values)) {
 		close()
+		trigger?.$el.focus()
 	}
 }
 
-async function applyPriority(close: () => void) {
-	if (await apply({priority: priority.value})) {
-		close()
-	}
+function applyDueDate(close: () => void) {
+	return applyFromPopup({due_date: dueDate.value?.toISOString() ?? ''}, close, dueDateTrigger.value)
 }
 
-async function applyAssignees(close: () => void) {
-	if (await apply({assignees: assignees.value})) {
-		close()
-	}
+function applyPriority(close: () => void) {
+	return applyFromPopup({priority: priority.value}, close, priorityTrigger.value)
+}
+
+function applyAssignees(close: () => void) {
+	return applyFromPopup({assignees: assignees.value}, close, assigneesTrigger.value)
 }
 
 async function moveTo(project: ProjectResponse | null, close: () => void) {
