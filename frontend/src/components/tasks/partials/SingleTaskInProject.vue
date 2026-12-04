@@ -388,7 +388,9 @@ function hasTextSelected() {
 
 const isSelected = computed(() => task.value.id !== undefined && (props.selection?.isSelected(task.value.id) ?? false))
 
-const selectionListeners = computed(() => task.value.id !== undefined ? props.selection?.rowListeners(task.value.id) : undefined)
+const selectionListeners = computed(() => task.value.id !== undefined
+	? props.selection?.rowListeners(task.value.id)
+	: undefined)
 
 function openTaskDetail(event: MouseEvent | KeyboardEvent) {
 	if (event.target instanceof HTMLElement) {

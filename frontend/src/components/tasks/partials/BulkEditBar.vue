@@ -15,7 +15,7 @@
 						class="bulk-edit-bar__count"
 						role="status"
 					>
-						{{ $t('task.bulkEdit.selected', {count: selection.selectedTasks.value.length}, selection.selectedTasks.value.length) }}
+						{{ $t('task.bulkEdit.selected', {count: selectedCount}, selectedCount) }}
 					</span>
 					<XButton
 						v-if="!selection.allSelected.value"
@@ -257,6 +257,8 @@ const props = defineProps<{
 const {t} = useI18n({useScope: 'global'})
 
 const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
+
+const selectedCount = computed(() => props.selection.selectedTasks.value.length)
 
 const allFavorite = computed(() => props.selection.selectedTasks.value.every(task => task.is_favorite))
 const favoriteLabel = computed(() => allFavorite.value
