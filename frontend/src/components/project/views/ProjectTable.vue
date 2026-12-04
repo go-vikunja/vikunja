@@ -13,7 +13,7 @@
 					:icon="['far', 'check-square']"
 					:aria-pressed="selection.selectionMode.value"
 					class="mie-2"
-					@click="toggleSelectionMode()"
+					@click="selection.toggleSelectionMode()"
 				>
 					{{ $t('task.bulkEdit.selectMode') }}
 				</XButton>
@@ -254,8 +254,8 @@
 									:key="t.id"
 									:class="{'is-selected': selection.isSelected(t.id)}"
 									:aria-selected="canWrite ? selection.isSelected(t.id) : undefined"
-									@mousedown="preventShiftTextSelection"
-									@click="handleRowClick(t.id, $event)"
+									@mousedown="selection.preventShiftTextSelection"
+									@click="selection.handleClick(t.id, $event)"
 								>
 									<td v-if="activeColumns.index">
 										<RouterLink :to="taskDetailRoutes[t.id]">
@@ -358,7 +358,7 @@
 				<BulkEditBar
 					v-if="selection.hasSelection.value"
 					:task-ids="selection.selectedIds.value"
-					:all-selected="selection.count.value === selectableIds.length"
+					:all-selected="selection.allSelected.value"
 					:project-id="projectId"
 					@selectAll="selection.selectAll()"
 					@clear="selection.clear()"
@@ -484,27 +484,6 @@ function setActiveColumnsSortParam() {
 
 const selectableIds = computed(() => canWrite.value ? tasks.value.map(({id}) => id) : [])
 const selection = useTaskSelection(selectableIds)
-
-function toggleSelectionMode() {
-	selection.selectionMode.value = !selection.selectionMode.value
-}
-
-function isInteractiveTarget(event: MouseEvent) {
-	return event.target instanceof Element
-		&& event.target.closest('a, button, input, select, textarea, label, [role="button"]') !== null
-}
-
-function preventShiftTextSelection(event: MouseEvent) {
-	if (canWrite.value && event.shiftKey && !isInteractiveTarget(event)) {
-		event.preventDefault()
-	}
-}
-
-function handleRowClick(id: number, event: MouseEvent) {
-	if (canWrite.value && !isInteractiveTarget(event)) {
-		selection.handleClick(id, event)
-	}
-}
 
 // TODO: re-enable opening task detail in modal
 // const router = useRouter()

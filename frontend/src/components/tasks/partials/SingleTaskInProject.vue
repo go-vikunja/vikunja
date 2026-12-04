@@ -9,7 +9,7 @@
 			tabindex="-1"
 			:data-is-overdue="isOverdue || undefined"
 			:data-selected="isSelected ? 'true' : undefined"
-			@mousedown="preventShiftTextSelection"
+			@mousedown="selection?.preventShiftTextSelection"
 			@click="openTaskDetail"
 			@keyup.enter="openTaskDetail"
 		>
@@ -252,7 +252,7 @@ import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {MAX_SUBTASK_DEPTH} from '@/composables/useTaskListFiltering'
-import type {TaskSelection} from '@/composables/useTaskSelection'
+import {isInteractiveTarget, type TaskSelection} from '@/composables/useTaskSelection'
 
 const props = withDefaults(defineProps<{
 	theTask: ITask,
@@ -261,7 +261,7 @@ const props = withDefaults(defineProps<{
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
 	allTasks?: ITask[],
-	selection?: Pick<TaskSelection, 'isSelected' | 'handleClick'>,
+	selection?: Pick<TaskSelection, 'isSelected' | 'handleClick' | 'preventShiftTextSelection'>,
 }>(), {
 	isArchived: false,
 	showProject: false,
@@ -422,17 +422,6 @@ function hasTextSelected() {
 }
 
 const isSelected = computed(() => task.value.id !== undefined && (props.selection?.isSelected(task.value.id) ?? false))
-
-function isInteractiveTarget(event: Event) {
-	return event.target instanceof HTMLElement
-		&& event.target.closest('a, button, label, input[type="checkbox"], .favorite, [role="button"]') !== null
-}
-
-function preventShiftTextSelection(event: MouseEvent) {
-	if (props.selection && event.shiftKey && !isInteractiveTarget(event)) {
-		event.preventDefault()
-	}
-}
 
 function openTaskDetail(event: MouseEvent | KeyboardEvent) {
 	if (isInteractiveTarget(event)) {

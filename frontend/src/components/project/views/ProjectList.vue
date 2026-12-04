@@ -12,7 +12,7 @@
 					:variant="selection.selectionMode.value ? 'primary' : 'secondary'"
 					:icon="['far', 'check-square']"
 					:aria-pressed="selection.selectionMode.value"
-					@click="toggleSelectionMode()"
+					@click="selection.toggleSelectionMode()"
 				>
 					{{ $t('task.bulkEdit.selectMode') }}
 				</XButton>
@@ -106,7 +106,7 @@
 				<BulkEditBar
 					v-if="selection.hasSelection.value"
 					:task-ids="selection.selectedIds.value"
-					:all-selected="selection.count.value === selectableIds.length"
+					:all-selected="selection.allSelected.value"
 					:project-id="projectId"
 					@selectAll="selection.selectAll()"
 					@clear="selection.clear()"
@@ -214,10 +214,6 @@ const canWrite = computed(() => {
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
 const selectableIds = computed(() => canBulkEdit.value ? listViewTaskOrder(tasks.value, allTasks.value) : [])
 const selection = useTaskSelection(selectableIds)
-
-function toggleSelectionMode() {
-	selection.selectionMode.value = !selection.selectionMode.value
-}
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 

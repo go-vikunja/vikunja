@@ -6,6 +6,11 @@ import {
 	type Ref,
 } from 'vue'
 
+export function isInteractiveTarget(event: Event) {
+	return event.target instanceof Element
+		&& event.target.closest('a, button, label, input, select, textarea, .favorite, [role="button"]') !== null
+}
+
 export function useTaskSelection(orderedIds: Ref<number[]>) {
 	const selection = shallowRef(new Set<number>())
 	const anchor = ref<number | null>(null)
@@ -14,6 +19,7 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 	const selectedIds = computed(() => [...selection.value])
 	const count = computed(() => selectedIds.value.length)
 	const hasSelection = computed(() => count.value > 0)
+	const allSelected = computed(() => count.value === orderedIds.value.length)
 
 	function isSelected(id: number) {
 		return selection.value.has(id)
@@ -56,7 +62,20 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		anchor.value = null
 	}
 
+	function toggleSelectionMode() {
+		selectionMode.value = !selectionMode.value
+	}
+
+	function preventShiftTextSelection(event: MouseEvent) {
+		if (orderedIds.value.length > 0 && event.shiftKey && !isInteractiveTarget(event)) {
+			event.preventDefault()
+		}
+	}
+
 	function handleClick(id: number, event: MouseEvent | KeyboardEvent): boolean {
+		if (!orderedIds.value.includes(id) || isInteractiveTarget(event)) {
+			return false
+		}
 		if (event.shiftKey) {
 			selectRange(id)
 			return true
@@ -86,12 +105,15 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		selectedIds,
 		count,
 		hasSelection,
+		allSelected,
 		isSelected,
 		toggle,
 		selectRange,
 		selectAll,
 		clear,
 		selectionMode,
+		toggleSelectionMode,
+		preventShiftTextSelection,
 		handleClick,
 	}
 }
