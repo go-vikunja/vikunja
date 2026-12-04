@@ -204,6 +204,9 @@ func TestGuestInviteRateLimit(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 
+	rec = humaRequest(t, e, http.MethodPost, "/api/v2/projects/41/guests", `{"email":"limit@example.com"}`, adminToken, "")
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+
 	s := db.NewSession()
 	defer s.Close()
 	_, err := s.Insert(&models.ProjectUser{
