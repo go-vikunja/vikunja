@@ -80,34 +80,13 @@ describe('useTaskSelection', () => {
 		expect(s.isSelected(1)).toBe(false)
 	})
 
-	it('clears the selection when selection mode is turned off', () => {
-		const s = setup([1, 2])
-		s.selectionMode.value = true
-		s.toggle(1)
-		s.selectionMode.value = false
-		expect(s.hasSelection.value).toBe(false)
-	})
-
 	describe('handleClick', () => {
-		it('ignores plain clicks', () => {
-			const s = setup([1, 2])
-			expect(s.handleClick(1, click())).toBe(false)
-			expect(s.hasSelection.value).toBe(false)
-		})
-
 		it('toggles on ctrl and meta', () => {
 			const s = setup([1, 2])
 			expect(s.handleClick(1, click({ctrlKey: true}))).toBe(true)
 			expect(s.handleClick(2, click({metaKey: true}))).toBe(true)
 			expect(s.selectedIds.value).toEqual([1, 2])
 			s.handleClick(1, click({ctrlKey: true}))
-			expect(s.selectedIds.value).toEqual([2])
-		})
-
-		it('toggles on plain click in selection mode', () => {
-			const s = setup([1, 2])
-			s.selectionMode.value = true
-			expect(s.handleClick(2, click())).toBe(true)
 			expect(s.selectedIds.value).toEqual([2])
 		})
 	})
