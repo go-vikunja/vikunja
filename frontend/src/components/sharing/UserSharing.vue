@@ -100,8 +100,7 @@ const props = defineProps<{
 const authStore = useAuthStore()
 const configStore = useConfigStore()
 const canInviteGuests = computed(() => authStore.currentAccount?.is_admin === true
-	&& configStore.isProFeatureEnabled(PRO_FEATURE.GUEST_USERS)
-	&& configStore.auth.local.enabled)
+	&& configStore.isProFeatureEnabled(PRO_FEATURE.GUEST_USERS))
 
 function hasUsername<T extends {username?: string}>(user: T): user is T & {username: string} {
 	return Boolean(user.username)
