@@ -21,38 +21,18 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-      # Pinned so a new oasdiff rule cannot turn unrelated PRs red.
-      OASDIFF_VERSION: v1.41.0
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: head
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
-          persist-credentials: false
-      - uses: ./head/.github/actions/setup-go
-      - name: Install oasdiff
-        run: go install "github.com/oasdiff/oasdiff@${OASDIFF_VERSION}"
-      - name: Dump OpenAPI specs
-        run: |
-          for side in base head; do
-            (
-              cd "$side"
-              # frontend/embed.go needs dist/ to compile
-              mkdir -p frontend/dist
-              touch frontend/dist/index.html
-              go run ./pkg/routes/api/v2/cmd/openapi > "$GITHUB_WORKSPACE/$side.json"
-            )
-          done
-      - name: Check for breaking changes
+      - uses: ./.github/actions/setup-go
+      - name: Check
         run: |
           status=0
-          # Huma marks few fields required, so oasdiff rates most field removals below ERR by default.
-          oasdiff breaking base.json head.json --fail-on ERR \
-            --severity-levels head/.github/oasdiff-severity-levels.txt || status=$?
+          go tool mage check:api-v2-compat "$BASE_SHA" || status=$?
           if [ "$status" -ne 0 ] && jq -e 'index("breaking-api-change")' <<<"$LABELS" >/dev/null; then
             echo "Breaking v2 changes accepted via the breaking-api-change label."
             exit 0
@@ -67,33 +47,18 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: head
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
-          persist-credentials: false
-      - uses: ./head/.github/actions/setup-go
-      - name: Generate swagger docs
-        # Committed pkg/swagger is only refreshed on release, so regenerate both sides.
-        run: |
-          for side in base head; do
-            (
-              cd "$side"
-              mkdir -p frontend/dist
-              touch frontend/dist/index.html
-              go tool swag init -g ./pkg/routes/routes.go --parseDependency -d . -o "$GITHUB_WORKSPACE/swagger-$side"
-            )
-          done
-      - name: Diff swagger.json
-        # oasdiff cannot read swagger 2.0, so any difference counts.
+      - uses: ./.github/actions/setup-go
+      - name: Check
         run: |
           status=0
-          diff -u swagger-base/swagger.json swagger-head/swagger.json || status=$?
+          go tool mage check:api-v1-frozen "$BASE_SHA" || status=$?
           if [ "$status" -ne 0 ] && jq -e 'index("api-v1-change")' <<<"$LABELS" >/dev/null; then
             echo "v1 change accepted via the api-v1-change label."
             exit 0
