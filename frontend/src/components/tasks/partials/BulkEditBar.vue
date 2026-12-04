@@ -314,7 +314,7 @@ async function moveTo(project: ProjectResponse | null, close: () => void) {
 	}
 }
 
-useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 	if (event.key !== 'Escape' || event.defaultPrevented) {
 		return
 	}

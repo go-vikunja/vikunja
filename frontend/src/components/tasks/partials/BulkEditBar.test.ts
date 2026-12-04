@@ -137,7 +137,7 @@ describe('BulkEditBar', () => {
 		const wrapper = mountBar()
 
 		await openPopup(wrapper, 'task.attributes.priority')
-		document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
+		document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
 		expect(wrapper.emitted('clear')).toBeUndefined()
 	})
 })
