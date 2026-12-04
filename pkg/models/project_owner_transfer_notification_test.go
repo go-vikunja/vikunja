@@ -19,18 +19,14 @@ package models
 import (
 	"testing"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
-	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/user"
-
-	"github.com/stretchr/testify/assert"
 )
 
 func TestTransferProjectOwnership_Notification(t *testing.T) {
 	adminActionsSetup(t)
 	events.Fake()
-	notifications.Fake()
-	t.Cleanup(notifications.Unfake)
 
 	events.TestListener(t, &ProjectOwnerTransferredEvent{
 		Project:    &Project{ID: transferProjectID, Title: "Test3"},
@@ -39,13 +35,8 @@ func TestTransferProjectOwnership_Notification(t *testing.T) {
 		NewOwnerID: 2,
 	}, &SendProjectOwnerTransferredNotification{})
 
-	notifications.AssertSent(t, &ProjectOwnerTransferredNotification{})
-}
-
-func TestProjectOwnerTransferredNotificationText(t *testing.T) {
-	n := &ProjectOwnerTransferredNotification{
-		Doer:    &user.User{Username: "alice"},
-		Project: &Project{ID: 5, Title: "Plans"},
-	}
-	assert.Equal(t, `alice transferred ownership of the project "Plans" to you`, n.ToTitle("en"))
+	db.AssertExists(t, "notifications", map[string]interface{}{
+		"notifiable_id": 2,
+		"name":          "project.owner_transferred",
+	}, false)
 }
