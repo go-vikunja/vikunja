@@ -99,6 +99,27 @@ func TestProjectOwnerTransfer_Update(t *testing.T) {
 		assert.Equal(t, int64(2), evt.NewOwnerID)
 	})
 
+	t.Run("replaces a share the old owner already holds", func(t *testing.T) {
+		adminActionsSetup(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.Insert(&ProjectUser{
+			ProjectID:  transferProjectID,
+			UserID:     3,
+			Permission: PermissionRead,
+		})
+		require.NoError(t, err)
+
+		_, err = transferOwner(s, transferProjectID, 2)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		var shares []*ProjectUser
+		require.NoError(t, s.Where("project_id = ? AND user_id = ?", transferProjectID, 3).Find(&shares))
+		require.Len(t, shares, 1)
+		assert.Equal(t, PermissionAdmin, shares[0].Permission)
+	})
+
 	t.Run("subprojects keep their owner", func(t *testing.T) {
 		adminActionsSetup(t)
 		s := db.NewSession()
