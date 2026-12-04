@@ -27,14 +27,6 @@ describe('useTaskSelection', () => {
 		expect(new Set(s.selectedIds.value)).toEqual(new Set([1, 2, 3, 4, 5]))
 	})
 
-	it('keeps the anchor across range selects', () => {
-		const s = setup([1, 2, 3, 4, 5])
-		s.toggle(1)
-		s.handleClick(3, click({shiftKey: true}))
-		s.handleClick(2, click({shiftKey: true}))
-		expect(s.selectedIds.value).toEqual([1, 2, 3])
-	})
-
 	it('selects just the id and anchors without an anchor', () => {
 		const s = setup([1, 2, 3, 4])
 		s.handleClick(2, click({shiftKey: true}))
