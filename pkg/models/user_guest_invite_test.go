@@ -82,7 +82,10 @@ func countUsers(t *testing.T, s *xorm.Session) int64 {
 func TestInviteGuest_Who(t *testing.T) {
 	t.Run("instance admin and project admin succeeds", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		out, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com", Permission: PermissionRead})
+		out, err := InviteGuest(s, admin, 41, &GuestInvite{
+			Email:      "new@example.com",
+			Permission: PermissionRead,
+		})
 		require.NoError(t, err)
 		assert.True(t, out.IsGuest)
 		assert.True(t, out.Pending)
@@ -92,7 +95,10 @@ func TestInviteGuest_Who(t *testing.T) {
 		_, err := s.ID(6).Cols("is_admin").Update(&user.User{IsAdmin: false})
 		require.NoError(t, err)
 		// The claim-derived flag must not matter, the database does.
-		_, err = InviteGuest(s, &user.User{ID: 6, IsAdmin: true}, 41, &GuestInvite{Email: "new@example.com"})
+		_, err = InviteGuest(s, &user.User{
+			ID:      6,
+			IsAdmin: true,
+		}, 41, &GuestInvite{Email: "new@example.com"})
 		require.Error(t, err)
 		assert.True(t, IsErrNotInstanceAdmin(err))
 		db.AssertMissing(t, "users", map[string]interface{}{"email": "new@example.com"})
@@ -108,7 +114,10 @@ func TestInviteGuest_Who(t *testing.T) {
 	})
 	t.Run("admin permission is refused", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		_, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com", Permission: PermissionAdmin})
+		_, err := InviteGuest(s, admin, 41, &GuestInvite{
+			Email:      "new@example.com",
+			Permission: PermissionAdmin,
+		})
 		require.Error(t, err)
 		assert.True(t, IsErrGuestCannotBeProjectAdmin(err))
 	})
@@ -132,7 +141,10 @@ func TestInviteGuest_Who(t *testing.T) {
 func TestInviteGuest_Outcomes(t *testing.T) {
 	t.Run("1 unknown email creates a pending guest", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		out, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com", Permission: PermissionWrite})
+		out, err := InviteGuest(s, admin, 41, &GuestInvite{
+			Email:      "new@example.com",
+			Permission: PermissionWrite,
+		})
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 
@@ -143,8 +155,15 @@ func TestInviteGuest_Outcomes(t *testing.T) {
 		assert.Empty(t, g.Password)
 		assert.Equal(t, int64(41), g.DefaultProjectID)
 		assert.WithinDuration(t, time.Now().Add(30*24*time.Hour), g.DeletionScheduledAt, time.Minute)
-		db.AssertExists(t, "users_projects", map[string]interface{}{"user_id": g.ID, "project_id": 41, "permission": PermissionWrite}, false)
-		db.AssertExists(t, "user_tokens", map[string]interface{}{"user_id": g.ID, "kind": user.TokenGuestInvite}, false)
+		db.AssertExists(t, "users_projects", map[string]interface{}{
+			"user_id":    g.ID,
+			"project_id": 41,
+			"permission": PermissionWrite,
+		}, false)
+		db.AssertExists(t, "user_tokens", map[string]interface{}{
+			"user_id": g.ID,
+			"kind":    user.TokenGuestInvite,
+		}, false)
 		db.AssertMissing(t, "projects", map[string]interface{}{"owner_id": g.ID})
 		dispatchPending(s)
 		events.AssertDispatched(t, &GuestInvitedEvent{})
@@ -159,14 +178,23 @@ func TestInviteGuest_Outcomes(t *testing.T) {
 	})
 	t.Run("2 regular account wins over a guest with the same email", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		_, err := s.Insert(&user.User{Username: "twin", Email: "user1@example.com", IsGuest: true, Issuer: "ldap", Status: user.StatusDisabled})
+		_, err := s.Insert(&user.User{
+			Username: "twin",
+			Email:    "user1@example.com",
+			IsGuest:  true,
+			Issuer:   "ldap",
+			Status:   user.StatusDisabled,
+		})
 		require.NoError(t, err)
 		_, err = InviteGuest(s, admin, 41, &GuestInvite{Email: "user1@example.com"})
 		assert.True(t, IsErrGuestEmailBelongsToUser(err))
 	})
 	t.Run("3 guest with access, accepted and pending", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		for _, email := range []string{"guest_accepted@example.com", "guest_pending@example.com"} {
+		for _, email := range []string{
+			"guest_accepted@example.com",
+			"guest_pending@example.com",
+		} {
 			_, err := InviteGuest(s, admin, 41, &GuestInvite{Email: email})
 			require.Error(t, err)
 			assert.True(t, IsErrUserAlreadyHasAccess(err), email)
@@ -195,11 +223,17 @@ func TestInviteGuest_Outcomes(t *testing.T) {
 		_, err = InviteGuest(s, admin, 41, &GuestInvite{Email: "guest_accepted@example.com"})
 		require.Error(t, err)
 		assert.True(t, IsErrGuestBoundElsewhere(err))
-		db.AssertMissing(t, "users_projects", map[string]interface{}{"user_id": 26, "project_id": 41})
+		db.AssertMissing(t, "users_projects", map[string]interface{}{
+			"user_id":    26,
+			"project_id": 41,
+		})
 	})
 	t.Run("5 disabled guest in the window with a password is reactivated", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		out, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "guest_disabled@example.com", Permission: PermissionWrite})
+		out, err := InviteGuest(s, admin, 41, &GuestInvite{
+			Email:      "guest_disabled@example.com",
+			Permission: PermissionWrite,
+		})
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 		assert.False(t, out.Pending)
@@ -209,8 +243,15 @@ func TestInviteGuest_Outcomes(t *testing.T) {
 		assert.True(t, g.DeletionScheduledAt.IsZero())
 		assert.Equal(t, int64(41), g.DefaultProjectID)
 		assert.NotEmpty(t, g.Password)
-		db.AssertExists(t, "users_projects", map[string]interface{}{"user_id": 28, "project_id": 41, "permission": PermissionWrite}, false)
-		db.AssertMissing(t, "user_tokens", map[string]interface{}{"user_id": 28, "kind": user.TokenGuestInvite})
+		db.AssertExists(t, "users_projects", map[string]interface{}{
+			"user_id":    28,
+			"project_id": 41,
+			"permission": PermissionWrite,
+		}, false)
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{
+			"user_id": 28,
+			"kind":    user.TokenGuestInvite,
+		})
 		dispatchPending(s)
 		events.AssertDispatched(t, &GuestReactivatedEvent{})
 	})
@@ -226,7 +267,10 @@ func TestInviteGuest_Outcomes(t *testing.T) {
 		g := loadUserRow(t, s, "guest_disabled")
 		assert.Equal(t, user.StatusEmailConfirmationRequired, g.Status)
 		assert.WithinDuration(t, time.Now().Add(30*24*time.Hour), g.DeletionScheduledAt, time.Minute)
-		db.AssertExists(t, "user_tokens", map[string]interface{}{"user_id": 28, "kind": user.TokenGuestInvite}, false)
+		db.AssertExists(t, "user_tokens", map[string]interface{}{
+			"user_id": 28,
+			"kind":    user.TokenGuestInvite,
+		}, false)
 	})
 	t.Run("5 needs a slot", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
@@ -242,15 +286,24 @@ func TestInviteGuest_Outcomes(t *testing.T) {
 func TestInviteGuest_Username(t *testing.T) {
 	t.Run("chosen username is kept", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		out, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com", Username: "client-jane"})
+		out, err := InviteGuest(s, admin, 41, &GuestInvite{
+			Email:    "new@example.com",
+			Username: "client-jane",
+		})
 		require.NoError(t, err)
 		assert.Equal(t, "client-jane", out.Username)
-		db.AssertExists(t, "users", map[string]interface{}{"username": "client-jane", "email": "new@example.com"}, false)
+		db.AssertExists(t, "users", map[string]interface{}{
+			"username": "client-jane",
+			"email":    "new@example.com",
+		}, false)
 	})
 	t.Run("taken username is refused before anything is created", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
 		before := countUsers(t, s)
-		_, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com", Username: "user1"})
+		_, err := InviteGuest(s, admin, 41, &GuestInvite{
+			Email:    "new@example.com",
+			Username: "user1",
+		})
 		require.Error(t, err)
 		assert.True(t, user.IsErrUsernameExists(err))
 		assert.Equal(t, before, countUsers(t, s))
@@ -258,8 +311,15 @@ func TestInviteGuest_Username(t *testing.T) {
 	})
 	t.Run("invalid username is refused", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		for _, name := range []string{"with space", "bot-evil", "link-share-5"} {
-			_, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com", Username: name})
+		for _, name := range []string{
+			"with space",
+			"bot-evil",
+			"link-share-5",
+		} {
+			_, err := InviteGuest(s, admin, 41, &GuestInvite{
+				Email:    "new@example.com",
+				Username: name,
+			})
 			require.Error(t, err, name)
 		}
 		db.AssertMissing(t, "users", map[string]interface{}{"email": "new@example.com"})
@@ -324,7 +384,11 @@ func TestResendGuestInvite(t *testing.T) {
 func TestAcceptGuestInvite(t *testing.T) {
 	invite := func(t *testing.T) (*xorm.Session, string) {
 		s, admin := guestInviteEnv(t)
-		out, err := InviteGuest(s, admin, 41, &GuestInvite{Email: "new@example.com", Username: "client-jane", Permission: PermissionWrite})
+		out, err := InviteGuest(s, admin, 41, &GuestInvite{
+			Email:      "new@example.com",
+			Username:   "client-jane",
+			Permission: PermissionWrite,
+		})
 		require.NoError(t, err)
 		token, err := user.IssueGuestInvite(s, loadUserRow(t, s, out.Username))
 		require.NoError(t, err)
@@ -344,7 +408,10 @@ func TestAcceptGuestInvite(t *testing.T) {
 		assert.Equal(t, "Jane Client", row.Name)
 		assert.True(t, row.DeletionScheduledAt.IsZero())
 		require.NoError(t, user.CheckUserPassword(row, "supersecret"))
-		db.AssertMissing(t, "user_tokens", map[string]interface{}{"user_id": row.ID, "kind": user.TokenGuestInvite})
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{
+			"user_id": row.ID,
+			"kind":    user.TokenGuestInvite,
+		})
 		dispatchPending(s)
 		events.AssertDispatched(t, &GuestInviteAcceptedEvent{})
 
@@ -392,9 +459,15 @@ func TestAcceptGuestInvite(t *testing.T) {
 func TestPendingGuest(t *testing.T) {
 	t.Run("can be assigned", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
-		err := (&TaskAssginee{TaskID: 49, UserID: 27}).Create(s, admin)
+		err := (&TaskAssginee{
+			TaskID: 49,
+			UserID: 27,
+		}).Create(s, admin)
 		require.NoError(t, err)
-		db.AssertExists(t, "task_assignees", map[string]interface{}{"task_id": 49, "user_id": 27}, false)
+		db.AssertExists(t, "task_assignees", map[string]interface{}{
+			"task_id": 49,
+			"user_id": 27,
+		}, false)
 	})
 	t.Run("receives no notification except the invite", func(t *testing.T) {
 		s, _ := guestInviteEnv(t)
@@ -466,7 +539,11 @@ func TestInviteGuest_License(t *testing.T) {
 
 func TestProjectUserReadAll_Guests(t *testing.T) {
 	s, admin := guestInviteEnv(t)
-	_, err := s.Insert(&ProjectUser{UserID: 1, ProjectID: 41, Permission: PermissionRead})
+	_, err := s.Insert(&ProjectUser{
+		UserID:     1,
+		ProjectID:  41,
+		Permission: PermissionRead,
+	})
 	require.NoError(t, err)
 
 	read := func(a *user.User) map[string]*UserWithPermission {
@@ -506,17 +583,37 @@ func TestAuditGuestInvites(t *testing.T) {
 	guest := &user.User{ID: 27}
 	doer := &user.User{ID: 6}
 
-	require.NoError(t, events.Dispatch(&GuestInvitedEvent{Doer: doer, Guest: guest, ProjectID: 41}))
-	require.NoError(t, events.Dispatch(&GuestInviteResentEvent{Doer: doer, Guest: guest, ProjectID: 41}))
-	require.NoError(t, events.Dispatch(&GuestInviteAcceptedEvent{Guest: guest, ProjectID: 41}))
-	require.NoError(t, events.Dispatch(&GuestReactivatedEvent{Doer: doer, Guest: guest, ProjectID: 41}))
+	require.NoError(t, events.Dispatch(&GuestInvitedEvent{
+		Doer:      doer,
+		Guest:     guest,
+		ProjectID: 41,
+	}))
+	require.NoError(t, events.Dispatch(&GuestInviteResentEvent{
+		Doer:      doer,
+		Guest:     guest,
+		ProjectID: 41,
+	}))
+	require.NoError(t, events.Dispatch(&GuestInviteAcceptedEvent{
+		Guest:     guest,
+		ProjectID: 41,
+	}))
+	require.NoError(t, events.Dispatch(&GuestReactivatedEvent{
+		Doer:      doer,
+		Guest:     guest,
+		ProjectID: 41,
+	}))
 
 	entries := waitForAuditEntries(t, logfile, 4)
 	byAction := map[string]audit.Entry{}
 	for _, e := range entries {
 		byAction[e.Action] = e
 	}
-	for _, action := range []string{audit.ActionGuestInvited, audit.ActionGuestInviteResent, audit.ActionGuestInviteAccepted, audit.ActionGuestReactivated} {
+	for _, action := range []string{
+		audit.ActionGuestInvited,
+		audit.ActionGuestInviteResent,
+		audit.ActionGuestInviteAccepted,
+		audit.ActionGuestReactivated,
+	} {
 		require.Contains(t, byAction, action)
 		assert.Equal(t, audit.UserTarget(27), byAction[action].Target)
 		assert.EqualValues(t, 41, byAction[action].Metadata["project_id"])

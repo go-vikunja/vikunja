@@ -373,22 +373,52 @@ func registerEventsForAuditLogging() {
 
 	// Guest invites
 	audit.RegisterEventForAudit(func(e *GuestInvitedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionGuestInvited, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+		return &audit.Entry{
+			Action:   audit.ActionGuestInvited,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.UserTarget(e.Guest.ID),
+			Metadata: map[string]any{"project_id": e.ProjectID},
+		}
 	})
 	audit.RegisterEventForAudit(func(e *GuestInviteResentEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionGuestInviteResent, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+		return &audit.Entry{
+			Action:   audit.ActionGuestInviteResent,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.UserTarget(e.Guest.ID),
+			Metadata: map[string]any{"project_id": e.ProjectID},
+		}
 	})
 	audit.RegisterEventForAudit(func(e *GuestInviteAcceptedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionGuestInviteAccepted, Actor: audit.UserActor(e.Guest.ID), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+		return &audit.Entry{
+			Action:   audit.ActionGuestInviteAccepted,
+			Actor:    audit.UserActor(e.Guest.ID),
+			Target:   audit.UserTarget(e.Guest.ID),
+			Metadata: map[string]any{"project_id": e.ProjectID},
+		}
 	})
 	audit.RegisterEventForAudit(func(e *GuestReactivatedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionGuestReactivated, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+		return &audit.Entry{
+			Action:   audit.ActionGuestReactivated,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.UserTarget(e.Guest.ID),
+			Metadata: map[string]any{"project_id": e.ProjectID},
+		}
 	})
 	audit.RegisterEventForAudit(func(e *GuestUnboundEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionGuestUnbound, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+		return &audit.Entry{
+			Action:   audit.ActionGuestUnbound,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.UserTarget(e.Guest.ID),
+			Metadata: map[string]any{"project_id": e.ProjectID},
+		}
 	})
 	audit.RegisterEventForAudit(func(e *GuestPromotedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionGuestPromoted, Actor: auditActorFromUser(e.Doer), Target: audit.UserTarget(e.Guest.ID), Metadata: map[string]any{"project_id": e.ProjectID}}
+		return &audit.Entry{
+			Action:   audit.ActionGuestPromoted,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.UserTarget(e.Guest.ID),
+			Metadata: map[string]any{"project_id": e.ProjectID},
+		}
 	})
 
 	// Admin actions
