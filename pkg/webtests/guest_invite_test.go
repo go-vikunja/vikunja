@@ -212,16 +212,43 @@ func TestGuestInviteErrors(t *testing.T) {
 	})
 }
 
-func TestGuestInvitesWithoutMailerAreNotRegistered(t *testing.T) {
-	setGuestInviteConfig(t, false)
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetGuestsForTests(nil)
-	t.Cleanup(license.ResetForTests)
+func TestGuestInvitesUnavailableAreNotRegistered(t *testing.T) {
+	cases := []struct {
+		name      string
+		mailer    bool
+		localAuth bool
+	}{
+		{
+			name:      "mailer off",
+			mailer:    false,
+			localAuth: true,
+		},
+		{
+			name:      "local auth off",
+			mailer:    true,
+			localAuth: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setGuestInviteConfig(t, tc.mailer)
+			if !tc.localAuth {
+				config.AuthLocalEnabled.Set(false)
+				t.Cleanup(func() { config.AuthLocalEnabled.Set(true) })
+			}
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetGuestsForTests(nil)
+			t.Cleanup(license.ResetForTests)
+			adminToken := humaTokenFor(t, promoteToAdmin(t, 6))
 
-	rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/41/guests", `{"email":"new@example.com"}`, humaTokenFor(t, promoteToAdmin(t, 6)), "")
-	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.NotContains(t, infoProFeatures(t, e), "guest_users")
+			rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/41/guests", `{"email":"new@example.com"}`, adminToken, "")
+			assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+			rec = humaRequest(t, e, http.MethodPost, "/api/v2/projects/41/guests/guest_pending/invite", ``, adminToken, "")
+			assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+			assert.NotContains(t, infoProFeatures(t, e), "guest_users")
+		})
+	}
 }
 
 func TestGuestInviteRateLimit(t *testing.T) {
