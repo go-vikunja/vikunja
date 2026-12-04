@@ -302,7 +302,6 @@
 
 <script setup lang="ts">
 import {useKanban} from '@/composables/useKanban'
-import {useCapabilities} from '@/composables/useCapabilities'
 import {bucketHasMore, kanbanKeys, nextBucketPage, type BucketResponse} from '@/client/queries/kanban'
 import {removeTaskFromBoard} from '@/client/queries/taskCache'
 import {useUpdateTaskPositionMutation, useMoveTaskMutation} from '@/client/queries/taskMutations'
@@ -465,8 +464,7 @@ const canWrite = computed(() =>
 	project.value.max_permission > Permissions.READ &&
 	props.view.bucket_configuration_mode === 'manual',
 )
-const caps = useCapabilities()
-const canEditBuckets = computed(() => canWrite.value && caps.value.canEditBuckets)
+const canEditBuckets = computed(() => canWrite.value && !authStore.isGuest)
 const canCreateTasks = computed(() => canWrite.value && projectId.value > 0)
 
 const isTouchDevice = ref(false)

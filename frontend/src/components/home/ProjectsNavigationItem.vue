@@ -49,7 +49,7 @@
 					<span
 						v-if="
 							canEditOrder &&
-								caps.canEditProjects &&
+								!authStore.isGuest &&
 								project.id > 0 &&
 								typeof project.max_permission === 'number' &&
 								project.max_permission > PERMISSIONS.READ
@@ -116,7 +116,7 @@ import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useTaskDragState} from '@/composables/useTaskDragState'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
-import {useCapabilities} from '@/composables/useCapabilities'
+import {useAuthStore} from '@/stores/auth'
 import {useStorage} from '@vueuse/core'
 
 import type {ProjectResponse} from '@/client/queries/projects'
@@ -199,7 +199,7 @@ const isDropTarget = computed(() => {
 })
 
 const projectList = useProjects()
-const caps = useCapabilities()
+const authStore = useAuthStore()
 const projectFavoriteMutation = usePatchProjectFavoriteMutation()
 const savedFilterFavoriteMutation = usePatchSavedFilterFavoriteMutation()
 const {currentProject} = useCurrentProject()
@@ -226,7 +226,7 @@ const canToggleFavorite = computed(() => {
 	// Allow favorite toggle for:
 	// 1. Regular projects (id > 0) with write permission
 	// 2. Saved filters (id < -1) - user owns their own filters
-	if (isFavoritesPseudoProject(props.project) || !caps.value.canEditProjects) return false
+	if (isFavoritesPseudoProject(props.project) || authStore.isGuest) return false
 	if (props.project.id > 0) {
 		return typeof props.project.max_permission === 'number' &&
 			props.project.max_permission > PERMISSIONS.READ

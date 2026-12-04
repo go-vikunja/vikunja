@@ -34,25 +34,6 @@ const GUEST_HIDDEN_ROUTES: ReadonlySet<string> = new Set([
 	'migrate.service',
 ])
 
-export function getCapabilities(user: CapabilityUser) {
-	const regular = !user?.is_guest
-	return {
-		canCreateProjects: regular,
-		canEditProjects: regular,
-		canShareProjects: regular,
-		canUseTeams: regular,
-		canUseSavedFilters: regular,
-		canUseWebhooks: regular,
-		canMigrate: regular,
-		canUseFeeds: regular,
-		canTrackTime: regular,
-		canEditBuckets: regular,
-		canUseTrash: regular,
-	}
-}
-
-export type Capabilities = ReturnType<typeof getCapabilities>
-
 export function isRouteAllowed(user: CapabilityUser, routeName: RouteRecordNameGeneric): boolean {
 	return !user?.is_guest || typeof routeName !== 'string' || !GUEST_HIDDEN_ROUTES.has(routeName)
 }

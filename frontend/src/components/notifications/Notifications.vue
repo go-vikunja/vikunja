@@ -38,7 +38,7 @@
 							<Icon icon="check-double" />
 						</BaseButton>
 						<BaseButton
-							v-if="caps.canUseFeeds"
+							v-if="isRouteAllowed(authStore.info, 'user.settings.feeds')"
 							v-tooltip="$t('notification.subscribeFeed')"
 							class="action-link"
 							:to="{name: 'user.settings.feeds'}"
@@ -136,13 +136,12 @@ import {closeWhenClickedOutside} from '@/helpers/closeWhenClickedOutside'
 import {formatDateLong, formatDisplayDate} from '@/helpers/time/formatDate'
 import {getDisplayName} from '@/helpers/user'
 import {useAuthStore} from '@/stores/auth'
-import {useCapabilities} from '@/composables/useCapabilities'
+import {isRouteAllowed} from '@/helpers/capabilities'
 import {useWebSocket} from '@/composables/useWebSocket'
 import XButton from '@/components/input/Button.vue'
 
 const {authenticated, isAwaitingFirstConnection} = useWebSocket()
 const authStore = useAuthStore()
-const caps = useCapabilities()
 const router = useRouter()
 const inbox = useInfiniteQuery(computed(() => ({
 	...notificationsQuery(),

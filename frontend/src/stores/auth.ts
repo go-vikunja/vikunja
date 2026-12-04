@@ -184,6 +184,8 @@ export const useAuthStore = defineStore('auth', () => {
 	
 	const isLinkShareAuth = computed(() => session.value?.type === AUTH_TYPES.LINK_SHARE)
 
+	const isGuest = computed(() => info.value?.is_guest === true)
+
 	const identityKey = computed(() => `${session.value?.id ?? ''}:${session.value?.type ?? ''}`)
 
 	function setIsLoading(newIsLoading: boolean) {
@@ -661,6 +663,7 @@ export const useAuthStore = defineStore('auth', () => {
 		authLinkShare,
 		userDisplayName,
 		isLinkShareAuth,
+		isGuest,
 		identityKey,
 
 		isLoading: readonly(isLoading),

@@ -658,7 +658,7 @@ router.beforeEach(async (to, from) => {
 
 	await authStore.checkAuth()
 
-	if (authStore.authUser && authStore.info?.is_guest) {
+	if (authStore.authUser && authStore.isGuest) {
 		const redirect = guestRedirect(authStore.info, to.name, authStore.settings.default_project_id)
 		if (redirect) return redirect
 	}

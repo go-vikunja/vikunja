@@ -2,7 +2,6 @@ import {computed, ref, toValue, type MaybeRefOrGetter} from 'vue'
 import {useIntervalFn} from '@vueuse/core'
 import {keepPreviousData, useQuery} from '@tanstack/vue-query'
 import {activeTimerQuery, timeEntriesQuery} from '@/client/queries/timeEntries'
-import {useCapabilities} from '@/composables/useCapabilities'
 import {useAuthStore} from '@/stores/auth'
 import {useConfigStore} from '@/stores/config'
 import {PRO_FEATURE} from '@/constants/proFeatures'
@@ -11,12 +10,11 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 export function useTimeTracking() {
 	const auth = useAuthStore()
 	const config = useConfigStore()
-	const caps = useCapabilities()
 	const query = useQuery(computed(() => ({
 		...activeTimerQuery(auth.info?.id ?? 0),
 		enabled: !!auth.info?.id &&
 			!auth.isLinkShareAuth &&
-			caps.value.canTrackTime &&
+			!auth.isGuest &&
 			config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
 	})))
 	const activeTimer = computed(() => query.data.value ?? null)
@@ -59,7 +57,6 @@ export function useTimeEntries(
 ) {
 	const auth = useAuthStore()
 	const config = useConfigStore()
-	const caps = useCapabilities()
 	const query = useQuery(computed(() => ({
 		...timeEntriesQuery(
 			toValue(filter),
@@ -68,7 +65,7 @@ export function useTimeEntries(
 		),
 		enabled: toValue(enabled) &&
 			!auth.isLinkShareAuth &&
-			caps.value.canTrackTime &&
+			!auth.isGuest &&
 			config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
 		...(keepPrevious ? {placeholderData: keepPreviousData} : {}),
 	})))
