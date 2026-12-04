@@ -152,7 +152,6 @@ test.describe('Project View List', () => {
 		await expect(page.locator('.project-title-wrapper .icon')).not.toBeVisible()
 		await expect(page.locator('input.input[placeholder="Add a task…"]')).not.toBeVisible()
 
-		await expect(page.getByRole('button', {name: 'Select', exact: true})).toHaveCount(0)
 		await page.locator('.tasks .single-task').first().click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
 		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
@@ -169,7 +168,6 @@ test.describe('Project View List', () => {
 
 		const row = page.locator('.tasks .single-task')
 		await expect(row).toHaveCount(1)
-		await expect(page.getByRole('button', {name: 'Select', exact: true})).toHaveCount(0)
 		await row.click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
 		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})

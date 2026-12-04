@@ -1,6 +1,5 @@
 import {
 	computed,
-	readonly,
 	ref,
 	shallowRef,
 	watch,
@@ -12,7 +11,6 @@ import {isInteractiveTarget} from '@/helpers/shortcut'
 export function useTaskSelection(orderedIds: Ref<number[]>) {
 	const selection = shallowRef(new Set<number>())
 	const anchor = ref<number | null>(null)
-	const selectionMode = ref(false)
 
 	const selectedIds = computed(() => [...selection.value])
 	const count = computed(() => selectedIds.value.length)
@@ -60,13 +58,6 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		anchor.value = null
 	}
 
-	function toggleSelectionMode() {
-		selectionMode.value = !selectionMode.value
-		if (!selectionMode.value) {
-			clear()
-		}
-	}
-
 	function preventShiftTextSelection(event: MouseEvent) {
 		if (orderedIds.value.length > 0 && event.shiftKey && !isInteractiveTarget(event)) {
 			event.preventDefault()
@@ -84,7 +75,7 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 			selectRange(id)
 			return true
 		}
-		if (event.ctrlKey || event.metaKey || selectionMode.value) {
+		if (event.ctrlKey || event.metaKey) {
 			toggle(id)
 			return true
 		}
@@ -107,8 +98,6 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		toggle,
 		selectAll,
 		clear,
-		selectionMode: readonly(selectionMode),
-		toggleSelectionMode,
 		preventShiftTextSelection,
 		handleClick,
 	}

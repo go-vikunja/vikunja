@@ -7,15 +7,6 @@
 	>
 		<template #header>
 			<div class="filter-container">
-				<XButton
-					v-if="canBulkEdit"
-					:variant="selection.selectionMode.value ? 'primary' : 'secondary'"
-					:icon="['far', 'check-square']"
-					:aria-pressed="selection.selectionMode.value"
-					@click="selection.toggleSelectionMode()"
-				>
-					{{ $t('task.bulkEdit.selectMode') }}
-				</XButton>
 				<SortPopup
 					v-model="sortByParam"
 				/>

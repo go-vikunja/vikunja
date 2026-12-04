@@ -130,18 +130,6 @@ describe('SingleTaskInProject', () => {
 			expect(router.currentRoute.value.name).toBe('task.detail')
 		})
 
-		it('opens the task on enter in selection mode', async () => {
-			const selection = useTaskSelection(ref([7]))
-			selection.toggleSelectionMode()
-			const {wrapper, router} = await mountSelectable(selection)
-
-			await wrapper.get('.task').trigger('keyup.enter')
-			await flushPromises()
-
-			expect(selection.selectedIds.value).toEqual([])
-			expect(router.currentRoute.value.name).toBe('task.detail')
-		})
-
 		it('leaves a ctrl-click on the title link to the link', async () => {
 			const selection = useTaskSelection(ref([7]))
 			const {wrapper} = await mountSelectable(selection)
