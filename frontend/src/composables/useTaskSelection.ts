@@ -72,7 +72,7 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		}
 	}
 
-	function handleClick(id: number, event: MouseEvent | KeyboardEvent): boolean {
+	function handleClick(id: number, event: MouseEvent): boolean {
 		if (!orderedIds.value.includes(id) || isInteractiveTarget(event)) {
 			return false
 		}

@@ -117,11 +117,5 @@ describe('useTaskSelection', () => {
 			expect(s.handleClick(2, click())).toBe(true)
 			expect(s.selectedIds.value).toEqual([2])
 		})
-
-		it('works with keyboard events', () => {
-			const s = setup([1, 2])
-			expect(s.handleClick(1, new KeyboardEvent('keydown', {ctrlKey: true}))).toBe(true)
-			expect(s.selectedIds.value).toEqual([1])
-		})
 	})
 })

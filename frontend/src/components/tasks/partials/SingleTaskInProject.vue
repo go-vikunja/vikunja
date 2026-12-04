@@ -428,7 +428,7 @@ function openTaskDetail(event: MouseEvent | KeyboardEvent) {
 		return
 	}
 
-	if (task.value.id !== undefined && props.selection?.handleClick(task.value.id, event)) {
+	if (event instanceof MouseEvent && task.value.id !== undefined && props.selection?.handleClick(task.value.id, event)) {
 		return
 	}
 
