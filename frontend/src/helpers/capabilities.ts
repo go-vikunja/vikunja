@@ -37,7 +37,6 @@ const GUEST_HIDDEN_ROUTES: ReadonlySet<string> = new Set([
 export function getCapabilities(user: CapabilityUser) {
 	const regular = !user?.is_guest
 	return {
-		isGuest: !regular,
 		canCreateProjects: regular,
 		canEditProjects: regular,
 		canShareProjects: regular,
