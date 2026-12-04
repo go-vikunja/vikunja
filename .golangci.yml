@@ -28,6 +28,7 @@ linters:
     - misspell
     - nilerr
     - nilnesserr
+    - nolintlint
     - noctx
     - protogetter
     - reassign
@@ -201,6 +202,10 @@ linters:
           failOn: all
     goheader:
       template-path: code-header-template.txt
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: true # 42 existing directives are stale; prune separately
     nestif:
       min-complexity: 6
     staticcheck:

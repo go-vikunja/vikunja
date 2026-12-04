@@ -356,7 +356,7 @@ func assertDAVResponses(t *testing.T, rec *httptest.ResponseRecorder, expected [
 }
 
 // assertResponseStatus asserts the HTTP status code.
-func assertResponseStatus(t *testing.T, rec *httptest.ResponseRecorder, expectedStatus int) { //nolint:unparam
+func assertResponseStatus(t *testing.T, rec *httptest.ResponseRecorder, expectedStatus int) {
 	t.Helper()
 	assert.Equal(t, expectedStatus, rec.Code, "Response body:\n%s", rec.Body.String())
 }
