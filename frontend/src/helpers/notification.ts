@@ -84,7 +84,7 @@ export function notificationRoute(n: DatabaseNotification): RouteLocationRaw | n
 	}
 	if (n.name === NOTIFICATION_NAMES.PROJECT_CREATED || n.name === NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED) {
 		const projectId = record(payload.project).id
-		return typeof projectId === 'number' && projectId > 0 ? {name: 'task.index', params: {projectId}} : null
+		return typeof projectId === 'number' && projectId > 0 ? {name: 'project.index', params: {projectId}} : null
 	}
 	if (n.name === NOTIFICATION_NAMES.TEAM_MEMBER_ADDED) {
 		const id = record(payload.team).id
