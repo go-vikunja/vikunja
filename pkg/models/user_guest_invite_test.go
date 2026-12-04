@@ -514,6 +514,7 @@ func TestInviteGuest_License(t *testing.T) {
 	}{
 		{"feature missing", func() { license.SetForTests([]license.Feature{license.FeatureAdminPanel}) }},
 		{"cap reached", func() { license.SetGuestsForTests(Ptr(int64(2))) }},
+		{"cap below the current count", func() { license.SetGuestsForTests(Ptr(int64(1))) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
