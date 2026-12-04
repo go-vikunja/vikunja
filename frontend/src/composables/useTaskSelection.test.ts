@@ -25,32 +25,32 @@ describe('useTaskSelection', () => {
 		expect(s.hasSelection.value).toBe(true)
 		s.toggle(2)
 		expect(s.hasSelection.value).toBe(false)
-		expect(s.count.value).toBe(0)
+		expect(s.selectedIds.value).toEqual([])
 	})
 
 	it('selects a range from the anchor in both directions and adds to the selection', () => {
 		const s = setup([1, 2, 3, 4, 5])
 		s.toggle(4)
-		s.selectRange(2)
+		s.handleClick(2, click({shiftKey: true}))
 		expect(new Set(s.selectedIds.value)).toEqual(new Set([2, 3, 4]))
 		s.toggle(5)
-		s.selectRange(1)
+		s.handleClick(1, click({shiftKey: true}))
 		expect(new Set(s.selectedIds.value)).toEqual(new Set([1, 2, 3, 4, 5]))
 	})
 
 	it('keeps the anchor across range selects', () => {
 		const s = setup([1, 2, 3, 4, 5])
 		s.toggle(1)
-		s.selectRange(3)
-		s.selectRange(2)
+		s.handleClick(3, click({shiftKey: true}))
+		s.handleClick(2, click({shiftKey: true}))
 		expect(s.selectedIds.value).toEqual([1, 2, 3])
 	})
 
 	it('selects just the id and anchors without an anchor', () => {
 		const s = setup([1, 2, 3, 4])
-		s.selectRange(2)
+		s.handleClick(2, click({shiftKey: true}))
 		expect(s.selectedIds.value).toEqual([2])
-		s.selectRange(4)
+		s.handleClick(4, click({shiftKey: true}))
 		expect(s.selectedIds.value).toEqual([2, 3, 4])
 	})
 
@@ -58,7 +58,7 @@ describe('useTaskSelection', () => {
 		const s = setup([1, 2, 3])
 		s.toggle(1)
 		s.ids.value = [2, 3, 4]
-		s.selectRange(4)
+		s.handleClick(4, click({shiftKey: true}))
 		expect(s.selectedIds.value).toEqual([4])
 	})
 
@@ -67,8 +67,8 @@ describe('useTaskSelection', () => {
 		s.selectAll()
 		expect(s.selectedIds.value).toEqual([1, 2, 3])
 		s.clear()
-		expect(s.count.value).toBe(0)
-		s.selectRange(3)
+		expect(s.hasSelection.value).toBe(false)
+		s.handleClick(3, click({shiftKey: true}))
 		expect(s.selectedIds.value).toEqual([3])
 	})
 

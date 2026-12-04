@@ -101,12 +101,10 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 
 	return {
 		selectedIds,
-		count,
 		hasSelection,
 		allSelected,
 		isSelected,
 		toggle,
-		selectRange,
 		selectAll,
 		clear,
 		selectionMode: readonly(selectionMode),
