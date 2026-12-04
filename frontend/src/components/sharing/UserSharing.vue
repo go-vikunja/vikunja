@@ -40,7 +40,7 @@
 				variant="secondary"
 				class="mie-2"
 				:aria-disabled="transferOwner.isPending.value || undefined"
-				@click="openTransfer(share)"
+				@click="transferTarget = share"
 			>
 				{{ $t('project.share.transferOwner.action') }}
 			</XButton>
@@ -121,11 +121,6 @@ const transferOwner = useTransferProjectOwnerMutation()
 
 const transferTarget = ref<(typeof shares.value)[number] | null>(null)
 watch(() => props.projectId, () => { transferTarget.value = null })
-
-function openTransfer(share: NonNullable<typeof transferTarget.value>) {
-	if (transferOwner.isPending.value) return
-	transferTarget.value = share
-}
 
 function transfer() {
 	const target = transferTarget.value
