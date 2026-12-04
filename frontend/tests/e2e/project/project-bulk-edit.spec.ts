@@ -1,4 +1,4 @@
-import type {Page} from '@playwright/test'
+import type {APIRequestContext, Page} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
 import {TaskFactory} from '../../factories/task'
 import {TaskRelationFactory} from '../../factories/task_relation'
@@ -35,6 +35,14 @@ const listEdge = {
 
 const waitForBulk = (page: Page) =>
 	page.waitForResponse(r => r.url().includes('tasks/bulk') && r.request().method() === 'PUT')
+
+async function fetchTask(apiContext: APIRequestContext, userToken: string, taskId: number) {
+	const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/${taskId}`, {
+		headers: {Authorization: `Bearer ${userToken}`},
+	})
+	expect(response.ok()).toBe(true)
+	return response.json()
+}
 
 test.describe('Bulk edit', () => {
 	test('Table: ctrl-click selects rows, mark done keeps the selection', async ({authenticatedPage: page}) => {
@@ -121,11 +129,7 @@ test.describe('Bulk edit', () => {
 		await expect(listRow(page, TITLES[0])).not.toHaveAttribute('data-selected', 'true')
 		await expect(page).toHaveURL(/\/projects\/1\/1$/)
 		expect(page.context().pages()).toHaveLength(1)
-		const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/4`, {
-			headers: {Authorization: `Bearer ${userToken}`},
-		})
-		expect(response.ok()).toBe(true)
-		expect((await response.json()).done).toBe(false)
+		expect((await fetchTask(apiContext, userToken, 4)).done).toBe(false)
 
 		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
 		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
@@ -150,13 +154,6 @@ test.describe('Bulk edit', () => {
 
 	test('Table: bulk due date sets and clears the date', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await seedTasks()
-		const storedDueDate = async (taskId: number): Promise<string> => {
-			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/${taskId}`, {
-				headers: {Authorization: `Bearer ${userToken}`},
-			})
-			expect(response.ok()).toBe(true)
-			return (await response.json()).due_date
-		}
 		const localDay = (iso: string) => page.evaluate(value => new Date(value).toDateString(), iso)
 		await page.goto('/projects/1/3')
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
@@ -177,8 +174,8 @@ test.describe('Bulk edit', () => {
 			date.setDate(date.getDate() + 1)
 			return date.toDateString()
 		})
-		expect(await localDay(await storedDueDate(1))).toBe(tomorrow)
-		expect(await localDay(await storedDueDate(3))).toBe(tomorrow)
+		expect(await localDay((await fetchTask(apiContext, userToken, 1)).due_date)).toBe(tomorrow)
+		expect(await localDay((await fetchTask(apiContext, userToken, 3)).due_date)).toBe(tomorrow)
 
 		await page.reload()
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
@@ -194,8 +191,8 @@ test.describe('Bulk edit', () => {
 		await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
 		expect((await bulk).ok()).toBe(true)
 
-		expect(await storedDueDate(1)).toBe('0001-01-01T00:00:00Z')
-		expect(await storedDueDate(3)).toBe('0001-01-01T00:00:00Z')
+		expect((await fetchTask(apiContext, userToken, 1)).due_date).toBe('0001-01-01T00:00:00Z')
+		expect((await fetchTask(apiContext, userToken, 3)).due_date).toBe('0001-01-01T00:00:00Z')
 
 		await page.reload()
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
@@ -220,13 +217,8 @@ test.describe('Bulk edit', () => {
 		await popup.getByRole('button', {name: 'Replace assignees'}).click()
 		expect((await bulk).ok()).toBe(true)
 
-		const assignees = async (taskId: number) => {
-			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/${taskId}`, {
-				headers: {Authorization: `Bearer ${userToken}`},
-			})
-			expect(response.ok()).toBe(true)
-			return ((await response.json()).assignees ?? []).map((user: {username: string}) => user.username)
-		}
+		const assignees = async (taskId: number) => ((await fetchTask(apiContext, userToken, taskId)).assignees ?? [])
+			.map((user: {username: string}) => user.username)
 		expect(await assignees(1)).toEqual([currentUser.username])
 		expect(await assignees(3)).toEqual([currentUser.username])
 		expect(await assignees(2)).toEqual([])
@@ -381,13 +373,6 @@ test.describe('Bulk edit', () => {
 
 	test('Table: bulk favorite shows the Favorites project in the sidebar', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await seedTasks()
-		const isFavorite = async (taskId: number): Promise<boolean> => {
-			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/${taskId}`, {
-				headers: {Authorization: `Bearer ${userToken}`},
-			})
-			expect(response.ok()).toBe(true)
-			return (await response.json()).is_favorite
-		}
 		await page.goto('/projects/1/3')
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
 		const favorites = page.locator('.menu-container').getByRole('link', {name: 'Favorites', exact: true})
@@ -409,12 +394,20 @@ test.describe('Bulk edit', () => {
 		bulk = waitForBulk(page)
 		await add.click()
 		expect((await bulk).ok()).toBe(true)
-		expect([await isFavorite(1), await isFavorite(2), await isFavorite(3)]).toEqual([true, true, true])
+		expect([
+			(await fetchTask(apiContext, userToken, 1)).is_favorite,
+			(await fetchTask(apiContext, userToken, 2)).is_favorite,
+			(await fetchTask(apiContext, userToken, 3)).is_favorite,
+		]).toEqual([true, true, true])
 
 		bulk = waitForBulk(page)
 		await remove.click()
 		expect((await bulk).ok()).toBe(true)
-		expect([await isFavorite(1), await isFavorite(2), await isFavorite(3)]).toEqual([false, false, false])
+		expect([
+			(await fetchTask(apiContext, userToken, 1)).is_favorite,
+			(await fetchTask(apiContext, userToken, 2)).is_favorite,
+			(await fetchTask(apiContext, userToken, 3)).is_favorite,
+		]).toEqual([false, false, false])
 		await expect(add).toBeVisible()
 
 		bulk = waitForBulk(page)
@@ -500,12 +493,8 @@ test.describe('Bulk edit', () => {
 		await listRow(page, TITLES[0]).locator('.dueDate').click()
 		await page.locator('.popup.is-open').getByRole('button', {name: '1 day'}).click({modifiers: ['ControlOrMeta']})
 
-		await expect.poll(async () => {
-			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/1`, {
-				headers: {Authorization: `Bearer ${userToken}`},
-			})
-			return new Date((await response.json()).due_date).toISOString()
-		}).toBe('2025-06-11T12:00:00.000Z')
+		await expect.poll(async () => new Date((await fetchTask(apiContext, userToken, 1)).due_date).toISOString())
+			.toBe('2025-06-11T12:00:00.000Z')
 		await expect(listRow(page, TITLES[0])).not.toHaveAttribute('data-selected', 'true')
 		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
