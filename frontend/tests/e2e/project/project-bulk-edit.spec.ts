@@ -1,6 +1,7 @@
 import type {Page} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
 import {TaskFactory} from '../../factories/task'
+import {TaskRelationFactory} from '../../factories/task_relation'
 import {createProjects} from './prepareProjects'
 
 const TITLES = ['Alpha task', 'Bravo task', 'Charlie task', 'Delta task']
@@ -154,6 +155,29 @@ test.describe('Bulk edit', () => {
 
 		await expect(bar).toHaveCount(0)
 		await expect(tableRow(page, TITLES[0])).toHaveAttribute('aria-selected', 'false')
+	})
+
+	test('List: shift-click range includes nested subtasks', async ({authenticatedPage: page}) => {
+		const subtaskTitles = ['Alpha task', 'Bravo task', 'Bravo subtask', 'Charlie task']
+		await createProjects(1)
+		await TaskFactory.create(subtaskTitles.length, {
+			id: '{increment}',
+			project_id: 1,
+			title: (i: number) => subtaskTitles[i - 1],
+		}, false)
+		await TaskRelationFactory.create(1, {id: 1, task_id: 2, other_task_id: 3, relation_kind: 'subtask'}, false)
+		await TaskRelationFactory.create(1, {id: 2, task_id: 3, other_task_id: 2, relation_kind: 'parenttask'}, false)
+		await page.goto('/projects/1/1')
+		await expect(page.locator('.subtask-nested .task-link').filter({hasText: 'Bravo subtask'})).toBeVisible()
+
+		await listRow(page, 'Alpha task').click({modifiers: ['ControlOrMeta'], position: listEdge})
+		await listRow(page, 'Charlie task').click({modifiers: ['Shift'], position: listEdge})
+
+		for (const title of subtaskTitles) {
+			await expect(listRow(page, title)).toHaveAttribute('data-selected', 'true')
+		}
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar.getByRole('status')).toHaveText('4 tasks selected')
 	})
 
 	test('List: Esc clears a selection started with shift-click', async ({authenticatedPage: page}) => {
