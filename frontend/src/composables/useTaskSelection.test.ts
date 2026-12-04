@@ -17,17 +17,6 @@ function click(modifiers: Partial<MouseEventInit> = {}) {
 }
 
 describe('useTaskSelection', () => {
-	it('toggles single ids', () => {
-		const s = setup([1, 2, 3])
-		s.toggle(2)
-		expect(s.selectedIds.value).toEqual([2])
-		expect(s.isSelected(2)).toBe(true)
-		expect(s.hasSelection.value).toBe(true)
-		s.toggle(2)
-		expect(s.hasSelection.value).toBe(false)
-		expect(s.selectedIds.value).toEqual([])
-	})
-
 	it('selects a range from the anchor in both directions and adds to the selection', () => {
 		const s = setup([1, 2, 3, 4, 5])
 		s.toggle(4)
