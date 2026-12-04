@@ -116,11 +116,11 @@ describe('notificationRoute', () => {
 
 	it('routes a created project and a team membership', () => {
 		expect(notificationRoute(notification(NOTIFICATION_NAMES.PROJECT_CREATED, {project: PROJECT}))).toEqual({
-			name: 'task.index',
+			name: 'project.index',
 			params: {projectId: 4},
 		})
 		expect(notificationRoute(notification(NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED, {project: PROJECT}))).toEqual({
-			name: 'task.index',
+			name: 'project.index',
 			params: {projectId: 4},
 		})
 		expect(notificationRoute(notification(NOTIFICATION_NAMES.TEAM_MEMBER_ADDED, {team: TEAM}))).toEqual({
