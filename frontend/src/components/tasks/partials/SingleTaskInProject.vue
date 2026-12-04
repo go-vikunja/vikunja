@@ -9,8 +9,7 @@
 			tabindex="-1"
 			:data-is-overdue="isOverdue || undefined"
 			:data-selected="isSelected ? 'true' : undefined"
-			@mousedown.capture="selection?.preventShiftTextSelection"
-			@click.capture="handleSelectionClick"
+			v-bind="selectionListeners"
 			@click="openTaskDetail"
 			@keyup.enter="openTaskDetail"
 		>
@@ -255,7 +254,7 @@ const props = withDefaults(defineProps<{
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
 	subtasks?: ListViewTaskNode[],
-	selection?: Pick<TaskSelection, 'isSelected' | 'handleClick' | 'preventShiftTextSelection'>,
+	selection?: Pick<TaskSelection, 'isSelected' | 'rowListeners'>,
 }>(), {
 	isArchived: false,
 	showProject: false,
@@ -390,11 +389,7 @@ function hasTextSelected() {
 
 const isSelected = computed(() => task.value.id !== undefined && (props.selection?.isSelected(task.value.id) ?? false))
 
-function handleSelectionClick(event: MouseEvent) {
-	if (task.value.id !== undefined) {
-		props.selection?.handleClick(task.value.id, event)
-	}
-}
+const selectionListeners = computed(() => task.value.id !== undefined ? props.selection?.rowListeners(task.value.id) : undefined)
 
 function openTaskDetail(event: MouseEvent | KeyboardEvent) {
 	if (isInteractiveTarget(event)) {

@@ -12,26 +12,28 @@ function setup(initial: number[]) {
 	}
 }
 
-function click(modifiers: Partial<MouseEventInit> = {}) {
-	return new MouseEvent('click', modifiers)
+function click(s: ReturnType<typeof setup>, id: number, modifiers: MouseEventInit) {
+	const row = document.createElement('div')
+	row.addEventListener('click', s.rowListeners(id).onClickCapture, {capture: true})
+	row.dispatchEvent(new MouseEvent('click', {bubbles: true, ...modifiers}))
 }
 
 describe('useTaskSelection', () => {
 	it('selects a range from the anchor in both directions and adds to the selection', () => {
 		const s = setup([1, 2, 3, 4, 5])
 		s.toggle(4)
-		s.handleClick(2, click({shiftKey: true}))
+		click(s, 2, {shiftKey: true})
 		expect(new Set(s.selectedIds.value)).toEqual(new Set([2, 3, 4]))
 		s.toggle(5)
-		s.handleClick(1, click({shiftKey: true}))
+		click(s, 1, {shiftKey: true})
 		expect(new Set(s.selectedIds.value)).toEqual(new Set([1, 2, 3, 4, 5]))
 	})
 
 	it('selects just the id and anchors without an anchor', () => {
 		const s = setup([1, 2, 3, 4])
-		s.handleClick(2, click({shiftKey: true}))
+		click(s, 2, {shiftKey: true})
 		expect(s.selectedIds.value).toEqual([2])
-		s.handleClick(4, click({shiftKey: true}))
+		click(s, 4, {shiftKey: true})
 		expect(s.selectedIds.value).toEqual([2, 3, 4])
 	})
 
@@ -39,7 +41,7 @@ describe('useTaskSelection', () => {
 		const s = setup([1, 2, 3])
 		s.toggle(1)
 		s.ids.value = [2, 3, 4]
-		s.handleClick(4, click({shiftKey: true}))
+		click(s, 4, {shiftKey: true})
 		expect(s.selectedIds.value).toEqual([4])
 	})
 
@@ -49,7 +51,7 @@ describe('useTaskSelection', () => {
 		expect(s.selectedIds.value).toEqual([1, 2, 3])
 		s.clear()
 		expect(s.hasSelection.value).toBe(false)
-		s.handleClick(3, click({shiftKey: true}))
+		click(s, 3, {shiftKey: true})
 		expect(s.selectedIds.value).toEqual([3])
 	})
 
@@ -67,13 +69,13 @@ describe('useTaskSelection', () => {
 		expect(s.isSelected(1)).toBe(false)
 	})
 
-	describe('handleClick', () => {
+	describe('rowListeners', () => {
 		it('toggles on ctrl and meta', () => {
 			const s = setup([1, 2])
-			s.handleClick(1, click({ctrlKey: true}))
-			s.handleClick(2, click({metaKey: true}))
+			click(s, 1, {ctrlKey: true})
+			click(s, 2, {metaKey: true})
 			expect(s.selectedIds.value).toEqual([1, 2])
-			s.handleClick(1, click({ctrlKey: true}))
+			click(s, 1, {ctrlKey: true})
 			expect(s.selectedIds.value).toEqual([2])
 		})
 	})

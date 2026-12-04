@@ -244,9 +244,8 @@
 									:key="t.id"
 									:aria-selected="canWrite ? selection.isSelected(t.id) : undefined"
 									:tabindex="canWrite ? 0 : undefined"
-									@mousedown.capture="selection.preventShiftTextSelection"
+									v-bind="selection.rowListeners(t.id)"
 									@keydown="toggleFocusedRow(t.id, $event)"
-									@click.capture="selection.handleClick(t.id, $event)"
 								>
 									<td v-if="activeColumns.index">
 										<RouterLink :to="taskDetailRoutes[t.id]">

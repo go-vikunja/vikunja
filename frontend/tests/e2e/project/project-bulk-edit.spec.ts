@@ -455,6 +455,29 @@ test.describe('Bulk edit', () => {
 		await expect(bar.getByRole('status')).toHaveText('4 tasks selected')
 	})
 
+	test('List: ctrl-click in a row\'s due date popup defers instead of selecting', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await createProjects(1)
+		await TaskFactory.create(1, {
+			id: 1,
+			project_id: 1,
+			title: TITLES[0],
+			due_date: new Date(Date.UTC(2025, 5, 10, 12)).toISOString(),
+		}, false)
+		await page.goto('/projects/1/1')
+
+		await listRow(page, TITLES[0]).locator('.dueDate').click()
+		await page.locator('.popup.is-open').getByRole('button', {name: '1 day'}).click({modifiers: ['ControlOrMeta']})
+
+		await expect.poll(async () => {
+			const response = await apiContext.get(`${workerApiRootUrl()}/api/v2/tasks/1`, {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			return new Date((await response.json()).due_date).toISOString()
+		}).toBe('2025-06-11T12:00:00.000Z')
+		await expect(listRow(page, TITLES[0])).not.toHaveAttribute('data-selected', 'true')
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
+	})
+
 	test('List: Esc clears a selection started with shift-click', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/1')

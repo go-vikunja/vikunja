@@ -56,30 +56,37 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		anchor.value = null
 	}
 
-	function preventShiftTextSelection(event: MouseEvent) {
-		if (orderedIds.value.length > 0 && event.shiftKey) {
-			event.preventDefault()
-			// preventDefault also blocks the focus move to the clicked row.
-			const row = event.currentTarget as HTMLElement
-			row.focus()
-		}
+	function isSelectableRowEvent(id: number, event: MouseEvent) {
+		// A popup that is not teleported sits inside the row but is not part of it.
+		return orderedIds.value.includes(id) && (event.target as Element).closest('[popover]') === null
 	}
 
-	// Bind in the capture phase so a handled click never reaches the row's links and buttons.
-	function handleClick(id: number, event: MouseEvent) {
-		if (!orderedIds.value.includes(id)) {
-			return
+	function rowListeners(id: number) {
+		return {
+			onMousedownCapture(event: MouseEvent) {
+				if (isSelectableRowEvent(id, event) && event.shiftKey) {
+					event.preventDefault()
+					// preventDefault also blocks the focus move to the clicked row.
+					const row = event.currentTarget as HTMLElement
+					row.focus()
+				}
+			},
+			onClickCapture(event: MouseEvent) {
+				if (!isSelectableRowEvent(id, event)) {
+					return
+				}
+				if (event.shiftKey) {
+					selectRange(id)
+				} else if (event.ctrlKey || event.metaKey) {
+					toggle(id)
+				} else {
+					return
+				}
+				event.preventDefault()
+				// Immediate: a click on the row itself would still reach the row's own bubble listener.
+				event.stopImmediatePropagation()
+			},
 		}
-		if (event.shiftKey) {
-			selectRange(id)
-		} else if (event.ctrlKey || event.metaKey) {
-			toggle(id)
-		} else {
-			return
-		}
-		event.preventDefault()
-		// Immediate: a click on the row itself would still reach the row's own bubble listener.
-		event.stopImmediatePropagation()
 	}
 
 	// Sync so a stale id is never observable between the change and the flush.
@@ -98,8 +105,7 @@ export function useTaskSelection(orderedIds: Ref<number[]>) {
 		toggle,
 		selectAll,
 		clear,
-		preventShiftTextSelection,
-		handleClick,
+		rowListeners,
 	}
 }
 
