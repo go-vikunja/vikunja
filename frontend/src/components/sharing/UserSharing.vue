@@ -14,7 +14,11 @@
 			:share-name="getDisplayName"
 			:can-be-admin="share => !share.is_guest"
 			:add="(projectId, user) => createShare.mutateAsync({projectId, username: user.username})"
-			:update-permission="(projectId, share, permission) => updateShare.mutateAsync({projectId, username: share.username, permission})"
+			:update-permission="(projectId, share, permission) => updateShare.mutateAsync({
+				projectId,
+				username: share.username,
+				permission,
+			})"
 			:remove="(projectId, share) => deleteShare.mutateAsync({projectId, username: share.username})"
 		>
 			<template #candidate="{candidate}">
@@ -71,7 +75,13 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
-import {projectUserSharesQuery, useCreateProjectUserShareMutation, useUpdateProjectUserShareMutation, useDeleteProjectUserShareMutation, useResendProjectGuestInviteMutation} from '@/client/queries/projectShares'
+import {
+	projectUserSharesQuery,
+	useCreateProjectUserShareMutation,
+	useUpdateProjectUserShareMutation,
+	useDeleteProjectUserShareMutation,
+	useResendProjectGuestInviteMutation,
+} from '@/client/queries/projectShares'
 import {useUserSearch} from '@/composables/useUserSearch'
 import {getDisplayName} from '@/helpers/user'
 import {useAuthStore} from '@/stores/auth'

@@ -402,7 +402,11 @@ const search = ref('')
 const currentPage = ref(1)
 const guestsOnly = ref(false)
 watch(guestsOnly, () => { currentPage.value = 1 })
-const {data, isPending: loading} = useQuery(computed(() => adminUsersQuery(search.value, currentPage.value, guestsOnly.value)))
+const {data, isPending: loading} = useQuery(computed(() => adminUsersQuery(
+	search.value,
+	currentPage.value,
+	guestsOnly.value,
+)))
 const users = computed(() => (data.value?.items ?? []).filter((u): u is AdminUserRow => u.id !== undefined))
 const totalPages = computed(() => data.value?.total_pages ?? 1)
 const createMutation = useCreateAdminUserMutation()
