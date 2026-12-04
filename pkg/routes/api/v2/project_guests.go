@@ -42,25 +42,27 @@ func init() { AddRouteRegistrar(RegisterGuestInviteRoutes) }
 func RegisterGuestInviteRoutes(api huma.API) {
 	tags := []string{"sharing"}
 
-	invite := huma.Operation{
-		OperationID: "project-guests-invite",
-		Summary:     "Invite a guest to a project",
-		Description: "Instance admins who are also admins of the project only. Needs the guest_users license, local auth and the mailer. " +
-			"Creates a pending guest bound to the project and mails the invite, or reactivates a disabled guest of the last 30 days. " +
-			"Refused with 409 if the email belongs to a regular account or to a guest of another project. Rate limited to 20 invites and resends per hour per user.",
-		Method: http.MethodPost, Path: "/projects/{project}/guests", Tags: tags,
-		Middlewares: huma.Middlewares{featureGate(api, license.FeatureGuests)},
-	}
-	Register(api, invite, guestsInvite)
+	if config.GuestInvitesAvailable() {
+		invite := huma.Operation{
+			OperationID: "project-guests-invite",
+			Summary:     "Invite a guest to a project",
+			Description: "Instance admins who are also admins of the project only. Needs the guest_users license, local auth and the mailer. " +
+				"Creates a pending guest bound to the project and mails the invite, or reactivates a disabled guest of the last 30 days. " +
+				"Refused with 409 if the email belongs to a regular account or to a guest of another project. Rate limited to 20 invites and resends per hour per user.",
+			Method: http.MethodPost, Path: "/projects/{project}/guests", Tags: tags,
+			Middlewares: huma.Middlewares{featureGate(api, license.FeatureGuests)},
+		}
+		Register(api, invite, guestsInvite)
 
-	resend := huma.Operation{
-		OperationID: "project-guests-resend",
-		Summary:     "Resend a guest's invite",
-		Description: "Same requirements as the invite. Issues a fresh invite token, invalidates the old one and restarts the 30 day clock after which a guest who never accepts is deleted. The guest is named by username.",
-		Method:      http.MethodPost, Path: "/projects/{project}/guests/{user}/invite", DefaultStatus: http.StatusOK, Tags: tags,
-		Middlewares: huma.Middlewares{featureGate(api, license.FeatureGuests)},
+		resend := huma.Operation{
+			OperationID: "project-guests-resend",
+			Summary:     "Resend a guest's invite",
+			Description: "Same requirements as the invite. Issues a fresh invite token, invalidates the old one and restarts the 30 day clock after which a guest who never accepts is deleted. The guest is named by username.",
+			Method:      http.MethodPost, Path: "/projects/{project}/guests/{user}/invite", DefaultStatus: http.StatusOK, Tags: tags,
+			Middlewares: huma.Middlewares{featureGate(api, license.FeatureGuests)},
+		}
+		Register(api, resend, guestsResend)
 	}
-	Register(api, resend, guestsResend)
 
 	if config.AuthLocalEnabled.GetBool() {
 		Register(api, huma.Operation{
