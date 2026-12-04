@@ -229,6 +229,7 @@ import {useBulkUpdateTasksMutation, type BulkUpdateTasksInput} from '@/client/qu
 import type {ProjectResponse} from '@/client/queries/projects'
 import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
+import {isTypingTarget} from '@/helpers/shortcut'
 import {success} from '@/message'
 
 const props = defineProps<{
@@ -311,7 +312,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 	if (document.querySelector('.popup.is-open, dialog[open]')) {
 		return
 	}
-	if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) {
+	if (isTypingTarget(event)) {
 		return
 	}
 	emit('clear')
