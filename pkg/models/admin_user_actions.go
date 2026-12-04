@@ -91,9 +91,17 @@ func SetUserStatusAsAdmin(s *xorm.Session, doer *user.User, id int64, status use
 		}
 	}
 
+	if err := ChangeUserStatus(s, doer, target, status); err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
+// ChangeUserStatus applies the guest guards but skips the last-admin guard.
+func ChangeUserStatus(s *xorm.Session, doer *user.User, target *user.User, status user.Status) error {
 	if target.IsGuest && target.Status == user.StatusDisabled && status != user.StatusDisabled {
 		if err := checkGuestReenable(s, target); err != nil {
-			return nil, err
+			return err
 		}
 	}
 
@@ -101,18 +109,10 @@ func SetUserStatusAsAdmin(s *xorm.Session, doer *user.User, id int64, status use
 	if target.IsGuest && target.Password == "" && status == user.StatusActive {
 		status = user.StatusEmailConfirmationRequired
 		if target.Status == status {
-			return target, nil
+			return nil
 		}
 	}
 
-	if err := ChangeUserStatus(s, doer, target, status); err != nil {
-		return nil, err
-	}
-	return target, nil
-}
-
-// ChangeUserStatus skips the last-admin guard.
-func ChangeUserStatus(s *xorm.Session, doer *user.User, target *user.User, status user.Status) error {
 	oldStatus := target.Status
 	if err := user.SetUserStatus(s, target, status); err != nil {
 		return err
