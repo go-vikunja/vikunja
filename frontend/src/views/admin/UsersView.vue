@@ -53,7 +53,6 @@
 										:user="u"
 										:avatar-size="27"
 									/>
-									<GuestBadge v-if="u.is_guest" />
 								</td>
 								<td class="is-breakable">
 									<BreakableText :text="u.email ?? ''" />
@@ -391,7 +390,6 @@ import FormCheckbox from '@/components/input/FormCheckbox.vue'
 import TimeDisplay from '@/components/misc/TimeDisplay.vue'
 import BreakableText from '@/components/misc/BreakableText.vue'
 import User from '@/components/misc/User.vue'
-import GuestBadge from '@/components/misc/GuestBadge.vue'
 
 type AdminUserRow = AdminUser & {id: number}
 const {t} = useI18n({useScope: 'global'})

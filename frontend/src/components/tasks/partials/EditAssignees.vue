@@ -24,14 +24,11 @@
 			/>
 		</template>
 		<template #searchResult="{option: user}">
-			<span class="assignee-result">
-				<User
-					:avatar-size="24"
-					:show-username="true"
-					:user="user"
-				/>
-				<GuestBadge v-if="user.is_guest" />
-			</span>
+			<User
+				:avatar-size="24"
+				:show-username="true"
+				:user="user"
+			/>
 		</template>
 	</Multiselect>
 </template>
@@ -41,7 +38,6 @@ import {ref, computed, watch, nextTick} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import User from '@/components/misc/User.vue'
-import GuestBadge from '@/components/misc/GuestBadge.vue'
 import Multiselect from '@/components/input/Multiselect.vue'
 
 import {useProjectUserSearch, useUserSearch} from '@/composables/useUserSearch'
@@ -157,13 +153,5 @@ const foundUsers = computed(() => withIds(userResults.value.filter(props.filter)
 <style lang="scss">
 .edit-assignees.has-assignees.multiselect .input {
 	padding-inline-start: 0;
-}
-</style>
-
-<style lang="scss" scoped>
-.assignee-result {
-	display: flex;
-	align-items: center;
-	gap: .5rem;
 }
 </style>
