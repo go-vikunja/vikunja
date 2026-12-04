@@ -4,6 +4,7 @@ import {test, expect} from '../../support/fixtures'
 import {Factory} from '../../support/factory'
 import {UserFactory} from '../../factories/user'
 import {ProjectFactory} from '../../factories/project'
+import {UserProjectFactory} from '../../factories/users_project'
 import {LicenseFactory} from '../../factories/license'
 import {TEST_PASSWORD} from '../../support/constants'
 import {apiRootUrl} from '../../support/apiUrl'
@@ -134,6 +135,34 @@ test('an instance admin invites a guest who accepts from the mail and sees only 
 	} finally {
 		await adminCtx.context.close()
 		await guestCtx.context.close()
+	}
+})
+
+test('a project admin who is no instance admin gets no invite form', async ({browser, baseURL, request, playwright}) => {
+	const {ids, suffix} = await seedMailer(playwright)
+	const projectAdmin = {
+		id: ids.admin + 1,
+		username: `project-admin-${suffix}`,
+	}
+	await onMailer(playwright, async () => {
+		await UserFactory.create(1, projectAdmin, false)
+		await UserProjectFactory.create(1, {
+			id: ids.project,
+			project_id: ids.project,
+			user_id: projectAdmin.id,
+			permission: 2,
+		}, false)
+	})
+	const token = await mailerLogin(request, projectAdmin.username)
+	const ctx = await newMailerPage(browser, baseURL, token)
+	try {
+		const page = ctx.page
+		await page.goto(`/projects/${ids.project}/settings/share`)
+		const section = page.getByRole('heading', {name: 'Shared with these users', exact: true}).locator('..')
+		await expect(section.getByRole('combobox', {name: 'Search for a user to share this project with'})).toBeVisible()
+		await expect(page.getByTestId('guest-invite-form')).toHaveCount(0)
+	} finally {
+		await ctx.context.close()
 	}
 })
 
