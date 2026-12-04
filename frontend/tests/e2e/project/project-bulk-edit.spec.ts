@@ -266,6 +266,49 @@ test.describe('Bulk edit', () => {
 		await expect(tableRow(page, TITLES[2])).toHaveAttribute('aria-selected', 'true')
 	})
 
+	test('Table: a failed move keeps the tasks and the selection', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		await page.route('**/api/v2/tasks/bulk', route => route.fulfill({
+			status: 403,
+			contentType: 'application/json',
+			body: JSON.stringify({title: 'Forbidden', status: 403, detail: 'Forbidden'}),
+		}))
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Move', exact: true}).click()
+		await page.getByRole('combobox', {name: /project/i}).pressSequentially('Project 3')
+		await page.getByRole('option', {name: /Project 3/}).click()
+
+		await expect(page.locator('.global-notification .vue-notification.error')).toContainText('Forbidden')
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+		await expect(tableRow(page, TITLES[0])).toBeVisible()
+		await expect(tableRow(page, TITLES[1])).toBeVisible()
+	})
+
+	test('Table: Esc closes an open popup first, then clears the selection', async ({authenticatedPage: page}) => {
+		await seedTasks()
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		const popup = page.locator('.popup.is-open')
+		await bar.getByRole('button', {name: 'Priority'}).click()
+		await expect(popup).toBeVisible()
+
+		await page.keyboard.press('Escape')
+		await expect(popup).toHaveCount(0)
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		await page.keyboard.press('Escape')
+		await expect(bar).toHaveCount(0)
+	})
+
 	test('Table: x and space toggle the focused row', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/3')
