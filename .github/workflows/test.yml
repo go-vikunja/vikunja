@@ -260,6 +260,17 @@ jobs:
           touch frontend/dist/index.html
           go tool mage test:caldav
 
+  test-api-race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+      - name: test
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/index.html
+          go tool mage test:race
+
   test-e2e-api:
     runs-on: ubuntu-latest
     steps:

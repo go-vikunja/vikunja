@@ -426,6 +426,12 @@ func (Test) Feature(ctx context.Context) error {
 	return runGoTest(ctx, featureTestArgs()...)
 }
 
+// Race runs the feature tests with the race detector
+func (Test) Race(ctx context.Context) error {
+	mg.Deps(initVars, ensureFrontendDistExists)
+	return runGoTest(ctx, featureTestArgs("-race")...)
+}
+
 // Coverage runs the tests and builds the coverage html file from coverage output
 func (Test) Coverage(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
