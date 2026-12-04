@@ -17,7 +17,6 @@
 package models
 
 import (
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 
@@ -73,7 +72,6 @@ func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOw
 	if err := setProjectOwner(s, p, newOwner); err != nil {
 		return nil, err
 	}
-	db.Forget(s, projectMemoKey(p.ID))
 
 	if _, err := s.Where("project_id = ? AND user_id = ?", p.ID, oldOwnerID).Delete(&ProjectUser{}); err != nil {
 		return nil, err
