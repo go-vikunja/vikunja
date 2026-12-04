@@ -225,10 +225,9 @@ export function bulkCreateTasksMutationOptions() {
 	})
 }
 
-export type BulkTaskValues = TaskWritable & {assignees?: User[]}
 export type BulkUpdateTasksInput = {
 	taskIds: number[]
-	values: BulkTaskValues
+	values: TaskWritable & {assignees?: User[]}
 }
 
 export function bulkUpdateTasksMutationOptions() {
