@@ -108,6 +108,7 @@ test.describe('Bulk edit', () => {
 		const bulk = waitForBulk(page)
 		await page.getByRole('button', {name: 'Set priority'}).click()
 		expect((await bulk).ok()).toBe(true)
+		await expect(bar.getByRole('button', {name: 'Priority', exact: true})).toBeFocused()
 
 		await expect(listRow(page, TITLES[1]).locator('.priority-label')).toHaveText('Urgent')
 		await expect(listRow(page, TITLES[3]).locator('.priority-label')).toHaveText('Urgent')

@@ -292,9 +292,12 @@ async function applyFromPopup(
 	close: () => void,
 	trigger: ComponentPublicInstance | null,
 ) {
+	const focused = document.activeElement
 	if (await apply(values)) {
 		close()
-		trigger?.$el.focus()
+		if (document.activeElement === focused) {
+			trigger?.$el.focus()
+		}
 	}
 }
 
