@@ -80,7 +80,13 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
-import {projectUserSharesQuery, useCreateProjectUserShareMutation, useUpdateProjectUserShareMutation, useDeleteProjectUserShareMutation, useTransferProjectOwnerMutation} from '@/client/queries/projectShares'
+import {
+	projectUserSharesQuery,
+	useCreateProjectUserShareMutation,
+	useUpdateProjectUserShareMutation,
+	useDeleteProjectUserShareMutation,
+	useTransferProjectOwnerMutation,
+} from '@/client/queries/projectShares'
 import {useUserSearch} from '@/composables/useUserSearch'
 import {getDisplayName} from '@/helpers/user'
 import {useAuthStore} from '@/stores/auth'
@@ -124,8 +130,13 @@ function openTransfer(share: NonNullable<typeof transferTarget.value>) {
 function transfer() {
 	const target = transferTarget.value
 	if (!target?.id || transferOwner.isPending.value) return
-	transferOwner.mutate({projectId: props.projectId, ownerId: target.id}, {
-		onSettled: () => { transferTarget.value = null },
+	transferOwner.mutate({
+		projectId: props.projectId,
+		ownerId: target.id,
+	}, {
+		onSettled: () => {
+			transferTarget.value = null
+		},
 	})
 }
 </script>

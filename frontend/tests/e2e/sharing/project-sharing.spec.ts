@@ -79,7 +79,11 @@ test('read-only members cannot manage shares', async ({page, apiContext}) => {
 test('owner transfers the project to a direct user share', async ({authenticatedPage: page, apiContext, userToken}) => {
 	const [, target] = await UserFactory.create(2)
 	await createProjects(1)
-	await UserProjectFactory.create(1, {project_id: 1, user_id: target.id, permission: 0})
+	await UserProjectFactory.create(1, {
+		project_id: 1,
+		user_id: target.id,
+		permission: 0,
+	})
 	await page.goto('/projects/1/settings/share')
 	const section = page.getByRole('heading', {name: 'Shared with these users', exact: true}).locator('..')
 	const row = section.getByRole('row').filter({hasText: target.username})
@@ -97,8 +101,18 @@ test('owner transfers the project to a direct user share', async ({authenticated
 test('non-owner admins cannot transfer ownership', async ({page, apiContext}) => {
 	const [, admin, other] = await UserFactory.create(3)
 	await createProjects(1)
-	await UserProjectFactory.create(1, {id: 1, project_id: 1, user_id: admin.id, permission: 2})
-	await UserProjectFactory.create(1, {id: 2, project_id: 1, user_id: other.id, permission: 0}, false)
+	await UserProjectFactory.create(1, {
+		id: 1,
+		project_id: 1,
+		user_id: admin.id,
+		permission: 2,
+	})
+	await UserProjectFactory.create(1, {
+		id: 2,
+		project_id: 1,
+		user_id: other.id,
+		permission: 0,
+	}, false)
 	await login(page, apiContext, admin)
 	await page.goto('/projects/1/settings/share')
 	const section = page.getByRole('heading', {name: 'Shared with these users', exact: true}).locator('..')
