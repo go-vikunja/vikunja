@@ -54,8 +54,7 @@ func TestProjectTransferOwnerV2(t *testing.T) {
 		require.Equal(t, http.StatusOK, code, body)
 
 		var resp struct {
-			OwnerID int64 `json:"owner_id"`
-			Owner   struct {
+			Owner struct {
 				ID int64 `json:"id"`
 			} `json:"owner"`
 		}
