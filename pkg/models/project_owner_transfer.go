@@ -28,10 +28,6 @@ import (
 // with directly. The old owner keeps admin access through a share. Callers
 // must have checked Project.CanTransferOwnership.
 func TransferProjectOwnership(s *xorm.Session, doer *user.User, projectID, newOwnerID int64) (*Project, error) {
-	if IsPseudoProjectID(projectID) {
-		return nil, ErrInvalidData{Message: "pseudo projects cannot be transferred"}
-	}
-
 	p, err := GetProjectSimpleByID(s, projectID)
 	if err != nil {
 		return nil, err

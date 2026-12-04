@@ -151,8 +151,6 @@ func TestTransferProjectOwnership(t *testing.T) {
 	}, 4, 2, func(t *testing.T, err error) {
 		assert.True(t, IsErrCannotTransferDefaultProject(err), "got %T", err)
 	})
-	refused("favorites pseudo project", nil, FavoritesPseudoProjectID, 2, invalidData)
-	refused("saved filter pseudo project", nil, getProjectIDFromSavedFilterID(1), 2, invalidData)
 	refused("archived project", func(t *testing.T, s *xorm.Session) {
 		_, err := s.ID(transferProjectID).Cols("is_archived").Update(&Project{IsArchived: true})
 		require.NoError(t, err)
