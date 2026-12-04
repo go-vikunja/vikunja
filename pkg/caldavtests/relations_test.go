@@ -19,6 +19,8 @@ package caldavtests
 import (
 	"testing"
 
+	"code.vikunja.io/api/pkg/db"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,6 +44,8 @@ func TestRelationsBasic(t *testing.T) {
 			Build()
 		rec = caldavPUT(t, e, "/dav/projects/36/rel-child-1.ics", child)
 		require.Equal(t, 201, rec.Code)
+		// The relation moves the ETag after the commit; the client must fetch it.
+		assert.Empty(t, rec.Header().Values("ETag"))
 
 		// GET child — should have RELATED-TO;RELTYPE=PARENT
 		rec = caldavGET(t, e, "/dav/projects/36/rel-child-1.ics")
@@ -97,7 +101,7 @@ func TestRelationsReverseOrder(t *testing.T) {
 		// Step 2: Parent arrives later (no RELATED-TO)
 		parent := NewVTodo("rev-parent-late", "Parent Late").Build()
 		rec = caldavPUT(t, e, "/dav/projects/36/rev-parent-late.ics", parent)
-		require.Equal(t, 201, rec.Code)
+		require.Equal(t, 204, rec.Code)
 
 		// Step 3: Verify parent has correct title (not DUMMY-UID)
 		rec = caldavGET(t, e, "/dav/projects/36/rev-parent-late.ics")
@@ -118,21 +122,53 @@ func TestRelationsReverseOrder(t *testing.T) {
 		// Two children arrive before parent
 		child1 := NewVTodo("rev-mc1", "Multi Child 1").
 			RelatedToParent("rev-mparent").Build()
-		caldavPUT(t, e, "/dav/projects/36/rev-mc1.ics", child1)
+		require.Equal(t, 201, caldavPUT(t, e, "/dav/projects/36/rev-mc1.ics", child1).Code)
 
 		child2 := NewVTodo("rev-mc2", "Multi Child 2").
 			RelatedToParent("rev-mparent").Build()
-		caldavPUT(t, e, "/dav/projects/36/rev-mc2.ics", child2)
+		require.Equal(t, 201, caldavPUT(t, e, "/dav/projects/36/rev-mc2.ics", child2).Code)
 
 		// Parent arrives
 		parent := NewVTodo("rev-mparent", "Multi Parent").Build()
-		caldavPUT(t, e, "/dav/projects/36/rev-mparent.ics", parent)
+		require.Equal(t, 204, caldavPUT(t, e, "/dav/projects/36/rev-mparent.ics", parent).Code)
 
 		// Verify parent shows both children
 		rec := caldavGET(t, e, "/dav/projects/36/rev-mparent.ics")
 		body := rec.Body.String()
+		assert.Contains(t, body, "SUMMARY:Multi Parent\n")
 		assert.Contains(t, body, "RELATED-TO;RELTYPE=CHILD:rev-mc1")
 		assert.Contains(t, body, "RELATED-TO;RELTYPE=CHILD:rev-mc2")
+		db.AssertMissing(t, "tasks", map[string]interface{}{"title": "DUMMY-UID-rev-mparent"})
+		for _, child := range []string{
+			"rev-mc1",
+			"rev-mc2",
+		} {
+			assert.Contains(t, caldavGET(t, e, "/dav/projects/36/"+child+".ics").Body.String(), "RELATED-TO;RELTYPE=PARENT:rev-mparent")
+		}
+	})
+
+	t.Run("Grandchild first, then the chain upwards with CHILD and PARENT", func(t *testing.T) {
+		e := setupTestEnv(t)
+
+		grandchild := NewVTodo("rev-gc", "Grandchild").RelatedToParent("rev-c").Build()
+		require.Equal(t, 201, caldavPUT(t, e, "/dav/projects/36/rev-gc.ics", grandchild).Code)
+
+		child := NewVTodo("rev-c", "Child").RelatedToParent("rev-p").RelatedToChild("rev-gc").Build()
+		require.Equal(t, 204, caldavPUT(t, e, "/dav/projects/36/rev-c.ics", child).Code)
+
+		parent := NewVTodo("rev-p", "Parent").RelatedToChild("rev-c").Build()
+		require.Equal(t, 204, caldavPUT(t, e, "/dav/projects/36/rev-p.ics", parent).Code)
+
+		body := caldavGET(t, e, "/dav/projects/36").Body.String()
+		for _, line := range []string{
+			"RELATED-TO;RELTYPE=CHILD:rev-c\n",
+			"RELATED-TO;RELTYPE=PARENT:rev-p\n",
+			"RELATED-TO;RELTYPE=CHILD:rev-gc\n",
+			"RELATED-TO;RELTYPE=PARENT:rev-c\n",
+		} {
+			assert.Contains(t, body, line)
+		}
+		assert.NotContains(t, body, "DUMMY")
 	})
 }
 
@@ -176,14 +212,17 @@ func TestRelationsDeletion(t *testing.T) {
 	t.Run("Deleting child removes relation from parent", func(t *testing.T) {
 		e := setupTestEnv(t)
 
-		// Task 41 is parent of task 43 (from fixtures)
+		// Task 41 is parent of task 43 and of task 44 in project 38 (from fixtures)
 		rec := caldavDELETE(t, e, "/dav/projects/36/uid-caldav-test-child-task.ics")
 		assert.Equal(t, 204, rec.Code)
-
-		// Parent should no longer reference deleted child
 		rec = caldavGET(t, e, "/dav/projects/36/uid-caldav-test-parent-task.ics")
-		assert.NotContains(t, rec.Body.String(), "RELATED-TO;RELTYPE=CHILD:uid-caldav-test-child-task\r\n",
-			"Parent should not reference deleted child")
+		assert.NotContains(t, rec.Body.String(), "RELATED-TO;RELTYPE=CHILD:uid-caldav-test-child-task\n")
+		assert.Contains(t, rec.Body.String(), "RELATED-TO;RELTYPE=CHILD:uid-caldav-test-child-task-2\n")
+
+		rec = caldavDELETE(t, e, "/dav/projects/38/uid-caldav-test-child-task-2.ics")
+		assert.Equal(t, 204, rec.Code)
+		rec = caldavGET(t, e, "/dav/projects/36/uid-caldav-test-parent-task.ics")
+		assert.NotContains(t, rec.Body.String(), "RELATED-TO")
 	})
 
 	t.Run("Deleting parent removes relation from child", func(t *testing.T) {
@@ -231,5 +270,30 @@ func TestRelationsResync(t *testing.T) {
 		rec = caldavGET(t, e, "/dav/projects/36/resync-child.ics")
 		assert.Contains(t, rec.Body.String(), "RELATED-TO;RELTYPE=PARENT:resync-parent",
 			"Parent relation on child should survive parent re-sync")
+	})
+}
+
+func TestRelationsTheServerCannotStoreAreDropped(t *testing.T) {
+	t.Run("a parent closing a cycle, as when a client reparents the parent first", func(t *testing.T) {
+		e := setupTestEnv(t)
+		rec := caldavPUT(t, e, "/dav/projects/36/cycle-b.ics", NewVTodo("cycle-b", "B").Build())
+		require.Equal(t, 201, rec.Code)
+		rec = caldavPUT(t, e, "/dav/projects/36/cycle-a.ics", NewVTodo("cycle-a", "A").RelatedToParent("cycle-b").Build())
+		require.Equal(t, 201, rec.Code)
+
+		rec = caldavPUT(t, e, "/dav/projects/36/cycle-b.ics", NewVTodo("cycle-b", "B renamed").RelatedToParent("cycle-a").Build())
+		require.Equal(t, 204, rec.Code)
+
+		body := caldavGET(t, e, "/dav/projects/36/cycle-b.ics").Body.String()
+		assert.Contains(t, body, "SUMMARY:B renamed")
+		assert.NotContains(t, body, "RELATED-TO;RELTYPE=PARENT")
+	})
+
+	t.Run("a relation to the task itself", func(t *testing.T) {
+		e := setupTestEnv(t)
+		rec := caldavPUT(t, e, "/dav/projects/36/self-rel.ics", NewVTodo("self-rel", "Self").RelatedToParent("self-rel").Build())
+		require.Equal(t, 201, rec.Code)
+
+		assert.NotContains(t, caldavGET(t, e, "/dav/projects/36/self-rel.ics").Body.String(), "RELATED-TO")
 	})
 }

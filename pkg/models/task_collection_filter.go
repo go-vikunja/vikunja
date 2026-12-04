@@ -359,7 +359,7 @@ func getTaskFiltersFromFilterString(filter string, filterTimezone string) (filte
 	return
 }
 
-func isErrInvalidFilter(err error) bool {
+func IsErrInvalidFilter(err error) bool {
 	return IsErrInvalidFilterExpression(err) ||
 		IsErrFilterTooComplex(err) ||
 		IsErrInvalidTaskFilterValue(err) ||

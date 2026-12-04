@@ -82,7 +82,11 @@ func downloadTo(dst io.Writer, hc *http.Client, url string, headers http.Header,
 		return 0, fmt.Errorf("could not download %s: %w", url, NewErrUpstreamRequestFailed("upstream", resp.StatusCode, ""))
 	}
 
-	read, err := io.Copy(dst, io.LimitReader(resp.Body, maxBytes+1))
+	return copyLimited(dst, resp.Body, maxBytes)
+}
+
+func copyLimited(dst io.Writer, src io.Reader, maxBytes int64) (int64, error) {
+	read, err := io.Copy(dst, io.LimitReader(src, maxBytes+1))
 	if err != nil {
 		return read, err
 	}

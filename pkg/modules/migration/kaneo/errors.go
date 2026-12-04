@@ -14,23 +14,28 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-package caldavtests
+package kaneo
 
 import (
 	"net/http"
-	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"code.vikunja.io/api/pkg/web"
 )
 
-func TestSmoke(t *testing.T) {
-	t.Run("GET /dav/projects/36 returns VCALENDAR", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavGET(t, e, "/dav/projects/36")
-
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Contains(t, rec.Body.String(), "BEGIN:VCALENDAR")
-		assert.Contains(t, rec.Body.String(), "BEGIN:VTODO")
-	})
+type clientError struct {
+	code    int
+	message string
 }
+
+func (e clientError) Error() string { return e.message }
+func (e clientError) HTTPError() web.HTTPError {
+	return web.HTTPError{HTTPCode: http.StatusBadRequest, Code: e.code, Message: e.message}
+}
+
+var (
+	ErrInvalidCredentials = clientError{14301, "Kaneo rejected the API key."}
+	ErrInvalidConfig      = clientError{14302, "Enter a Kaneo instance URL and API key."}
+	ErrNoKaneo            = clientError{14303, "The URL did not return a Kaneo workspace list."}
+	ErrHostNotAllowed     = clientError{14304, "The Kaneo instance resolves to a private or local address blocked by Vikunja's outgoing request settings."}
+	ErrUnreachable        = clientError{14305, "Vikunja could not reach the Kaneo instance."}
+)

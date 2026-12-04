@@ -141,10 +141,10 @@ func TestIsErrInvalidFilterMatchesParseErrors(t *testing.T) {
 	_, err := getTaskFiltersFromFilterString("done = true &&", "UTC")
 	require.Error(t, err)
 	assert.True(t, IsErrInvalidFilterExpression(err), "the checker must match what the parse paths actually return")
-	assert.True(t, isErrInvalidFilter(err))
+	assert.True(t, IsErrInvalidFilter(err))
 
 	assert.True(t, IsErrFilterTooComplex(&ErrFilterTooComplex{Reason: "test"}))
-	assert.True(t, isErrInvalidFilter(&ErrFilterTooComplex{Reason: "test"}))
+	assert.True(t, IsErrInvalidFilter(&ErrFilterTooComplex{Reason: "test"}))
 }
 
 func TestMatchTasksToViewsOfFilterSkipsUnparsableFilter(t *testing.T) {

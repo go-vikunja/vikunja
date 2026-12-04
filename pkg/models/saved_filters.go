@@ -558,7 +558,7 @@ func matchTasksToViewsOfFilter(s *xorm.Session, tasks []*Task, filter *SavedFilt
 
 	cond, joinTaskBuckets, err := parseFilterCond(filter.Filters.Filter, timezone, filter.Filters.FilterIncludeNulls)
 	if err != nil {
-		if !isErrInvalidFilter(err) {
+		if !IsErrInvalidFilter(err) {
 			return nil, err
 		}
 		log.Warningf("Skipping filter %d, it cannot be parsed: %v", filter.ID, err)

@@ -634,3 +634,283 @@ func TestEscapeICalText(t *testing.T) {
 		})
 	}
 }
+
+func TestTodoDatesOverlaps(t *testing.T) {
+	type span struct {
+		start time.Time
+		end   time.Time
+	}
+	day := func(d int) time.Time { return time.Date(2026, time.March, d, 12, 0, 0, 0, time.UTC) }
+	// Ranges relative to a task living on days 10 to 12.
+	var (
+		before = span{
+			start: day(1),
+			end:   day(5),
+		}
+		after = span{
+			start: day(20),
+			end:   day(25),
+		}
+		around = span{
+			start: day(9),
+			end:   day(13),
+		}
+		inside = span{
+			start: day(11),
+			end:   time.Date(2026, time.March, 11, 18, 0, 0, 0, time.UTC),
+		}
+		untilDay = func(d int) span { return span{end: day(d)} }
+		fromDay  = func(d int) span {
+			return span{
+				start: day(d),
+				end:   time.Date(9999, time.December, 31, 23, 59, 59, 0, time.UTC),
+			}
+		}
+		exactly10 = span{
+			start: day(10),
+			end:   day(10).Add(time.Second),
+		}
+	)
+
+	tests := []struct {
+		name string
+		task models.Task
+		in   []span
+		out  []span
+	}{
+		{
+			// DTSTART + DURATION: start <= DTSTART+DURATION and (end > DTSTART or end >= DTSTART+DURATION).
+			name: "start and end",
+			task: models.Task{
+				StartDate: day(10),
+				EndDate:   day(12),
+			},
+			in: []span{
+				around,
+				inside,
+				untilDay(11),
+				fromDay(11),
+				fromDay(12),
+				exactly10,
+			},
+			out: []span{
+				before,
+				after,
+				untilDay(10),
+				fromDay(13),
+			},
+		},
+		{
+			// DTSTART + DUE: (start < DUE or start <= DTSTART) and (end > DTSTART or end >= DUE).
+			name: "start and due",
+			task: models.Task{
+				StartDate: day(10),
+				DueDate:   day(12),
+			},
+			in: []span{
+				around,
+				inside,
+				untilDay(11),
+				fromDay(11),
+				exactly10,
+			},
+			out: []span{
+				before,
+				after,
+				untilDay(10),
+				fromDay(12),
+			},
+		},
+		{
+			// The due date takes the place of the end date, like in the rendered VTODO.
+			name: "start, due and end",
+			task: models.Task{
+				StartDate: day(10),
+				DueDate:   day(12),
+				EndDate:   day(20),
+			},
+			in: []span{
+				around,
+				fromDay(11),
+			},
+			out: []span{
+				fromDay(12),
+				after,
+			},
+		},
+		{
+			// DTSTART only: start <= DTSTART and end > DTSTART.
+			name: "start only",
+			task: models.Task{StartDate: day(10)},
+			in: []span{
+				around,
+				untilDay(11),
+				fromDay(10),
+				exactly10,
+			},
+			out: []span{
+				before,
+				after,
+				inside,
+				untilDay(10),
+				fromDay(11),
+			},
+		},
+		{
+			// An end before the start is no duration, so it counts as start only.
+			name: "end before start",
+			task: models.Task{
+				StartDate: day(10),
+				EndDate:   day(5),
+			},
+			in: []span{fromDay(10)},
+			out: []span{
+				inside,
+				fromDay(11),
+			},
+		},
+		{
+			// DUE only: start < DUE and end >= DUE.
+			name: "due only",
+			task: models.Task{DueDate: day(12)},
+			in: []span{
+				around,
+				untilDay(12),
+				fromDay(11),
+			},
+			out: []span{
+				before,
+				after,
+				inside,
+				untilDay(11),
+				fromDay(12),
+			},
+		},
+		{
+			name: "repeating, due only",
+			task: models.Task{
+				DueDate:     day(12),
+				RepeatAfter: 7 * 24 * 3600,
+			},
+			in: []span{{
+				start: day(18),
+				end:   day(20),
+			}},
+			out: []span{before},
+		},
+		{
+			name: "repeating monthly",
+			task: models.Task{
+				DueDate:    day(12),
+				RepeatMode: models.TaskRepeatModeMonth,
+			},
+			in:  []span{after},
+			out: []span{before},
+		},
+		{
+			// An end without a start is no duration.
+			name: "end only",
+			task: models.Task{
+				EndDate: day(12),
+				Created: day(10),
+			},
+			in: []span{
+				fromDay(1),
+				untilDay(11),
+			},
+			out: []span{
+				untilDay(10),
+				before,
+			},
+		},
+		{
+			// COMPLETED + CREATED: (start <= CREATED or start <= COMPLETED) and (end >= CREATED or end >= COMPLETED).
+			name: "completed and created",
+			task: models.Task{
+				Done:    true,
+				DoneAt:  day(12),
+				Created: day(10),
+			},
+			in: []span{
+				around,
+				inside,
+				untilDay(10),
+				fromDay(12),
+			},
+			out: []span{
+				before,
+				after,
+				untilDay(9),
+				fromDay(13),
+			},
+		},
+		{
+			// COMPLETED only: start <= COMPLETED and end >= COMPLETED.
+			name: "completed only",
+			task: models.Task{
+				Done:   true,
+				DoneAt: day(12),
+			},
+			in: []span{
+				around,
+				untilDay(12),
+				fromDay(12),
+			},
+			out: []span{
+				before,
+				after,
+				inside,
+				untilDay(11),
+				fromDay(13),
+			},
+		},
+		{
+			// CREATED only: end > CREATED.
+			name: "created only",
+			task: models.Task{Created: day(10)},
+			in: []span{
+				around,
+				after,
+				untilDay(11),
+				fromDay(1),
+			},
+			out: []span{
+				before,
+				untilDay(10),
+			},
+		},
+		{
+			// A reopened task keeps its done date, but renders no COMPLETED.
+			name: "done date of an open task",
+			task: models.Task{
+				DoneAt:  day(12),
+				Created: day(10),
+			},
+			in:  []span{after},
+			out: []span{before},
+		},
+		{
+			name: "nothing",
+			task: models.Task{},
+			in: []span{
+				before,
+				after,
+				around,
+				untilDay(1),
+				fromDay(30),
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dates := TaskDates(&tc.task)
+			for _, r := range tc.in {
+				assert.True(t, dates.Overlaps(r.start, r.end), "%s - %s must match", r.start, r.end)
+			}
+			for _, r := range tc.out {
+				assert.False(t, dates.Overlaps(r.start, r.end), "%s - %s must not match", r.start, r.end)
+			}
+		})
+	}
+}

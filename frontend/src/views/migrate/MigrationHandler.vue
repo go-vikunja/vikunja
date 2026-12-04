@@ -31,7 +31,10 @@
 				</template>
 				<MigrationCredentialsForm
 					v-else-if="migrator.kind === 'credentials'"
+					:key="migrator.id"
 					:migrator-name="migrator.name"
+					:default-url="migrator.defaultUrl"
+					:token-only="migrator.tokenOnly"
 					:loading="isBusy"
 					:error="migrationError"
 					:api-key-help="apiKeyHelp"
@@ -152,7 +155,7 @@ import {useRoute, useRouter} from 'vue-router'
 
 import Logo from '@/assets/logo.svg?component'
 import Message from '@/components/misc/Message.vue'
-import MigrationCredentialsForm, {type PlankaCredentials} from './MigrationCredentialsForm.vue'
+import MigrationCredentialsForm, {type MigrationCredentials} from './MigrationCredentialsForm.vue'
 
 import {useQuery} from '@tanstack/vue-query'
 import {migrationStatusQuery, useMigrationAuthMutation, useStartMigrationMutation} from '@/client/queries/migration'
@@ -213,8 +216,11 @@ const migrationRunning = computed(() => {
 	return parseDateOrNull(status.data.value?.started_at) !== null
 		&& parseDateOrNull(status.data.value?.finished_at) === null
 })
+// Only these failures happen before anything is written; Trello commits per organization.
+const NOTHING_IMPORTED_ERROR_KINDS = ['credentials', 'queue']
 const previousMigrationFinishedAt = computed(() => {
 	if (confirmedAgain.value || startedHere.value || migrator.value.kind === 'file') return null
+	if (NOTHING_IMPORTED_ERROR_KINDS.includes(status.data.value?.error_kind ?? '')) return null
 	return parseDateOrNull(status.data.value?.finished_at)
 })
 useTitle(() => t('migrate.titleService', {name: migrator.value.name}))
@@ -269,7 +275,7 @@ watch(migrationRunning, async (running) => {
 	resultMessage.value?.$el?.focus()
 })
 
-async function migrate(credentialsConfig?: PlankaCredentials) {
+async function migrate(credentialsConfig?: MigrationCredentials) {
 	const provider = migrator.value.id
 	confirmedAgain.value = true
 	migrationError.value = ''
@@ -278,7 +284,10 @@ async function migrate(credentialsConfig?: PlankaCredentials) {
 			const file = uploadInput.value?.files?.[0]
 			if (!file) return
 			await startMigration.mutateAsync({kind: 'file', provider, file})
-		} else if (isMigratorOfKind(provider, 'credentials')) {
+		} else if (provider === 'kaneo') {
+			if (!credentialsConfig || !('token' in credentialsConfig)) return
+			await startMigration.mutateAsync({kind: 'credentials', provider, body: credentialsConfig})
+		} else if (provider === 'planka') {
 			if (!credentialsConfig) return
 			await startMigration.mutateAsync({kind: 'credentials', provider, body: credentialsConfig})
 		} else if (isMigratorOfKind(provider, 'oauth')) {

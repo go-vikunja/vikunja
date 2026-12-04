@@ -848,12 +848,16 @@
     "migrationInProgress": "A migration is currently in progress. Please wait until it is done.",
     "credentials": {
       "description": "Enter the address of your {name} instance and how Vikunja should log in. Vikunja imports all projects and boards you have access to; the credentials are only used for this import and are not stored.",
+      "descriptionTokenOnly": "Enter the address of your {name} instance and an API key. Vikunja imports all projects and boards you have access to; the API key is only used for this import and is not stored.",
       "url": "{name} URL",
       "authMethod": "Log in with",
       "apiKey": "API key",
       "apiKeyRequired": "Please enter an API key.",
       "authPassword": "Username and password",
       "start": "Start import"
+    },
+    "kaneo": {
+      "apiKeyHelp": "In Kaneo, open Settings → Account → Developer to create an API key. Kaneo allows 100 requests per minute, so importing a large workspace can take several hours."
     },
     "planka": {
       "apiKeyHelp": "An API key must be created for your account by a Planka administrator. Copying the token from the browser does not work.",
@@ -1768,6 +1772,7 @@
     "14018": "The import contains more items than the configured maximum.",
     "14019": "The migration state is invalid or expired. Please start the migration again.",
     "14020": "A project in the import has more views than allowed.",
+    "14021": "The import exceeded its resource budget.",
     "14041": "Column {column} is mapped more than once. Map each column to one attribute only.",
     "14042": "Row {row} of the CSV file has more than {max} labels.",
     "14201": "Planka rejected the provided credentials. Check the URL and the API key or username and password.",
@@ -1775,6 +1780,11 @@
     "14203": "A Planka URL and either an API key or username and password are required.",
     "14204": "Could not reach a Planka API at the given URL. Check the URL and that Vikunja can reach the instance.",
     "14205": "The Planka URL points to a private or local network address, which Vikunja blocks by default. An administrator can allow it by setting outgoingrequests.allownonroutableips to true.",
+    "14301": "Kaneo rejected the API key.",
+    "14302": "Enter a Kaneo instance URL and API key.",
+    "14303": "The URL did not return a Kaneo workspace list.",
+    "14304": "The Kaneo instance resolves to a private or local address blocked by Vikunja's outgoing request settings.",
+    "14305": "Vikunja could not reach the Kaneo instance.",
     "15002": "This account at the identity provider is already linked to another Vikunja account.",
     "15003": "You already linked an account of this provider. Unlink it first.",
     "15004": "This linked account does not exist."

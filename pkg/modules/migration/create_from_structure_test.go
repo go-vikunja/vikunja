@@ -941,3 +941,13 @@ func TestInsertFromStructureRejectsViewTaskFanOut(t *testing.T) {
 	require.ErrorAs(t, err, &limitErr)
 	db.AssertMissing(t, "projects", map[string]interface{}{"title": "view fan-out project"})
 }
+
+func TestImportKanbanBucketReferences(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	view := &models.ProjectView{ID: 40, Title: "Workflow", ViewKind: models.ProjectViewKindKanban, DefaultBucketID: 60, DoneBucketID: 70}
+	first := &models.Bucket{ID: 60, Title: "Open", ProjectViewID: 40}
+	last := &models.Bucket{ID: 70, Title: "Shipped", ProjectViewID: 40}
+	p := &models.ProjectWithTasksAndBuckets{Project: models.Project{Title: "Workflow", Views: []*models.ProjectView{view}}, Buckets: []*models.Bucket{first, last}}
+	require.NoError(t, InsertFromStructure([]*models.ProjectWithTasksAndBuckets{p}, &user.User{ID: 1}))
+	db.AssertExists(t, "project_views", map[string]any{"id": view.ID, "default_bucket_id": first.ID, "done_bucket_id": last.ID}, false)
+}

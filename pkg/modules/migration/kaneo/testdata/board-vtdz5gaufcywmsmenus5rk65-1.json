@@ -1,0 +1,260 @@
+{
+  "data": {
+    "id": "vtdz5gaufcywmsmenus5rk65",
+    "name": "Website",
+    "slug": "WEB",
+    "icon": "Layout",
+    "description": null,
+    "descriptionDeferred": false,
+    "isPublic": false,
+    "includeSubtasks": true,
+    "workspaceId": "b2D7jgtPdgvTtJVUOM6LWVwW9Rodi7DF",
+    "backgroundVersion": null,
+    "columns": [
+      {
+        "id": "to-do",
+        "slug": "to-do",
+        "name": "To Do",
+        "position": 0,
+        "icon": null,
+        "isFinal": false,
+        "tasks": [
+          {
+            "id": "akxxe136l5wlzsd9cdyow77h",
+            "isSubtask": false,
+            "title": "Parent task",
+            "number": 1,
+            "description": "# Heading\n\nSome **bold** and _italic_ text with a [link](https://example.com).\n\n- [ ] todo item\n- [x] done item\n\n```go\nfmt.Println(\"hi\")\n```\n",
+            "descriptionDeferred": false,
+            "status": "to-do",
+            "priority": "high",
+            "startDate": "2026-12-01T09:00:00.000Z",
+            "dueDate": "2026-12-24T10:00:00.000Z",
+            "recurrence": null,
+            "position": 1,
+            "createdAt": "2026-12-01T08:23:23.276Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 1
+            },
+            "labels": [
+              {
+                "id": "tyodp1nhopyuuzxsesahjnt4",
+                "name": "bug",
+                "color": "#ff0000"
+              }
+            ],
+            "externalLinks": [
+              {
+                "id": "y0xvdg3edtnus47ki59lisl5",
+                "taskId": "akxxe136l5wlzsd9cdyow77h",
+                "integrationId": null,
+                "resourceType": "url",
+                "externalId": "https://example.com/spec",
+                "url": "https://example.com/spec",
+                "title": "Specification",
+                "metadata": null,
+                "createdAt": "2026-12-01T08:50:56.439Z",
+                "updatedAt": "2026-12-01T08:50:56.439Z"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "in-progress",
+        "slug": "in-progress",
+        "name": "In Progress",
+        "position": 1,
+        "icon": null,
+        "isFinal": false,
+        "tasks": [
+          {
+            "id": "y2k643g73x2odipumtwavbut",
+            "isSubtask": true,
+            "title": "Child task",
+            "number": 2,
+            "description": "",
+            "descriptionDeferred": false,
+            "status": "in-progress",
+            "priority": "urgent",
+            "startDate": null,
+            "dueDate": null,
+            "recurrence": null,
+            "position": 1,
+            "createdAt": "2026-12-01T08:23:23.315Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [],
+            "externalLinks": []
+          }
+        ]
+      },
+      {
+        "id": "in-review",
+        "slug": "in-review",
+        "name": "In Review",
+        "position": 2,
+        "icon": null,
+        "isFinal": false,
+        "tasks": [
+          {
+            "id": "kqwggcgf68fawocotcwvbw3m",
+            "isSubtask": false,
+            "title": "daily 3",
+            "number": 5,
+            "description": null,
+            "descriptionDeferred": true,
+            "status": "in-review",
+            "priority": "low",
+            "startDate": null,
+            "dueDate": "2027-01-02T09:00:00.000Z",
+            "recurrence": {
+              "interval": 3,
+              "timeZone": "UTC",
+              "frequency": "daily"
+            },
+            "position": 1,
+            "createdAt": "2026-12-01T08:50:55.829Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [],
+            "externalLinks": []
+          }
+        ]
+      },
+      {
+        "id": "done",
+        "slug": "done",
+        "name": "Done",
+        "position": 3,
+        "icon": null,
+        "isFinal": true,
+        "tasks": [
+          {
+            "id": "dxx4026r9tfyljx3mb3vczxq",
+            "isSubtask": false,
+            "title": "Done task",
+            "number": 3,
+            "description": "plain",
+            "descriptionDeferred": false,
+            "status": "done",
+            "priority": "no-priority",
+            "startDate": null,
+            "dueDate": null,
+            "recurrence": null,
+            "position": 0,
+            "createdAt": "2026-12-01T08:23:23.355Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [],
+            "externalLinks": []
+          }
+        ]
+      }
+    ],
+    "archivedTasks": [
+      {
+        "id": "htsg2fdxx9ys48h5ym8jkbx5",
+        "isSubtask": false,
+        "title": "weekly 1",
+        "number": 7,
+        "description": "",
+        "descriptionDeferred": false,
+        "status": "archived",
+        "priority": "low",
+        "startDate": null,
+        "dueDate": "2027-01-02T09:00:00.000Z",
+        "recurrence": {
+          "interval": 1,
+          "timeZone": "UTC",
+          "weekdays": [
+            1,
+            4
+          ],
+          "frequency": "weekly"
+        },
+        "position": 1,
+        "createdAt": "2026-12-01T08:50:55.924Z",
+        "userId": null,
+        "assigneeName": null,
+        "assigneeId": null,
+        "assigneeImage": null,
+        "projectId": "vtdz5gaufcywmsmenus5rk65",
+        "subtaskCounts": {
+          "completed": 0,
+          "total": 0
+        },
+        "labels": [],
+        "externalLinks": []
+      }
+    ],
+    "plannedTasks": [
+      {
+        "id": "m3efxxp1rw7j0xolwjszclcg",
+        "isSubtask": false,
+        "title": "weekly 2",
+        "number": 6,
+        "description": "",
+        "descriptionDeferred": false,
+        "status": "planned",
+        "priority": "medium",
+        "startDate": null,
+        "dueDate": "2027-01-02T09:00:00.000Z",
+        "recurrence": {
+          "interval": 2,
+          "timeZone": "UTC",
+          "frequency": "weekly"
+        },
+        "position": 1,
+        "createdAt": "2026-12-01T08:50:55.888Z",
+        "userId": null,
+        "assigneeName": null,
+        "assigneeId": null,
+        "assigneeImage": null,
+        "projectId": "vtdz5gaufcywmsmenus5rk65",
+        "subtaskCounts": {
+          "completed": 0,
+          "total": 0
+        },
+        "labels": [],
+        "externalLinks": []
+      }
+    ]
+  },
+  "pagination": {
+    "total": 10,
+    "page": 1,
+    "pageSize": 6,
+    "totalPages": 2,
+    "relatedPage": 1,
+    "relatedPageSize": 100,
+    "relatedTotalPages": 1
+  }
+}

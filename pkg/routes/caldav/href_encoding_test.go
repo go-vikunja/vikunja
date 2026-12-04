@@ -24,7 +24,6 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -32,7 +31,6 @@ import (
 	"code.vikunja.io/api/pkg/models"
 
 	"github.com/labstack/echo/v5"
-	"github.com/samedi/caldav-go/ixml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,16 +61,19 @@ func insertTaskWithUID(t *testing.T, uid string, index int64) {
 	require.NoError(t, s.Commit())
 }
 
-// Production builds its echo with UnescapePathParamValues (pkg/routes/routes.go), so a
-// test on echo's default config exercises a decode path production never takes.
-func newTaskRouter(unescapePathParamValues bool) *echo.Echo {
+// Production builds its echo with UnescapePathParamValues (pkg/routes/routes.go).
+func newTaskRouter() *echo.Echo {
 	e := echo.NewWithConfig(echo.Config{
-		Router: echo.NewRouter(echo.RouterConfig{UnescapePathParamValues: unescapePathParamValues}),
+		Router: echo.NewRouter(echo.RouterConfig{UnescapePathParamValues: true}),
 	})
-	e.Any("/dav/projects/:project/:task", func(c *echo.Context) error {
-		c.Set("userBasicAuth", caldavFilterUser)
-		return TaskHandler(c)
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Set("userBasicAuth", caldavFilterUser)
+			return next(c)
+		}
 	})
+	e.GET("/dav/projects/:project/:task", taskGet)
+	e.Add("PROPFIND", "/dav/projects/:project/:task", taskPropfind)
 	return e
 }
 
@@ -89,14 +90,43 @@ var uidRoundTripCases = []struct {
 	// A second task whose uid a double-decode of uid resolves to.
 	decoyUID string
 }{
-	{name: "uuid", uid: "550e8400-e29b-41d4-a716-446655440000", href: "/dav/projects/36/550e8400-e29b-41d4-a716-446655440000.ics"},
+	{
+		name: "uuid",
+		uid:  "550e8400-e29b-41d4-a716-446655440000",
+		href: "/dav/projects/36/550e8400-e29b-41d4-a716-446655440000.ics",
+	},
 	// RFC 5545 recommends the addr-spec form, so encoding it would resync every client.
-	{name: "addr-spec", uid: "task-1@host.example", href: "/dav/projects/36/task-1@host.example.ics"},
-	{name: "literal percent", uid: "50%off-sale", href: "/dav/projects/36/50%25off-sale.ics"},
-	{name: "percent escape lookalike", uid: "a%41b", href: "/dav/projects/36/a%2541b.ics", decoyUID: "aAb"},
-	{name: "space", uid: "sale 2026 spring", href: "/dav/projects/36/sale%202026%20spring.ics"},
-	{name: "utf-8", uid: "täsk-Ω", href: "/dav/projects/36/t%C3%A4sk-%CE%A9.ics"},
-	{name: "path forgery and xml injection", uid: hostileUID, href: `/dav/projects/36/evil%2F..%2F..%2F..%2Fprojects%2F5%2Fpwned%3Cx%3E%26y.ics`},
+	{
+		name: "addr-spec",
+		uid:  "task-1@host.example",
+		href: "/dav/projects/36/task-1@host.example.ics",
+	},
+	{
+		name: "literal percent",
+		uid:  "50%off-sale",
+		href: "/dav/projects/36/50%25off-sale.ics",
+	},
+	{
+		name:     "percent escape lookalike",
+		uid:      "a%41b",
+		href:     "/dav/projects/36/a%2541b.ics",
+		decoyUID: "aAb",
+	},
+	{
+		name: "space",
+		uid:  "sale 2026 spring",
+		href: "/dav/projects/36/sale%202026%20spring.ics",
+	},
+	{
+		name: "utf-8",
+		uid:  "täsk-Ω",
+		href: "/dav/projects/36/t%C3%A4sk-%CE%A9.ics",
+	},
+	{
+		name: "path forgery and xml injection",
+		uid:  hostileUID,
+		href: `/dav/projects/36/evil%2F..%2F..%2F..%2Fprojects%2F5%2Fpwned%3Cx%3E%26y.ics`,
+	},
 }
 
 func TestTaskUIDHrefRoundTrip(t *testing.T) {
@@ -104,13 +134,6 @@ func TestTaskUIDHrefRoundTrip(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			href := taskURL(caldavHrefProjectID, &models.Task{UID: tc.uid})
 			require.Equal(t, tc.href, href)
-
-			// ixml.HrefTag does no escaping, so an unencoded href produces broken XML.
-			var parsed struct {
-				Href string `xml:",chardata"`
-			}
-			require.NoError(t, xml.Unmarshal([]byte(ixml.HrefTag(href)), &parsed))
-			assert.Equal(t, href, parsed.Href)
 
 			setup := func(t *testing.T) {
 				db.LoadAndAssertFixtures(t)
@@ -123,56 +146,76 @@ func TestTaskUIDHrefRoundTrip(t *testing.T) {
 			t.Run("multiget resolves the href", func(t *testing.T) {
 				setup(t)
 
-				resources, err := storageFor(caldavFilterUser, caldavHrefProjectID).GetResourcesByList([]string{href})
-				require.NoError(t, err)
-				require.Len(t, resources, 1, "the server must resolve the href it emitted")
-				assert.Equal(t, href, resources[0].Path)
-
-				content, found := resources[0].GetContentData()
-				require.True(t, found)
-				assert.Contains(t, content, "UID:"+tc.uid)
+				responses := multigetResponses(t, href)
+				require.Len(t, responses, 1)
+				assert.Equal(t, href, responses[0].Href)
+				assert.Contains(t, responses[0].CalendarData, "UID:"+tc.uid, "the server must resolve the href it emitted")
 			})
 
-			for _, unescapePathParamValues := range []bool{false, true} {
-				t.Run("router unescape_path_param_values="+strconv.FormatBool(unescapePathParamValues), func(t *testing.T) {
-					setup(t)
-					e := newTaskRouter(unescapePathParamValues)
+			t.Run("GET and PROPFIND resolve the href", func(t *testing.T) {
+				setup(t)
+				e := newTaskRouter()
 
-					rec := serve(e, httptest.NewRequest(http.MethodGet, href, nil))
-					require.Equal(t, http.StatusOK, rec.Code)
-					assert.Contains(t, rec.Body.String(), "UID:"+tc.uid)
-					if tc.decoyUID != "" {
-						assert.NotContains(t, rec.Body.String(), "UID:"+tc.decoyUID, "the uid must not be decoded twice")
-					}
+				rec := serve(e, httptest.NewRequest(http.MethodGet, href, nil))
+				require.Equal(t, http.StatusOK, rec.Code)
+				assert.Contains(t, rec.Body.String(), "UID:"+tc.uid)
+				if tc.decoyUID != "" {
+					assert.NotContains(t, rec.Body.String(), "UID:"+tc.decoyUID, "the uid must not be decoded twice")
+				}
 
-					req := httptest.NewRequest("PROPFIND", href, strings.NewReader(propfindGetetag))
-					req.Header.Set("Depth", "0")
-					rec = serve(e, req)
-					require.Equal(t, http.StatusMultiStatus, rec.Code)
+				req := httptest.NewRequest("PROPFIND", href, strings.NewReader(propfindGetetag))
+				req.Header.Set("Depth", "0")
+				rec = serve(e, req)
+				require.Equal(t, http.StatusMultiStatus, rec.Code)
 
-					// caldav-go builds the href from the decoded request path, so an
-					// echoed one would be forged or unescaped.
-					var multistatus struct {
-						Responses []struct {
-							Href string `xml:"href"`
-						} `xml:"response"`
-					}
-					require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &multistatus))
-					require.Len(t, multistatus.Responses, 1)
-					assert.Equal(t, href, multistatus.Responses[0].Href)
-				})
-			}
+				// An href echoed from the decoded request path would be forged or unescaped.
+				var multistatus struct {
+					Responses []struct {
+						Href string `xml:"href"`
+					} `xml:"response"`
+				}
+				require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &multistatus))
+				require.Len(t, multistatus.Responses, 1)
+				assert.Equal(t, href, multistatus.Responses[0].Href)
+			})
 		})
 	}
 }
 
-func TestGetResourcesByList_MalformedEscape(t *testing.T) {
+type multigetResponse struct {
+	Href         string `xml:"href"`
+	Status       string `xml:"status"`
+	CalendarData string `xml:"propstat>prop>calendar-data"`
+}
+
+func multigetResponses(t *testing.T, href string) []multigetResponse {
+	t.Helper()
+	rec, err := callCaldavHandler(t, collectionReport, caldavFilterUser, "REPORT", projectPath(caldavHrefProjectID),
+		multiget([]string{`<C:calendar-data/>`}, href), projectParams(caldavHrefProjectID))
+	requireHTTPStatus(t, http.StatusMultiStatus, rec, err)
+	var ms struct {
+		Responses []multigetResponse `xml:"response"`
+	}
+	require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &ms))
+	return ms.Responses
+}
+
+func TestMultigetMalformedEscape(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 
 	insertTaskWithUID(t, "uid-caldav-%zz", 98)
 
-	resources, err := storageFor(caldavFilterUser, caldavHrefProjectID).
-		GetResourcesByList([]string{"/dav/projects/36/uid-caldav-%zz.ics"})
-	require.NoError(t, err)
-	assert.Empty(t, resources, "an href that is not valid percent-encoding is not an href we emitted")
+	responses := multigetResponses(t, "/dav/projects/36/uid-caldav-%zz.ics")
+	require.Len(t, responses, 1)
+	assert.Equal(t, "HTTP/1.1 404 Not Found", responses[0].Status, "an href that is not valid percent-encoding is not an href we emitted")
+}
+
+func TestMemberUIDRefusesUIDsNoDatabaseCanMatch(t *testing.T) {
+	for _, href := range []string{
+		"/dav/projects/36/a%00b.ics",
+		"/dav/projects/36/a%FFb.ics",
+	} {
+		_, isMember := memberUID(36, href)
+		assert.False(t, isMember, href)
+	}
 }

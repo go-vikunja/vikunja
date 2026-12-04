@@ -176,6 +176,19 @@ func TestDeprecatedWebhookKeysMigration(t *testing.T) {
 	})
 }
 
+func TestDeprecatedMigrationKeysMigration(t *testing.T) {
+	t.Run("migrates migration.vikunjafile.maxuserstorage", func(t *testing.T) {
+		initConfigFromYAML(t, "migration:\n  vikunjafile:\n    maxuserstorage: 5GB\n")
+
+		assert.Equal(t, "5GB", MigrationMaxUserStorage.GetString())
+	})
+	t.Run("migration.maxuserstorage wins over migration.vikunjafile.maxuserstorage", func(t *testing.T) {
+		initConfigFromYAML(t, "migration:\n  maxuserstorage: 2GB\n  vikunjafile:\n    maxuserstorage: 5GB\n")
+
+		assert.Equal(t, "2GB", MigrationMaxUserStorage.GetString())
+	})
+}
+
 func TestTimezoneFallback(t *testing.T) {
 	t.Run("empty service.timezone falls back to UTC", func(t *testing.T) {
 		initConfigFromYAML(t, "service:\n  timezone: \"\"\n")

@@ -1,0 +1,48 @@
+[
+  {
+    "id": "vtdz5gaufcywmsmenus5rk65",
+    "workspaceId": "b2D7jgtPdgvTtJVUOM6LWVwW9Rodi7DF",
+    "slug": "WEB",
+    "icon": "Layout",
+    "name": "Website",
+    "description": null,
+    "createdAt": "2026-12-01T08:23:23.192Z",
+    "isPublic": false,
+    "includeSubtasks": true,
+    "archivedAt": null,
+    "lastTaskNumber": 10,
+    "position": 0,
+    "backgroundVersion": null,
+    "statistics": {
+      "totalTasks": 10,
+      "completionPercentage": 20,
+      "dueDate": "2026-12-24T10:00:00.000Z"
+    },
+    "archivedTasks": [],
+    "plannedTasks": [],
+    "columns": []
+  },
+  {
+    "id": "xz6hsk1elcl96gib5hwiv4xg",
+    "workspaceId": "b2D7jgtPdgvTtJVUOM6LWVwW9Rodi7DF",
+    "slug": "ARC",
+    "icon": "Layout",
+    "name": "Archive",
+    "description": null,
+    "createdAt": "2026-12-01T08:50:55.713Z",
+    "isPublic": false,
+    "includeSubtasks": true,
+    "archivedAt": "2026-12-01T08:50:56.393Z",
+    "lastTaskNumber": 1,
+    "position": 1,
+    "backgroundVersion": null,
+    "statistics": {
+      "totalTasks": 1,
+      "completionPercentage": 100,
+      "dueDate": null
+    },
+    "archivedTasks": [],
+    "plannedTasks": [],
+    "columns": []
+  }
+]
