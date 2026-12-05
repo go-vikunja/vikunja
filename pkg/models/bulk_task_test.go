@@ -28,6 +28,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"xorm.io/builder"
+	"xorm.io/xorm"
 )
 
 func TestBulkTask_Update(t *testing.T) {
@@ -353,5 +354,243 @@ func TestBulkTask_Update(t *testing.T) {
 		require.Error(t, err)
 		var expectedErr ErrInvalidTaskColumn
 		assert.ErrorAs(t, err, &expectedErr)
+	})
+}
+
+func TestBulkTask_Selector(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	listIDs := func(t *testing.T, s *xorm.Session, tc *TaskCollection, search string) []int64 {
+		t.Helper()
+		tc.SetForceFlatTasks()
+		result, _, _, err := tc.ReadAll(s, u, search, 0, -1)
+		require.NoError(t, err)
+		ids := []int64{}
+		for _, task := range result.([]*Task) {
+			ids = append(ids, task.ID)
+		}
+		return ids
+	}
+
+	t.Run("resolves what the list returns for the same filter and search", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		want := listIDs(t, s, &TaskCollection{ProjectID: 1, ProjectViewID: 1, Filter: "done = false"}, "task")
+		require.Greater(t, len(want), 1)
+
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "done = false", Search: "task"},
+			Fields:   []string{"title"},
+			Values:   &Task{Title: "bulkupdated"},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.True(t, allowed)
+		assert.ElementsMatch(t, want, bt.TaskIDs)
+
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+		for _, id := range want {
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": id, "title": "bulkupdated"}, false)
+		}
+		db.AssertMissing(t, "tasks", map[string]interface{}{"id": 2, "title": "bulkupdated"})
+	})
+
+	t.Run("selector narrows to fewer tasks than the whole view", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		all := listIDs(t, s, &TaskCollection{ProjectID: 1, ProjectViewID: 1}, "")
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "done = true"},
+			Fields:   []string{"priority"},
+			Values:   &Task{Priority: 4},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.True(t, allowed)
+		assert.NotEmpty(t, bt.TaskIDs)
+		assert.Less(t, len(bt.TaskIDs), len(all))
+	})
+
+	t.Run("honours the view's own filter", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		// The fixture filter matches every task through include-nulls; narrow it.
+		_, err := s.ID(161).Cols("filter").Update(&ProjectView{Filter: &TaskCollection{Filter: "done = true"}})
+		require.NoError(t, err)
+
+		all := listIDs(t, s, &TaskCollection{ProjectID: 1, ProjectViewID: 1}, "")
+		want := listIDs(t, s, &TaskCollection{ProjectID: 1, ProjectViewID: 161}, "")
+		require.NotEmpty(t, want)
+		require.Less(t, len(want), len(all))
+
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 161},
+			Fields:   []string{"priority"},
+			Values:   &Task{Priority: 4},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.True(t, allowed)
+		assert.ElementsMatch(t, want, bt.TaskIDs)
+	})
+
+	t.Run("task ids together with a selector conflict", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt := &BulkTask{
+			TaskIDs:  []int64{1},
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1},
+			Fields:   []string{"title"},
+			Values:   &Task{Title: "bulkupdated"},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.ErrorIs(t, err, ErrBulkTaskSelectionConflict{})
+		assert.False(t, allowed)
+
+		err = bt.Update(s, u)
+		require.ErrorIs(t, err, ErrBulkTaskSelectionConflict{})
+		db.AssertMissing(t, "tasks", map[string]interface{}{"title": "bulkupdated"})
+	})
+
+	t.Run("update resolves a selector on its own", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 1"},
+			Fields:   []string{"title"},
+			Values:   &Task{Title: "bulkupdated"},
+		}
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+		require.Len(t, bt.Tasks, 1)
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "title": "bulkupdated"}, false)
+	})
+
+	t.Run("selector matching nothing", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 99999"},
+			Fields:   []string{"title"},
+			Values:   &Task{Title: "bulkupdated"},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.ErrorIs(t, err, ErrBulkTasksNeedAtLeastOne{})
+		assert.False(t, allowed)
+	})
+
+	t.Run("project and view are required", func(t *testing.T) {
+		for name, sel := range map[string]*BulkTaskSelector{
+			"no project": {ProjectViewID: 1},
+			"no view":    {ProjectID: 1},
+			"neither":    {},
+		} {
+			t.Run(name, func(t *testing.T) {
+				db.LoadAndAssertFixtures(t)
+				s := db.NewSession()
+				defer s.Close()
+
+				bt := &BulkTask{Selector: sel, Fields: []string{"title"}, Values: &Task{Title: "bulkupdated"}}
+				allowed, err := bt.CanUpdate(s, u)
+				require.Error(t, err)
+				assert.True(t, IsErrInvalidData(err), "got %v", err)
+				assert.False(t, allowed)
+				db.AssertMissing(t, "tasks", map[string]interface{}{"title": "bulkupdated"})
+			})
+		}
+	})
+
+	t.Run("saved filter project is rejected", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: -2, ProjectViewID: 1},
+			Fields:   []string{"title"},
+			Values:   &Task{Title: "bulkupdated"},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.Error(t, err)
+		assert.True(t, IsErrInvalidData(err), "got %v", err)
+		assert.False(t, allowed)
+	})
+
+	t.Run("no read access on the selector's project", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		// Project 2 is not shared with user 1.
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 2, ProjectViewID: 5},
+			Fields:   []string{"title"},
+			Values:   &Task{Title: "bulkupdated"},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.Error(t, err)
+		assert.True(t, IsErrUserDoesNotHaveAccessToProject(err), "got %v", err)
+		assert.False(t, allowed)
+		db.AssertMissing(t, "tasks", map[string]interface{}{"title": "bulkupdated"})
+	})
+
+	t.Run("read-only selector project", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		// User 1 can read project 3 but not write it.
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 3, ProjectViewID: 9},
+			Fields:   []string{"title"},
+			Values:   &Task{Title: "bulkupdated"},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		assert.False(t, allowed)
+		assert.Contains(t, bt.TaskIDs, int64(32))
+		db.AssertMissing(t, "tasks", map[string]interface{}{"title": "bulkupdated"})
+	})
+
+	t.Run("move needs write on the target project", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		// Project 3 is read-only for user 1, project 10 is writable.
+		denied := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 1"},
+			Fields:   []string{"project_id"},
+			Values:   &Task{ProjectID: 3},
+		}
+		allowed, err := denied.CanUpdate(s, u)
+		require.NoError(t, err)
+		assert.False(t, allowed)
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 1}, false)
+
+		granted := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 1"},
+			Fields:   []string{"project_id"},
+			Values:   &Task{ProjectID: 10},
+		}
+		allowed, err = granted.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.True(t, allowed)
+		require.NoError(t, granted.Update(s, u))
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 10}, false)
 	})
 }
