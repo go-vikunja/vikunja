@@ -748,6 +748,61 @@ func (err *ErrInvalidDefaultProject) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrOwnerTransferTargetNotShared represents an error where the new owner has no direct share on the project
+type ErrOwnerTransferTargetNotShared struct {
+	ProjectID int64
+	UserID    int64
+}
+
+// IsErrOwnerTransferTargetNotShared checks if an error is ErrOwnerTransferTargetNotShared.
+func IsErrOwnerTransferTargetNotShared(err error) bool {
+	_, ok := err.(*ErrOwnerTransferTargetNotShared)
+	return ok
+}
+
+func (err *ErrOwnerTransferTargetNotShared) Error() string {
+	return fmt.Sprintf("Ownership target has no direct share on the project [ProjectID: %d, UserID: %d]", err.ProjectID, err.UserID)
+}
+
+// ErrCodeOwnerTransferTargetNotShared holds the unique world-error code of this error
+const ErrCodeOwnerTransferTargetNotShared = 3022
+
+// HTTPError holds the http error description
+func (err *ErrOwnerTransferTargetNotShared) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeOwnerTransferTargetNotShared,
+		Message:  "Ownership can only be transferred to a user the project is already shared with directly. Share the project with that user first.",
+	}
+}
+
+// ErrCannotTransferDefaultProject represents an error where the default project of a user is being transferred
+type ErrCannotTransferDefaultProject struct {
+	ProjectID int64
+}
+
+// IsErrCannotTransferDefaultProject checks if an error is ErrCannotTransferDefaultProject.
+func IsErrCannotTransferDefaultProject(err error) bool {
+	_, ok := err.(*ErrCannotTransferDefaultProject)
+	return ok
+}
+
+func (err *ErrCannotTransferDefaultProject) Error() string {
+	return fmt.Sprintf("Default project cannot be transferred [ProjectID: %d]", err.ProjectID)
+}
+
+// ErrCodeCannotTransferDefaultProject holds the unique world-error code of this error
+const ErrCodeCannotTransferDefaultProject = 3023
+
+// HTTPError holds the http error description
+func (err *ErrCannotTransferDefaultProject) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeCannotTransferDefaultProject,
+		Message:  "This project is your default project and cannot be transferred. Pick another default project first.",
+	}
+}
+
 // ErrProjectMoveTooLarge represents an error where moving a project would create too many hierarchy links
 type ErrProjectMoveTooLarge struct {
 	ProjectID       int64

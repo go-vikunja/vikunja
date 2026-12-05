@@ -43,6 +43,7 @@ func RegisterListeners() {
 	events.RegisterListener((&TaskCreatedEvent{}).Name(), &SendTaskCreatedNotification{})
 	events.RegisterListener((&TaskDeletedEvent{}).Name(), &SendTaskDeletedNotification{})
 	events.RegisterListener((&ProjectCreatedEvent{}).Name(), &SendProjectCreatedNotification{})
+	events.RegisterListener((&ProjectOwnerTransferredEvent{}).Name(), &SendProjectOwnerTransferredNotification{})
 	events.RegisterListener((&TeamMemberAddedEvent{}).Name(), &SendTeamMemberAddedNotification{})
 	events.RegisterListener((&TaskCommentUpdatedEvent{}).Name(), &HandleTaskCommentEditMentions{})
 	events.RegisterListener((&TaskCreatedEvent{}).Name(), &HandleTaskCreateMentions{})
@@ -450,6 +451,17 @@ func registerEventsForAuditLogging() {
 			Actor:    auditActorFromUser(e.Doer),
 			Target:   audit.UserTarget(e.User.ID),
 			Metadata: map[string]any{"mode": e.Mode},
+		}
+	})
+	audit.RegisterEventForAudit(func(e *ProjectOwnerTransferredEvent) *audit.Entry {
+		return &audit.Entry{
+			Action: audit.ActionProjectOwnerTransferred,
+			Actor:  auditActorFromUser(e.Doer),
+			Target: audit.ProjectTarget(e.Project.ID),
+			Metadata: map[string]any{
+				"old_owner_id": e.OldOwnerID,
+				"new_owner_id": e.NewOwnerID,
+			},
 		}
 	})
 	audit.RegisterEventForAudit(func(e *AdminProjectOwnerChangedEvent) *audit.Entry {
@@ -1226,6 +1238,43 @@ func (s *SendProjectCreatedNotification) Handle(msg *message.Message) (err error
 			_ = sess.Rollback()
 			return err
 		}
+	}
+
+	return sess.Commit()
+}
+
+// SendProjectOwnerTransferredNotification notifies the new owner of a project
+type SendProjectOwnerTransferredNotification struct {
+}
+
+// Name defines the name for the SendProjectOwnerTransferredNotification listener
+func (s *SendProjectOwnerTransferredNotification) Name() string {
+	return "send.project.owner.transferred.notification"
+}
+
+// Handle is executed when the event SendProjectOwnerTransferredNotification listens on is fired
+func (s *SendProjectOwnerTransferredNotification) Handle(msg *message.Message) (err error) {
+	event := &ProjectOwnerTransferredEvent{}
+	err = json.Unmarshal(msg.Payload, event)
+	if err != nil {
+		return err
+	}
+
+	sess := db.NewSession()
+	defer sess.Close()
+
+	newOwner, err := user.GetUserByID(sess, event.NewOwnerID)
+	if err != nil {
+		return err
+	}
+
+	n := &ProjectOwnerTransferredNotification{
+		Doer:    event.Doer,
+		Project: event.Project,
+	}
+	if err := notifications.Notify(newOwner, n, sess); err != nil {
+		_ = sess.Rollback()
+		return err
 	}
 
 	return sess.Commit()

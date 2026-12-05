@@ -122,7 +122,8 @@
             }
         },
         "project": {
-            "created": "%[1]s created the project \"%[2]s\""
+            "created": "%[1]s created the project \"%[2]s\"",
+            "owner_transferred": "%[1]s transferred ownership of the project \"%[2]s\" to you"
         },
         "team": {
             "member_added": {
