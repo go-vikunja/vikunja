@@ -594,3 +594,382 @@ func TestBulkTask_Selector(t *testing.T) {
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 10}, false)
 	})
 }
+
+func TestBulkTask_MoveIntoBucket(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	// Tasks 19 and 20 live in the writable projects 10 and 11; project 1's kanban view 4
+	// has default bucket 1, done bucket 3 and bucket 2 (limit 3, already full).
+	const (
+		targetProject = int64(1)
+		targetView    = int64(4)
+		defaultBucket = int64(1)
+		doneBucket    = int64(3)
+		fullBucket    = int64(2)
+	)
+
+	addBucket := func(t *testing.T, s *xorm.Session, viewID, limit int64) *Bucket {
+		t.Helper()
+		b := &Bucket{Title: "landing", ProjectViewID: viewID, Limit: limit, CreatedByID: 1, Position: 100}
+		_, err := s.Insert(b)
+		require.NoError(t, err)
+		return b
+	}
+	// Puts a task into the bucket at an explicit position.
+	seat := func(t *testing.T, s *xorm.Session, taskID, viewID, bucketID int64, position float64) {
+		t.Helper()
+		require.NoError(t, (&TaskBucket{TaskID: taskID, ProjectViewID: viewID, BucketID: bucketID}).upsert(s))
+		require.NoError(t, upsertTaskPosition(s, &TaskPosition{TaskID: taskID, ProjectViewID: viewID, Position: position}))
+	}
+	move := func(s *xorm.Session, ids []int64, bucketID int64) (*BulkTask, error) {
+		bt := &BulkTask{
+			TaskIDs: ids,
+			Fields:  []string{"project_id", "bucket_id"},
+			Values:  &Task{ProjectID: targetProject, BucketID: bucketID},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		if err != nil || !allowed {
+			return bt, err
+		}
+		return bt, bt.Update(s, u)
+	}
+	bucketOf := func(t *testing.T, s *xorm.Session, taskID, viewID int64) int64 {
+		t.Helper()
+		tb := &TaskBucket{}
+		has, err := s.Where("task_id = ? AND project_view_id = ?", taskID, viewID).Get(tb)
+		require.NoError(t, err)
+		require.True(t, has, "task %d has no bucket in view %d", taskID, viewID)
+		return tb.BucketID
+	}
+	markTask := func(t *testing.T, s *xorm.Session, taskID int64, task *Task, cols ...string) {
+		t.Helper()
+		_, err := s.ID(taskID).Cols(cols...).Update(task)
+		require.NoError(t, err)
+	}
+	// Nothing was written for a rejected request, checked before the caller rolls back.
+	assertUntouched := func(t *testing.T, s *xorm.Session, taskID, projectID int64) {
+		t.Helper()
+		has, err := s.Where("id = ? AND project_id = ?", taskID, projectID).Exist(&Task{})
+		require.NoError(t, err)
+		assert.True(t, has)
+		n, err := s.Where("task_id = ? AND project_view_id = ?", taskID, targetView).Count(&TaskBucket{})
+		require.NoError(t, err)
+		assert.Zero(t, n)
+	}
+
+	t.Run("lands in the chosen bucket at its end", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bucket := addBucket(t, s, targetView, 0)
+		// Asymmetric positions so neither the highest nor the lowest is a midpoint of the rest.
+		seat(t, s, 27, targetView, bucket.ID, 500000)
+		seat(t, s, 28, targetView, bucket.ID, 100)
+
+		bt, err := move(s, []int64{19, 20}, bucket.ID)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		for _, id := range []int64{19, 20} {
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": id, "project_id": targetProject}, false)
+			db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": id, "project_view_id": targetView, "bucket_id": bucket.ID}, false)
+		}
+		for _, task := range bt.Tasks {
+			assert.Equal(t, bucket.ID, task.BucketID)
+		}
+
+		s = db.NewSession()
+		defer s.Close()
+		positions := positionsForTasks(t, s, targetView, []int64{19, 20, 27, 28})
+		assert.Greater(t, positions[19], positions[27])
+		assert.Greater(t, positions[20], positions[19])
+	})
+
+	t.Run("other kanban views of the target use their default bucket", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		second := &ProjectView{
+			ProjectID:               targetProject,
+			Title:                   "Second board",
+			ViewKind:                ProjectViewKindKanban,
+			BucketConfigurationMode: BucketConfigurationModeManual,
+		}
+		require.NoError(t, second.Create(s, u))
+		secondDefault, err := getDefaultBucketID(s, second)
+		require.NoError(t, err)
+		require.NotZero(t, secondDefault)
+		bucket := addBucket(t, s, targetView, 0)
+
+		_, err = move(s, []int64{19}, bucket.ID)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, bucket.ID, bucketOf(t, s, 19, targetView))
+		assert.Equal(t, secondDefault, bucketOf(t, s, 19, second.ID))
+	})
+
+	t.Run("a done task goes to the done bucket despite the chosen bucket", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		markTask(t, s, 19, &Task{Done: true}, "done")
+		bucket := addBucket(t, s, targetView, 0)
+
+		bt, err := move(s, []int64{19}, bucket.ID)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": doneBucket}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "done": true}, false)
+		assert.True(t, bt.Tasks[0].Done)
+	})
+
+	t.Run("an open task moved into the done bucket becomes done", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt, err := move(s, []int64{19}, doneBucket)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": doneBucket}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "project_id": targetProject, "done": true}, false)
+		assert.True(t, bt.Tasks[0].Done)
+		assert.False(t, bt.Tasks[0].DoneAt.IsZero())
+
+		stored := &Task{}
+		_, err = s.ID(19).Get(stored)
+		require.NoError(t, err)
+		assert.False(t, stored.DoneAt.IsZero())
+	})
+
+	t.Run("done in the same request does not undo the done bucket", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt := &BulkTask{
+			TaskIDs: []int64{19},
+			Fields:  []string{"project_id", "bucket_id", "done"},
+			Values:  &Task{ProjectID: targetProject, BucketID: doneBucket, Done: false},
+		}
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "done": true}, false)
+		assert.True(t, bt.Tasks[0].Done)
+	})
+
+	t.Run("a repeating task chosen into the done bucket returns to the default bucket", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		markTask(t, s, 19, &Task{RepeatAfter: 3600}, "repeat_after")
+
+		bt, err := move(s, []int64{19}, doneBucket)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "done": false}, false)
+		assert.False(t, bt.Tasks[0].Done)
+	})
+
+	t.Run("limit overrun fails up front and changes nothing", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bucket := addBucket(t, s, targetView, 2)
+		seat(t, s, 27, targetView, bucket.ID, 1000)
+
+		_, err := move(s, []int64{19, 20}, bucket.ID)
+		require.Error(t, err)
+		// Unwrapped, not ErrInvalidTaskInBulkCreation.
+		require.True(t, IsErrBucketLimitExceeded(err), "got %T", err)
+		assert.Equal(t, bucket.ID, err.(ErrBucketLimitExceeded).BucketID)
+		assert.Equal(t, int64(20), err.(ErrBucketLimitExceeded).TaskID)
+
+		assertUntouched(t, s, 19, 10)
+		assertUntouched(t, s, 20, 11)
+		n, err := s.Where("bucket_id = ?", bucket.ID).Count(&TaskBucket{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), n)
+	})
+
+	t.Run("a full bucket rejects a single task", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := move(s, []int64{19}, fullBucket)
+		require.True(t, IsErrBucketLimitExceeded(err), "got %T", err)
+		assertUntouched(t, s, 19, 10)
+	})
+
+	t.Run("done tasks diverted to the done bucket do not count against the limit", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		// Bucket 2 is full, but the done task never enters it.
+		markTask(t, s, 19, &Task{Done: true}, "done")
+
+		_, err := move(s, []int64{19}, fullBucket)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": doneBucket}, false)
+	})
+
+	t.Run("bucket of another project and unknown bucket", func(t *testing.T) {
+		for name, bucketID := range map[string]int64{"other project": 4, "unknown": 99999} {
+			t.Run(name, func(t *testing.T) {
+				db.LoadAndAssertFixtures(t)
+				s := db.NewSession()
+				defer s.Close()
+
+				_, err := move(s, []int64{19}, bucketID)
+				require.True(t, IsErrBucketDoesNotExist(err), "got %T", err)
+				assertUntouched(t, s, 19, 10)
+			})
+		}
+	})
+
+	t.Run("bucket whose view is not a manual kanban view", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		filterView := &ProjectView{
+			ProjectID:               targetProject,
+			Title:                   "Filter board",
+			ViewKind:                ProjectViewKindKanban,
+			BucketConfigurationMode: BucketConfigurationModeFilter,
+		}
+		_, err := s.Insert(filterView)
+		require.NoError(t, err)
+		cases := map[string]int64{
+			"list view":   addBucket(t, s, 1, 0).ID,
+			"filter mode": addBucket(t, s, filterView.ID, 0).ID,
+		}
+
+		for name, bucketID := range cases {
+			_, err := move(s, []int64{19}, bucketID)
+			require.True(t, IsErrBucketNotInManualKanbanView(err), "%s: got %T", name, err)
+			assertUntouched(t, s, 19, 10)
+		}
+	})
+
+	t.Run("full update without fields ignores the stale bucket on a move", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bucket := addBucket(t, s, targetView, 0)
+		task := &Task{ID: 19, Title: "moved", ProjectID: targetProject, BucketID: bucket.ID}
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "project_id": targetProject}, false)
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
+	})
+
+	t.Run("full update without fields does not validate the stale bucket", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		// Bucket 4 belongs to another project.
+		task := &Task{ID: 19, Title: "moved", ProjectID: targetProject, BucketID: 4}
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
+	})
+
+	t.Run("bucket_id 0 uses the default rule", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := move(s, []int64{19}, 0)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
+	})
+
+	t.Run("without project_id in fields nothing moves and the bucket is not validated", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt := &BulkTask{
+			TaskIDs: []int64{19},
+			Fields:  []string{"title", "bucket_id"},
+			Values:  &Task{Title: "retitled", ProjectID: targetProject, BucketID: 99999},
+		}
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "title": "retitled", "project_id": 10}, false)
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": 40, "bucket_id": 10}, false)
+	})
+
+	t.Run("tasks already in the target project keep their bucket", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bucket := addBucket(t, s, targetView, 1)
+
+		// Task 27 is in project 1, bucket 1 already; only task 19 moves, so a limit of 1 fits.
+		_, err := move(s, []int64{19, 27}, bucket.ID)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, bucket.ID, bucketOf(t, s, 19, targetView))
+		assert.Equal(t, defaultBucket, bucketOf(t, s, 27, targetView))
+	})
+
+	t.Run("in-project bucket_id update leaves the board untouched", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bucket := addBucket(t, s, targetView, 0)
+		bt := &BulkTask{
+			TaskIDs: []int64{27},
+			Fields:  []string{"bucket_id"},
+			Values:  &Task{BucketID: bucket.ID},
+		}
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, defaultBucket, bucketOf(t, s, 27, targetView))
+	})
+
+	t.Run("works with a selector", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bucket := addBucket(t, s, targetView, 0)
+		bt := &BulkTask{
+			Selector: &BulkTaskSelector{ProjectID: 10, ProjectViewID: 37, Filter: "id = 19"},
+			Fields:   []string{"project_id", "bucket_id"},
+			Values:   &Task{ProjectID: targetProject, BucketID: bucket.ID},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.True(t, allowed)
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, []int64{19}, bt.TaskIDs)
+		assert.Equal(t, bucket.ID, bucketOf(t, s, 19, targetView))
+	})
+}
