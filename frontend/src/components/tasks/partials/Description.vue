@@ -65,6 +65,12 @@ import type {Task as ITask} from '@/client/generated'
 import {useUploadAttachmentsMutation} from '@/client/queries/attachments'
 import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 
+export interface TaskDescriptionEditor {
+	descriptionForSave: () => string
+	markDescriptionSaved: (persisted: string) => void
+	markDescriptionSaveFailed: () => void
+}
+
 const props = defineProps<{
 	modelValue: ITask,
 	canWrite: boolean,
@@ -158,23 +164,68 @@ const descriptionStorageKey = computed(() => `task-description-${props.modelValu
 
 const isEmpty = computed(() => isEditorContentEmpty(description.value))
 
+const SAVE_DELAY = 5000
+
+function clearScheduledSave() {
+	if (changeTimeout.value !== null) {
+		clearTimeout(changeTimeout.value)
+		changeTimeout.value = null
+	}
+}
+
+function scheduleSave() {
+	clearScheduledSave()
+	changeTimeout.value = setTimeout(async () => {
+		await save()
+	}, SAVE_DELAY)
+}
+
 async function saveWithDelay() {
 	if (description.value === props.modelValue.description) {
 		hasChanges.value = false
-		if (changeTimeout.value !== null) {
-			clearTimeout(changeTimeout.value)
-		}
+		clearScheduledSave()
 		return
 	}
 
 	hasChanges.value = true
-	if (changeTimeout.value !== null) {
-		clearTimeout(changeTimeout.value)
+	scheduleSave()
+}
+
+// The parent task save sends every field, including description. Hand it the
+// HTML the editor is showing and cancel the debounce so that request cannot
+// be overwritten by an older copy a moment later.
+function descriptionForSave(): string {
+	clearScheduledSave()
+	return description.value
+}
+
+function markDescriptionSaved(persisted: string) {
+	if (description.value !== persisted) {
+		hasChanges.value = true
+		scheduleSave()
+		return
 	}
 
-	changeTimeout.value = setTimeout(async () => {
-		await save()
-	}, 5000)
+	const wasDirty = hasChanges.value
+	hasChanges.value = false
+	clearScheduledSave()
+	if (!wasDirty) {
+		return
+	}
+
+	clearEditorDraft(descriptionStorageKey.value)
+	saved.value = true
+}
+
+function markDescriptionSaveFailed() {
+	if (description.value === props.modelValue.description) {
+		hasChanges.value = false
+		clearScheduledSave()
+		return
+	}
+
+	hasChanges.value = true
+	scheduleSave()
 }
 
 onBeforeUnmount(async () => {
@@ -198,9 +249,7 @@ async function save() {
 	}
 
 	hasChanges.value = false
-	if (changeTimeout.value !== null) {
-		clearTimeout(changeTimeout.value)
-	}
+	clearScheduledSave()
 	saved.value = false
 	saving.value = true
 
@@ -228,6 +277,12 @@ async function save() {
 		saving.value = false
 	}
 }
+
+defineExpose({
+	descriptionForSave,
+	markDescriptionSaved,
+	markDescriptionSaveFailed,
+})
 
 // the editor toasts the rejection itself, a mutation toast would duplicate it
 const uploadAttachments = useUploadAttachmentsMutation(() => false)

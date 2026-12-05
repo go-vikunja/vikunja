@@ -95,6 +95,7 @@
 					<!-- Description -->
 					<div class="details content description">
 						<Description
+							ref="descriptionEditor"
 							:model-value="task"
 							:can-write="canWrite"
 						/>
@@ -546,7 +547,7 @@ import ColorPicker from '@/components/input/ColorPicker.vue'
 import Comments from '@/components/tasks/partials/Comments.vue'
 import CreatedUpdated from '@/components/tasks/partials/CreatedUpdated.vue'
 import Datepicker from '@/components/input/Datepicker.vue'
-import Description from '@/components/tasks/partials/Description.vue'
+import Description, {type TaskDescriptionEditor} from '@/components/tasks/partials/Description.vue'
 import EditAssignees from '@/components/tasks/partials/EditAssignees.vue'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
 import Heading from '@/components/tasks/partials/Heading.vue'
@@ -777,6 +778,7 @@ const color = computed(() => getHexColor(task.value.hex_color))
 const isModal = computed(() => Boolean(props.backdropView))
 
 const heading = ref<HTMLElement | null>(null)
+const descriptionEditor = useTemplateRef<TaskDescriptionEditor>('descriptionEditor')
 
 async function scrollToHeading() {
 	scrollIntoView(unrefElement(heading))
@@ -1075,7 +1077,29 @@ async function saveTask(
 		currentTask.end_date = currentTask.due_date
 	}
 
-	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...currentTask, id: currentTask.id!})))
+	// The description editor holds unsaved HTML outside this task object, and
+	// every patch writes that field. Without the editor's copy, Ctrl-S reports
+	// success while the server keeps the previous description.
+	const editor = descriptionEditor.value
+	const liveDescription = editor?.descriptionForSave?.()
+	if (liveDescription !== undefined) {
+		currentTask.description = liveDescription
+	}
+
+	let updated: ITask
+	try {
+		updated = await updateTask.mutateAsync({...currentTask, id: currentTask.id!})
+	} catch (err) {
+		if (liveDescription !== undefined) {
+			editor?.markDescriptionSaveFailed?.()
+		}
+		throw err
+	}
+	if (liveDescription !== undefined) {
+		editor?.markDescriptionSaved?.(liveDescription)
+	}
+
+	seedTask(mergeTask(task.value, updated))
 	revealSectionsWithData()
 
 	let actions: MessageAction[] = []
