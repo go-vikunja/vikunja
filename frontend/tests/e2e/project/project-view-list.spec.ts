@@ -5,7 +5,7 @@ import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
 import {ProjectFactory} from '../../factories/project'
 import {ProjectViewFactory} from '../../factories/project_view'
-import {createProjects} from './prepareProjects'
+import {createDefaultViews, createProjects} from './prepareProjects'
 import {BucketFactory} from '../../factories/bucket'
 import {createTasksWithPriorities, createTasksWithSearch} from '../../support/filterTestHelpers'
 
@@ -143,10 +143,35 @@ test.describe('Project View List', () => {
 		const projects = await ProjectFactory.create(2, {
 			owner_id: '{increment}',
 		})
+		await createDefaultViews(projects[1].id)
+		await TaskFactory.create(1, {
+			project_id: projects[1].id,
+		})
 		await page.goto(`/projects/${projects[1].id}/`)
 
 		await expect(page.locator('.project-title-wrapper .icon')).not.toBeVisible()
 		await expect(page.locator('input.input[placeholder="Add a task…"]')).not.toBeVisible()
+
+		await page.locator('.tasks .single-task')
+			.first()
+			.click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
+	})
+
+	test('Should not allow bulk edit in an archived project', async ({authenticatedPage: page}) => {
+		await ProjectFactory.create(1, {
+			is_archived: true,
+		})
+		await createDefaultViews(1)
+		await TaskFactory.create(1, {
+			project_id: 1,
+		})
+		await page.goto('/projects/1/1')
+
+		const row = page.locator('.tasks .single-task')
+		await expect(row).toHaveCount(1)
+		await row.click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
 
 	test('Should only show the color of a project in the navigation and not in the list view', async ({authenticatedPage: page}) => {
