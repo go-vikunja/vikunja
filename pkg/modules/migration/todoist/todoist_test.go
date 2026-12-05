@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -896,4 +897,53 @@ func TestParseTodoistRepeat(t *testing.T) {
 			assert.Equal(t, tt.want, parseTodoistRepeat(tt.due))
 		})
 	}
+}
+
+type loginRedirectTransport struct {
+	requested []string
+}
+
+func (rt *loginRedirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	rt.requested = append(rt.requested, req.URL.String())
+	if req.URL.Host == "files.todoist.com" {
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {"https://app.todoist.com/auth/login?success_page=x"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+			Request:    req,
+		}, nil
+	}
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": {"text/html"}},
+		Body:       io.NopCloser(strings.NewReader("<html>login</html>")),
+		Request:    req,
+	}, nil
+}
+
+func TestRefuseLoginRedirectSkipsAttachment(t *testing.T) {
+	rt := &loginRedirectTransport{}
+	hc := newAttachmentClient()
+	hc.Transport = rt
+
+	spool, err := migration.NewSpooledFiles()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = spool.Close() })
+
+	attachment, err := spool.DownloadAttachment(hc, "https://files.todoist.com/abc123/by/1/as/test.png", nil, "test.png", "image/png")
+	require.ErrorIs(t, err, migration.ErrRedirectRefused)
+	assert.Nil(t, attachment)
+	assert.Equal(t, []string{"https://files.todoist.com/abc123/by/1/as/test.png"}, rt.requested, "the login page must not be fetched")
+}
+
+func TestRefuseLoginRedirectPolicy(t *testing.T) {
+	newReq := func(u string) *http.Request {
+		req, err := http.NewRequest(http.MethodGet, u, nil)
+		require.NoError(t, err)
+		return req
+	}
+	assert.NoError(t, refuseLoginRedirect(newReq("https://files.todoist.com/other/path.png"), nil))
+	assert.NoError(t, refuseLoginRedirect(newReq("https://example.com/auth/login"), nil))
+	require.ErrorIs(t, refuseLoginRedirect(newReq("https://app.todoist.com/auth/login?success_page=x"), nil), migration.ErrRedirectRefused)
+	require.ErrorIs(t, refuseLoginRedirect(newReq("https://example.com/"), make([]*http.Request, 10)), migration.ErrRedirectRefused)
 }
