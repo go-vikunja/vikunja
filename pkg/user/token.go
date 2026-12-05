@@ -129,7 +129,7 @@ func removeTokenByID(s *xorm.Session, u *User, kind TokenKind, id int64) (err er
 // CleanupOldTokens removes all password reset, account deletion and email change tokens older than 24 hours.
 // Email confirm tokens are only swept for users with a pending email change, registration confirm links never expire.
 func CleanupOldTokens(s *xorm.Session) (deleted int64, err error) {
-	cutoff := time.Now().Add(time.Hour * 24 * -1)
+	cutoff := time.Now().UTC().Add(time.Hour * 24 * -1)
 	deleted, err = s.
 		Where(builder.And(
 			builder.Lt{"created": cutoff},

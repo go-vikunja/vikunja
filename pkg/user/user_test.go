@@ -955,6 +955,29 @@ func TestCleanupOldTokens(t *testing.T) {
 		db.AssertMissing(t, "user_tokens", map[string]interface{}{"id": withPending.ID})
 		db.AssertExists(t, "user_tokens", map[string]interface{}{"id": withoutPending.ID}, false)
 	})
+	t.Run("deletes tokens older than the UTC cutoff outside UTC", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		oldToken, err := generateToken(s, &User{ID: 1}, TokenPasswordReset)
+		require.NoError(t, err)
+		_, err = s.ID(oldToken.ID).Cols("created").Update(&Token{Created: time.Now().UTC().Add(-25 * time.Hour)})
+		require.NoError(t, err)
+
+		originalLocal := time.Local
+		time.Local = time.FixedZone("UTC-5", -5*60*60)
+		t.Cleanup(func() {
+			time.Local = originalLocal
+		})
+
+		_, err = CleanupOldTokens(s)
+		time.Local = originalLocal
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{"id": oldToken.ID})
+	})
 	t.Run("does not delete email confirm tokens", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
