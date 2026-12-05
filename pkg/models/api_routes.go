@@ -263,7 +263,7 @@ func CollectRoutesForAPITokenUsage(route echo.RouteInfo, requiresJWT bool) {
 		routeGroupName == "tokens" ||
 		strings.HasPrefix(routeGroupName, "tokens_") ||
 		routeGroupName == "*" ||
-		routeGroupName == "oauth_authorize" ||
+		strings.HasPrefix(routeGroupName, "oauth_authorize") ||
 		routeGroupName == "mcp" ||
 		strings.HasPrefix(routeGroupName, "mcp_") ||
 		strings.HasPrefix(routeGroupName, "user_") {
