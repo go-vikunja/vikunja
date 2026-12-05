@@ -1,0 +1,32 @@
+{
+  "testRunner": "vitest",
+  "plugins": [
+    "@stryker-mutator/vitest-runner"
+  ],
+  "mutate": [
+    "src/helpers/balancedRows.ts",
+    "src/helpers/checklistFromText.ts",
+    "src/helpers/getHumanSize.ts",
+    "src/helpers/hourToDaytime.ts",
+    "src/helpers/htmlToPreviewText.ts",
+    "src/helpers/parseDateOrNull.ts",
+    "src/helpers/parseScopesFromQuery.ts"
+  ],
+  "reporters": [
+    "json",
+    "clear-text"
+  ],
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "vitest": {
+    "configFile": "vitest.stryker.config.ts"
+  },
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "thresholds": {
+    "high": 90,
+    "low": 80,
+    "break": 90
+  }
+}
