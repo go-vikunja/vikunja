@@ -97,6 +97,7 @@
 										{{ $t('project.share.permission.readWrite') }}
 									</option>
 									<option
+										v-if="props.canBeAdmin?.(share) ?? true"
 										:selected="share.permission === PERMISSIONS.ADMIN"
 										:value="PERMISSIONS.ADMIN"
 									>
@@ -163,6 +164,7 @@ const props = defineProps<{
 	add: (projectId: number, candidate: Identified<Candidate>) => Promise<unknown>
 	updatePermission: (projectId: number, share: Identified<Share>, permission: Permission) => Promise<unknown>
 	remove: (projectId: number, share: Identified<Share>) => Promise<unknown>
+	canBeAdmin?: (share: Identified<Share>) => boolean
 }>()
 
 const showSearchLoading = useDelayedLoading(() => props.searchLoading)

@@ -3373,3 +3373,304 @@ func (err ErrUserDataExportDoesNotExist) HTTPError() web.HTTPError {
 		Message:  "No user data export found.",
 	}
 }
+
+// ============
+// Guest errors
+// ============
+
+// ErrGuestCannotBeProjectAdmin represents an error where a guest would get admin permission on a project.
+type ErrGuestCannotBeProjectAdmin struct {
+	UserID    int64
+	ProjectID int64
+}
+
+// IsErrGuestCannotBeProjectAdmin checks if an error is ErrGuestCannotBeProjectAdmin.
+func IsErrGuestCannotBeProjectAdmin(err error) bool {
+	_, ok := err.(ErrGuestCannotBeProjectAdmin)
+	return ok
+}
+
+func (err ErrGuestCannotBeProjectAdmin) Error() string {
+	return fmt.Sprintf("A guest cannot be project admin [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
+}
+
+// ErrCodeGuestCannotBeProjectAdmin holds the unique world-error code of this error
+const ErrCodeGuestCannotBeProjectAdmin = 7004
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotBeProjectAdmin) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestCannotBeProjectAdmin,
+		Message:  "A guest cannot have admin permission on a project.",
+	}
+}
+
+// ErrGuestSingleProject represents an error where a guest would get a share outside of the invite flow.
+type ErrGuestSingleProject struct {
+	UserID    int64
+	ProjectID int64
+}
+
+// IsErrGuestSingleProject checks if an error is ErrGuestSingleProject.
+func IsErrGuestSingleProject(err error) bool {
+	_, ok := err.(ErrGuestSingleProject)
+	return ok
+}
+
+func (err ErrGuestSingleProject) Error() string {
+	return fmt.Sprintf("A guest can only be added to a project by an invite [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
+}
+
+// ErrCodeGuestSingleProject holds the unique world-error code of this error
+const ErrCodeGuestSingleProject = 7005
+
+// HTTPError holds the http error description
+func (err ErrGuestSingleProject) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestSingleProject,
+		Message:  "A guest has access to exactly one project and can only be added by an invite.",
+	}
+}
+
+// ErrGuestCannotBeTeamMember represents an error where a guest would join a team.
+type ErrGuestCannotBeTeamMember struct {
+	TeamID int64
+	UserID int64
+}
+
+// IsErrGuestCannotBeTeamMember checks if an error is ErrGuestCannotBeTeamMember.
+func IsErrGuestCannotBeTeamMember(err error) bool {
+	_, ok := err.(ErrGuestCannotBeTeamMember)
+	return ok
+}
+
+func (err ErrGuestCannotBeTeamMember) Error() string {
+	return fmt.Sprintf("A guest cannot be a team member [Team ID: %d, User ID: %d]", err.TeamID, err.UserID)
+}
+
+// ErrCodeGuestCannotBeTeamMember holds the unique world-error code of this error
+const ErrCodeGuestCannotBeTeamMember = 6011
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotBeTeamMember) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestCannotBeTeamMember,
+		Message:  "A guest cannot be a member of a team.",
+	}
+}
+
+// ErrGuestCannotOwnProject represents an error where a guest would become project owner.
+type ErrGuestCannotOwnProject struct {
+	UserID int64
+}
+
+// IsErrGuestCannotOwnProject checks if an error is ErrGuestCannotOwnProject.
+func IsErrGuestCannotOwnProject(err error) bool {
+	_, ok := err.(ErrGuestCannotOwnProject)
+	return ok
+}
+
+func (err ErrGuestCannotOwnProject) Error() string {
+	return fmt.Sprintf("A guest cannot own a project [User ID: %d]", err.UserID)
+}
+
+// ErrCodeGuestCannotOwnProject holds the unique world-error code of this error
+const ErrCodeGuestCannotOwnProject = 3022
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotOwnProject) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestCannotOwnProject,
+		Message:  "A guest cannot own a project.",
+	}
+}
+
+// ErrGuestRouteForbidden represents an error where a guest calls a route outside the guest allowlist.
+type ErrGuestRouteForbidden struct{}
+
+// IsErrGuestRouteForbidden checks if an error is ErrGuestRouteForbidden.
+func IsErrGuestRouteForbidden(err error) bool {
+	_, ok := err.(ErrGuestRouteForbidden)
+	return ok
+}
+
+func (err ErrGuestRouteForbidden) Error() string {
+	return "Guests cannot use this route"
+}
+
+// ErrCodeGuestRouteForbidden holds the unique world-error code of this error
+const ErrCodeGuestRouteForbidden = 7006
+
+// HTTPError holds the http error description
+func (err ErrGuestRouteForbidden) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeGuestRouteForbidden,
+		Message:  "Guests cannot use this part of Vikunja.",
+	}
+}
+
+// ============================
+// Guest invite errors
+// ============================
+
+// ErrNotInstanceAdmin represents an error in the guest invite flow.
+type ErrNotInstanceAdmin struct{}
+
+// IsErrNotInstanceAdmin checks if an error is ErrNotInstanceAdmin.
+func IsErrNotInstanceAdmin(err error) bool {
+	_, ok := err.(ErrNotInstanceAdmin)
+	return ok
+}
+
+func (err ErrNotInstanceAdmin) Error() string {
+	return "Only instance admins can invite guests"
+}
+
+// ErrCodeNotInstanceAdmin holds the unique world-error code of this error
+const ErrCodeNotInstanceAdmin = 7007
+
+// HTTPError holds the http error description
+func (err ErrNotInstanceAdmin) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeNotInstanceAdmin,
+		Message:  "Only instance admins can invite guests.",
+	}
+}
+
+// ErrGuestEmailBelongsToUser represents an error in the guest invite flow.
+type ErrGuestEmailBelongsToUser struct{}
+
+// IsErrGuestEmailBelongsToUser checks if an error is ErrGuestEmailBelongsToUser.
+func IsErrGuestEmailBelongsToUser(err error) bool {
+	_, ok := err.(ErrGuestEmailBelongsToUser)
+	return ok
+}
+
+func (err ErrGuestEmailBelongsToUser) Error() string {
+	return "An account with this email already exists"
+}
+
+// ErrCodeGuestEmailBelongsToUser holds the unique world-error code of this error
+const ErrCodeGuestEmailBelongsToUser = 7008
+
+// HTTPError holds the http error description
+func (err ErrGuestEmailBelongsToUser) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestEmailBelongsToUser,
+		Message:  "An account with this email address already exists. Share the project with that user normally instead.",
+	}
+}
+
+// ErrGuestBoundElsewhere represents an error in the guest invite flow.
+type ErrGuestBoundElsewhere struct {
+	UserID    int64
+	ProjectID int64
+}
+
+// IsErrGuestBoundElsewhere checks if an error is ErrGuestBoundElsewhere.
+func IsErrGuestBoundElsewhere(err error) bool {
+	_, ok := err.(ErrGuestBoundElsewhere)
+	return ok
+}
+
+func (err ErrGuestBoundElsewhere) Error() string {
+	return fmt.Sprintf("The guest is bound to a different project [User ID: %d, Project ID: %d]", err.UserID, err.ProjectID)
+}
+
+// ErrCodeGuestBoundElsewhere holds the unique world-error code of this error
+const ErrCodeGuestBoundElsewhere = 7009
+
+// HTTPError holds the http error description
+func (err ErrGuestBoundElsewhere) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestBoundElsewhere,
+		Message:  "This guest already has access to a different project. Remove the guest there first.",
+	}
+}
+
+// ErrGuestCapReached represents an error in the guest invite flow.
+type ErrGuestCapReached struct{}
+
+// IsErrGuestCapReached checks if an error is ErrGuestCapReached.
+func IsErrGuestCapReached(err error) bool {
+	_, ok := err.(ErrGuestCapReached)
+	return ok
+}
+
+func (err ErrGuestCapReached) Error() string {
+	return "No guest slot available"
+}
+
+// ErrCodeGuestCapReached holds the unique world-error code of this error
+const ErrCodeGuestCapReached = 7010
+
+// HTTPError holds the http error description
+func (err ErrGuestCapReached) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeGuestCapReached,
+		Message:  "No guest slot is available. The license does not allow more guests.",
+	}
+}
+
+// ErrGuestReenableUnbound represents an error in the guest admin actions.
+type ErrGuestReenableUnbound struct {
+	UserID int64
+}
+
+// IsErrGuestReenableUnbound checks if an error is ErrGuestReenableUnbound.
+func IsErrGuestReenableUnbound(err error) bool {
+	_, ok := err.(ErrGuestReenableUnbound)
+	return ok
+}
+
+func (err ErrGuestReenableUnbound) Error() string {
+	return fmt.Sprintf("Cannot re-enable a guest without a project [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestReenableUnbound holds the unique world-error code of this error
+const ErrCodeGuestReenableUnbound = 7014
+
+// HTTPError holds the http error description
+func (err ErrGuestReenableUnbound) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestReenableUnbound,
+		Message:  "This guest has no project anymore and cannot be re-enabled. Invite the guest to a project again instead.",
+	}
+}
+
+// ErrGuestCannotBePromoted represents an error in the guest admin actions.
+type ErrGuestCannotBePromoted struct {
+	UserID int64
+}
+
+// IsErrGuestCannotBePromoted checks if an error is ErrGuestCannotBePromoted.
+func IsErrGuestCannotBePromoted(err error) bool {
+	_, ok := err.(ErrGuestCannotBePromoted)
+	return ok
+}
+
+func (err ErrGuestCannotBePromoted) Error() string {
+	return fmt.Sprintf("Only accepted guests with a project can be promoted [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestCannotBePromoted holds the unique world-error code of this error
+const ErrCodeGuestCannotBePromoted = 7016
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotBePromoted) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeGuestCannotBePromoted,
+		Message:  "Only guests who accepted their invite and still have a project can be promoted.",
+	}
+}

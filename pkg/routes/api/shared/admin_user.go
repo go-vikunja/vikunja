@@ -17,6 +17,7 @@
 package shared
 
 import (
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
 	"code.vikunja.io/api/pkg/user"
 )
@@ -31,6 +32,9 @@ type AdminUser struct {
 	Issuer       string      `json:"issuer" readOnly:"true" doc:"Authentication issuer; empty or 'local' for local accounts."`
 	Subject      string      `json:"subject,omitempty" readOnly:"true" doc:"External subject identifier, for non-local accounts."`
 	AuthProvider string      `json:"auth_provider,omitempty" readOnly:"true" doc:"Resolved auth provider name (e.g. 'LDAP' or an OIDC provider), empty for local accounts."`
+	GuestPending bool        `json:"guest_pending" readOnly:"true" doc:"Whether this is a guest who has not accepted the invite yet."`
+	// Only set on the user list.
+	GuestProject *models.GuestProjectRef `json:"guest_project,omitempty" readOnly:"true" doc:"The project a guest is bound to. Empty for non-guests and unbound guests. Only set on the user list."`
 }
 
 // NewAdminUser builds the admin-facing user view, resolving the auth-provider
@@ -43,6 +47,7 @@ func NewAdminUser(u *user.User, providers []*openid.Provider) *AdminUser {
 		Issuer:       u.Issuer,
 		Subject:      u.Subject,
 		AuthProvider: ResolveAuthProvider(u, providers),
+		GuestPending: u.IsPendingGuest(),
 	}
 }
 

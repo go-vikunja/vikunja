@@ -56,6 +56,7 @@
 							class="image is-avatar d-print-none"
 						/>
 						<strong>{{ getDisplayName(c.author) }}</strong>
+						<GuestBadge v-if="c.author?.is_guest" />
 						<span
 							v-tooltip="formatDateLong(c.created)"
 							class="has-text-grey"
@@ -223,6 +224,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 import Editor from '@/components/input/AsyncEditor'
 import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import GuestBadge from '@/components/misc/GuestBadge.vue'
 import UserAvatar from '@/components/misc/UserAvatar.vue'
 
 import {useQuery} from '@tanstack/vue-query'

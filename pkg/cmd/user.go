@@ -107,6 +107,9 @@ func setUserAdmin(s *xorm.Session, identifier string, value bool) error {
 	if err != nil && !user.IsErrUserStatusError(err) {
 		return err
 	}
+	if value && u.IsGuest {
+		return user.ErrGuestCannotBeAdmin{UserID: u.ID}
+	}
 	if !value {
 		if err := user.GuardLastAdmin(s, u); err != nil {
 			return err
@@ -404,6 +407,7 @@ var userChangeStatusCmd = &cobra.Command{
 				status = user.StatusActive
 			}
 		}
+		oldStatus := u.Status
 		if err := models.ChangeUserStatus(s, nil, u, status); err != nil {
 			_ = s.Rollback()
 			log.Fatalf("Could not change the user status: %s", err)
@@ -415,7 +419,11 @@ var userChangeStatusCmd = &cobra.Command{
 
 		events.DispatchPending(cmd.Context(), s)
 
-		fmt.Printf("User status successfully changed, status is now \"%s\"\n", status)
+		if u.Status == oldStatus {
+			fmt.Printf("User status unchanged, status is \"%s\"\n", u.Status)
+			return
+		}
+		fmt.Printf("User status successfully changed, status is now \"%s\"\n", u.Status)
 	},
 }
 

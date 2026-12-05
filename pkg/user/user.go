@@ -101,6 +101,8 @@ type User struct {
 
 	IsAdmin bool `xorm:"not null default false" json:"-"`
 
+	IsGuest bool `xorm:"not null default false" json:"is_guest" readOnly:"true" doc:"Whether this user is a guest, limited to a single project."`
+
 	AvatarProvider string `xorm:"varchar(255) null" json:"-"`
 	AvatarFileID   int64  `xorm:"null index" json:"-"`
 
@@ -166,6 +168,10 @@ type deliveredToLockedAccount interface {
 	deliveredToLockedAccount()
 }
 
+type DeliveredToDisabledGuest interface {
+	DeliveredToDisabledGuest()
+}
+
 func (u *User) ShouldNotify(notification notifications.Notification, sessions ...*xorm.Session) (bool, error) {
 	if u.IsBot() {
 		return false, nil
@@ -177,8 +183,16 @@ func (u *User) ShouldNotify(notification notifications.Notification, sessions ..
 		s = db.NewSession()
 		defer s.Close()
 	}
-	_, err := getUser(s, &User{ID: u.ID}, true)
+	loaded, err := getUser(s, &User{ID: u.ID}, true)
+	if err == nil && loaded.IsPendingGuest() {
+		// The invite mail is the only mail an unconfirmed address may get.
+		_, invite := notification.(DeliveredToPendingGuest)
+		return invite, nil
+	}
 	if _, recovery := notification.(deliveredToLockedAccount); recovery && IsErrAccountLocked(err) {
+		return true, nil
+	}
+	if _, unbound := notification.(DeliveredToDisabledGuest); unbound && IsErrAccountDisabled(err) {
 		return true, nil
 	}
 	if IsErrUserStatusError(err) {
@@ -659,11 +673,13 @@ func GetUserFromClaims(claims jwt.MapClaims) (user *User, err error) {
 	}
 
 	isAdmin, _ := claims["is_admin"].(bool)
+	isGuest, _ := claims["is_guest"].(bool)
 
 	return &User{
 		ID:       userID,
 		Username: username,
 		IsAdmin:  isAdmin,
+		IsGuest:  isGuest,
 	}, nil
 }
 

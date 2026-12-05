@@ -36,9 +36,11 @@ type ProjectUserOpts struct {
 
 // SearchUsers performs the global user search shared by both API versions:
 // it lists users matching the search string and obfuscates their email
-// addresses before returning.
+// addresses before returning. Guests are never listed here, not even by exact username.
 func SearchUsers(s *xorm.Session, search string, currentUser *User) (users []*User, err error) {
-	users, err = ListUsers(s, search, currentUser, nil)
+	users, err = ListUsers(s, search, currentUser, &ProjectUserOpts{
+		AdditionalCond: builder.Eq{"is_guest": false},
+	})
 	if err != nil {
 		return nil, err
 	}

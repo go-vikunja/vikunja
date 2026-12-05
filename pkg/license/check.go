@@ -35,6 +35,8 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/version"
+
+	"xorm.io/builder"
 )
 
 var licenseServers = []string{
@@ -65,6 +67,7 @@ type UserCounts struct {
 	Active                   int64 `json:"active"`
 	Disabled                 int64 `json:"disabled"`
 	EmailConfirmationPending int64 `json:"email_confirmation_pending"`
+	Guests                   int64 `json:"guests"`
 }
 
 // Response is the response from the license server.
@@ -73,6 +76,7 @@ type Response struct {
 	Message   string    `json:"message,omitempty"`
 	Features  []Feature `json:"features"`
 	MaxUsers  int64     `json:"max_users"`
+	MaxGuests *int64    `json:"max_guests"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
@@ -84,9 +88,9 @@ func checkLicense(key string) (*Response, error) {
 		return nil, fmt.Errorf("building license check payload: %w", err)
 	}
 
-	log.Debugf("License check payload: instance_id=%s, version=%s, db_type=%s, users(active=%d, disabled=%d, pending=%d), os=%s, container=%t",
+	log.Debugf("License check payload: instance_id=%s, version=%s, db_type=%s, users(active=%d, disabled=%d, pending=%d, guests=%d), os=%s, container=%t",
 		payload.InstanceID, payload.Version, payload.DatabaseType,
-		payload.UserCounts.Active, payload.UserCounts.Disabled, payload.UserCounts.EmailConfirmationPending,
+		payload.UserCounts.Active, payload.UserCounts.Disabled, payload.UserCounts.EmailConfirmationPending, payload.UserCounts.Guests,
 		payload.HostOS, payload.IsContainer)
 
 	body, err := json.Marshal(payload)
@@ -198,7 +202,7 @@ func getUserCounts() (UserCounts, error) {
 
 	var counts UserCounts
 
-	active, err := s.Table("users").Where("status = ?", user.StatusActive).Count()
+	active, err := s.Table("users").Where(builder.Eq{"status": user.StatusActive, "is_guest": false}).Count()
 	if err != nil {
 		return counts, err
 	}
@@ -210,11 +214,17 @@ func getUserCounts() (UserCounts, error) {
 	}
 	counts.Disabled = disabled
 
-	pending, err := s.Table("users").Where("status = ?", user.StatusEmailConfirmationRequired).Count()
+	pending, err := s.Table("users").Where(builder.Eq{"status": user.StatusEmailConfirmationRequired, "is_guest": false}).Count()
 	if err != nil {
 		return counts, err
 	}
 	counts.EmailConfirmationPending = pending
+
+	guests, err := GuestCount(s)
+	if err != nil {
+		return counts, err
+	}
+	counts.Guests = guests
 
 	return counts, nil
 }

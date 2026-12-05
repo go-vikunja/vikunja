@@ -12,6 +12,7 @@ import {useTitle} from '@/composables/useTitle'
 import {useConfigStore} from '@/stores/config'
 import {useAuthStore} from '@/stores/auth'
 import {canLinkAccounts} from '@/helpers/canLinkAccounts'
+import {isRouteAllowed} from '@/helpers/capabilities'
 
 import SideNavShell from '@/components/misc/SideNavShell.vue'
 
@@ -101,7 +102,7 @@ const navigationItems = computed(() => {
 		},
 	]
 
-	return items.filter(({condition}) => condition !== false)
+	return items.filter(({condition, routeName}) => condition !== false && isRouteAllowed(authStore.info, routeName))
 })
 
 const extraSettingsLinks = computed(() => Object.values(authStore.settings.extra_settings_links ?? {}))

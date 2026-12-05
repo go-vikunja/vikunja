@@ -52,6 +52,10 @@ func (tm *TeamMember) Create(s *xorm.Session, a web.Auth) (err error) {
 	}
 	tm.UserID = member.ID
 
+	if member.IsGuest {
+		return ErrGuestCannotBeTeamMember{TeamID: tm.TeamID, UserID: member.ID}
+	}
+
 	// Check if that user is already part of the team
 	exists, err := s.
 		Where("team_id = ? AND user_id = ?", tm.TeamID, tm.UserID).

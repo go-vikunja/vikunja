@@ -139,6 +139,10 @@ func BuildInfo() VikunjaInfos {
 	enabledProFeatures := license.EnabledProFeatures()
 	proFeatureNames := make([]string, 0, len(enabledProFeatures))
 	for _, feature := range enabledProFeatures {
+		// The invite routes are not registered then.
+		if feature == license.FeatureGuests && !config.GuestInvitesAvailable() {
+			continue
+		}
 		proFeatureNames = append(proFeatureNames, feature.String())
 	}
 

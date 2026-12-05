@@ -66,23 +66,8 @@ func CreateUser(s *xorm.Session, user *User, options ...CreateUserOptions) (newU
 
 	user.ID = 0
 	user.Status = StatusActive
-	user.AvatarProvider = config.DefaultSettingsAvatarProvider.GetString()
-	user.AvatarFileID = config.DefaultSettingsAvatarFileID.GetInt64()
-	user.EmailRemindersEnabled = config.DefaultSettingsEmailRemindersEnabled.GetBool()
-	user.DiscoverableByName = config.DefaultSettingsDiscoverableByName.GetBool()
-	user.DiscoverableByEmail = config.DefaultSettingsDiscoverableByEmail.GetBool()
-	user.OverdueTasksRemindersEnabled = config.DefaultSettingsOverdueTaskRemindersEnabled.GetBool()
-	user.OverdueTasksRemindersTime = config.DefaultSettingsOverdueTaskRemindersTime.GetString()
+	applyNewUserDefaults(user)
 	user.DefaultProjectID = config.DefaultSettingsDefaultProjectID.GetInt64()
-	user.WeekStart = config.DefaultSettingsWeekStart.GetInt()
-	user.Timezone = config.DefaultSettingsTimezone.GetString()
-	if user.Timezone == "" {
-		user.Timezone = config.GetTimeZone().String()
-	}
-
-	if user.Language == "" {
-		user.Language = config.DefaultSettingsLanguage.GetString()
-	}
 
 	// Insert it
 	_, err = s.Insert(user)
@@ -130,6 +115,24 @@ func CreateUser(s *xorm.Session, user *User, options ...CreateUserOptions) (newU
 	// Callers passing a stale status to UpdateUser would silently reactivate the account.
 	newUserOut.Status = StatusEmailConfirmationRequired
 	return newUserOut, err
+}
+
+func applyNewUserDefaults(u *User) {
+	u.AvatarProvider = config.DefaultSettingsAvatarProvider.GetString()
+	u.AvatarFileID = config.DefaultSettingsAvatarFileID.GetInt64()
+	u.EmailRemindersEnabled = config.DefaultSettingsEmailRemindersEnabled.GetBool()
+	u.DiscoverableByName = config.DefaultSettingsDiscoverableByName.GetBool()
+	u.DiscoverableByEmail = config.DefaultSettingsDiscoverableByEmail.GetBool()
+	u.OverdueTasksRemindersEnabled = config.DefaultSettingsOverdueTaskRemindersEnabled.GetBool()
+	u.OverdueTasksRemindersTime = config.DefaultSettingsOverdueTaskRemindersTime.GetString()
+	u.WeekStart = config.DefaultSettingsWeekStart.GetInt()
+	u.Timezone = config.DefaultSettingsTimezone.GetString()
+	if u.Timezone == "" {
+		u.Timezone = config.GetTimeZone().String()
+	}
+	if u.Language == "" {
+		u.Language = config.DefaultSettingsLanguage.GetString()
+	}
 }
 
 // CreateBotUser creates a bot user owned by the given owner.
@@ -231,14 +234,18 @@ func checkIfUserIsValid(user *User) error {
 		return ErrNoUsernamePassword{}
 	}
 
-	if err := checkUsernameFormat(user.Username); err != nil {
+	return checkNewUsername(user.Username)
+}
+
+func checkNewUsername(username string) error {
+	if err := checkUsernameFormat(username); err != nil {
 		return err
 	}
 
 	// Reserve the bot- prefix for bot users (created via CreateBotUser)
-	if strings.HasPrefix(user.Username, "bot-") {
+	if strings.HasPrefix(username, "bot-") {
 		return ErrUsernameReserved{
-			Username: user.Username,
+			Username: username,
 		}
 	}
 

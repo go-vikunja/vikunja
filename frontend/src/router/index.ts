@@ -18,6 +18,7 @@ import {useBaseStore} from '@/stores/base'
 import {useConfigStore} from '@/stores/config'
 import {loadUserInfo} from '@/router/loadUserInfo'
 import {canLinkAccounts} from '@/helpers/canLinkAccounts'
+import {guestRedirect} from '@/helpers/capabilities'
 
 import Login from '@/views/user/Login.vue'
 import Register from '@/views/user/Register.vue'
@@ -95,6 +96,14 @@ const router = createRouter({
 			component: Register,
 			meta: {
 				title: 'user.auth.createAccount',
+			},
+		},
+		{
+			path: '/guest-invite',
+			name: 'user.guest-invite',
+			component: () => import('@/views/user/GuestInvite.vue'),
+			meta: {
+				title: 'user.auth.guestInvite.title',
 			},
 		},
 		{
@@ -547,6 +556,15 @@ export async function getAuthForRoute(to: RouteLocation, authStore: {
 		? to.hash.slice(REDIRECT_HASH_PREFIX.length)
 		: ''
 
+	// Accepting replaces the session, so a signed-in browser reaches the page too.
+	const guestInviteToken = getSensitiveParam(to, 'guestInvite')
+	if (guestInviteToken && to.name !== 'user.guest-invite') {
+		return {name: 'user.guest-invite', hash: '#guestInvite=' + guestInviteToken}
+	}
+	if (!guestInviteToken && to.name === 'user.guest-invite') {
+		return {name: 'user.login', hash: ''}
+	}
+
 	// Signed-in browsers bounce off the login page, so the token has to be redeemed here.
 	const confirmToken = getSensitiveParam(to, 'userEmailConfirm')
 	if (confirmToken && authStore.authUser) {
@@ -639,6 +657,11 @@ router.beforeEach(async (to, from) => {
 	const authStore = useAuthStore()
 
 	await authStore.checkAuth()
+
+	if (authStore.authUser && authStore.isGuest) {
+		const redirect = guestRedirect(authStore.info, to.name, authStore.settings.default_project_id)
+		if (redirect) return redirect
+	}
 
 	if (to.meta?.requiresAdminPanel) {
 		// Also awaits config hydration, so the license check doesn't race the empty default.

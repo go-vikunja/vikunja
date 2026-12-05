@@ -266,7 +266,7 @@ func deleteUserFiles(s *xorm.Session, userID int64) error {
 
 func ensureProjectAdminUser(s *xorm.Session, l *Project) (hadUsers bool, err error) {
 	projectUsers := []*ProjectUser{}
-	err = s.Where("project_id = ?", l.ID).Find(&projectUsers)
+	err = s.Where("project_id = ?", l.ID).And(excludeGuestShares()).Find(&projectUsers)
 	if err != nil {
 		return
 	}

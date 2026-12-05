@@ -8,6 +8,12 @@
 					:placeholder="$t('admin.searchUsersPlaceholder')"
 					@input="onSearch"
 				/>
+				<FormCheckbox
+					v-model="guestsOnly"
+					data-cy="admin-guests-filter"
+					class="admin-users__guests-filter"
+					:label="$t('admin.users.guestsOnly')"
+				/>
 				<XButton
 					class="admin-users__add"
 					variant="primary"
@@ -29,6 +35,9 @@
 								<th>{{ $t('admin.users.nameLabel') }}</th>
 								<th>{{ $t('user.auth.email') }}</th>
 								<th>{{ $t('admin.users.status') }}</th>
+								<th v-if="guestsOnly">
+									{{ $t('task.attributes.project') }}
+								</th>
 								<th>{{ $t('task.attributes.created') }}</th>
 								<th />
 							</tr>
@@ -49,7 +58,16 @@
 									<BreakableText :text="u.email ?? ''" />
 								</td>
 								<td>
-									{{ statusLabel(u.status) }}
+									<span
+										v-if="u.guest_pending"
+										class="tag"
+									>{{ $t('project.share.guest.pending') }}</span>
+									<template v-else>
+										{{ statusLabel(u.status) }}
+									</template>
+								</td>
+								<td v-if="guestsOnly">
+									{{ u.guest_project?.title }}
 								</td>
 								<td class="is-nowrap">
 									<TimeDisplay :date="u.created" />
@@ -135,6 +153,17 @@
 							/>
 						</template>
 					</FormField>
+
+					<XButton
+						v-if="canPromote(detailTarget)"
+						v-cy="'admin-promote-guest'"
+						class="admin-users__settings-link"
+						variant="secondary"
+						:loading="promoting"
+						@click="promote"
+					>
+						{{ $t('admin.users.promote') }}
+					</XButton>
 
 					<XButton
 						class="admin-users__settings-link"
@@ -343,6 +372,7 @@ import {
 	useSetAdminUserPasswordMutation,
 	useResetAdminUserPasswordMutation,
 	useDeleteAdminUserMutation,
+	usePromoteAdminGuestMutation,
 	type DeleteUserMode,
 } from '@/client/queries/admin'
 import {useDebounceFn} from '@vueuse/core'
@@ -368,7 +398,13 @@ const currentUserId = computed(() => authStore.info?.id)
 const searchTerm = ref('')
 const search = ref('')
 const currentPage = ref(1)
-const {data, isPending: loading} = useQuery(computed(() => adminUsersQuery(search.value, currentPage.value)))
+const guestsOnly = ref(false)
+watch(guestsOnly, () => { currentPage.value = 1 })
+const {data, isPending: loading} = useQuery(computed(() => adminUsersQuery(
+	search.value,
+	currentPage.value,
+	guestsOnly.value,
+)))
 const users = computed(() => (data.value?.items ?? []).filter((u): u is AdminUserRow => u.id !== undefined))
 const totalPages = computed(() => data.value?.total_pages ?? 1)
 const createMutation = useCreateAdminUserMutation()
@@ -376,11 +412,13 @@ const updateMutation = useUpdateAdminUserMutation()
 const passwordMutation = useSetAdminUserPasswordMutation()
 const resetMutation = useResetAdminUserPasswordMutation()
 const deleteMutation = useDeleteAdminUserMutation()
+const promoteMutation = usePromoteAdminGuestMutation()
 const {isPending: creating} = createMutation
 const {isPending: saving} = updateMutation
 const {isPending: settingPassword} = passwordMutation
 const {isPending: sendingResetEmail} = resetMutation
 const {isPending: deleting} = deleteMutation
+const {isPending: promoting} = promoteMutation
 const showDeleting = useDelayedLoading(deleting)
 const detailTarget = ref<AdminUserRow | null>(null)
 const pendingDelete = ref<AdminUserRow | null>(null)
@@ -460,6 +498,17 @@ async function setPassword() {
 		if (detailTarget.value?.id === target.id) newPassword.value = ''
 	} catch { /* Mutation reports the error. */ }
 }
+function canPromote(u: AdminUserRow) {
+	return !!u.is_guest && u.status === 0 && !!u.guest_project?.id
+}
+async function promote() {
+	const target = detailTarget.value
+	if (!target) return
+	try {
+		await promoteMutation.mutateAsync({id: target.id})
+		if (detailTarget.value?.id === target.id) detailTarget.value = null
+	} catch { /* Mutation reports the error. */ }
+}
 function sendResetEmail() {
 	if (detailTarget.value) resetMutation.mutate({id: detailTarget.value.id, username: detailTarget.value.username})
 }
@@ -486,6 +535,11 @@ async function doDelete(mode: DeleteUserMode) {
 	display: flex;
 	gap: 0.5rem;
 	margin-block-end: 1rem;
+}
+
+.admin-users__guests-filter {
+	align-self: center;
+	white-space: nowrap;
 }
 
 .admin-users__add {
