@@ -399,6 +399,15 @@
 			"deleteSuccess": "视图删除成功。",
 			"onlyAdminsCanEdit": "只有项目管理员才能编辑视图。",
 			"updateSuccess": "视图更新成功。"
+		},
+		"calendar": {
+			"title": "日历",
+			"create": "新建任务",
+			"cancel": "取消",
+			"retry": "重试",
+			"date": "日期",
+			"loadError": "无法加载任务，请重试。",
+			"saveError": "无法保存日期，已撤销移动。"
 		}
 	},
 	"filters": {

@@ -578,6 +578,15 @@
 			"deleteSuccess": "De weergave is succesvol verwijderd.",
 			"onlyAdminsCanEdit": "Alleen projectbeheerders kunnen weergaven bewerken.",
 			"updateSuccess": "De weergave is succesvol bijgewerkt."
+		},
+		"calendar": {
+			"title": "Kalender",
+			"create": "Taak aanmaken",
+			"cancel": "Annuleren",
+			"retry": "Opnieuw proberen",
+			"date": "Datum",
+			"loadError": "Taken konden niet worden geladen. Probeer het opnieuw.",
+			"saveError": "Datums konden niet worden opgeslagen. De verplaatsing is ongedaan gemaakt."
 		}
 	},
 	"filters": {

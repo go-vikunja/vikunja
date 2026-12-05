@@ -420,6 +420,15 @@
 			"deleteSuccess": "La vue a été correctement supprimée.",
 			"onlyAdminsCanEdit": "Seuls les administrateurs du projet peuvent modifier les vues.",
 			"updateSuccess": "La vue a été correctement mise à jour."
+		},
+		"calendar": {
+			"title": "Calendrier",
+			"create": "Créer une tâche",
+			"cancel": "Annuler",
+			"retry": "Réessayer",
+			"date": "Date",
+			"loadError": "Impossible de charger les tâches. Veuillez réessayer.",
+			"saveError": "Impossible d’enregistrer les dates. Le déplacement a été annulé."
 		}
 	},
 	"filters": {

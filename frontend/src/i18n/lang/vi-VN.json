@@ -378,6 +378,15 @@
 			"deleteSuccess": "Chế độ xem được xóa thành công.",
 			"onlyAdminsCanEdit": "Chỉ các quản trị viên của dự án có thể chỉnh sửa chế độ xem.",
 			"updateSuccess": "Chế độ xem được cập nhật thành công."
+		},
+		"calendar": {
+			"title": "Lịch",
+			"create": "Tạo một tác vụ",
+			"cancel": "Hủy",
+			"retry": "Thử lại",
+			"date": "Ngày",
+			"loadError": "Không thể tải tác vụ. Vui lòng thử lại.",
+			"saveError": "Không thể lưu ngày. Đã hoàn tác việc di chuyển."
 		}
 	},
 	"filters": {

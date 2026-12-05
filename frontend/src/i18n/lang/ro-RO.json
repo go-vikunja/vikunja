@@ -1,1 +1,13 @@
-{}
+{
+  "project": {
+    "calendar": {
+      "title": "Calendar",
+      "create": "Creează o sarcină",
+      "cancel": "Anulează",
+      "retry": "Încearcă din nou",
+      "date": "Dată",
+      "loadError": "Sarcinile nu au putut fi încărcate. Încearcă din nou.",
+      "saveError": "Datele nu au putut fi salvate. Mutarea a fost anulată."
+    }
+  }
+}

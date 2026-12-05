@@ -1,1 +1,13 @@
-{}
+{
+  "project": {
+    "calendar": {
+      "title": "Kalendaro",
+      "create": "Krei taskon",
+      "cancel": "Nuligi",
+      "retry": "Reprovi",
+      "date": "Dato",
+      "loadError": "Ne eblis ŝargi la taskojn. Bonvolu reprovi.",
+      "saveError": "Ne eblis konservi la datojn. La movo estis malfarita."
+    }
+  }
+}

@@ -439,6 +439,15 @@
 			"deleteSuccess": "Vyn raderades framgångsrikt.",
 			"onlyAdminsCanEdit": "Endast projektadministratörer kan redigera vyer.",
 			"updateSuccess": "Vyn uppdaterades framgångsrikt."
+		},
+		"calendar": {
+			"title": "Kalender",
+			"create": "Skapa en uppgift",
+			"cancel": "Avbryt",
+			"retry": "Försök igen",
+			"date": "Datum",
+			"loadError": "Det gick inte att läsa in uppgifterna. Försök igen.",
+			"saveError": "Det gick inte att spara datumen. Flytten ångrades."
 		}
 	},
 	"filters": {

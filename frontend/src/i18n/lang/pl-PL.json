@@ -682,6 +682,15 @@
 			"includeSubprojects": "Uwzględnij podprojekty",
 			"includeSubprojectsHint": "Pokazuj zadania ze wszystkich podprojektów tego projektu.",
 			"includeSubprojectsFromView": "Włączono w ustawieniach tego widoku. Zmień to tam, aby wyłączyć."
+		},
+		"calendar": {
+			"title": "Kalendarz",
+			"create": "Utwórz zadanie",
+			"cancel": "Anuluj",
+			"retry": "Spróbuj ponownie",
+			"date": "Data",
+			"loadError": "Nie udało się wczytać zadań. Spróbuj ponownie.",
+			"saveError": "Nie udało się zapisać dat. Przeniesienie zostało cofnięte."
 		}
 	},
 	"filters": {
