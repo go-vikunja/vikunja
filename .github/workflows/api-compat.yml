@@ -1,0 +1,69 @@
+name: api-compat
+
+env:
+  DO_NOT_TRACK: 1
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  v2-breaking:
+    name: v2 breaking changes
+    runs-on: ubuntu-latest
+    env:
+      LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Check
+        run: |
+          status=0
+          go tool mage check:api-v2-compat "$BASE_SHA" || status=$?
+          if [ "$status" -ne 0 ] && jq -e 'index("breaking-api-change")' <<<"$LABELS" >/dev/null; then
+            echo "Breaking v2 changes accepted via the breaking-api-change label."
+            exit 0
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Breaking v2 API change. Fix it or add the breaking-api-change label."
+          fi
+          exit "$status"
+
+  v1-frozen:
+    name: v1 stays frozen
+    runs-on: ubuntu-latest
+    env:
+      LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Check
+        run: |
+          status=0
+          go tool mage check:api-v1-frozen "$BASE_SHA" || status=$?
+          if [ "$status" -ne 0 ] && jq -e 'index("api-v1-change")' <<<"$LABELS" >/dev/null; then
+            echo "v1 change accepted via the api-v1-change label."
+            exit 0
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::error::/api/v1 is frozen. Bug fixes only; add the api-v1-change label if this is one."
+          fi
+          exit "$status"
