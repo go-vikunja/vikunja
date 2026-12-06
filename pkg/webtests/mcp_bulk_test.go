@@ -17,8 +17,9 @@
 package webtests
 
 import (
-	"code.vikunja.io/api/pkg/db"
 	"testing"
+
+	"code.vikunja.io/api/pkg/db"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
