@@ -23,7 +23,7 @@ test('a reference pushed through the API shows on the task without any attachmen
 			status: {label: 'merged', tone: 'success'},
 		},
 	})
-	expect(pushed.ok()).toBeTruthy()
+	expect(pushed.status()).toBe(200)
 
 	await page.goto(`/tasks/${task.id}`)
 
@@ -37,6 +37,5 @@ test('a reference pushed through the API shows on the task without any attachmen
 	const status = reference.locator('.task-reference-status')
 	await expect(status).toHaveText('merged')
 	await expect(status).toHaveClass(/is-success/)
-	// The attachment count stays file-only.
 	await expect(page.locator('.task-view .attachments-count')).toHaveCount(0)
 })
