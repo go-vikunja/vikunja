@@ -27,8 +27,8 @@ import (
 	"xorm.io/xorm"
 )
 
-// TaskReferenceURLMaxBytes keeps (task_id, url) within MySQL's index key limit.
-const TaskReferenceURLMaxBytes = 750
+// taskReferenceURLMaxBytes keeps (task_id, url) within MySQL's index key limit.
+const taskReferenceURLMaxBytes = 750
 
 // TaskReferenceStatusTone only picks the badge color; Vikunja attaches no logic to it.
 type TaskReferenceStatusTone string
@@ -78,9 +78,9 @@ func (*TaskReference) TableName() string {
 	return "task_references"
 }
 
-// NormalizeTaskReferenceURL trims the URL, lowercases scheme and host and drops
+// normalizeTaskReferenceURL trims the URL, lowercases scheme and host and drops
 // the default port. Path, query and fragment are kept byte for byte.
-func NormalizeTaskReferenceURL(raw string) (string, error) {
+func normalizeTaskReferenceURL(raw string) (string, error) {
 	invalid := InvalidFieldErrorWithMessage([]string{"url: must be an absolute http or https URL"}, "Invalid reference url")
 
 	raw = strings.TrimSpace(raw)
@@ -121,7 +121,7 @@ func NormalizeTaskReferenceURL(raw string) (string, error) {
 	if _, err := url.Parse(normalized); err != nil {
 		return "", invalid
 	}
-	if len(normalized) > TaskReferenceURLMaxBytes {
+	if len(normalized) > taskReferenceURLMaxBytes {
 		return "", InvalidFieldErrorWithMessage([]string{"url: must be at most 750 bytes after normalization"}, "Reference url is too long")
 	}
 	return normalized, nil
@@ -129,7 +129,7 @@ func NormalizeTaskReferenceURL(raw string) (string, error) {
 
 // normalize validates the reference and brings it into its stored shape.
 func (r *TaskReference) normalize() error {
-	normalizedURL, err := NormalizeTaskReferenceURL(r.URL)
+	normalizedURL, err := normalizeTaskReferenceURL(r.URL)
 	if err != nil {
 		return err
 	}
