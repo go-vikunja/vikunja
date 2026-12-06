@@ -17,10 +17,14 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func noActionMatchedHint(catalog []*tool) string {
@@ -75,4 +79,23 @@ func (t *tool) acceptedArgumentsHint() string {
 		hint += `; full schema: find_action {"action": "` + t.name + `"}`
 	}
 	return hint
+}
+
+// Unauthorized names keep the SDK's unknown-tool error so their existence doesn't leak.
+func catalogCallHint(catalog []*tool) mcp.Middleware {
+	names := map[string]bool{}
+	for _, t := range catalog {
+		names[t.name] = true
+	}
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if call, ok := req.(*mcp.CallToolRequest); ok && method == "tools/call" && call.Params != nil && names[call.Params.Name] {
+				return &mcp.CallToolResult{
+					IsError: true,
+					Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf(`%q is not a direct tool; call do_action with {"action": %q, "arguments": {...}}`, call.Params.Name, call.Params.Name)}},
+				}, nil
+			}
+			return next(ctx, method, req)
+		}
+	}
 }

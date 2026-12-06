@@ -32,6 +32,33 @@ func doActionText(t *testing.T, c *mcpClient, args map[string]any) string {
 	return toolResultText(t, res)
 }
 
+func TestMCP_Hints_DirectCallOfCatalogActionShowsDoAction(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	res := c.callTool("task_labels_create", map[string]any{
+		"task":     1,
+		"label_id": 7,
+	})
+	assert.Equal(t, true, res["isError"])
+	assert.Contains(t, toolResultText(t, res), `"task_labels_create" is not a direct tool; call do_action with {"action": "task_labels_create", "arguments": {...}}`)
+}
+
+func TestMCP_Hints_DirectCallOfUnknownOrUnauthorizedStaysUnknownTool(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	for _, name := range []string{
+		"nope",
+		"teams_members_add",
+	} {
+		resp := c.rpc("tools/call", map[string]any{
+			"name":      name,
+			"arguments": map[string]any{},
+		})
+		require.Contains(t, resp, "error", name)
+		msg := resp["error"].(map[string]any)["message"].(string)
+		assert.Contains(t, msg, "unknown tool", name)
+		assert.NotContains(t, msg, "do_action", name)
+	}
+}
+
 func TestMCP_Hints_FlattenedAndWrongKeyPointToArguments(t *testing.T) {
 	c := newMCPClient(t, mcpFullToken)
 	for _, args := range []map[string]any{
