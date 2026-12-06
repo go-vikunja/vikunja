@@ -20,7 +20,10 @@
 					:icon="taskReferenceIcon(reference)"
 					fixed-width
 				/>
-				<span class="task-reference-title">{{ reference.title }}</span>
+				<span
+					class="task-reference-title"
+					:title="reference.title"
+				>{{ reference.title }}</span>
 				<span
 					v-if="reference.status"
 					class="task-reference-status"
