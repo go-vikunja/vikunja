@@ -165,16 +165,19 @@ func TestTaskReference_Upsert(t *testing.T) {
 			URL:    "https://github.com/go-vikunja/vikunja/pull/1",
 			Title:  "No status",
 		}
-		require.NoError(t, upsertTaskReference(t, ref, &user.User{ID: 1}))
+		require.NoError(t, upsertTaskReference(t, ref, &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}))
 
 		assert.Nil(t, ref.Status)
 		assert.Empty(t, ref.Provider)
 		assert.Equal(t, int64(1), ref.CreatedByID)
+		require.NotNil(t, ref.CreatedBy)
+		assert.Equal(t, int64(1), ref.CreatedBy.ID)
 		db.AssertExists(t, "task_references", map[string]interface{}{
-			"id":           1,
-			"provider":     "",
-			"status_label": "",
-			"status_tone":  "",
+			"id":            1,
+			"provider":      "",
+			"status_label":  "",
+			"status_tone":   "",
+			"created_by_id": 1,
 		}, false)
 		assert.Equal(t, 2024, ref.Created.Year())
 	})
