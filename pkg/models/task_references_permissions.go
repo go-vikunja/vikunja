@@ -45,3 +45,8 @@ func (r *TaskReference) canWrite(s *xorm.Session, a web.Auth) (bool, error) {
 	t := &Task{ID: r.TaskID}
 	return t.CanWrite(s, a)
 }
+
+// CanCreate refuses for the same reason as Create.
+func (r *TaskReference) CanCreate(_ *xorm.Session, _ web.Auth) (bool, error) {
+	return false, nil
+}
