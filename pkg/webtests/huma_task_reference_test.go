@@ -41,7 +41,8 @@ type taskReferenceJSON struct {
 		Tone  string `json:"tone"`
 	} `json:"status"`
 	CreatedBy *struct {
-		ID int64 `json:"id"`
+		ID       int64  `json:"id"`
+		Username string `json:"username"`
 	} `json:"created_by"`
 	MaxPermission *int `json:"max_permission"`
 }
@@ -94,6 +95,8 @@ func TestHumaTaskReference(t *testing.T) {
 			assert.Equal(t, "open", refs[0].Status.Label)
 			assert.Equal(t, "info", refs[0].Status.Tone)
 			assert.Nil(t, refs[1].Status)
+			require.NotNil(t, refs[0].CreatedBy)
+			assert.Equal(t, "user1", refs[0].CreatedBy.Username)
 			assert.NotContains(t, rec.Body.String(), "sentry.io", "references of other tasks must not leak in")
 		})
 		t.Run("Forbidden", func(t *testing.T) {
