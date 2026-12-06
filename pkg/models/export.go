@@ -238,6 +238,7 @@ type exportTaskReference struct {
 type exportTask struct {
 	*TaskWithComments
 	RelatedTasks map[RelationKind][]*exportTaskReference `json:"related_tasks"`
+	References   []*TaskReference                        `json:"references"`
 }
 
 type exportProject struct {
@@ -245,7 +246,7 @@ type exportProject struct {
 	Tasks []*exportTask `json:"tasks"`
 }
 
-func toExportProjects(projects []*ProjectWithTasksAndBuckets) []*exportProject {
+func toExportProjects(projects []*ProjectWithTasksAndBuckets, references map[int64][]*TaskReference) []*exportProject {
 	exported := make([]*exportProject, 0, len(projects))
 	for _, p := range projects {
 		ep := &exportProject{ProjectWithTasksAndBuckets: p}
@@ -253,6 +254,10 @@ func toExportProjects(projects []*ProjectWithTasksAndBuckets) []*exportProject {
 			et := &exportTask{
 				TaskWithComments: t,
 				RelatedTasks:     make(map[RelationKind][]*exportTaskReference, len(t.RelatedTasks)),
+				References:       references[t.ID],
+			}
+			if et.References == nil {
+				et.References = []*TaskReference{}
 			}
 			for kind, related := range t.RelatedTasks {
 				for _, rt := range related {
@@ -267,6 +272,18 @@ func toExportProjects(projects []*ProjectWithTasksAndBuckets) []*exportProject {
 		exported = append(exported, ep)
 	}
 	return exported
+}
+
+func marshalExportProjects(s *xorm.Session, projects []*ProjectWithTasksAndBuckets, taskIDs []int64) ([]byte, error) {
+	refs, err := getTaskReferencesByTaskIDs(s, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	refsByTask := make(map[int64][]*TaskReference, len(refs))
+	for _, r := range refs {
+		refsByTask[r.TaskID] = append(refsByTask[r.TaskID], r)
+	}
+	return json.Marshal(toExportProjects(projects, refsByTask))
 }
 
 func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (taskIDs []int64, err error) {
@@ -429,7 +446,7 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 		projectsMap[view.ProjectID].Positions = append(projectsMap[view.ProjectID].Positions, p)
 	}
 
-	data, err := json.Marshal(toExportProjects(projects))
+	data, err := marshalExportProjects(s, projects, taskIDs)
 	if err != nil {
 		return taskIDs, err
 	}

@@ -50,7 +50,7 @@ func (td *TaskDuplicate) CanCreate(s *xorm.Session, a web.Auth) (canCreate bool,
 
 // Create duplicates a task
 // @Summary Duplicate a task
-// @Description Copies a task with all its properties (labels, assignees, attachments, reminders) into the same project. Creates a "copied from" relation between the new and original task.
+// @Description Copies a task with all its properties (labels, assignees, attachments, references, reminders) into the same project. Creates a "copied from" relation between the new and original task.
 // @tags task
 // @Accept json
 // @Produce json
@@ -115,6 +115,9 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 	newTaskIDs := map[int64]int64{td.TaskID: newTask.ID}
 	covers := map[int64]int64{td.TaskID: originalTask.CoverImageAttachmentID}
 	if err := duplicateTaskAttachments(s, newTaskIDs, covers, doer); err != nil {
+		return err
+	}
+	if err := copyTaskReferences(s, newTaskIDs); err != nil {
 		return err
 	}
 
