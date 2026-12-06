@@ -7,7 +7,7 @@ allowBuilds:
 catalog:
   rollup: 4.63.3
 overrides:
-  minimatch: 11.0.1
+  minimatch: 11.0.8
   rollup: 'catalog:'
   basic-ftp: 6.2.6
   serialize-javascript: 7.1.3
