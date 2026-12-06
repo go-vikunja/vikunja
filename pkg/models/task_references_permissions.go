@@ -32,6 +32,11 @@ func (r *TaskReference) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	return r.canWrite(s, a)
 }
 
+// CanDelete checks if the user can delete a reference of the task
+func (r *TaskReference) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
+	return r.canWrite(s, a)
+}
+
 func (r *TaskReference) canWrite(s *xorm.Session, a web.Auth) (bool, error) {
 	// Link shares may only read references.
 	if _, isLinkShare := a.(*LinkSharing); isLinkShare {

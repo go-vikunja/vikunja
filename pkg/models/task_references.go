@@ -258,3 +258,15 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 	}
 	return addCreatorsToTaskReferences(s, []*TaskReference{r})
 }
+
+func (r *TaskReference) Delete(s *xorm.Session, a web.Auth) error {
+	if _, err := lockTaskForWrite(s, a, r.TaskID); err != nil {
+		return err
+	}
+	if err := getTaskReference(s, r); err != nil {
+		return err
+	}
+
+	_, err := s.Where("id = ? AND task_id = ?", r.ID, r.TaskID).NoAutoCondition().Delete(&TaskReference{})
+	return err
+}
