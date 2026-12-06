@@ -73,10 +73,13 @@ func TestMCPInfo(t *testing.T) {
 			var typed map[string][]string
 			require.NoError(t, json.Unmarshal(info.Presets["typed"], &typed))
 			crud := []string{"create", "delete", "read_all", "read_one", "update"}
-			assert.Len(t, typed, 6)
-			for _, group := range []string{"tasks", "projects", "labels", "tasks_comments"} {
+			assert.Len(t, typed, 7)
+			for _, group := range []string{"labels", "tasks_comments"} {
 				assert.ElementsMatch(t, crud, typed[group], group)
 			}
+			assert.ElementsMatch(t, append([]string{"create_bulk", "update_bulk"}, crud...), typed["tasks"])
+			assert.ElementsMatch(t, append([]string{"views_buckets", "views_buckets_tasks_update"}, crud...), typed["projects"])
+			assert.ElementsMatch(t, []string{"read_all"}, typed["projects_views"])
 			assert.ElementsMatch(t, []string{"create", "delete", "read_all"}, typed["tasks_assignees"])
 			assert.ElementsMatch(t, []string{"user", "users"}, typed["other"])
 			for permission, path := range map[string]string{"user": "/api/v2/user", "users": "/api/v2/users"} {
