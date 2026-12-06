@@ -113,7 +113,7 @@ func taskReferencesUpsert(ctx context.Context, in *struct {
 		return nil, err
 	}
 	in.Body.ID = 0
-	in.Body.TaskID = in.TaskID // URL wins over body
+	in.Body.TaskID = in.TaskID
 	if err := handler.DoUpdate(ctx, &in.Body, a); err != nil {
 		return nil, translateDomainError(err)
 	}

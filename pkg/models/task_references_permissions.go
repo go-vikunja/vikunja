@@ -39,8 +39,7 @@ func (r *TaskReference) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
 	return t.CanWrite(s, a)
 }
 
-// CanCreate shadows the embedded web.Permissions method: Update is the only
-// write path. An unshadowed promoted method breaks Huma's $schema wrapper (go#15924).
+// CanCreate refuses for the same reason as Create.
 func (r *TaskReference) CanCreate(_ *xorm.Session, _ web.Auth) (bool, error) {
 	return false, nil
 }
