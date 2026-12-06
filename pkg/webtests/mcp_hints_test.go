@@ -114,6 +114,19 @@ func TestMCP_Hints_DidYouMeanDoesNotLeakUnauthorizedActions(t *testing.T) {
 	assert.Contains(t, text, "find_action")
 }
 
+func TestMCP_Hints_FindActionOfDirectToolSaysCallDirectly(t *testing.T) {
+	var out struct {
+		Hint string `json:"hint"`
+	}
+	args := map[string]any{"action": "Tasks-Bulk-Create"}
+	toolResultJSON(t, newAllScopesMCPClient(t).callTool("find_action", args), &out)
+	assert.Equal(t, "tasks_bulk_create is a direct tool; call it directly (its input schema is in tools/list).", out.Hint)
+
+	toolResultJSON(t, newMCPClient(t, mcpFullToken).callTool("find_action", args), &out)
+	assert.NotContains(t, out.Hint, "tasks_bulk_create")
+	assert.Contains(t, out.Hint, "No action matched. Call find_action with no arguments")
+}
+
 func TestMCP_Hints_InvalidActionArgumentsListAcceptedNames(t *testing.T) {
 	c := newMCPClient(t, mcpFullToken)
 	text := doActionText(t, c, map[string]any{
