@@ -60,6 +60,9 @@ func TestBucket(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `testbucket2`)
 			assert.Contains(t, rec.Body.String(), `testbucket3`)
 			assert.NotContains(t, rec.Body.String(), `testbucket4`) // Different Project
+			assert.Contains(t, rec.Body.String(), `"count":11`)
+			assert.Contains(t, rec.Body.String(), `"count":3`)
+			assert.Contains(t, rec.Body.String(), `"count":4`)
 		})
 	})
 	t.Run("Update", func(t *testing.T) {

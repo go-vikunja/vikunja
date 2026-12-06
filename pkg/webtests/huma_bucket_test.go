@@ -102,6 +102,19 @@ func TestHumaBucket(t *testing.T) {
 				assert.Equal(t, int64(4), vid, "every returned bucket must belong to view 4")
 			}
 			assert.Contains(t, rec.Body.String(), `"total":3`)
+
+			var resp struct {
+				Items []struct {
+					Count int64 `json:"count"`
+				} `json:"items"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+			require.Len(t, resp.Items, 3)
+			assert.Equal(t, []int64{11, 3, 4}, []int64{
+				resp.Items[0].Count,
+				resp.Items[1].Count,
+				resp.Items[2].Count,
+			})
 		})
 		t.Run("Read-only share can list", func(t *testing.T) {
 			// ReadAll only needs the view's read access; a read share suffices.

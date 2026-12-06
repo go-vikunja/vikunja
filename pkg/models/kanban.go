@@ -138,6 +138,30 @@ func (b *Bucket) ReadAll(s *xorm.Session, auth web.Auth, _ string, _ int, _ int)
 		return
 	}
 
+	type bucketTaskCount struct {
+		BucketID int64 `xorm:"bucket_id"`
+		Count    int64 `xorm:"count"`
+	}
+	counts := []bucketTaskCount{}
+	err = s.
+		Select("task_buckets.bucket_id, COUNT(*) AS count").
+		Join("INNER", "tasks", "tasks.id = task_buckets.task_id").
+		Where("task_buckets.project_view_id = ?", b.ProjectViewID).
+		And(taskNotDeletedCond("tasks")).
+		GroupBy("task_buckets.bucket_id").
+		Table("task_buckets").
+		Find(&counts)
+	if err != nil {
+		return
+	}
+	countsByBucketID := make(map[int64]int64, len(counts))
+	for _, count := range counts {
+		countsByBucketID[count.BucketID] = count.Count
+	}
+	for _, bucket := range buckets {
+		bucket.Count = countsByBucketID[bucket.ID]
+	}
+
 	userIDs := make([]int64, 0, len(buckets))
 	for _, bb := range buckets {
 		userIDs = append(userIDs, bb.CreatedByID)
