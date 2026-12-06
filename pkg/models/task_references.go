@@ -20,7 +20,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
@@ -30,13 +29,6 @@ import (
 
 // TaskReferenceURLMaxBytes keeps (task_id, url) within MySQL's index key limit.
 const TaskReferenceURLMaxBytes = 750
-
-const (
-	taskReferenceProviderMaxLength    = 100
-	taskReferenceKindMaxLength        = 100
-	taskReferenceStatusLabelMaxLength = 250
-	taskReferenceMimeTypeMaxLength    = 250
-)
 
 // TaskReferenceStatusTone only picks the badge color; Vikunja attaches no logic to it.
 type TaskReferenceStatusTone string
@@ -48,18 +40,6 @@ const (
 	TaskReferenceStatusToneWarning TaskReferenceStatusTone = "warning"
 	TaskReferenceStatusToneDanger  TaskReferenceStatusTone = "danger"
 )
-
-func (t TaskReferenceStatusTone) valid() bool {
-	switch t {
-	case TaskReferenceStatusToneNeutral,
-		TaskReferenceStatusToneInfo,
-		TaskReferenceStatusToneSuccess,
-		TaskReferenceStatusToneWarning,
-		TaskReferenceStatusToneDanger:
-		return true
-	}
-	return false
-}
 
 // TaskReferenceStatus is nested so a tone without a label cannot be expressed.
 type TaskReferenceStatus struct {
@@ -169,15 +149,6 @@ func (r *TaskReference) normalize() error {
 	if r.Title == "" {
 		invalid = append(invalid, "title: is required")
 	}
-	if utf8.RuneCountInString(r.Provider) > taskReferenceProviderMaxLength {
-		invalid = append(invalid, "provider: must be at most 100 characters")
-	}
-	if utf8.RuneCountInString(r.Kind) > taskReferenceKindMaxLength {
-		invalid = append(invalid, "kind: must be at most 100 characters")
-	}
-	if utf8.RuneCountInString(r.MimeType) > taskReferenceMimeTypeMaxLength {
-		invalid = append(invalid, "mime_type: must be at most 250 characters")
-	}
 
 	r.StatusLabel = ""
 	r.StatusTone = ""
@@ -186,14 +157,8 @@ func (r *TaskReference) normalize() error {
 		if r.Status.Tone == "" {
 			r.Status.Tone = TaskReferenceStatusToneNeutral
 		}
-		switch {
-		case r.Status.Label == "":
+		if r.Status.Label == "" {
 			invalid = append(invalid, "status.label: is required")
-		case utf8.RuneCountInString(r.Status.Label) > taskReferenceStatusLabelMaxLength:
-			invalid = append(invalid, "status.label: must be at most 250 characters")
-		}
-		if !r.Status.Tone.valid() {
-			invalid = append(invalid, "status.tone: must be one of neutral, info, success, warning, danger")
 		}
 		r.StatusLabel = r.Status.Label
 		r.StatusTone = string(r.Status.Tone)
@@ -210,11 +175,7 @@ func (r *TaskReference) loadStatus() {
 	if r.StatusLabel == "" {
 		return
 	}
-	tone := TaskReferenceStatusTone(r.StatusTone)
-	if !tone.valid() {
-		tone = TaskReferenceStatusToneNeutral
-	}
-	r.Status = &TaskReferenceStatus{Label: r.StatusLabel, Tone: tone}
+	r.Status = &TaskReferenceStatus{Label: r.StatusLabel, Tone: TaskReferenceStatusTone(r.StatusTone)}
 }
 
 func addCreatorsToTaskReferences(s *xorm.Session, refs []*TaskReference) error {

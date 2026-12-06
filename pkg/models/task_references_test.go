@@ -241,13 +241,6 @@ func TestTaskReference_Validation(t *testing.T) {
 		"status without label": func(r *TaskReference) {
 			r.Status = &TaskReferenceStatus{Tone: TaskReferenceStatusToneSuccess}
 		},
-		"invalid tone": func(r *TaskReference) {
-			r.Status = &TaskReferenceStatus{Label: "x", Tone: "purple"}
-		},
-		"long provider":     func(r *TaskReference) { r.Provider = strings.Repeat("p", 101) },
-		"long kind":         func(r *TaskReference) { r.Kind = strings.Repeat("k", 101) },
-		"long mime type":    func(r *TaskReference) { r.MimeType = strings.Repeat("m", 251) },
-		"long status label": func(r *TaskReference) { r.Status = &TaskReferenceStatus{Label: strings.Repeat("s", 251)} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
