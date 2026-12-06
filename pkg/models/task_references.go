@@ -51,7 +51,7 @@ type TaskReferenceStatus struct {
 // such as a pull request or a file. Vikunja never fetches the URL.
 type TaskReference struct {
 	ID     int64 `xorm:"bigint autoincr not null unique pk" json:"id" param:"reference" readOnly:"true" doc:"The unique, numeric id of this reference."`
-	TaskID int64 `xorm:"bigint not null index unique(task_url)" json:"task_id" param:"task" readOnly:"true" doc:"The task this reference belongs to. Taken from the URL path."`
+	TaskID int64 `xorm:"bigint not null unique(task_url)" json:"task_id" param:"task" readOnly:"true" doc:"The task this reference belongs to. Taken from the URL path."`
 
 	URL      string `xorm:"varchar(750) not null collate utf8mb4_bin unique(task_url) 'url'" json:"url" required:"true" minLength:"1" doc:"The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization."`
 	Title    string `xorm:"text not null" json:"title" valid:"dbtext" required:"true" minLength:"1" doc:"The display title of the external item."`
