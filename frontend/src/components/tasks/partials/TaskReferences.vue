@@ -112,7 +112,7 @@ const webReferences = computed(() => references.value.filter(reference => isWebU
 
 	&.is-success {
 		background-color: var(--success-light);
-		color: var(--success-dark);
+		color: var(--success-text);
 	}
 
 	&.is-warning {
