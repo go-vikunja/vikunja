@@ -64,10 +64,8 @@ export function taskReferenceIcon(ref: {provider: string, mime_type: string}): I
 
 export type TaskReferenceTone = NonNullable<TaskReferenceStatus['tone']>
 
-const TONES: readonly TaskReferenceTone[] = ['neutral', 'info', 'success', 'warning', 'danger']
-
 export function taskReferenceTone(status: TaskReferenceStatus): TaskReferenceTone {
-	return TONES.includes(status.tone as TaskReferenceTone) ? status.tone as TaskReferenceTone : 'neutral'
+	return status.tone ?? 'neutral'
 }
 
 export function isWebUrl(url: string): boolean {

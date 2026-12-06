@@ -18,9 +18,8 @@ describe('taskReferenceIcon', () => {
 })
 
 describe('taskReferenceTone', () => {
-	it('falls back to neutral for an unknown tone', () => {
+	it('defaults to neutral when the server sends no tone', () => {
 		expect(taskReferenceTone({label: 'x', tone: 'success'})).toBe('success')
-		expect(taskReferenceTone({label: 'x', tone: 'purple' as never})).toBe('neutral')
 		expect(taskReferenceTone({label: 'x'})).toBe('neutral')
 	})
 })
