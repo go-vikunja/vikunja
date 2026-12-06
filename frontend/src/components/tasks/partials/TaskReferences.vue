@@ -126,6 +126,28 @@ const webReferences = computed(() => references.value.filter(reference => isWebU
 	}
 }
 
+.dark .task-reference-status {
+	&.is-info {
+		background-color: hsla(var(--info-h), var(--info-s), var(--info-l), .15);
+		color: var(--info);
+	}
+
+	&.is-success {
+		background-color: hsla(var(--success-h), var(--success-s), var(--success-l), .15);
+		color: var(--success);
+	}
+
+	&.is-warning {
+		background-color: hsla(var(--warning-h), var(--warning-s), var(--warning-l), .15);
+		color: var(--warning);
+	}
+
+	&.is-danger {
+		background-color: hsla(var(--danger-h), var(--danger-s), var(--danger-l), .15);
+		color: var(--danger);
+	}
+}
+
 .task-reference-external {
 	flex-shrink: 0;
 	margin-inline-start: auto;
