@@ -17,14 +17,30 @@
 package models
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/builder"
+	"xorm.io/xorm/schemas"
 )
+
+func upsertTaskReference(t *testing.T, ref *TaskReference, a web.Auth) error {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	if err := ref.Update(s, a); err != nil {
+		_ = s.Rollback()
+		return err
+	}
+	return s.Commit()
+}
 
 func TestNormalizeTaskReferenceURL(t *testing.T) {
 	for _, tc := range []struct {
@@ -44,6 +60,227 @@ func TestNormalizeTaskReferenceURL(t *testing.T) {
 		require.NoError(t, err, tc.in)
 		assert.Equal(t, tc.want, got, tc.in)
 	}
+}
+
+func isValidationError(err error) bool {
+	_, ok := err.(ValidationHTTPError)
+	return ok
+}
+
+func TestTaskReference_Upsert(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	t.Run("creates a reference", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		ref := &TaskReference{
+			TaskID:   1,
+			URL:      "https://github.com/go-vikunja/vikunja/pull/2",
+			Title:    "  Second PR ",
+			Provider: " GitHub ",
+			Kind:     "pull_request",
+			Status:   &TaskReferenceStatus{Label: "open"},
+		}
+		require.NoError(t, upsertTaskReference(t, ref, u))
+
+		assert.NotZero(t, ref.ID)
+		assert.Equal(t, "Second PR", ref.Title)
+		assert.Equal(t, "github", ref.Provider)
+		require.NotNil(t, ref.Status)
+		assert.Equal(t, TaskReferenceStatusToneNeutral, ref.Status.Tone)
+		require.NotNil(t, ref.CreatedBy)
+		assert.Equal(t, int64(1), ref.CreatedBy.ID)
+		db.AssertExists(t, "task_references", map[string]interface{}{
+			"id":            ref.ID,
+			"task_id":       1,
+			"url":           "https://github.com/go-vikunja/vikunja/pull/2",
+			"provider":      "github",
+			"status_label":  "open",
+			"status_tone":   "neutral",
+			"created_by_id": 1,
+		}, false)
+	})
+
+	t.Run("same url updates the existing reference", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		ref := &TaskReference{
+			TaskID: 1,
+			URL:    "https://github.com/go-vikunja/vikunja/pull/1",
+			Title:  "Add task references (renamed)",
+			Status: &TaskReferenceStatus{Label: "merged", Tone: TaskReferenceStatusToneSuccess},
+		}
+		require.NoError(t, upsertTaskReference(t, ref, &user.User{ID: 1}))
+
+		assert.Equal(t, int64(1), ref.ID)
+		db.AssertCount(t, "task_references", builder.Eq{"task_id": 1}, 2)
+		db.AssertExists(t, "task_references", map[string]interface{}{
+			"id":           1,
+			"title":        "Add task references (renamed)",
+			"status_label": "merged",
+			"status_tone":  "success",
+		}, false)
+	})
+
+	t.Run("differently spelled url updates the existing reference", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		ref := &TaskReference{
+			TaskID: 1,
+			URL:    " HTTPS://GITHUB.com:443/go-vikunja/vikunja/pull/1 ",
+			Title:  "Respelled",
+		}
+		require.NoError(t, upsertTaskReference(t, ref, u))
+
+		assert.Equal(t, int64(1), ref.ID)
+		assert.Equal(t, "https://github.com/go-vikunja/vikunja/pull/1", ref.URL)
+		db.AssertCount(t, "task_references", builder.Eq{"task_id": 1}, 2)
+	})
+
+	t.Run("path case is significant", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		ref := &TaskReference{
+			TaskID: 1,
+			URL:    "https://github.com/Go-Vikunja/Vikunja/pull/1",
+			Title:  "Other path",
+		}
+		require.NoError(t, upsertTaskReference(t, ref, u))
+
+		assert.NotEqual(t, int64(1), ref.ID)
+		db.AssertCount(t, "task_references", builder.Eq{"task_id": 1}, 3)
+	})
+
+	t.Run("upsert replaces omitted fields and keeps the creator", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		// Task 16 is in project 7, owned by user 6 and writable by user 1 through team 3.
+		first := &TaskReference{
+			TaskID:   16,
+			URL:      "https://github.com/go-vikunja/vikunja/pull/16",
+			Title:    "First",
+			Provider: "github",
+			Status:   &TaskReferenceStatus{Label: "open"},
+		}
+		require.NoError(t, upsertTaskReference(t, first, &user.User{ID: 6}))
+
+		ref := &TaskReference{
+			TaskID: 16,
+			URL:    first.URL,
+			Title:  "No status",
+		}
+		require.NoError(t, upsertTaskReference(t, ref, &user.User{ID: 1}))
+
+		assert.Equal(t, first.ID, ref.ID)
+		assert.Nil(t, ref.Status)
+		assert.Empty(t, ref.Provider)
+		assert.Equal(t, int64(6), ref.CreatedByID)
+		require.NotNil(t, ref.CreatedBy)
+		assert.Equal(t, int64(6), ref.CreatedBy.ID)
+		db.AssertExists(t, "task_references", map[string]interface{}{
+			"id":            first.ID,
+			"provider":      "",
+			"status_label":  "",
+			"status_tone":   "",
+			"created_by_id": 6,
+		}, false)
+		assert.WithinDuration(t, first.Created, ref.Created, time.Second)
+	})
+
+	t.Run("upserting twice is idempotent", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		for range 2 {
+			ref := &TaskReference{TaskID: 1, URL: "https://ci.example.com/runs/1", Title: "CI run"}
+			require.NoError(t, upsertTaskReference(t, ref, u))
+		}
+		db.AssertCount(t, "task_references", builder.Eq{"url": "https://ci.example.com/runs/1"}, 1)
+	})
+
+	t.Run("nonexisting task", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		ref := &TaskReference{TaskID: 99999, URL: "https://example.com", Title: "x"}
+		err := upsertTaskReference(t, ref, u)
+		require.Error(t, err)
+		assert.True(t, IsErrTaskDoesNotExist(err))
+	})
+}
+
+func TestTaskReference_UpsertConcurrent(t *testing.T) {
+	if db.Type() != schemas.MYSQL && db.Type() != schemas.POSTGRES {
+		t.Skip("Requires concurrent write transactions") //nolint:forbidigo // shared-cache SQLite test DB cannot run concurrent writers
+	}
+	db.LoadAndAssertFixtures(t)
+
+	const writers = 4
+	start := make(chan struct{})
+	results := make(chan error, writers)
+	for i := range writers {
+		go func() {
+			<-start
+			ref := &TaskReference{
+				TaskID: 1,
+				URL:    []string{"https://ci.example.com/runs/7", "HTTPS://CI.example.com:443/runs/7"}[i%2],
+				Title:  "CI run 7",
+			}
+			results <- upsertTaskReference(t, ref, &user.User{ID: 1})
+		}()
+	}
+	close(start)
+	for range writers {
+		require.NoError(t, <-results)
+	}
+	db.AssertCount(t, "task_references", builder.Eq{"url": "https://ci.example.com/runs/7"}, 1)
+}
+
+func TestTaskReference_Validation(t *testing.T) {
+	u := &user.User{ID: 1}
+	valid := func() *TaskReference {
+		return &TaskReference{TaskID: 1, URL: "https://example.com/x", Title: "x"}
+	}
+
+	for name, mutate := range map[string]func(r *TaskReference){
+		"missing title": func(r *TaskReference) { r.Title = "   " },
+		"status without label": func(r *TaskReference) {
+			r.Status = &TaskReferenceStatus{Tone: TaskReferenceStatusToneSuccess}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			r := valid()
+			mutate(r)
+			err := upsertTaskReference(t, r, u)
+			require.Error(t, err)
+			assert.True(t, isValidationError(err))
+		})
+	}
+
+	t.Run("url length cap", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		prefix := "https://example.com/"
+
+		r := valid()
+		r.URL = prefix + strings.Repeat("a", taskReferenceURLMaxBytes-len(prefix))
+		require.NoError(t, upsertTaskReference(t, r, u))
+
+		r = valid()
+		r.URL = prefix + strings.Repeat("a", taskReferenceURLMaxBytes-len(prefix)+1)
+		err := upsertTaskReference(t, r, u)
+		require.Error(t, err)
+		assert.True(t, isValidationError(err))
+	})
+
+	t.Run("url length is checked after normalization", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		prefix := "https://example.com/"
+		// The default port and padding are dropped, leaving exactly the cap.
+		r := valid()
+		r.URL = "  HTTPS://EXAMPLE.COM:443/" + strings.Repeat("a", taskReferenceURLMaxBytes-len(prefix)) + "  "
+		require.NoError(t, upsertTaskReference(t, r, u))
+	})
+
+	t.Run("url length counts bytes, not characters", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		r := valid()
+		r.URL = "https://example.com/" + strings.Repeat("ä", 400)
+		err := upsertTaskReference(t, r, u)
+		require.Error(t, err)
+		assert.True(t, isValidationError(err))
+	})
 }
 
 func TestTaskReference_ReadAll(t *testing.T) {

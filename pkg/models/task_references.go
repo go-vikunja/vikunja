@@ -219,3 +219,42 @@ func (r *TaskReference) ReadAll(s *xorm.Session, a web.Auth, _ string, page int,
 	total, err := s.Where("task_id = ?", r.TaskID).Count(&TaskReference{})
 	return refs, len(refs), total, err
 }
+
+// Update upserts by (task, normalized URL); omitted fields are cleared.
+func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
+	if err := r.normalize(); err != nil {
+		return err
+	}
+
+	if _, err := lockTaskForWrite(s, a, r.TaskID); err != nil {
+		return err
+	}
+
+	doer, err := user.GetUserByID(s, a.GetID())
+	if err != nil {
+		return err
+	}
+
+	existing := &TaskReference{}
+	exists, err := s.Where("task_id = ? AND url = ?", r.TaskID, r.URL).NoAutoCondition().Get(existing)
+	if err != nil {
+		return err
+	}
+
+	if exists {
+		r.ID = existing.ID
+		r.CreatedByID = existing.CreatedByID
+		r.Created = existing.Created
+		_, err = s.ID(r.ID).
+			Cols("title", "provider", "kind", "mime_type", "status_label", "status_tone").
+			NoAutoCondition().
+			Update(r)
+	} else {
+		r.CreatedByID = doer.ID
+		_, err = s.Insert(r)
+	}
+	if err != nil {
+		return err
+	}
+	return addCreatorsToTaskReferences(s, []*TaskReference{r})
+}
