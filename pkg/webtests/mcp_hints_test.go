@@ -87,6 +87,27 @@ func TestMCP_Hints_DidYouMeanDoesNotLeakUnauthorizedActions(t *testing.T) {
 	assert.Contains(t, text, "find_action")
 }
 
+func TestMCP_Hints_InvalidActionArgumentsListAcceptedNames(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	text := doActionText(t, c, map[string]any{
+		"action":    "project_tasks_list",
+		"arguments": map[string]any{"project_id": 1},
+	})
+	assert.Regexp(t, `accepted arguments: project \(required\)`, text)
+	assert.Contains(t, text, `find_action {"action": "project_tasks_list"}`)
+}
+
+func TestMCP_Hints_InvalidDirectToolArgumentsListAcceptedNames(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	res := c.callTool("tasks_read", map[string]any{
+		"task":  1,
+		"bogus": true,
+	})
+	text := toolResultText(t, res)
+	assert.Contains(t, text, "accepted arguments: task (required)")
+	assert.NotContains(t, text, "find_action")
+}
+
 func TestMCP_Hints_EveryAdvertisedAreaWorksAsResource(t *testing.T) {
 	c := newAllScopesMCPClient(t)
 	desc := c.toolDescription("find_action")
