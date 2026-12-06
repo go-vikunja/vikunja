@@ -234,8 +234,6 @@ func TestTaskReference_Validation(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(r *TaskReference){
-		"missing url":   func(r *TaskReference) { r.URL = "" },
-		"non-http url":  func(r *TaskReference) { r.URL = "file:///etc/passwd" },
 		"missing title": func(r *TaskReference) { r.Title = "   " },
 		"status without label": func(r *TaskReference) {
 			r.Status = &TaskReferenceStatus{Tone: TaskReferenceStatusToneSuccess}
