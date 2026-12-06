@@ -63,7 +63,7 @@ func TestCatalogTools_RejectsUnknownArguments(t *testing.T) {
 			catalog = append(catalog, tl)
 		}
 	}
-	m.installCatalogTools(srv, catalog)
+	m.installCatalogTools(srv, catalog, nil)
 	clientTransport, serverTransport := sdk.NewInMemoryTransports()
 	ss, err := srv.Connect(ctx, serverTransport, nil)
 	require.NoError(t, err)
@@ -96,7 +96,7 @@ func TestCatalogTools_EmptyResultHasHint(t *testing.T) {
 			catalog = append(catalog, tl)
 		}
 	}
-	m.installCatalogTools(srv, catalog)
+	m.installCatalogTools(srv, catalog, nil)
 	clientTransport, serverTransport := sdk.NewInMemoryTransports()
 	ss, err := srv.Connect(ctx, serverTransport, nil)
 	require.NoError(t, err)

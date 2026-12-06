@@ -77,7 +77,7 @@ var doActionSpec = mustResolveSpec(toolDoAction, &jsonschema.Schema{
 	AdditionalProperties: falseSchema(),
 })
 
-func (m *Module) installCatalogTools(srv *mcp.Server, catalog []*tool) {
+func (m *Module) installCatalogTools(srv *mcp.Server, catalog []*tool, direct map[string]bool) {
 	areas := catalogAreas(catalog)
 	if len(areas) == 0 {
 		return
@@ -86,7 +86,7 @@ func (m *Module) installCatalogTools(srv *mcp.Server, catalog []*tool) {
 		Name:        toolFindAction,
 		Description: "Discover additional Vikunja actions for: " + strings.Join(areas, ", ") + ". Returns only actions your token authorizes; pass action or resource (an area or action-name prefix) for full input schemas. Call with no arguments to list all action names. Invoke them with do_action.",
 		InputSchema: findActionSpec.schema,
-	}, findActionHandler(catalog))
+	}, findActionHandler(catalog, direct))
 	srv.AddTool(&mcp.Tool{
 		Name:        toolDoAction,
 		Description: "Invoke an action discovered via find_action. Arguments must match its input_schema.",
@@ -150,7 +150,7 @@ func invalidArgsResult(name string, err error) *mcp.CallToolResult {
 		Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("mcp: invalid arguments for %s: %v", name, err)}},
 	}
 }
-func findActionHandler(catalog []*tool) mcp.ToolHandler {
+func findActionHandler(catalog []*tool, direct map[string]bool) mcp.ToolHandler {
 	return func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args findActionArgs
 		if err := decodeToolArgs(findActionSpec, req.Params.Arguments, &args); err != nil {
@@ -162,6 +162,9 @@ func findActionHandler(catalog []*tool) mcp.ToolHandler {
 		// Lets the model tell "wrong name" apart from "not authorized".
 		if len(actions) == 0 {
 			result["hint"] = noActionMatchedHint(catalog)
+			if name := normalizeName(args.Action); direct[name] {
+				result["hint"] = name + " is a direct tool; call it directly (its input schema is in tools/list)."
+			}
 		}
 		body, err := json.Marshal(result)
 		if err != nil {
