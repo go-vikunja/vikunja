@@ -47,8 +47,7 @@ type TaskReferenceStatus struct {
 	Tone  TaskReferenceStatusTone `json:"tone,omitempty" enum:"neutral,info,success,warning,danger" default:"neutral" doc:"Picks the badge color. Presentation only: Vikunja attaches no logic to it. Defaults to neutral."`
 }
 
-// TaskReference points from a task to something that lives in another system,
-// such as a pull request or a file. Vikunja never fetches the URL.
+// TaskReference links a task to an item in another system. Vikunja never fetches the URL.
 type TaskReference struct {
 	ID     int64 `xorm:"bigint autoincr not null unique pk" json:"id" param:"reference" readOnly:"true" doc:"The unique, numeric id of this reference."`
 	TaskID int64 `xorm:"bigint not null unique(task_url)" json:"task_id" param:"task" readOnly:"true" doc:"The task this reference belongs to. Taken from the URL path."`
@@ -78,8 +77,7 @@ func (*TaskReference) TableName() string {
 	return "task_references"
 }
 
-// normalizeTaskReferenceURL trims the URL, lowercases scheme and host and drops
-// the default port. Path, query and fragment are kept byte for byte.
+// Path, query and fragment are kept byte for byte: they may be case-sensitive.
 func normalizeTaskReferenceURL(raw string) (string, error) {
 	invalid := InvalidFieldErrorWithMessage([]string{"url: must be an absolute http or https URL"}, "Invalid reference url")
 
@@ -127,7 +125,6 @@ func normalizeTaskReferenceURL(raw string) (string, error) {
 	return normalized, nil
 }
 
-// normalize validates the reference and brings it into its stored shape.
 func (r *TaskReference) normalize() error {
 	normalizedURL, err := normalizeTaskReferenceURL(r.URL)
 	if err != nil {
@@ -203,7 +200,6 @@ func getTaskReference(s *xorm.Session, r *TaskReference) error {
 	return nil
 }
 
-// ReadOne returns one reference of a task.
 func (r *TaskReference) ReadOne(s *xorm.Session, _ web.Auth) error {
 	if err := getTaskReference(s, r); err != nil {
 		return err
@@ -211,7 +207,6 @@ func (r *TaskReference) ReadOne(s *xorm.Session, _ web.Auth) error {
 	return addCreatorsToTaskReferences(s, []*TaskReference{r})
 }
 
-// ReadAll returns the references of a task, oldest first.
 func (r *TaskReference) ReadAll(s *xorm.Session, a web.Auth, _ string, page int, perPage int) (result interface{}, resultCount int, numberOfTotalItems int64, err error) {
 	can, _, err := r.CanRead(s, a)
 	if err != nil {
@@ -238,8 +233,7 @@ func (r *TaskReference) ReadAll(s *xorm.Session, a web.Auth, _ string, page int,
 	return refs, len(refs), total, err
 }
 
-// Update upserts the reference, keyed on the task and the normalized URL.
-// Fields left out of the body are cleared; created_by and created survive.
+// Update upserts by (task, normalized URL); omitted fields are cleared.
 func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 	if err := r.normalize(); err != nil {
 		return err
@@ -278,7 +272,6 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 	return addCreatorsToTaskReferences(s, []*TaskReference{r})
 }
 
-// Delete removes a reference from its task.
 func (r *TaskReference) Delete(s *xorm.Session, a web.Auth) error {
 	if _, err := lockTaskForWrite(s, a, r.TaskID); err != nil {
 		return err
