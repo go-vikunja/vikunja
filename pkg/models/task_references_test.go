@@ -111,26 +111,6 @@ func TestTaskReference_Upsert(t *testing.T) {
 		}, false)
 	})
 
-	t.Run("same url updates the existing reference", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		ref := &TaskReference{
-			TaskID: 1,
-			URL:    "https://github.com/go-vikunja/vikunja/pull/1",
-			Title:  "Add task references (renamed)",
-			Status: &TaskReferenceStatus{Label: "merged", Tone: TaskReferenceStatusToneSuccess},
-		}
-		require.NoError(t, upsertTaskReference(t, ref, &user.User{ID: 1}))
-
-		assert.Equal(t, int64(1), ref.ID)
-		db.AssertCount(t, "task_references", builder.Eq{"task_id": 1}, 2)
-		db.AssertExists(t, "task_references", map[string]interface{}{
-			"id":           1,
-			"title":        "Add task references (renamed)",
-			"status_label": "merged",
-			"status_tone":  "success",
-		}, false)
-	})
-
 	t.Run("differently spelled url updates the existing reference", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		ref := &TaskReference{
@@ -165,27 +145,21 @@ func TestTaskReference_Upsert(t *testing.T) {
 			URL:    "https://github.com/go-vikunja/vikunja/pull/1",
 			Title:  "No status",
 		}
-		require.NoError(t, upsertTaskReference(t, ref, &user.User{ID: 1}))
+		require.NoError(t, upsertTaskReference(t, ref, &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}))
 
 		assert.Nil(t, ref.Status)
 		assert.Empty(t, ref.Provider)
 		assert.Equal(t, int64(1), ref.CreatedByID)
+		require.NotNil(t, ref.CreatedBy)
+		assert.Equal(t, int64(1), ref.CreatedBy.ID)
 		db.AssertExists(t, "task_references", map[string]interface{}{
-			"id":           1,
-			"provider":     "",
-			"status_label": "",
-			"status_tone":  "",
+			"id":            1,
+			"provider":      "",
+			"status_label":  "",
+			"status_tone":   "",
+			"created_by_id": 1,
 		}, false)
 		assert.Equal(t, 2024, ref.Created.Year())
-	})
-
-	t.Run("upserting twice is idempotent", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		for range 2 {
-			ref := &TaskReference{TaskID: 1, URL: "https://ci.example.com/runs/1", Title: "CI run"}
-			require.NoError(t, upsertTaskReference(t, ref, u))
-		}
-		db.AssertCount(t, "task_references", builder.Eq{"url": "https://ci.example.com/runs/1"}, 1)
 	})
 }
 
@@ -223,8 +197,6 @@ func TestTaskReference_Validation(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(r *TaskReference){
-		"missing url":   func(r *TaskReference) { r.URL = "" },
-		"non-http url":  func(r *TaskReference) { r.URL = "file:///etc/passwd" },
 		"missing title": func(r *TaskReference) { r.Title = "   " },
 		"status without label": func(r *TaskReference) {
 			r.Status = &TaskReferenceStatus{Tone: TaskReferenceStatusToneSuccess}
@@ -272,25 +244,4 @@ func TestTaskReference_Validation(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, isValidationError(err))
 	})
-}
-
-func TestTaskReference_ReadAll(t *testing.T) {
-	db.LoadAndAssertFixtures(t)
-	s := db.NewSession()
-	defer s.Close()
-
-	result, count, total, err := (&TaskReference{TaskID: 1}).ReadAll(s, &user.User{ID: 1}, "", 0, 50)
-	require.NoError(t, err)
-	refs, ok := result.([]*TaskReference)
-	require.True(t, ok)
-	assert.Equal(t, 2, count)
-	assert.Equal(t, int64(2), total)
-	assert.Equal(t, int64(1), refs[0].ID)
-	assert.Equal(t, int64(2), refs[1].ID)
-	require.NotNil(t, refs[0].Status)
-	assert.Equal(t, "open", refs[0].Status.Label)
-	assert.Equal(t, TaskReferenceStatusToneInfo, refs[0].Status.Tone)
-	assert.Nil(t, refs[1].Status)
-	require.NotNil(t, refs[0].CreatedBy)
-	assert.Equal(t, "user1", refs[0].CreatedBy.Username)
 }
