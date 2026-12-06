@@ -287,18 +287,18 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 	if err != nil {
 		return err
 	}
-	// Integrations re-push unchanged state; that must not bump updated or fire events.
-	if existed && existing.sameContent(r) {
-		*r = *existing
-		return addCreatorsToTaskReferences(s, []*TaskReference{r})
-	}
-
-	doer, err := GetUserOrLinkShareUser(s, a)
-	if err != nil {
-		return err
-	}
-
+	var event events.Event
 	if existed {
+		// Integrations re-push unchanged state; that must not bump updated or fire events.
+		if existing.sameContent(r) {
+			*r = *existing
+			return addCreatorsToTaskReferences(s, []*TaskReference{r})
+		}
+
+		doer, err := GetUserOrLinkShareUser(s, a)
+		if err != nil {
+			return err
+		}
 		r.ID = existing.ID
 		r.CreatedByID = existing.CreatedByID
 		r.Created = existing.Created
@@ -306,22 +306,26 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 			Cols("title", "provider", "kind", "mime_type", "status_label", "status_tone").
 			NoAutoCondition().
 			Update(r)
+		if err != nil {
+			return err
+		}
+		event = &TaskReferenceUpdatedEvent{Task: &task, Reference: r, Doer: doer}
 	} else {
+		doer, err := GetUserOrLinkShareUser(s, a)
+		if err != nil {
+			return err
+		}
 		r.CreatedByID = doer.ID
-		_, err = s.Insert(r)
+		if _, err = s.Insert(r); err != nil {
+			return err
+		}
+		event = &TaskReferenceCreatedEvent{Task: &task, Reference: r, Doer: doer}
 	}
-	if err != nil {
-		return err
-	}
+
 	if err := addCreatorsToTaskReferences(s, []*TaskReference{r}); err != nil {
 		return err
 	}
-
-	if existed {
-		events.DispatchOnCommit(s, &TaskReferenceUpdatedEvent{Task: &task, Reference: r, Doer: doer})
-	} else {
-		events.DispatchOnCommit(s, &TaskReferenceCreatedEvent{Task: &task, Reference: r, Doer: doer})
-	}
+	events.DispatchOnCommit(s, event)
 	return nil
 }
 
