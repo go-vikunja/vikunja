@@ -139,3 +139,13 @@ func describe(oapi *huma.OpenAPI, op *huma.Operation, spec *toolSpec) string {
 func (m *Module) authorized(t *tool, token *models.APIToken) bool {
 	return m.authorize(token, t.echoPath, t.op.Method)
 }
+
+func (m *Module) authorizedNames(token *models.APIToken) []string {
+	var names []string
+	for _, t := range m.tools().order {
+		if m.authorized(t, token) {
+			names = append(names, t.name)
+		}
+	}
+	return names
+}

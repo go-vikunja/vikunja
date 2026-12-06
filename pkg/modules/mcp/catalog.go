@@ -176,6 +176,9 @@ func findActionHandler(catalog []*tool) mcp.ToolHandler {
 func (m *Module) doActionHandler(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	var args doActionArgs
 	if err := decodeToolArgs(doActionSpec, req.Params.Arguments, &args); err != nil {
+		if hint := doActionHint(req.Params.Arguments); hint != "" {
+			err = fmt.Errorf("%w; %s", err, hint)
+		}
 		//nolint:nilerr // Domain errors use MCP tool results.
 		return invalidArgsResult(toolDoAction, err), nil
 	}
