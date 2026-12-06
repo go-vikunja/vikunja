@@ -329,3 +329,81 @@ func TestTaskReference_ReadOne(t *testing.T) {
 		assert.True(t, IsErrTaskReferenceDoesNotExist(err))
 	})
 }
+
+func TestTaskReference_Delete(t *testing.T) {
+	t.Run("normal", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		require.NoError(t, (&TaskReference{ID: 1, TaskID: 1}).Delete(s, &user.User{ID: 1}))
+		require.NoError(t, s.Commit())
+		db.AssertMissing(t, "task_references", map[string]interface{}{"id": 1})
+	})
+	t.Run("reference of another task", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		err := (&TaskReference{ID: 3, TaskID: 1}).Delete(s, &user.User{ID: 1})
+		require.Error(t, err)
+		assert.True(t, IsErrTaskReferenceDoesNotExist(err))
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "task_references", map[string]interface{}{"id": 3}, false)
+	})
+	t.Run("nonexisting", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		err := (&TaskReference{ID: 9999, TaskID: 1}).Delete(s, &user.User{ID: 1})
+		require.Error(t, err)
+		assert.True(t, IsErrTaskReferenceDoesNotExist(err))
+	})
+}
+
+func TestTaskReference_Permissions(t *testing.T) {
+	readShare := &LinkSharing{ID: 1, ProjectID: 1, Permission: PermissionRead}
+	writeShare := &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}
+
+	for _, tc := range []struct {
+		name      string
+		auth      web.Auth
+		taskID    int64
+		canRead   bool
+		canUpdate bool
+		canDelete bool
+	}{
+		{name: "owner", auth: &user.User{ID: 1}, taskID: 1, canRead: true, canUpdate: true, canDelete: true},
+		{name: "unrelated user", auth: &user.User{ID: 1}, taskID: 14},
+		{name: "read-only team access", auth: &user.User{ID: 1}, taskID: 15, canRead: true},
+		{name: "writable team access", auth: &user.User{ID: 1}, taskID: 16, canRead: true, canUpdate: true, canDelete: true},
+		{name: "read-only link share", auth: readShare, taskID: 1, canRead: true},
+		{name: "writable link share", auth: writeShare, taskID: 1, canRead: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			ref := &TaskReference{TaskID: tc.taskID}
+			canRead, _, err := ref.CanRead(s, tc.auth)
+			require.NoError(t, err)
+			canUpdate, err := ref.CanUpdate(s, tc.auth)
+			require.NoError(t, err)
+			canDelete, err := ref.CanDelete(s, tc.auth)
+			require.NoError(t, err)
+			assert.Equal(t, tc.canRead, canRead, "read")
+			assert.Equal(t, tc.canUpdate, canUpdate, "update")
+			assert.Equal(t, tc.canDelete, canDelete, "delete")
+		})
+	}
+
+	t.Run("read-only link share cannot upsert", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		ref := &TaskReference{TaskID: 1, URL: "https://example.com/share", Title: "From a share"}
+		err := upsertTaskReference(t, ref, readShare)
+		require.Error(t, err)
+		assert.True(t, IsErrGenericForbidden(err))
+	})
+}
