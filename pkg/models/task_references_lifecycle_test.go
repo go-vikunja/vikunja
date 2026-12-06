@@ -81,6 +81,7 @@ func TestTaskReference_Events(t *testing.T) {
 		assert.Equal(t, int64(1), ev.Reference.ID)
 		require.NotNil(t, ev.Reference.Status)
 		assert.Equal(t, "merged", ev.Reference.Status.Label)
+		assert.NotEqual(t, 2024, ev.Reference.Updated.Year())
 		assert.Empty(t, events.GetDispatchedEvents((&TaskReferenceCreatedEvent{}).Name()))
 	})
 

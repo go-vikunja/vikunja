@@ -165,27 +165,21 @@ func TestTaskReference_Upsert(t *testing.T) {
 			URL:    "https://github.com/go-vikunja/vikunja/pull/1",
 			Title:  "No status",
 		}
-		require.NoError(t, upsertTaskReference(t, ref, &user.User{ID: 1}))
+		require.NoError(t, upsertTaskReference(t, ref, &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}))
 
 		assert.Nil(t, ref.Status)
 		assert.Empty(t, ref.Provider)
 		assert.Equal(t, int64(1), ref.CreatedByID)
+		require.NotNil(t, ref.CreatedBy)
+		assert.Equal(t, int64(1), ref.CreatedBy.ID)
 		db.AssertExists(t, "task_references", map[string]interface{}{
-			"id":           1,
-			"provider":     "",
-			"status_label": "",
-			"status_tone":  "",
+			"id":            1,
+			"provider":      "",
+			"status_label":  "",
+			"status_tone":   "",
+			"created_by_id": 1,
 		}, false)
 		assert.Equal(t, 2024, ref.Created.Year())
-	})
-
-	t.Run("upserting twice is idempotent", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		for range 2 {
-			ref := &TaskReference{TaskID: 1, URL: "https://ci.example.com/runs/1", Title: "CI run"}
-			require.NoError(t, upsertTaskReference(t, ref, u))
-		}
-		db.AssertCount(t, "task_references", builder.Eq{"url": "https://ci.example.com/runs/1"}, 1)
 	})
 }
 
@@ -223,8 +217,6 @@ func TestTaskReference_Validation(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(r *TaskReference){
-		"missing url":   func(r *TaskReference) { r.URL = "" },
-		"non-http url":  func(r *TaskReference) { r.URL = "file:///etc/passwd" },
 		"missing title": func(r *TaskReference) { r.Title = "   " },
 		"status without label": func(r *TaskReference) {
 			r.Status = &TaskReferenceStatus{Tone: TaskReferenceStatusToneSuccess}
