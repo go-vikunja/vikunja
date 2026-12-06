@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
@@ -285,6 +286,44 @@ func (r *TaskReference) ReadAll(s *xorm.Session, a web.Auth, _ string, page int,
 	return refs, len(refs), total, err
 }
 
+func getTaskReferencesByTaskIDs(s *xorm.Session, taskIDs []int64) ([]*TaskReference, error) {
+	refs := []*TaskReference{}
+	if len(taskIDs) == 0 {
+		return refs, nil
+	}
+	err := s.In("task_id", taskIDs).OrderBy("created asc, id asc").Find(&refs)
+	if err != nil {
+		return nil, err
+	}
+	return refs, addCreatorsToTaskReferences(s, refs)
+}
+
+// copyTaskReferences copies the references of the keys of newTaskIDs onto
+// their values. Copies keep their creator; no events are dispatched.
+func copyTaskReferences(s *xorm.Session, newTaskIDs map[int64]int64) error {
+	if len(newTaskIDs) == 0 {
+		return nil
+	}
+	oldTaskIDs := make([]int64, 0, len(newTaskIDs))
+	for oldID := range newTaskIDs {
+		oldTaskIDs = append(oldTaskIDs, oldID)
+	}
+
+	refs := []*TaskReference{}
+	if err := s.In("task_id", oldTaskIDs).OrderBy("id asc").Find(&refs); err != nil {
+		return err
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	for _, r := range refs {
+		r.ID = 0
+		r.TaskID = newTaskIDs[r.TaskID]
+	}
+	_, err := s.Insert(&refs)
+	return err
+}
+
 // Update upserts the reference, keyed on the task and the normalized URL.
 // Fields left out of the body are cleared; created_by and created survive.
 func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
@@ -292,8 +331,20 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 		return err
 	}
 
-	if _, err := lockTaskForWrite(s, a, r.TaskID); err != nil {
+	task, err := lockTaskForWrite(s, a, r.TaskID)
+	if err != nil {
 		return err
+	}
+
+	existing := &TaskReference{}
+	existed, err := s.Where("task_id = ? AND url = ?", r.TaskID, r.URL).NoAutoCondition().Get(existing)
+	if err != nil {
+		return err
+	}
+	// Integrations re-push unchanged state; that must not bump updated or fire events.
+	if existed && existing.sameContent(r) {
+		*r = *existing
+		return addCreatorsToTaskReferences(s, []*TaskReference{r})
 	}
 
 	doer, err := GetUserOrLinkShareUser(s, a)
@@ -309,7 +360,25 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 	if _, err := s.Where("task_id = ? AND url = ?", r.TaskID, r.URL).NoAutoCondition().Get(r); err != nil {
 		return err
 	}
-	return addCreatorsToTaskReferences(s, []*TaskReference{r})
+	if err := addCreatorsToTaskReferences(s, []*TaskReference{r}); err != nil {
+		return err
+	}
+
+	if existed {
+		events.DispatchOnCommit(s, &TaskReferenceUpdatedEvent{Task: &task, Reference: r, Doer: doer})
+	} else {
+		events.DispatchOnCommit(s, &TaskReferenceCreatedEvent{Task: &task, Reference: r, Doer: doer})
+	}
+	return nil
+}
+
+func (r *TaskReference) sameContent(other *TaskReference) bool {
+	return r.Title == other.Title &&
+		r.Provider == other.Provider &&
+		r.Kind == other.Kind &&
+		r.MimeType == other.MimeType &&
+		r.StatusLabel == other.StatusLabel &&
+		r.StatusTone == other.StatusTone
 }
 
 // upsertTaskReferenceRow is one atomic statement so concurrent upserts of the
@@ -356,10 +425,19 @@ func (r *TaskReference) Delete(s *xorm.Session, a web.Auth) error {
 	if err := getTaskReference(s, r); err != nil {
 		return err
 	}
-	if _, err := lockTaskForWrite(s, a, r.TaskID); err != nil {
+	task, err := lockTaskForWrite(s, a, r.TaskID)
+	if err != nil {
 		return err
 	}
 
-	_, err := s.Where("id = ? AND task_id = ?", r.ID, r.TaskID).NoAutoCondition().Delete(&TaskReference{})
-	return err
+	_, err = s.Where("id = ? AND task_id = ?", r.ID, r.TaskID).NoAutoCondition().Delete(&TaskReference{})
+	if err != nil {
+		return err
+	}
+	if err := addCreatorsToTaskReferences(s, []*TaskReference{r}); err != nil {
+		return err
+	}
+
+	events.DispatchOnCommit(s, &TaskReferenceDeletedEvent{Task: &task, Reference: r, Doer: doerFromAuth(s, a)})
+	return nil
 }

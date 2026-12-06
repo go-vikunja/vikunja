@@ -2399,6 +2399,11 @@ func hardDeleteTask(s *xorm.Session, t *Task) (err error) {
 		return
 	}
 
+	_, err = s.Where("task_id = ?", t.ID).Delete(&TaskReference{})
+	if err != nil {
+		return
+	}
+
 	// Delete all task unread statuses
 	_, err = s.Where("task_id = ?", t.ID).Delete(&TaskUnreadStatus{})
 	if err != nil {
