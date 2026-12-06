@@ -20,27 +20,16 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
-	"xorm.io/xorm/dialects"
-	"xorm.io/xorm/schemas"
 )
 
-// TaskReferenceURLMaxBytes keeps (task_id, url) within MySQL's index key limit.
-const TaskReferenceURLMaxBytes = 750
-
-const (
-	taskReferenceProviderMaxLength    = 100
-	taskReferenceKindMaxLength        = 100
-	taskReferenceStatusLabelMaxLength = 250
-	taskReferenceMimeTypeMaxLength    = 250
-)
+// taskReferenceURLMaxBytes keeps (task_id, url) within MySQL's index key limit.
+const taskReferenceURLMaxBytes = 750
 
 // TaskReferenceStatusTone only picks the badge color; Vikunja attaches no logic to it.
 type TaskReferenceStatusTone string
@@ -53,32 +42,19 @@ const (
 	TaskReferenceStatusToneDanger  TaskReferenceStatusTone = "danger"
 )
 
-func (t TaskReferenceStatusTone) valid() bool {
-	switch t {
-	case TaskReferenceStatusToneNeutral,
-		TaskReferenceStatusToneInfo,
-		TaskReferenceStatusToneSuccess,
-		TaskReferenceStatusToneWarning,
-		TaskReferenceStatusToneDanger:
-		return true
-	}
-	return false
-}
-
 // TaskReferenceStatus is nested so a tone without a label cannot be expressed.
 type TaskReferenceStatus struct {
 	Label string                  `json:"label" required:"true" minLength:"1" maxLength:"250" doc:"The external state as the pushing tool names it, e.g. \"merged\" or \"failing\". Shown verbatim as a badge."`
 	Tone  TaskReferenceStatusTone `json:"tone,omitempty" enum:"neutral,info,success,warning,danger" default:"neutral" doc:"Picks the badge color. Presentation only: Vikunja attaches no logic to it. Defaults to neutral."`
 }
 
-// TaskReference points from a task to something that lives in another system,
-// such as a pull request or a file. Vikunja never fetches the URL.
+// TaskReference links a task to an item in another system. Vikunja never fetches the URL.
 type TaskReference struct {
 	ID     int64 `xorm:"bigint autoincr not null unique pk" json:"id" param:"reference" readOnly:"true" doc:"The unique, numeric id of this reference."`
-	TaskID int64 `xorm:"bigint not null index unique(task_url)" json:"task_id" param:"task" readOnly:"true" doc:"The task this reference belongs to. Taken from the URL path."`
+	TaskID int64 `xorm:"bigint not null unique(task_url)" json:"task_id" param:"task" readOnly:"true" doc:"The task this reference belongs to. Taken from the URL path."`
 
 	URL      string `xorm:"varchar(750) not null collate utf8mb4_bin unique(task_url) 'url'" json:"url" required:"true" minLength:"1" doc:"The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization."`
-	Title    string `xorm:"text not null" json:"title" required:"true" minLength:"1" doc:"The display title of the external item."`
+	Title    string `xorm:"text not null" json:"title" valid:"dbtext" required:"true" minLength:"1" doc:"The display title of the external item."`
 	Provider string `xorm:"varchar(100) null" json:"provider" maxLength:"100" doc:"The system the item lives in, e.g. github or google_drive. Free text, lowercased on write. Picks the icon in the web UI from a built-in set, with a generic fallback."`
 	Kind     string `xorm:"varchar(100) null" json:"kind" maxLength:"100" doc:"What the item is within its provider, e.g. pull_request or file. Free text."`
 	MimeType string `xorm:"varchar(250) null" json:"mime_type" maxLength:"250" doc:"The mime type of a file-like item, used to pick a file-type icon."`
@@ -102,9 +78,8 @@ func (*TaskReference) TableName() string {
 	return "task_references"
 }
 
-// NormalizeTaskReferenceURL trims the URL, lowercases scheme and host and drops
-// the default port. Path, query and fragment are kept byte for byte.
-func NormalizeTaskReferenceURL(raw string) (string, error) {
+// Path, query and fragment are kept byte for byte: they may be case-sensitive.
+func normalizeTaskReferenceURL(raw string) (string, error) {
 	invalid := InvalidFieldErrorWithMessage([]string{"url: must be an absolute http or https URL"}, "Invalid reference url")
 
 	raw = strings.TrimSpace(raw)
@@ -125,7 +100,7 @@ func NormalizeTaskReferenceURL(raw string) (string, error) {
 	authority, tail := rest[:authorityEnd], rest[authorityEnd:]
 
 	parsed, err := url.Parse(scheme + "://" + authority)
-	if err != nil || parsed.Hostname() == "" {
+	if err != nil || parsed.User != nil || parsed.Hostname() == "" {
 		return "", invalid
 	}
 
@@ -141,24 +116,18 @@ func NormalizeTaskReferenceURL(raw string) (string, error) {
 		host += ":" + port
 	}
 
-	userinfo := ""
-	if at := strings.LastIndex(authority, "@"); at >= 0 {
-		userinfo = authority[:at+1]
-	}
-
-	normalized := scheme + "://" + userinfo + host + tail
+	normalized := scheme + "://" + host + tail
 	if _, err := url.Parse(normalized); err != nil {
 		return "", invalid
 	}
-	if len(normalized) > TaskReferenceURLMaxBytes {
+	if len(normalized) > taskReferenceURLMaxBytes {
 		return "", InvalidFieldErrorWithMessage([]string{"url: must be at most 750 bytes after normalization"}, "Reference url is too long")
 	}
 	return normalized, nil
 }
 
-// normalize validates the reference and brings it into its stored shape.
 func (r *TaskReference) normalize() error {
-	normalizedURL, err := NormalizeTaskReferenceURL(r.URL)
+	normalizedURL, err := normalizeTaskReferenceURL(r.URL)
 	if err != nil {
 		return err
 	}
@@ -173,15 +142,6 @@ func (r *TaskReference) normalize() error {
 	if r.Title == "" {
 		invalid = append(invalid, "title: is required")
 	}
-	if utf8.RuneCountInString(r.Provider) > taskReferenceProviderMaxLength {
-		invalid = append(invalid, "provider: must be at most 100 characters")
-	}
-	if utf8.RuneCountInString(r.Kind) > taskReferenceKindMaxLength {
-		invalid = append(invalid, "kind: must be at most 100 characters")
-	}
-	if utf8.RuneCountInString(r.MimeType) > taskReferenceMimeTypeMaxLength {
-		invalid = append(invalid, "mime_type: must be at most 250 characters")
-	}
 
 	r.StatusLabel = ""
 	r.StatusTone = ""
@@ -190,14 +150,8 @@ func (r *TaskReference) normalize() error {
 		if r.Status.Tone == "" {
 			r.Status.Tone = TaskReferenceStatusToneNeutral
 		}
-		switch {
-		case r.Status.Label == "":
+		if r.Status.Label == "" {
 			invalid = append(invalid, "status.label: is required")
-		case utf8.RuneCountInString(r.Status.Label) > taskReferenceStatusLabelMaxLength:
-			invalid = append(invalid, "status.label: must be at most 250 characters")
-		}
-		if !r.Status.Tone.valid() {
-			invalid = append(invalid, "status.tone: must be one of neutral, info, success, warning, danger")
 		}
 		r.StatusLabel = r.Status.Label
 		r.StatusTone = string(r.Status.Tone)
@@ -214,11 +168,7 @@ func (r *TaskReference) loadStatus() {
 	if r.StatusLabel == "" {
 		return
 	}
-	tone := TaskReferenceStatusTone(r.StatusTone)
-	if !tone.valid() {
-		tone = TaskReferenceStatusToneNeutral
-	}
-	r.Status = &TaskReferenceStatus{Label: r.StatusLabel, Tone: tone}
+	r.Status = &TaskReferenceStatus{Label: r.StatusLabel, Tone: TaskReferenceStatusTone(r.StatusTone)}
 }
 
 func addCreatorsToTaskReferences(s *xorm.Session, refs []*TaskReference) error {
@@ -251,7 +201,6 @@ func getTaskReference(s *xorm.Session, r *TaskReference) error {
 	return nil
 }
 
-// ReadOne returns one reference of a task.
 func (r *TaskReference) ReadOne(s *xorm.Session, _ web.Auth) error {
 	if err := getTaskReference(s, r); err != nil {
 		return err
@@ -259,7 +208,6 @@ func (r *TaskReference) ReadOne(s *xorm.Session, _ web.Auth) error {
 	return addCreatorsToTaskReferences(s, []*TaskReference{r})
 }
 
-// ReadAll returns the references of a task, oldest first.
 func (r *TaskReference) ReadAll(s *xorm.Session, a web.Auth, _ string, page int, perPage int) (result interface{}, resultCount int, numberOfTotalItems int64, err error) {
 	can, _, err := r.CanRead(s, a)
 	if err != nil {
@@ -298,8 +246,7 @@ func getTaskReferencesByTaskIDs(s *xorm.Session, taskIDs []int64) ([]*TaskRefere
 	return refs, addCreatorsToTaskReferences(s, refs)
 }
 
-// copyTaskReferences copies the references of the keys of newTaskIDs onto
-// their values. Copies keep their creator; no events are dispatched.
+// Copies keep their creator; no events are dispatched.
 func copyTaskReferences(s *xorm.Session, newTaskIDs map[int64]int64) error {
 	if len(newTaskIDs) == 0 {
 		return nil
@@ -324,8 +271,7 @@ func copyTaskReferences(s *xorm.Session, newTaskIDs map[int64]int64) error {
 	return err
 }
 
-// Update upserts the reference, keyed on the task and the normalized URL.
-// Fields left out of the body are cleared; created_by and created survive.
+// Update upserts by (task, normalized URL); omitted fields are cleared.
 func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 	if err := r.normalize(); err != nil {
 		return err
@@ -352,12 +298,19 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 		return err
 	}
 
-	if err := upsertTaskReferenceRow(s, r, doer.ID, time.Now()); err != nil {
-		return err
+	if existed {
+		r.ID = existing.ID
+		r.CreatedByID = existing.CreatedByID
+		r.Created = existing.Created
+		_, err = s.ID(r.ID).
+			Cols("title", "provider", "kind", "mime_type", "status_label", "status_tone").
+			NoAutoCondition().
+			Update(r)
+	} else {
+		r.CreatedByID = doer.ID
+		_, err = s.Insert(r)
 	}
-
-	r.ID = 0
-	if _, err := s.Where("task_id = ? AND url = ?", r.TaskID, r.URL).NoAutoCondition().Get(r); err != nil {
+	if err != nil {
 		return err
 	}
 	if err := addCreatorsToTaskReferences(s, []*TaskReference{r}); err != nil {
@@ -381,52 +334,12 @@ func (r *TaskReference) sameContent(other *TaskReference) bool {
 		r.StatusTone == other.StatusTone
 }
 
-// upsertTaskReferenceRow is one atomic statement so concurrent upserts of the
-// same URL collapse onto the unique (task_id, url) row instead of failing on it.
-func upsertTaskReferenceRow(s *xorm.Session, r *TaskReference, doerID int64, now time.Time) error {
-	onConflict := `ON CONFLICT (task_id, url) DO UPDATE SET
-		title = excluded.title, provider = excluded.provider, kind = excluded.kind,
-		status_label = excluded.status_label, status_tone = excluded.status_tone,
-		mime_type = excluded.mime_type, updated = excluded.updated`
-	if db.Type() == schemas.MYSQL {
-		onConflict = `ON DUPLICATE KEY UPDATE
-		title = VALUES(title), provider = VALUES(provider), kind = VALUES(kind),
-		status_label = VALUES(status_label), status_tone = VALUES(status_tone),
-		mime_type = VALUES(mime_type), updated = VALUES(updated)`
-	}
-
-	// Raw SQL bypasses xorm's bean-based table-name handling, so qualify the
-	// table ourselves to honor a configured postgres schema (database.schema).
-	e := s.Engine()
-	table := e.TableName(r, true)
-	info, err := e.TableInfo(r)
-	if err != nil {
-		return err
-	}
-	// Formatted like xorm's own inserts so raw and ORM-written times agree.
-	created, err := dialects.FormatColumnTime(e.Dialect(), e.DatabaseTZ, info.GetColumn("created"), now)
-	if err != nil {
-		return err
-	}
-	updated, err := dialects.FormatColumnTime(e.Dialect(), e.DatabaseTZ, info.GetColumn("updated"), now)
-	if err != nil {
-		return err
-	}
-	_, err = s.Exec(
-		"INSERT INTO "+table+" (task_id, url, title, provider, kind, status_label, status_tone, mime_type, created_by_id, created, updated) "+
-			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "+onConflict,
-		r.TaskID, r.URL, r.Title, r.Provider, r.Kind, r.StatusLabel, r.StatusTone, r.MimeType, doerID, created, updated,
-	)
-	return err
-}
-
-// Delete removes a reference from its task.
 func (r *TaskReference) Delete(s *xorm.Session, a web.Auth) error {
-	if err := getTaskReference(s, r); err != nil {
-		return err
-	}
 	task, err := lockTaskForWrite(s, a, r.TaskID)
 	if err != nil {
+		return err
+	}
+	if err := getTaskReference(s, r); err != nil {
 		return err
 	}
 
