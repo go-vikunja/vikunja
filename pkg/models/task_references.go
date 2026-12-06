@@ -74,7 +74,7 @@ type TaskReference struct {
 	TaskID int64 `xorm:"bigint not null index unique(task_url)" json:"task_id" param:"task" readOnly:"true" doc:"The task this reference belongs to. Taken from the URL path."`
 
 	URL      string `xorm:"varchar(750) not null collate utf8mb4_bin unique(task_url) 'url'" json:"url" required:"true" minLength:"1" doc:"The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization."`
-	Title    string `xorm:"text not null" json:"title" required:"true" minLength:"1" doc:"The display title of the external item."`
+	Title    string `xorm:"text not null" json:"title" valid:"dbtext" required:"true" minLength:"1" doc:"The display title of the external item."`
 	Provider string `xorm:"varchar(100) null" json:"provider" maxLength:"100" doc:"The system the item lives in, e.g. github or google_drive. Free text, lowercased on write. Picks the icon in the web UI from a built-in set, with a generic fallback."`
 	Kind     string `xorm:"varchar(100) null" json:"kind" maxLength:"100" doc:"What the item is within its provider, e.g. pull_request or file. Free text."`
 	MimeType string `xorm:"varchar(250) null" json:"mime_type" maxLength:"250" doc:"The mime type of a file-like item, used to pick a file-type icon."`
