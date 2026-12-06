@@ -525,6 +525,7 @@ import {unrefElement, useDebounceFn, useElementSize, useIntersectionObserver, us
 import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
+import {useTaskReferences} from '@/composables/useTaskReferences'
 import {getHexColor} from '@/helpers/task'
 import {createTaskDraft, mergeTask, parseRepeatAfter} from '@/helpers/task'
 
@@ -540,7 +541,6 @@ import BaseButton from '@/components/base/BaseButton.vue'
 
 // partials
 import Attachments from '@/components/tasks/partials/Attachments.vue'
-import {useTaskReferences} from '@/composables/useTaskReferences'
 import TaskTimeTracking from '@/components/time-tracking/TaskTimeTracking.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
 import ColorPicker from '@/components/input/ColorPicker.vue'
