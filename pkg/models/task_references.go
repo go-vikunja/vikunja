@@ -22,13 +22,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
-	"xorm.io/xorm/dialects"
-	"xorm.io/xorm/schemas"
 )
 
 // TaskReferenceURLMaxBytes keeps (task_id, url) within MySQL's index key limit.
@@ -301,54 +298,28 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 		return err
 	}
 
-	if err := upsertTaskReferenceRow(s, r, doer.ID, time.Now()); err != nil {
+	existing := &TaskReference{}
+	exists, err := s.Where("task_id = ? AND url = ?", r.TaskID, r.URL).NoAutoCondition().Get(existing)
+	if err != nil {
 		return err
 	}
 
-	r.ID = 0
-	if _, err := s.Where("task_id = ? AND url = ?", r.TaskID, r.URL).NoAutoCondition().Get(r); err != nil {
+	if exists {
+		r.ID = existing.ID
+		r.CreatedByID = existing.CreatedByID
+		r.Created = existing.Created
+		_, err = s.ID(r.ID).
+			Cols("title", "provider", "kind", "mime_type", "status_label", "status_tone").
+			NoAutoCondition().
+			Update(r)
+	} else {
+		r.CreatedByID = doer.ID
+		_, err = s.Insert(r)
+	}
+	if err != nil {
 		return err
 	}
 	return addCreatorsToTaskReferences(s, []*TaskReference{r})
-}
-
-// upsertTaskReferenceRow is one atomic statement so concurrent upserts of the
-// same URL collapse onto the unique (task_id, url) row instead of failing on it.
-func upsertTaskReferenceRow(s *xorm.Session, r *TaskReference, doerID int64, now time.Time) error {
-	onConflict := `ON CONFLICT (task_id, url) DO UPDATE SET
-		title = excluded.title, provider = excluded.provider, kind = excluded.kind,
-		status_label = excluded.status_label, status_tone = excluded.status_tone,
-		mime_type = excluded.mime_type, updated = excluded.updated`
-	if db.Type() == schemas.MYSQL {
-		onConflict = `ON DUPLICATE KEY UPDATE
-		title = VALUES(title), provider = VALUES(provider), kind = VALUES(kind),
-		status_label = VALUES(status_label), status_tone = VALUES(status_tone),
-		mime_type = VALUES(mime_type), updated = VALUES(updated)`
-	}
-
-	// Raw SQL bypasses xorm's bean-based table-name handling, so qualify the
-	// table ourselves to honor a configured postgres schema (database.schema).
-	e := s.Engine()
-	table := e.TableName(r, true)
-	info, err := e.TableInfo(r)
-	if err != nil {
-		return err
-	}
-	// Formatted like xorm's own inserts so raw and ORM-written times agree.
-	created, err := dialects.FormatColumnTime(e.Dialect(), e.DatabaseTZ, info.GetColumn("created"), now)
-	if err != nil {
-		return err
-	}
-	updated, err := dialects.FormatColumnTime(e.Dialect(), e.DatabaseTZ, info.GetColumn("updated"), now)
-	if err != nil {
-		return err
-	}
-	_, err = s.Exec(
-		"INSERT INTO "+table+" (task_id, url, title, provider, kind, status_label, status_tone, mime_type, created_by_id, created, updated) "+
-			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "+onConflict,
-		r.TaskID, r.URL, r.Title, r.Provider, r.Kind, r.StatusLabel, r.StatusTone, r.MimeType, doerID, created, updated,
-	)
-	return err
 }
 
 // Delete removes a reference from its task.

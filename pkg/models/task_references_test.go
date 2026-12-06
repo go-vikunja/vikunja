@@ -19,7 +19,6 @@ package models
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
@@ -191,24 +190,6 @@ func TestTaskReference_Upsert(t *testing.T) {
 			require.NoError(t, upsertTaskReference(t, ref, u))
 		}
 		db.AssertCount(t, "task_references", builder.Eq{"url": "https://ci.example.com/runs/1"}, 1)
-	})
-
-	t.Run("conflicting insert updates instead of failing", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		ref := &TaskReference{TaskID: 1, URL: "https://github.com/go-vikunja/vikunja/pull/1", Title: "Raced", StatusLabel: "closed", StatusTone: "danger"}
-		require.NoError(t, upsertTaskReferenceRow(s, ref, 2, time.Now()))
-		require.NoError(t, s.Commit())
-
-		db.AssertCount(t, "task_references", builder.Eq{"task_id": 1}, 2)
-		db.AssertExists(t, "task_references", map[string]interface{}{
-			"id":            1,
-			"title":         "Raced",
-			"status_label":  "closed",
-			"created_by_id": 1,
-		}, false)
 	})
 
 	t.Run("nonexisting task", func(t *testing.T) {
