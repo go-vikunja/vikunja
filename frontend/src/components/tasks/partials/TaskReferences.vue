@@ -109,45 +109,24 @@ const webReferences = computed(() => references.value.filter(reference => isWebU
 	}
 
 	&.is-info {
-		background-color: var(--info-light);
-		color: var(--info-dark);
+		background-color: color-mix(in srgb, var(--info) 15%, var(--site-background));
+		color: var(--info-text);
 	}
 
+	// --success-text/--danger-text miss 4.5:1 on the tint; push their lightness away from it in both themes
 	&.is-success {
-		background-color: var(--success-light);
-		color: var(--success-text);
+		background-color: color-mix(in srgb, var(--success) 15%, var(--site-background));
+		color: hsl(var(--success-h), var(--success-s), calc(var(--success-text-l) * 1.5 - 21%));
 	}
 
 	&.is-warning {
-		background-color: var(--warning-light);
-		color: var(--warning-dark);
+		background-color: color-mix(in srgb, var(--warning) 15%, var(--site-background));
+		color: var(--warning-text);
 	}
 
 	&.is-danger {
-		background-color: var(--danger-light);
-		color: var(--danger-dark);
-	}
-}
-
-.dark .task-reference-status {
-	&.is-info {
-		background-color: hsla(var(--info-h), var(--info-s), var(--info-l), .15);
-		color: var(--info);
-	}
-
-	&.is-success {
-		background-color: hsla(var(--success-h), var(--success-s), var(--success-l), .15);
-		color: var(--success);
-	}
-
-	&.is-warning {
-		background-color: hsla(var(--warning-h), var(--warning-s), var(--warning-l), .15);
-		color: var(--warning);
-	}
-
-	&.is-danger {
-		background-color: hsla(var(--danger-h), var(--danger-s), var(--danger-l), .15);
-		color: var(--danger);
+		background-color: color-mix(in srgb, var(--danger) 15%, var(--site-background));
+		color: hsl(var(--danger-h), var(--danger-s), calc(var(--danger-text-l) * 1.5 - 21%));
 	}
 }
 
