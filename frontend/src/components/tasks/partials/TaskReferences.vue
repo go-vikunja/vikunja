@@ -21,8 +21,8 @@
 					fixed-width
 				/>
 				<span
+					v-tooltip="reference.title"
 					class="task-reference-title"
-					:title="reference.title"
 				>{{ reference.title }}</span>
 				<span
 					v-if="reference.status"
