@@ -101,7 +101,7 @@ func NormalizeTaskReferenceURL(raw string) (string, error) {
 	authority, tail := rest[:authorityEnd], rest[authorityEnd:]
 
 	parsed, err := url.Parse(scheme + "://" + authority)
-	if err != nil || parsed.Hostname() == "" {
+	if err != nil || parsed.User != nil || parsed.Hostname() == "" {
 		return "", invalid
 	}
 
@@ -117,12 +117,7 @@ func NormalizeTaskReferenceURL(raw string) (string, error) {
 		host += ":" + port
 	}
 
-	userinfo := ""
-	if at := strings.LastIndex(authority, "@"); at >= 0 {
-		userinfo = authority[:at+1]
-	}
-
-	normalized := scheme + "://" + userinfo + host + tail
+	normalized := scheme + "://" + host + tail
 	if _, err := url.Parse(normalized); err != nil {
 		return "", invalid
 	}

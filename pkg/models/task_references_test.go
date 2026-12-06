@@ -53,7 +53,6 @@ func TestNormalizeTaskReferenceURL(t *testing.T) {
 		{"https://example.com:8443", "https://example.com:8443"},
 		{"https://Example.com?Q=A#Frag", "https://example.com?Q=A#Frag"},
 		{"https://example.com/a%2Fb/C?x=%20y#Top", "https://example.com/a%2Fb/C?x=%20y#Top"},
-		{"https://User:Pw@Example.com/", "https://User:Pw@example.com/"},
 		{"https://[2001:DB8::1]:443/x", "https://[2001:db8::1]/x"},
 	} {
 		got, err := NormalizeTaskReferenceURL(tc.in)
@@ -70,6 +69,8 @@ func TestNormalizeTaskReferenceURL(t *testing.T) {
 		"https://",
 		"https:///path",
 		"https://exa mple.com/",
+		"https://User:Pw@Example.com/",
+		"https://github.com@evil.example/",
 	} {
 		_, err := NormalizeTaskReferenceURL(in)
 		require.Error(t, err, in)
