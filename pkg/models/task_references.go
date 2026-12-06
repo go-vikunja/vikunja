@@ -246,8 +246,7 @@ func getTaskReferencesByTaskIDs(s *xorm.Session, taskIDs []int64) ([]*TaskRefere
 	return refs, addCreatorsToTaskReferences(s, refs)
 }
 
-// copyTaskReferences copies the references of the keys of newTaskIDs onto
-// their values. Copies keep their creator; no events are dispatched.
+// Copies keep their creator; no events are dispatched.
 func copyTaskReferences(s *xorm.Session, newTaskIDs map[int64]int64) error {
 	if len(newTaskIDs) == 0 {
 		return nil
