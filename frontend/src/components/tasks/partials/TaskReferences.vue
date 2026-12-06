@@ -151,7 +151,7 @@ const webReferences = computed(() => references.value.filter(reference => isWebU
 .task-reference-external {
 	flex-shrink: 0;
 	margin-inline-start: auto;
-	color: var(--grey-400);
+	color: var(--grey-500);
 	font-size: .75rem;
 }
 </style>
