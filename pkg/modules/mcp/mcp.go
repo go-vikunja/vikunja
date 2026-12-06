@@ -110,7 +110,8 @@ func (m *Module) newServerForRequest(req *http.Request) *mcp.Server {
 		Name:    "vikunja",
 		Version: version.Version,
 	}, opts)
-	m.addToolsAuthorizedBy(srv, token)
+	catalog := m.addToolsAuthorizedBy(srv, token)
+	srv.AddReceivingMiddleware(catalogCallHint(catalog))
 	if len(visibleSkills) > 0 {
 		installSkills(srv, visibleSkills)
 	}
@@ -125,8 +126,7 @@ func tokenFrom(ec *echo.Context) *models.APIToken {
 	return token
 }
 
-func (m *Module) addToolsAuthorizedBy(srv *mcp.Server, token *models.APIToken) {
-	var catalog []*tool
+func (m *Module) addToolsAuthorizedBy(srv *mcp.Server, token *models.APIToken) (catalog []*tool) {
 	takesFilter := false
 	for _, t := range m.tools().order {
 		if !m.authorized(t, token) {
@@ -147,6 +147,7 @@ func (m *Module) addToolsAuthorizedBy(srv *mcp.Server, token *models.APIToken) {
 	if takesFilter {
 		installDocs(srv)
 	}
+	return catalog
 }
 
 func (m *Module) rawToolHandler(name string) mcp.ToolHandler {
