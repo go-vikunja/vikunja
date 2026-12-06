@@ -32,6 +32,61 @@ func doActionText(t *testing.T, c *mcpClient, args map[string]any) string {
 	return toolResultText(t, res)
 }
 
+func TestMCP_Hints_FlattenedAndWrongKeyPointToArguments(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	for _, args := range []map[string]any{
+		{
+			"action":   "task_labels_create",
+			"task":     1,
+			"label_id": 7,
+		},
+		{
+			"action": "task_labels_create",
+			"params": map[string]any{"task": 1},
+		},
+	} {
+		text := doActionText(t, c, args)
+		assert.Contains(t, text, `put the action's parameters under "arguments"`)
+		assert.Contains(t, text, `{"action": "<name>", "arguments": {...}}`)
+	}
+}
+
+func TestMCP_Hints_StringifiedArguments(t *testing.T) {
+	text := doActionText(t, newMCPClient(t, mcpFullToken), map[string]any{
+		"action":    "task_labels_list",
+		"arguments": `{"task":1}`,
+	})
+	assert.Contains(t, text, `"arguments" must be a JSON object, not a string containing JSON`)
+}
+
+func TestMCP_Hints_UnknownActionSuggestsNormalisedName(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	text := doActionText(t, c, map[string]any{
+		"action":    "Task-Labels-List",
+		"arguments": map[string]any{"task": 1},
+	})
+	assert.Contains(t, text, "tool not found")
+	assert.Contains(t, text, "did you mean task_labels_list?")
+	text = doActionText(t, c, map[string]any{
+		"action":    "frobnicate",
+		"arguments": map[string]any{},
+	})
+	assert.Contains(t, text, "tool not found")
+	assert.Contains(t, text, `call find_action with no arguments to list actions`)
+	assert.NotContains(t, text, "did you mean")
+}
+
+func TestMCP_Hints_DidYouMeanDoesNotLeakUnauthorizedActions(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	text := doActionText(t, c, map[string]any{
+		"action":    "teams-members-add",
+		"arguments": map[string]any{},
+	})
+	assert.NotContains(t, text, "teams_members_add")
+	assert.NotContains(t, text, "did you mean")
+	assert.Contains(t, text, "find_action")
+}
+
 func TestMCP_Hints_EveryAdvertisedAreaWorksAsResource(t *testing.T) {
 	c := newAllScopesMCPClient(t)
 	desc := c.toolDescription("find_action")

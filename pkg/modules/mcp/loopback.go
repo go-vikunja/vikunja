@@ -52,16 +52,16 @@ func IsLoopback(ctx context.Context) bool {
 }
 
 func (m *Module) callTool(ctx context.Context, name string, rawArgs json.RawMessage) (any, error) {
-	t, ok := m.tools().index[name]
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", errToolNotFound, name)
-	}
 	// Read the caller before dispatching: the loopback re-enters the group middleware, which stashes its own echo context.
 	ec := humabridge.EchoContextFrom(ctx)
 	if ec == nil {
 		return nil, errNoCaller
 	}
 	token := tokenFrom(ec)
+	t, ok := m.tools().index[name]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s; %s", errToolNotFound, name, didYouMean(name, m.authorizedNames(token)))
+	}
 	if !m.authorized(t, token) {
 		return nil, fmt.Errorf("%w: %s", errScopeDenied, name)
 	}
