@@ -324,10 +324,10 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 
 // Delete removes a reference from its task.
 func (r *TaskReference) Delete(s *xorm.Session, a web.Auth) error {
-	if err := getTaskReference(s, r); err != nil {
+	if _, err := lockTaskForWrite(s, a, r.TaskID); err != nil {
 		return err
 	}
-	if _, err := lockTaskForWrite(s, a, r.TaskID); err != nil {
+	if err := getTaskReference(s, r); err != nil {
 		return err
 	}
 
