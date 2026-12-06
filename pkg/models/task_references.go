@@ -441,3 +441,10 @@ func (r *TaskReference) Delete(s *xorm.Session, a web.Auth) error {
 	events.DispatchOnCommit(s, &TaskReferenceDeletedEvent{Task: &task, Reference: r, Doer: doerFromAuth(s, a)})
 	return nil
 }
+
+// Create shadows the embedded web.CRUDable method: references are created by
+// upserting through Update. An unshadowed promoted method breaks Huma's
+// $schema wrapper (go#15924).
+func (r *TaskReference) Create(_ *xorm.Session, _ web.Auth) error {
+	return ErrGenericForbidden{}
+}
