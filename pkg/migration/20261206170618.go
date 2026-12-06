@@ -27,7 +27,7 @@ import (
 // Binary collation: URL paths are case-sensitive, MySQL's default collation is not. Ignored elsewhere.
 type taskReferences20261206170618 struct {
 	ID          int64     `xorm:"bigint autoincr not null unique pk"`
-	TaskID      int64     `xorm:"bigint not null index unique(task_url)"`
+	TaskID      int64     `xorm:"bigint not null unique(task_url)"`
 	URL         string    `xorm:"varchar(750) not null collate utf8mb4_bin unique(task_url)"`
 	Title       string    `xorm:"text not null"`
 	Provider    string    `xorm:"varchar(100) null"`

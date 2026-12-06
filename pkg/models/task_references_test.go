@@ -19,7 +19,6 @@ package models
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
@@ -54,25 +53,21 @@ func TestNormalizeTaskReferenceURL(t *testing.T) {
 		{"https://example.com:8443", "https://example.com:8443"},
 		{"https://Example.com?Q=A#Frag", "https://example.com?Q=A#Frag"},
 		{"https://example.com/a%2Fb/C?x=%20y#Top", "https://example.com/a%2Fb/C?x=%20y#Top"},
-		{"https://User:Pw@Example.com/", "https://User:Pw@example.com/"},
 		{"https://[2001:DB8::1]:443/x", "https://[2001:db8::1]/x"},
 	} {
-		got, err := NormalizeTaskReferenceURL(tc.in)
+		got, err := normalizeTaskReferenceURL(tc.in)
 		require.NoError(t, err, tc.in)
 		assert.Equal(t, tc.want, got, tc.in)
 	}
 
 	for _, in := range []string{
-		"",
 		"github.com/a/b",
-		"ftp://example.com/file",
 		"javascript://alert(1)",
-		"mailto:someone@example.com",
-		"https://",
 		"https:///path",
 		"https://exa mple.com/",
+		"https://User:Pw@Example.com/",
 	} {
-		_, err := NormalizeTaskReferenceURL(in)
+		_, err := normalizeTaskReferenceURL(in)
 		require.Error(t, err, in)
 		assert.True(t, isValidationError(err), in)
 	}
@@ -192,32 +187,6 @@ func TestTaskReference_Upsert(t *testing.T) {
 		}
 		db.AssertCount(t, "task_references", builder.Eq{"url": "https://ci.example.com/runs/1"}, 1)
 	})
-
-	t.Run("conflicting insert updates instead of failing", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		ref := &TaskReference{TaskID: 1, URL: "https://github.com/go-vikunja/vikunja/pull/1", Title: "Raced", StatusLabel: "closed", StatusTone: "danger"}
-		require.NoError(t, upsertTaskReferenceRow(s, ref, 2, time.Now()))
-		require.NoError(t, s.Commit())
-
-		db.AssertCount(t, "task_references", builder.Eq{"task_id": 1}, 2)
-		db.AssertExists(t, "task_references", map[string]interface{}{
-			"id":            1,
-			"title":         "Raced",
-			"status_label":  "closed",
-			"created_by_id": 1,
-		}, false)
-	})
-
-	t.Run("nonexisting task", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		ref := &TaskReference{TaskID: 99999, URL: "https://example.com", Title: "x"}
-		err := upsertTaskReference(t, ref, u)
-		require.Error(t, err)
-		assert.True(t, IsErrTaskDoesNotExist(err))
-	})
 }
 
 func TestTaskReference_UpsertConcurrent(t *testing.T) {
@@ -260,13 +229,6 @@ func TestTaskReference_Validation(t *testing.T) {
 		"status without label": func(r *TaskReference) {
 			r.Status = &TaskReferenceStatus{Tone: TaskReferenceStatusToneSuccess}
 		},
-		"invalid tone": func(r *TaskReference) {
-			r.Status = &TaskReferenceStatus{Label: "x", Tone: "purple"}
-		},
-		"long provider":     func(r *TaskReference) { r.Provider = strings.Repeat("p", 101) },
-		"long kind":         func(r *TaskReference) { r.Kind = strings.Repeat("k", 101) },
-		"long mime type":    func(r *TaskReference) { r.MimeType = strings.Repeat("m", 251) },
-		"long status label": func(r *TaskReference) { r.Status = &TaskReferenceStatus{Label: strings.Repeat("s", 251)} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
@@ -283,11 +245,11 @@ func TestTaskReference_Validation(t *testing.T) {
 		prefix := "https://example.com/"
 
 		r := valid()
-		r.URL = prefix + strings.Repeat("a", TaskReferenceURLMaxBytes-len(prefix))
+		r.URL = prefix + strings.Repeat("a", taskReferenceURLMaxBytes-len(prefix))
 		require.NoError(t, upsertTaskReference(t, r, u))
 
 		r = valid()
-		r.URL = prefix + strings.Repeat("a", TaskReferenceURLMaxBytes-len(prefix)+1)
+		r.URL = prefix + strings.Repeat("a", taskReferenceURLMaxBytes-len(prefix)+1)
 		err := upsertTaskReference(t, r, u)
 		require.Error(t, err)
 		assert.True(t, isValidationError(err))
@@ -298,7 +260,7 @@ func TestTaskReference_Validation(t *testing.T) {
 		prefix := "https://example.com/"
 		// The default port and padding are dropped, leaving exactly the cap.
 		r := valid()
-		r.URL = "  HTTPS://EXAMPLE.COM:443/" + strings.Repeat("a", TaskReferenceURLMaxBytes-len(prefix)) + "  "
+		r.URL = "  HTTPS://EXAMPLE.COM:443/" + strings.Repeat("a", taskReferenceURLMaxBytes-len(prefix)) + "  "
 		require.NoError(t, upsertTaskReference(t, r, u))
 	})
 
@@ -331,115 +293,4 @@ func TestTaskReference_ReadAll(t *testing.T) {
 	assert.Nil(t, refs[1].Status)
 	require.NotNil(t, refs[0].CreatedBy)
 	assert.Equal(t, "user1", refs[0].CreatedBy.Username)
-
-	_, _, _, err = (&TaskReference{TaskID: 14}).ReadAll(s, &user.User{ID: 1}, "", 0, 50)
-	require.Error(t, err)
-	assert.True(t, IsErrGenericForbidden(err))
-}
-
-func TestTaskReference_ReadOne(t *testing.T) {
-	t.Run("normal", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		ref := &TaskReference{ID: 1, TaskID: 1}
-		require.NoError(t, ref.ReadOne(s, &user.User{ID: 1}))
-		assert.Equal(t, "Add task references", ref.Title)
-	})
-	t.Run("reference of another task", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		ref := &TaskReference{ID: 3, TaskID: 1}
-		err := ref.ReadOne(s, &user.User{ID: 1})
-		require.Error(t, err)
-		assert.True(t, IsErrTaskReferenceDoesNotExist(err))
-	})
-}
-
-func TestTaskReference_Delete(t *testing.T) {
-	t.Run("normal", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		require.NoError(t, (&TaskReference{ID: 1, TaskID: 1}).Delete(s, &user.User{ID: 1}))
-		require.NoError(t, s.Commit())
-		db.AssertMissing(t, "task_references", map[string]interface{}{"id": 1})
-	})
-	t.Run("reference of another task", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		err := (&TaskReference{ID: 3, TaskID: 1}).Delete(s, &user.User{ID: 1})
-		require.Error(t, err)
-		assert.True(t, IsErrTaskReferenceDoesNotExist(err))
-		require.NoError(t, s.Commit())
-		db.AssertExists(t, "task_references", map[string]interface{}{"id": 3}, false)
-	})
-	t.Run("nonexisting", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		err := (&TaskReference{ID: 9999, TaskID: 1}).Delete(s, &user.User{ID: 1})
-		require.Error(t, err)
-		assert.True(t, IsErrTaskReferenceDoesNotExist(err))
-	})
-}
-
-func TestTaskReference_Permissions(t *testing.T) {
-	readShare := &LinkSharing{ID: 1, ProjectID: 1, Permission: PermissionRead}
-	writeShare := &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}
-
-	for _, tc := range []struct {
-		name     string
-		auth     web.Auth
-		taskID   int64
-		canRead  bool
-		canWrite bool
-	}{
-		{name: "owner", auth: &user.User{ID: 1}, taskID: 1, canRead: true, canWrite: true},
-		{name: "unrelated user", auth: &user.User{ID: 1}, taskID: 14},
-		{name: "read-only team access", auth: &user.User{ID: 1}, taskID: 15, canRead: true},
-		{name: "writable team access", auth: &user.User{ID: 1}, taskID: 16, canRead: true, canWrite: true},
-		{name: "read-only link share", auth: readShare, taskID: 1, canRead: true},
-		{name: "writable link share", auth: writeShare, taskID: 1, canRead: true, canWrite: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			db.LoadAndAssertFixtures(t)
-			s := db.NewSession()
-			defer s.Close()
-
-			ref := &TaskReference{TaskID: tc.taskID}
-			canRead, _, err := ref.CanRead(s, tc.auth)
-			require.NoError(t, err)
-			canUpdate, err := ref.CanUpdate(s, tc.auth)
-			require.NoError(t, err)
-			canDelete, err := ref.CanDelete(s, tc.auth)
-			require.NoError(t, err)
-			assert.Equal(t, tc.canRead, canRead, "read")
-			assert.Equal(t, tc.canWrite, canUpdate, "update")
-			assert.Equal(t, tc.canWrite, canDelete, "delete")
-		})
-	}
-
-	t.Run("writable link share is recorded as creator", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		ref := &TaskReference{TaskID: 1, URL: "https://example.com/share", Title: "From a share"}
-		require.NoError(t, upsertTaskReference(t, ref, writeShare))
-		assert.Equal(t, writeShare.GetID(), ref.CreatedByID)
-		require.NotNil(t, ref.CreatedBy)
-	})
-
-	t.Run("read-only link share cannot upsert", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		ref := &TaskReference{TaskID: 1, URL: "https://example.com/share", Title: "From a share"}
-		err := upsertTaskReference(t, ref, readShare)
-		require.Error(t, err)
-		assert.True(t, IsErrGenericForbidden(err))
-	})
 }

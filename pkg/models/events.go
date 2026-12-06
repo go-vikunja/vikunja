@@ -174,38 +174,33 @@ func (t *TaskAttachmentDeletedEvent) Name() string {
 	return "task.attachment.deleted"
 }
 
-// TaskReferenceCreatedEvent represents an event where a task reference has been created
 type TaskReferenceCreatedEvent struct {
 	Task      *Task          `json:"task"`
 	Reference *TaskReference `json:"reference"`
 	Doer      *user.User     `json:"doer"`
 }
 
-// Name defines the name for TaskReferenceCreatedEvent
 func (t *TaskReferenceCreatedEvent) Name() string {
 	return "task.reference.created"
 }
 
-// TaskReferenceUpdatedEvent represents an event where an upsert changed a task reference
+// TaskReferenceUpdatedEvent fires only when an upsert changes content.
 type TaskReferenceUpdatedEvent struct {
 	Task      *Task          `json:"task"`
 	Reference *TaskReference `json:"reference"`
 	Doer      *user.User     `json:"doer"`
 }
 
-// Name defines the name for TaskReferenceUpdatedEvent
 func (t *TaskReferenceUpdatedEvent) Name() string {
 	return "task.reference.updated"
 }
 
-// TaskReferenceDeletedEvent represents an event where a task reference has been deleted
 type TaskReferenceDeletedEvent struct {
 	Task      *Task          `json:"task"`
 	Reference *TaskReference `json:"reference"`
 	Doer      *user.User     `json:"doer"`
 }
 
-// Name defines the name for TaskReferenceDeletedEvent
 func (t *TaskReferenceDeletedEvent) Name() string {
 	return "task.reference.deleted"
 }
