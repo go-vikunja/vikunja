@@ -111,7 +111,7 @@
 
 					<!-- Attachments -->
 					<div
-						v-show="activeSections.attachments || hasAttachments"
+						v-show="activeSections.attachments || hasAttachments || hasReferences"
 						class="content attachments"
 					>
 						<Attachments
@@ -540,6 +540,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 
 // partials
 import Attachments from '@/components/tasks/partials/Attachments.vue'
+import {useTaskReferences} from '@/composables/useTaskReferences'
 import TaskTimeTracking from '@/components/time-tracking/TaskTimeTracking.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
 import ColorPicker from '@/components/input/ColorPicker.vue'
@@ -677,6 +678,8 @@ const dueDateInput = dateInput('due_date')
 const startDateInput = dateInput('start_date')
 const endDateInput = dateInput('end_date')
 const hasAttachments = computed(() => (task.value.attachments?.length ?? 0) > 0)
+const {references: taskReferences} = useTaskReferences(() => task.value.id)
+const hasReferences = computed(() => taskReferences.value.length > 0)
 const remindersDefaultRelativeTo = computed(() => {
 	if (parseDateOrNull(task.value.due_date)) {
 		return REMINDER_PERIOD_RELATIVE_TO_TYPES.DUEDATE

@@ -15,6 +15,7 @@ const sdk = vi.hoisted(() => ({
 	taskAttachmentsUpload: vi.fn(),
 	taskAttachmentsDownload: vi.fn(),
 	taskAttachmentsDelete: vi.fn(),
+	taskReferencesList: vi.fn(async () => ({data: {items: []}})),
 }))
 
 const {errorMessage} = vi.hoisted(() => ({errorMessage: vi.fn()}))

@@ -163,6 +163,8 @@
 					</div>
 				</div>
 
+				<TaskReferences :task-id="task.id ?? 0" />
+
 				<XButton
 					v-if="editEnabled"
 					:aria-disabled="loading || undefined"
@@ -298,6 +300,7 @@ import {useI18n} from 'vue-i18n'
 import FilePreview from '@/components/tasks/partials/FilePreview.vue'
 import ImageLightbox from '@/components/misc/ImageLightbox.vue'
 import AudioPreview from '@/components/tasks/partials/AudioPreview.vue'
+import TaskReferences from '@/components/tasks/partials/TaskReferences.vue'
 
 type AudioPreviewInstance = InstanceType<typeof AudioPreview>
 
