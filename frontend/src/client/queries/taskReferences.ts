@@ -11,11 +11,11 @@ export type TaskReferenceResponse = Omit<TaskReference, 'id' | 'task_id' | 'prov
 	mime_type: string,
 }
 
-export const taskReferenceKeys = {
+const taskReferenceKeys = {
 	list: (taskId: number) => ['task-references', taskId] as const,
 }
 
-export function normalizeTaskReference(ref: TaskReference): TaskReferenceResponse {
+function normalizeTaskReference(ref: TaskReference): TaskReferenceResponse {
 	return {
 		...ref,
 		id: ref.id ?? 0,

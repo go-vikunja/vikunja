@@ -8,6 +8,5 @@ export function useTaskReferences(taskId: MaybeRefOrGetter<number>) {
 
 	return {
 		references: computed(() => query.data.value ?? []),
-		isPending: query.isPending,
 	}
 }
