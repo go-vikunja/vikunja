@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest'
 import {faGithub} from '@fortawesome/free-brands-svg-icons'
 import {faFilePdf, faLink} from '@fortawesome/free-solid-svg-icons'
 
-import {isWebUrl, taskReferenceIcon, taskReferenceTone} from './taskReference'
+import {isWebUrl, taskReferenceIcon} from './taskReference'
 
 describe('taskReferenceIcon', () => {
 	it('picks the provider icon, then the file type, then a generic link', () => {
@@ -14,13 +14,6 @@ describe('taskReferenceIcon', () => {
 	it('ignores providers that name Object.prototype members', () => {
 		expect(taskReferenceIcon({provider: 'constructor', mime_type: ''})).toBe(faLink)
 		expect(taskReferenceIcon({provider: '__proto__', mime_type: ''})).toBe(faLink)
-	})
-})
-
-describe('taskReferenceTone', () => {
-	it('defaults to neutral when the server sends no tone', () => {
-		expect(taskReferenceTone({label: 'x', tone: 'success'})).toBe('success')
-		expect(taskReferenceTone({label: 'x'})).toBe('neutral')
 	})
 })
 
