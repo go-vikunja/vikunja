@@ -57,7 +57,6 @@ function mimeTypeIcon(mimeType: string): IconDefinition | undefined {
 	return faFile
 }
 
-// Icons only ever come from this built-in set, never from the pushed data.
 export function taskReferenceIcon(ref: {provider: string, mime_type: string}): IconDefinition {
 	return PROVIDER_ICONS.get(ref.provider) ?? mimeTypeIcon(ref.mime_type.toLowerCase()) ?? faLink
 }
