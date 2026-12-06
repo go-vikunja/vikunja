@@ -60,6 +60,7 @@ func GetTables() []interface{} {
 		&TaskRelation{},
 		&TaskAttachment{},
 		&TaskComment{},
+		&TaskReference{},
 		&Bucket{},
 		&UnsplashPhoto{},
 		&SavedFilter{},

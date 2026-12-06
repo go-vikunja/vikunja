@@ -1402,6 +1402,34 @@ func (err ErrTaskCommentDoesNotExist) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrTaskReferenceDoesNotExist represents an error where a task reference does not exist
+type ErrTaskReferenceDoesNotExist struct {
+	ID     int64
+	TaskID int64
+}
+
+// IsErrTaskReferenceDoesNotExist checks if an error is ErrTaskReferenceDoesNotExist.
+func IsErrTaskReferenceDoesNotExist(err error) bool {
+	_, ok := err.(ErrTaskReferenceDoesNotExist)
+	return ok
+}
+
+func (err ErrTaskReferenceDoesNotExist) Error() string {
+	return fmt.Sprintf("Task reference does not exist [ID: %d, TaskID: %d]", err.ID, err.TaskID)
+}
+
+// ErrCodeTaskReferenceDoesNotExist holds the unique world-error code of this error
+const ErrCodeTaskReferenceDoesNotExist = 4043
+
+// HTTPError holds the http error description
+func (err ErrTaskReferenceDoesNotExist) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusNotFound,
+		Code:     ErrCodeTaskReferenceDoesNotExist,
+		Message:  "This task reference does not exist",
+	}
+}
+
 // ErrInvalidTaskField represents an error where the provided task field is invalid
 type ErrInvalidTaskField struct {
 	TaskField string
