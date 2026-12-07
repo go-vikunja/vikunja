@@ -188,6 +188,24 @@ func nullableUniqueColumns(table string, meta []*schemas.Table) map[string]bool 
 	return cols
 }
 
+// JSONColumns returns the json columns of a registered table. Database metadata can't tell,
+// MariaDB and SQLite report them as text.
+func JSONColumns(table string) (cols []string) {
+	for _, bean := range registeredTables {
+		tableInfo, err := x.TableInfo(bean)
+		if err != nil || tableInfo.Name != table {
+			continue
+		}
+		for _, c := range tableInfo.Columns() {
+			if c.SQLType.IsJson() {
+				cols = append(cols, c.Name)
+			}
+		}
+		return cols
+	}
+	return nil
+}
+
 // Restore restores a table with all its entries
 func Restore(table string, contents []map[string]interface{}) (err error) {
 	if err := validateTableName(table); err != nil {
