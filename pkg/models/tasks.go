@@ -2323,6 +2323,16 @@ func updateTaskLastUpdated(s *xorm.Session, task *Task) error {
 	return err
 }
 
+// touchTaskAndProject bumps both so the CalDAV ctag advances on sub-entity changes.
+// It must run in the caller's transaction: an async write after commit makes the
+// next request's read-then-write fail with SQLITE_BUSY_SNAPSHOT on SQLite (#4512).
+func touchTaskAndProject(s *xorm.Session, task *Task) error {
+	if err := updateTaskLastUpdated(s, task); err != nil {
+		return err
+	}
+	return updateProjectLastUpdated(s, &Project{ID: task.ProjectID})
+}
+
 // Delete implements the delete method for a task
 // @Summary Delete a task
 // @Description Deletes a task from a project. This does not mean "mark it done".

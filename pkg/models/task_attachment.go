@@ -114,6 +114,10 @@ func (ta *TaskAttachment) NewAttachment(s *xorm.Session, f io.ReadSeeker, realna
 		return err
 	}
 
+	if err = touchTaskAndProject(s, &task); err != nil {
+		return err
+	}
+
 	events.DispatchOnCommit(s, &TaskAttachmentCreatedEvent{
 		Task:       &task,
 		Attachment: ta,
@@ -614,6 +618,10 @@ func (ta *TaskAttachment) Delete(s *xorm.Session, a web.Auth) error {
 	doer := doerFromAuth(s, a)
 	task, err := GetTaskByIDSimple(s, ta.TaskID)
 	if err != nil {
+		return err
+	}
+
+	if err = touchTaskAndProject(s, &task); err != nil {
 		return err
 	}
 

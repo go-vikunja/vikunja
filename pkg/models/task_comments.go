@@ -98,6 +98,10 @@ func (tc *TaskComment) CreateWithTimestamps(s *xorm.Session, a web.Auth) (err er
 		}
 	}
 
+	if err = touchTaskAndProject(s, &task); err != nil {
+		return err
+	}
+
 	events.DispatchOnCommit(s, &TaskCommentCreatedEvent{
 		Task:    &task,
 		Comment: tc,
@@ -144,6 +148,10 @@ func (tc *TaskComment) Delete(s *xorm.Session, a web.Auth) error {
 	doer := doerFromAuth(s, a)
 	task, err := GetTaskByIDSimple(s, tc.TaskID)
 	if err != nil {
+		return err
+	}
+
+	if err = touchTaskAndProject(s, &task); err != nil {
 		return err
 	}
 
@@ -201,6 +209,10 @@ func (tc *TaskComment) Update(s *xorm.Session, a web.Auth) error {
 	// from the request body and could be omitted (nil) or spoofed.
 	doer, err := GetUserOrLinkShareUser(s, a)
 	if err != nil {
+		return err
+	}
+
+	if err = touchTaskAndProject(s, &task); err != nil {
 		return err
 	}
 
