@@ -27,6 +27,7 @@ func init() {
 		"InitTestFixtures":               reflect.ValueOf(db.InitTestFixtures),
 		"IsMySQLDuplicateEntryError":     reflect.ValueOf(db.IsMySQLDuplicateEntryError),
 		"IsUniqueConstraintError":        reflect.ValueOf(db.IsUniqueConstraintError),
+		"JSONColumns":                    reflect.ValueOf(db.JSONColumns),
 		"LoadAndAssertFixtures":          reflect.ValueOf(db.LoadAndAssertFixtures),
 		"LoadFixtures":                   reflect.ValueOf(db.LoadFixtures),
 		"MultiFieldSearch":               reflect.ValueOf(db.MultiFieldSearch),
