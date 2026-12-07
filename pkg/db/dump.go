@@ -291,7 +291,8 @@ func Restore(table string, contents []map[string]interface{}) (err error) {
 		}
 	}
 
-	if Type() == schemas.POSTGRES {
+	// Tables without a serial id (composite keys, text session ids) have no sequence to reset.
+	if Type() == schemas.POSTGRES && metaForCurrentTable.AutoIncrement == "id" {
 		idSequence := table + "_id_seq"
 		_, err = x.Query(`SELECT setval('"` + idSequence + `"', COALESCE((SELECT MAX(id) FROM "` + table + `"), 1))`)
 		if err != nil {
