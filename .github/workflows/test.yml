@@ -49,6 +49,66 @@ jobs:
         with:
           args: -c .golangci.budget.yml
 
+  api-v2-compat:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Check
+        run: |
+          status=0
+          go tool mage check:api-v2-compat "$BASE_SHA" || status=$?
+          [ "$status" -eq 0 ] && exit 0
+          # Read live, not from the event: a re-run after labelling replays the old payload.
+          if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qxF 'breaking-api-change'; then
+            echo "Breaking v2 changes accepted via the breaking-api-change label."
+            exit 0
+          fi
+          echo "::error::Breaking v2 API change. Fix it, or add the breaking-api-change label and re-run this job."
+          exit "$status"
+
+  api-v1-frozen:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Check
+        run: |
+          status=0
+          go tool mage check:api-v1-frozen "$BASE_SHA" || status=$?
+          [ "$status" -eq 0 ] && exit 0
+          # Read live, not from the event: a re-run after labelling replays the old payload.
+          if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qxF 'api-v1-change'; then
+            echo "v1 change accepted via the api-v1-change label."
+            exit 0
+          fi
+          echo "::error::/api/v1 is frozen. Bug fixes only; add the api-v1-change label and re-run this job if this is one."
+          exit "$status"
+
   veans-lint:
     runs-on: ubuntu-latest
     steps:
