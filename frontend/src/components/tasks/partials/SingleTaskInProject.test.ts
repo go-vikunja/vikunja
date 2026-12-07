@@ -11,7 +11,8 @@ const sdk = vi.hoisted(() => ({
 }))
 
 vi.mock('@/client/generated', () => sdk)
-vi.mock('@/message', () => ({error: vi.fn(), success: vi.fn()}))
+const message = vi.hoisted(() => ({error: vi.fn(), success: vi.fn()}))
+vi.mock('@/message', () => message)
 vi.mock('@/helpers/playPop', () => ({playPopSound: vi.fn()}))
 vi.mock('@/composables/useProjects', () => ({useProjects: () => ({projects: {}})}))
 vi.mock('@/composables/useCurrentProject', () => ({useCurrentProject: () => ({currentProject: {value: null}})}))
@@ -60,6 +61,8 @@ describe('SingleTaskInProject', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		sdk.patchTasksRead.mockReset()
+		message.success.mockReset()
+		vi.useRealTimers()
 	})
 
 	it('shows the row as loading while marking it undone is in flight', async () => {
@@ -70,6 +73,10 @@ describe('SingleTaskInProject', () => {
 		wrapper.getComponent({name: 'FancyCheckbox'}).vm.$emit('update:modelValue', false)
 		await flushPromises()
 
+		expect(sdk.patchTasksRead).toHaveBeenCalledWith({
+			path: {task: 7},
+			body: [{op: 'add', path: '/done', value: false}],
+		})
 		await vi.waitFor(() => expect(wrapper.get('.task').classes()).toContain('is-loading'))
 
 		update.resolve({data: {...theTask, done: false}})
@@ -96,6 +103,55 @@ describe('SingleTaskInProject', () => {
 		await flushPromises()
 
 		expect(wrapper.get('.task').classes()).not.toContain('is-loading')
+	})
+
+	it('restores repeating task dates, reminders, and description on undo without sending title', async () => {
+		vi.useFakeTimers()
+		const repeatingTask = {
+			id: 8,
+			project_id: 1,
+			title: 'Weekly review',
+			done: false,
+			repeat_after: 86400,
+			due_date: '2026-01-01T10:00:00Z',
+			start_date: '2026-01-01T09:00:00Z',
+			end_date: '2026-01-01T11:00:00Z',
+			reminders: [{reminder: '2026-01-01T09:30:00Z', relative_period: 0, relative_to: ''}],
+			description: '<p>Checklist</p>',
+		} as ITask
+		sdk.patchTasksRead.mockResolvedValue({data: {...repeatingTask, due_date: '2026-01-02T10:00:00Z'}})
+
+		const wrapper = shallowMount(SingleTaskInProject, {
+			props: {theTask: repeatingTask},
+			global: globalOptions(),
+		})
+
+		wrapper.getComponent({name: 'FancyCheckbox'}).vm.$emit('update:modelValue', true)
+		await flushPromises()
+
+		expect(sdk.patchTasksRead).toHaveBeenCalledWith({
+			path: {task: 8},
+			body: [{op: 'add', path: '/done', value: true}],
+		})
+
+		vi.advanceTimersByTime(300)
+		await flushPromises()
+
+		const undoAction = message.success.mock.calls[0]?.[1]?.[0] as {callback: () => void}
+		expect(undoAction).toBeDefined()
+		undoAction.callback()
+		await flushPromises()
+
+		const revertBody = sdk.patchTasksRead.mock.calls[1]![0].body as Array<{path: string, value: unknown}>
+		expect(revertBody).toEqual([
+			{op: 'add', path: '/description', value: '<p>Checklist</p>'},
+			{op: 'add', path: '/done', value: false},
+			{op: 'add', path: '/due_date', value: '2026-01-01T10:00:00Z'},
+			{op: 'add', path: '/start_date', value: '2026-01-01T09:00:00Z'},
+			{op: 'add', path: '/end_date', value: '2026-01-01T11:00:00Z'},
+			{op: 'add', path: '/reminders', value: [{reminder: '2026-01-01T09:30:00Z', relative_period: 0, relative_to: ''}]},
+		])
+		vi.useRealTimers()
 	})
 
 	describe('subtask rendering', () => {

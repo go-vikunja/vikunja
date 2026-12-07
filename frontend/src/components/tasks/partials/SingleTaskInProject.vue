@@ -357,11 +357,18 @@ async function markAsDone(checked: boolean, wasReverted: boolean = false) {
 	// Fire the request immediately and with the intended done value snapshotted, so a re-render or
 	// teardown during the animation delay can neither drop the save nor make it send a stale state.
 	const source = wasReverted && isRepeating.value ? oldTask : task.value
-	const updatePromise = updateTask.mutateAsync({
-		...source,
+	const patch: ITask & Required<Pick<ITask, 'id'>> = {
 		id: source.id!,
 		done: checked,
-	}).catch(() => undefined)
+		...(wasReverted && isRepeating.value ? {
+			...(oldTask.due_date !== undefined && {due_date: oldTask.due_date}),
+			...(oldTask.start_date !== undefined && {start_date: oldTask.start_date}),
+			...(oldTask.end_date !== undefined && {end_date: oldTask.end_date}),
+			...(oldTask.reminders !== undefined && {reminders: oldTask.reminders}),
+			...(oldTask.description !== undefined && {description: oldTask.description}),
+		} : {}),
+	}
+	const updatePromise = updateTask.mutateAsync(patch).catch(() => undefined)
 
 	const finish = async () => {
 		const newTask = await updatePromise

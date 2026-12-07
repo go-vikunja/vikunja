@@ -662,7 +662,7 @@ function copyUrl(attachment: IAttachment) {
 }
 
 async function setCoverImage(attachment: IAttachment | null) {
-	await updateTask.mutateAsync({...props.task, id: props.task.id!, cover_image_attachment_id: attachment?.id ?? 0})
+	await updateTask.mutateAsync({id: props.task.id!, cover_image_attachment_id: attachment?.id ?? 0})
 	success({message: t('task.attachment.successfullyChangedCoverImage')})
 }
 

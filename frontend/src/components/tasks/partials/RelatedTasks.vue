@@ -370,7 +370,7 @@ async function createAndRelateTask(title: string) {
 }
 
 async function toggleTaskDone(task: ITask) {
-	await updateTask.mutateAsync({...task, id: task.id!})
+	await updateTask.mutateAsync({id: task.id!, done: task.done})
 	
 	if (task.done) {
 		playPopSound()

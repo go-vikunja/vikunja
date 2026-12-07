@@ -366,7 +366,7 @@
 							:is-set="isSet.dueDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeDueDate')"
-							@remove="task.due_date = ''; saveTask()"
+							@remove="task.due_date = ''; saveTask({due_date: ''})"
 						>
 							<Datepicker
 								ref="dueDatePicker"
@@ -376,7 +376,7 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.dueDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
+								@closeOnChange="saveTask({due_date: task.due_date})"
 							/>
 						</TaskPropertyRow>
 
@@ -387,7 +387,7 @@
 							:is-set="isSet.startDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeStartDate')"
-							@remove="task.start_date = ''; saveTask()"
+							@remove="task.start_date = ''; saveTask({start_date: ''})"
 						>
 							<Datepicker
 								v-model="startDateInput"
@@ -396,7 +396,7 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.startDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
+								@closeOnChange="saveTask({start_date: task.start_date})"
 							/>
 						</TaskPropertyRow>
 
@@ -407,7 +407,7 @@
 							:is-set="isSet.endDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeEndDate')"
-							@remove="task.end_date = ''; saveTask()"
+							@remove="task.end_date = ''; saveTask({end_date: ''})"
 						>
 							<Datepicker
 								v-model="endDateInput"
@@ -416,7 +416,7 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.endDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
+								@closeOnChange="saveTask({end_date: task.end_date})"
 							/>
 						</TaskPropertyRow>
 
@@ -432,7 +432,7 @@
 								v-model="task.reminders"
 								:default-relative-to="remindersDefaultRelativeTo"
 								:disabled="!canWrite"
-								@update:modelValue="saveTask()"
+								@update:modelValue="saveTask({reminders: task.reminders})"
 							/>
 						</TaskPropertyRow>
 
@@ -469,7 +469,7 @@
 								>
 									<RepeatAfter
 										:model-value="task"
-										@update:modelValue="saveTask($event)"
+										@update:modelValue="$event && saveTask({repeat_after: $event.repeat_after, repeat_mode: $event.repeat_mode})"
 									/>
 								</div>
 							</template>
@@ -482,14 +482,14 @@
 							:is-set="isSet.color"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeColor')"
-							@remove="taskColor = ''; saveTask()"
+							@remove="taskColor = ''; saveTask({hex_color: ''})"
 						>
 							<ColorPicker
 								v-if="canWrite"
 								:ref="e => setFieldRef('color', e)"
 								v-model="taskColor"
 								:resettable="false"
-								@update:modelValue="saveTask()"
+								@update:modelValue="saveTask({hex_color: taskColor})"
 							/>
 							<ColorBubble
 								v-else
@@ -1052,30 +1052,43 @@ function openAttachments() {
 }
 
 async function saveTask(
-	currentTask: ITask | null = null,
+	changes: Partial<ITask> | null = null,
 	undoCallback?: () => void,
 ) {
-	if (currentTask === null) {
-		currentTask = klona(task.value)
-	}
-
 	if (!canWrite.value) {
 		return
 	}
 
-	currentTask.hex_color = taskColor.value
+	const patch: Partial<ITask> = changes === null
+		? {
+			priority: task.value.priority,
+			percent_done: task.value.percent_done,
+			due_date: task.value.due_date,
+			start_date: task.value.start_date,
+			end_date: task.value.end_date,
+			reminders: klona(task.value.reminders),
+			repeat_after: task.value.repeat_after,
+			repeat_mode: task.value.repeat_mode,
+			hex_color: taskColor.value,
+		}
+		: klona(changes)
 
 	// If no end date is being set, but a start date and due date,
 	// use the due date as the end date
-	if (
-		!parseDateOrNull(currentTask.end_date) &&
-		Boolean(parseDateOrNull(currentTask.start_date)) &&
-		Boolean(parseDateOrNull(currentTask.due_date))
-	) {
-		currentTask.end_date = currentTask.due_date
+	if (changes === null || 'start_date' in patch || 'due_date' in patch) {
+		const effectiveStartDate = 'start_date' in patch ? patch.start_date : task.value.start_date
+		const effectiveDueDate = 'due_date' in patch ? patch.due_date : task.value.due_date
+		const effectiveEndDate = 'end_date' in patch ? patch.end_date : task.value.end_date
+		if (
+			!parseDateOrNull(effectiveEndDate) &&
+			Boolean(parseDateOrNull(effectiveStartDate)) &&
+			Boolean(parseDateOrNull(effectiveDueDate))
+		) {
+			patch.end_date = effectiveDueDate
+		}
 	}
 
-	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...currentTask, id: currentTask.id!})))
+	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...patch, id: task.value.id!})))
 	revealSectionsWithData()
 
 	let actions: MessageAction[] = []
@@ -1127,17 +1140,14 @@ async function deleteTask() {
 }
 
 async function toggleTaskDone() {
-	const newTask = {
-		...task.value,
-		done: !task.value.done,
-	}
+	const done = !task.value.done
 
-	if (newTask.done) {
+	if (done) {
 		playPopSound()
 	}
 
 	await saveTask(
-		newTask,
+		{done},
 		toggleTaskDone,
 	)
 }
@@ -1169,10 +1179,7 @@ async function changeProject(project: ProjectResponse | null) {
 	if (project === null) {
 		return
 	}
-	await saveTask({
-		...task.value,
-		project_id: project.id,
-	})
+	await saveTask({project_id: project.id})
 	baseStore.setCurrentProject(project)
 }
 
@@ -1197,27 +1204,20 @@ async function duplicateCurrentTask() {
 }
 
 async function setPriority(priority: number) {
-	const newTask: ITask = {
-		...task.value,
-		priority,
-	}
-
-	return saveTask(newTask)
+	return saveTask({priority})
 }
 
 async function setPercentDone(percentDone: number) {
-	const newTask: ITask = {
-		...task.value,
-		percent_done: percentDone,
-	}
-
-	return saveTask(newTask)
+	return saveTask({percent_done: percentDone})
 }
 
 async function removeRepeatAfter() {
 	task.value.repeat_after = 0
 	task.value.repeat_mode = TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT
-	await saveTask()
+	await saveTask({
+		repeat_after: 0,
+		repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT,
+	})
 }
 
 function setRelatedTasksActive() {

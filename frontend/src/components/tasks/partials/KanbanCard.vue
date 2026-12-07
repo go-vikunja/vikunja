@@ -232,7 +232,7 @@ async function toggleTaskDone(task: TaskResponse) {
 	loadingInternal.value = true
 	try {
 		const updatedTask = await updateTask.mutateAsync({
-			...task,
+			id: task.id,
 			done: !task.done,
 		})
 

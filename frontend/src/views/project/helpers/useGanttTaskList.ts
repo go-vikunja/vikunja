@@ -26,8 +26,7 @@ export function useGanttTaskList<F extends Filters>(
 		loadTasks: async () => { await query.refetch() },
 		addTask: (task: Task) => create.mutateAsync({...task, project_id: filters.value.projectId}),
 		updateTask: async (task: Task) => {
-			const current = tasks.value.get(task.id!)
-			if (current) await update.mutateAsync({...current, ...task, id: task.id!})
+			if (tasks.value.has(task.id!)) await update.mutateAsync({...task, id: task.id!})
 		},
 	}
 }

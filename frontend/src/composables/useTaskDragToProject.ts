@@ -94,7 +94,6 @@ export function useTaskDragToProject() {
 
 		try {
 			await updateTask.mutateAsync({
-				...dragged,
 				id: dragged.id!,
 				project_id: targetProjectId,
 			})

@@ -33,7 +33,9 @@ import TaskInTrashNotice from '@/components/tasks/partials/TaskInTrashNotice.vue
 import {mapTaskEverywhere} from '@/client/queries/taskCache'
 import {taskKeys} from '@/client/queries/tasks'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
+import Heading from '@/components/tasks/partials/Heading.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
+import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
 import Datepicker from '@/components/input/Datepicker.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import TaskDetailView from './TaskDetailView.vue'
@@ -337,5 +339,152 @@ describe('TaskDetailView property sidebar', () => {
 		const wrapper = await mountDetail(1, {stubs: renderButtons})
 
 		expect(wrapper.find('.property-repeat .property-value-button').text()).toBe(summary)
+	})
+})
+
+describe('TaskDetailView partial patch updates', () => {
+	beforeEach(() => {
+		sdk.tasksRead.mockReset()
+		sdk.patchTasksRead.mockReset()
+	})
+
+	it('patches only the changed field for done, priority, and percent_done', async () => {
+		const initial = serverTask(1, {
+			title: 'Original title',
+			description: '<p>Original description</p>',
+			hex_color: 'ff0000',
+			priority: 1,
+			percent_done: 0.25,
+			done: false,
+		})
+		sdk.tasksRead.mockResolvedValue({data: initial})
+		sdk.patchTasksRead.mockImplementation(async ({body}: {body: Array<{path: string, value: unknown}>}) => {
+			const patched = {...initial} as Record<string, unknown>
+			for (const op of body) {
+				patched[op.path.slice(1)] = op.value
+			}
+			return {data: patched}
+		})
+
+		const wrapper = await mountDetail()
+
+		wrapper.findComponent(PercentDoneSelect).vm.$emit('update:modelValue', 0.75)
+		await flushPromises()
+		expect(sdk.patchTasksRead).toHaveBeenLastCalledWith({
+			path: {task: 1},
+			body: [{op: 'add', path: '/percent_done', value: 0.75}],
+		})
+
+		wrapper.findComponent(PrioritySelect).vm.$emit('update:modelValue', 3)
+		await flushPromises()
+		expect(sdk.patchTasksRead).toHaveBeenLastCalledWith({
+			path: {task: 1},
+			body: [{op: 'add', path: '/priority', value: 3}],
+		})
+
+		document.body.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyT', key: 'T', shiftKey: true, bubbles: true}))
+		await flushPromises()
+		expect(sdk.patchTasksRead).toHaveBeenLastCalledWith({
+			path: {task: 1},
+			body: [{op: 'add', path: '/done', value: true}],
+		})
+	})
+
+	it('sets end_date from due_date only when saving start_date or due_date', async () => {
+		const initial = serverTask(1, {
+			start_date: '2024-01-01T10:00:00.000Z',
+			due_date: '2024-01-05T10:00:00.000Z',
+			end_date: '',
+		})
+		sdk.tasksRead.mockResolvedValue({data: initial})
+		sdk.patchTasksRead.mockResolvedValue({data: initial})
+
+		const wrapper = await mountDetail()
+
+		wrapper.findComponent(PercentDoneSelect).vm.$emit('update:modelValue', 0.5)
+		await flushPromises()
+		expect(sdk.patchTasksRead).toHaveBeenLastCalledWith({
+			path: {task: 1},
+			body: [{op: 'add', path: '/percent_done', value: 0.5}],
+		})
+
+		const newDueDate = new Date('2024-02-02T10:00:00.000Z')
+		dueDatePicker(wrapper).vm.$emit('update:modelValue', newDueDate)
+		dueDatePicker(wrapper).vm.$emit('closeOnChange')
+		await flushPromises()
+		expect(sdk.patchTasksRead).toHaveBeenLastCalledWith({
+			path: {task: 1},
+			body: [
+				{op: 'add', path: '/due_date', value: newDueDate.toISOString()},
+				{op: 'add', path: '/end_date', value: newDueDate.toISOString()},
+			],
+		})
+	})
+
+	it('excludes title and description when saving with Ctrl+S', async () => {
+		const initial = serverTask(1, {
+			title: 'Original title',
+			description: '<p>Original description</p>',
+			hex_color: '123456',
+		})
+		sdk.tasksRead.mockResolvedValue({data: initial})
+		sdk.patchTasksRead.mockResolvedValue({data: initial})
+
+		await mountDetail()
+
+		document.body.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyS', key: 's', ctrlKey: true, bubbles: true}))
+		await flushPromises()
+
+		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
+		const paths = sdk.patchTasksRead.mock.calls[0]![0].body.map((op: {path: string}) => op.path)
+		expect(paths).not.toContain('/title')
+		expect(paths).not.toContain('/description')
+		expect(paths).not.toContain('/done')
+		expect(paths).not.toContain('/is_favorite')
+		expect(paths).not.toContain('/project_id')
+		expect(paths).not.toContain('/cover_image_attachment_id')
+	})
+
+	it('does not clobber an in-flight title edit when marking done concurrently', async () => {
+		const initial = serverTask(1, {title: 'Old title', done: false})
+		let serverState = {...initial}
+		const pending: Array<() => void> = []
+
+		sdk.tasksRead.mockResolvedValue({data: initial})
+		sdk.patchTasksRead.mockImplementation(({body}: {body: Array<{path: string, value: unknown}>}) => new Promise(resolve => {
+			pending.push(() => {
+				const next = {...serverState} as Record<string, unknown>
+				for (const op of body) {
+					next[op.path.slice(1)] = op.value
+				}
+				serverState = next as typeof initial
+				resolve({data: serverState})
+			})
+		}))
+
+		const wrapper = await mountDetail(1, {
+			stubs: {Heading: false, ColorBubble: true, Done: true, CustomTransition: true},
+		})
+
+		// 1. Edit title and blur (request stays in flight)
+		const headingInput = wrapper.findComponent(Heading).get('h1')
+		headingInput.element.textContent = 'New title'
+		await headingInput.trigger('blur')
+
+		// 2. While title save is still in flight, mark task done via Shift+T
+		document.body.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyT', key: 'T', shiftKey: true, bubbles: true}))
+		await flushPromises()
+
+		expect(sdk.patchTasksRead).toHaveBeenCalledTimes(2)
+		expect(sdk.patchTasksRead.mock.calls[0]![0].body).toEqual([{op: 'add', path: '/title', value: 'New title'}])
+		expect(sdk.patchTasksRead.mock.calls[1]![0].body).toEqual([{op: 'add', path: '/done', value: true}])
+
+		// Resolve both in arrival order
+		pending[0]!()
+		pending[1]!()
+		await flushPromises()
+
+		expect(serverState.title).toBe('New title')
+		expect(serverState.done).toBe(true)
 	})
 })

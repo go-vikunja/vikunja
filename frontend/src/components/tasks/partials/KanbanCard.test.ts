@@ -155,6 +155,10 @@ describe('KanbanCard', () => {
 		await wrapper.get('.task').trigger('click', {ctrlKey: true})
 		await flushPromises()
 
+		expect(sdk.patchTasksRead).toHaveBeenCalledWith({
+			path: {task: 7},
+			body: [{op: 'add', path: '/done', value: true}],
+		})
 		expect(wrapper.emitted('taskCompletedRecurring')).toHaveLength(1)
 	})
 
