@@ -48,15 +48,6 @@ func RegisterListeners() {
 	events.RegisterListener((&TaskCreatedEvent{}).Name(), &HandleTaskCreateMentions{})
 	events.RegisterListener((&TaskUpdatedEvent{}).Name(), &HandleTaskUpdatedMentions{})
 	events.RegisterListener((&UserDataExportRequestedEvent{}).Name(), &HandleUserDataExport{})
-	events.RegisterListener((&TaskCommentCreatedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskCommentUpdatedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskCommentDeletedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskAssigneeCreatedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskAssigneeDeletedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskAttachmentCreatedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskAttachmentDeletedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskRelationCreatedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
-	events.RegisterListener((&TaskRelationDeletedEvent{}).Name(), &HandleTaskUpdateLastUpdated{})
 	events.RegisterListener((&TasksBatchCreatedEvent{}).Name(), &UpdateTasksBatchInSavedFilterViews{})
 	events.RegisterListener((&TaskUpdatedEvent{}).Name(), &UpdateTaskInSavedFilterViews{})
 	// Same payload shape as TaskUpdatedEvent
@@ -990,78 +981,6 @@ func (s *HandleTaskUpdatedMentions) Handle(msg *message.Message) (err error) {
 	if err != nil {
 		return err
 	}
-	return sess.Commit()
-}
-
-// HandleTaskUpdateLastUpdated  represents a listener
-type HandleTaskUpdateLastUpdated struct {
-}
-
-// Name defines the name for the HandleTaskUpdateLastUpdated listener
-func (s *HandleTaskUpdateLastUpdated) Name() string {
-	return "handle.task.update.last.updated"
-}
-
-// Handle is executed when the event HandleTaskUpdateLastUpdated listens on is fired
-func (s *HandleTaskUpdateLastUpdated) Handle(msg *message.Message) (err error) {
-	// Using a map here allows us to plug this listener to all kinds of task events
-	event := map[string]interface{}{}
-	err = json.Unmarshal(msg.Payload, &event)
-	if err != nil {
-		return err
-	}
-
-	task, is := event["task"].(map[string]interface{})
-	if !is {
-		log.Errorf("Event payload does not contain task")
-		return
-	}
-
-	taskID, is := task["id"]
-	if !is {
-		log.Errorf("Event payload does not contain a valid task ID")
-		return
-	}
-
-	var taskIDInt int64
-	switch v := taskID.(type) {
-	case int64:
-		taskIDInt = v
-	case int:
-		taskIDInt = int64(v)
-	case int32:
-		taskIDInt = int64(v)
-	case float64:
-		taskIDInt = int64(v)
-	case float32:
-		taskIDInt = int64(v)
-	default:
-		log.Errorf("Event payload does not contain a valid task ID")
-		return
-	}
-
-	sess := db.NewSession()
-	defer sess.Close()
-
-	err = updateTaskLastUpdated(sess, &Task{ID: taskIDInt})
-	if err != nil {
-		return err
-	}
-
-	// Also bump the project so the CalDAV ctag advances on changes to
-	// task sub-entities (relations, comments, attachments, assignees).
-	fullTask, err := GetTaskByIDSimple(sess, taskIDInt)
-	if err != nil {
-		if IsErrTaskDoesNotExist(err) {
-			return sess.Commit()
-		}
-		return err
-	}
-	err = updateProjectLastUpdated(sess, &Project{ID: fullTask.ProjectID})
-	if err != nil {
-		return err
-	}
-
 	return sess.Commit()
 }
 

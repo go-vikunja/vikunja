@@ -636,7 +636,6 @@ func init() {
 		"FavoriteKind":                                 reflect.ValueOf((*models.FavoriteKind)(nil)),
 		"HandleTaskCommentEditMentions":                reflect.ValueOf((*models.HandleTaskCommentEditMentions)(nil)),
 		"HandleTaskCreateMentions":                     reflect.ValueOf((*models.HandleTaskCreateMentions)(nil)),
-		"HandleTaskUpdateLastUpdated":                  reflect.ValueOf((*models.HandleTaskUpdateLastUpdated)(nil)),
 		"HandleTaskUpdatedMentions":                    reflect.ValueOf((*models.HandleTaskUpdatedMentions)(nil)),
 		"HandleUserDataExport":                         reflect.ValueOf((*models.HandleUserDataExport)(nil)),
 		"InviteLinkTeam":                               reflect.ValueOf((*models.InviteLinkTeam)(nil)),
