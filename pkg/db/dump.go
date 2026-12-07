@@ -17,6 +17,8 @@
 package db
 
 import (
+	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -25,6 +27,8 @@ import (
 
 	"code.vikunja.io/api/pkg/log"
 
+	"xorm.io/xorm/convert"
+	"xorm.io/xorm/dialects"
 	"xorm.io/xorm/schemas"
 )
 
@@ -64,8 +68,7 @@ func Dump() (data map[string][]byte, err error) {
 
 	data = make(map[string][]byte, len(tableNames))
 	for _, name := range tableNames {
-		entries := []map[string]interface{}{}
-		err := x.Table(name).Find(&entries)
+		entries, err := dumpTable(name)
 		if err != nil {
 			return nil, err
 		}
@@ -76,6 +79,74 @@ func Dump() (data map[string][]byte, err error) {
 	}
 
 	return
+}
+
+// Scans rows itself because xorm's map scanning turns NULL strings and numbers into "" and 0.
+func dumpTable(name string) (entries []map[string]interface{}, err error) {
+	if err := validateTableName(name); err != nil {
+		return nil, err
+	}
+
+	rows, err := x.DB().Query("SELECT * FROM " + x.Quote(name))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	fields, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	types, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	scanDriver := dialects.QueryDriver(x.DriverName())
+
+	entries = []map[string]interface{}{}
+	for rows.Next() {
+		containers := make([]any, len(types))
+		scanTargets := make([]any, len(types))
+		for i, t := range types {
+			containers[i], err = scanDriver.GenScanResult(t.DatabaseTypeName())
+			if err != nil {
+				return nil, err
+			}
+			scanTargets[i] = containers[i]
+			// Same as xorm: scan times as strings and parse them in the database time zone.
+			if _, isTime := containers[i].(*sql.NullTime); isTime {
+				scanTargets[i] = &sql.NullString{}
+			}
+		}
+
+		if err := rows.Scan(scanTargets...); err != nil {
+			return nil, err
+		}
+
+		entry := make(map[string]interface{}, len(fields))
+		for i, field := range fields {
+			if scanTargets[i] != containers[i] {
+				if err := convert.Assign(containers[i], scanTargets[i], x.DatabaseTZ, x.TZLocation); err != nil {
+					return nil, err
+				}
+			}
+
+			if valuer, is := containers[i].(driver.Valuer); is {
+				if v, err := valuer.Value(); err == nil && v == nil {
+					entry[field] = nil
+					continue
+				}
+			}
+
+			entry[field], err = convert.Interface2Interface(x.DatabaseTZ, containers[i])
+			if err != nil {
+				return nil, err
+			}
+		}
+		entries = append(entries, entry)
+	}
+
+	return entries, rows.Err()
 }
 
 // nullableUniqueColumns returns the lowercased column names that are part of a

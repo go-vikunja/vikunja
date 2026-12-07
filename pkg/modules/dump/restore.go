@@ -293,6 +293,10 @@ func restoreFile(id int64, zipFile *zip.File) error {
 }
 
 func convertFieldValue(fieldName string, value interface{}, isFloat bool) (interface{}, error) {
+	if value == nil {
+		return nil, nil
+	}
+
 	// Check if this is a float field and the value is already a number
 	if isFloat {
 		switch v := value.(type) {
