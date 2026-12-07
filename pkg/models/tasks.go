@@ -161,9 +161,9 @@ type Task struct {
 	// omitzero keeps the field out of the JSON of regular tasks — it only ever appears on soft-deleted ones (the later trash listing).
 	DeletedAt time.Time `xorm:"deleted datetime null INDEX 'deleted_at'" json:"deleted_at,omitzero" readOnly:"true" doc:"When this task was soft-deleted. Soft-deleted tasks are kept for 30 days before they are removed permanently."`
 
-	// The bucket id. Will only be populated when the task is accessed via a view with buckets.
-	// Can be used to move a task between buckets. In that case, the new bucket must be in the same view as the old one.
-	BucketID int64 `xorm:"-" json:"bucket_id" doc:"The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one."`
+	// The bucket id. Populated for the view with buckets the task is read through.
+	// Task updates never move the task; use the task-bucket endpoint for that.
+	BucketID int64 `xorm:"-" json:"bucket_id" doc:"The bucket the task is in, for the view with buckets it is read through. Task updates do not move the task: they return its current bucket in the sent bucket's view, or 0 if it has none there. Use task-bucket-update (PUT /projects/{project}/views/{view}/buckets/{bucket}/tasks) to move it."`
 
 	// All buckets across all views this task is part of. Only present when fetching tasks with the `expand` parameter set to `buckets`.
 	Buckets []*Bucket `xorm:"-" json:"buckets,omitempty" readOnly:"true" doc:"The task's buckets across all views. Only present when requested via the buckets expand option."`
@@ -1863,6 +1863,26 @@ func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []str
 			return []*Task{}, err
 		}
 		tasks = append(tasks, nt)
+	}
+
+	if t.BucketID == 0 {
+		return tasks, nil
+	}
+	// Updates don't move tasks; report the stored bucket in the sent bucket's view.
+	stored := []*TaskBucket{}
+	err = s.Where(builder.And(
+		builder.In("task_id", ids),
+		builder.In("project_view_id", builder.Select("project_view_id").From("buckets").Where(builder.Eq{"id": t.BucketID})),
+	)).Find(&stored)
+	if err != nil {
+		return nil, err
+	}
+	bucketByTask := make(map[int64]int64, len(stored))
+	for _, tb := range stored {
+		bucketByTask[tb.TaskID] = tb.BucketID
+	}
+	for _, task := range tasks {
+		task.BucketID = bucketByTask[task.ID]
 	}
 	return tasks, nil
 }

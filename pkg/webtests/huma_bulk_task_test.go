@@ -17,6 +17,7 @@
 package webtests
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -44,6 +45,38 @@ func TestBulkTaskV2(t *testing.T) {
 
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "title": "bulkupdated"}, false)
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 2, "title": "bulkupdated"}, false)
+	})
+
+	t.Run("bucket id does not move the tasks and returns each stored bucket", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
+
+		// In kanban view 4, task 1 sits in bucket 1 and task 3 in bucket 2.
+		rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+			`{"task_ids":[1,3],"fields":["bucket_id"],"values":{"bucket_id":3}}`, token, "")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+
+		bt := &models.BulkTask{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), bt))
+		returned := map[int64]int64{}
+		for _, task := range bt.Tasks {
+			returned[task.ID] = task.BucketID
+		}
+		assert.Equal(t, map[int64]int64{
+			1: 1,
+			3: 2,
+		}, returned)
+		db.AssertExists(t, "task_buckets", map[string]interface{}{
+			"task_id":         1,
+			"project_view_id": 4,
+			"bucket_id":       1,
+		}, false)
+		db.AssertExists(t, "task_buckets", map[string]interface{}{
+			"task_id":         3,
+			"project_view_id": 4,
+			"bucket_id":       2,
+		}, false)
 	})
 
 	t.Run("forbidden when missing write on one involved project", func(t *testing.T) {

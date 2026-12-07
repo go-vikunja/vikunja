@@ -105,6 +105,32 @@ func TestHumaTask(t *testing.T) {
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrorCodeGenericForbidden)
 		})
+		t.Run("Bucket id does not move the task and returns the stored bucket", func(t *testing.T) {
+			// Task 9 sits in bucket 1 of kanban view 4; bucket 2 is in the same view.
+			rec, err := testHandler.testUpdateWithUser(nil, map[string]string{"task": "9"}, `{"title":"bucket stays","bucket_id":2}`)
+			require.NoError(t, err)
+			updated := &models.Task{}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), updated))
+			assert.Equal(t, int64(1), updated.BucketID)
+			db.AssertExists(t, "task_buckets", map[string]interface{}{
+				"task_id":         9,
+				"project_view_id": 4,
+				"bucket_id":       1,
+			}, false)
+		})
+		t.Run("Bucket id outside the task's project returns 0", func(t *testing.T) {
+			// Bucket 4 belongs to project 2's kanban view; task 10 is in project 1.
+			rec, err := testHandler.testUpdateWithUser(nil, map[string]string{"task": "10"}, `{"title":"foreign bucket","bucket_id":4}`)
+			require.NoError(t, err)
+			updated := &models.Task{}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), updated))
+			assert.Equal(t, int64(0), updated.BucketID)
+			db.AssertExists(t, "task_buckets", map[string]interface{}{
+				"task_id":         10,
+				"project_view_id": 4,
+				"bucket_id":       1,
+			}, false)
+		})
 	})
 
 	t.Run("Delete", func(t *testing.T) {
