@@ -125,6 +125,18 @@ func TestConvertFieldValue(t *testing.T) {
 	})
 
 	t.Run("Edge cases", func(t *testing.T) {
+		t.Run("should keep null JSON field", func(t *testing.T) {
+			result, err := convertFieldValue("filter", nil, false)
+			require.NoError(t, err)
+			assert.Nil(t, result)
+		})
+
+		t.Run("should keep null float field", func(t *testing.T) {
+			result, err := convertFieldValue("position", nil, true)
+			require.NoError(t, err)
+			assert.Nil(t, result)
+		})
+
 		t.Run("should return nil for empty string JSON field", func(t *testing.T) {
 			result, err := convertFieldValue("filter", "", false)
 			require.NoError(t, err)
