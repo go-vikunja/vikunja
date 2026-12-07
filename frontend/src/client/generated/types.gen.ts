@@ -2394,7 +2394,7 @@ export type Task = {
      */
     readonly attachments?: Array<TaskAttachment> | null;
     /**
-     * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
+     * The bucket the task is in, for the view with buckets it is read through. Task updates do not move the task: they return its current bucket in the sent bucket's view, or 0 if it has none there. Use task-bucket-update (PUT /projects/{project}/views/{view}/buckets/{bucket}/tasks) to move it.
      */
     bucket_id?: number;
     /**
@@ -2736,7 +2736,7 @@ export type TaskReadOneBody = {
      */
     readonly attachments?: Array<TaskAttachment> | null;
     /**
-     * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
+     * The bucket the task is in, for the view with buckets it is read through. Task updates do not move the task: they return its current bucket in the sent bucket's view, or 0 if it has none there. Use task-bucket-update (PUT /projects/{project}/views/{view}/buckets/{bucket}/tasks) to move it.
      */
     bucket_id?: number;
     /**
@@ -3464,7 +3464,7 @@ export type TrashedTask = {
      */
     readonly attachments?: Array<TaskAttachment> | null;
     /**
-     * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
+     * The bucket the task is in, for the view with buckets it is read through. Task updates do not move the task: they return its current bucket in the sent bucket's view, or 0 if it has none there. Use task-bucket-update (PUT /projects/{project}/views/{view}/buckets/{bucket}/tasks) to move it.
      */
     bucket_id?: number;
     /**
@@ -5240,7 +5240,7 @@ export type TaskWritable = {
      */
     assignees?: Array<UserWritable> | null;
     /**
-     * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
+     * The bucket the task is in, for the view with buckets it is read through. Task updates do not move the task: they return its current bucket in the sent bucket's view, or 0 if it has none there. Use task-bucket-update (PUT /projects/{project}/views/{view}/buckets/{bucket}/tasks) to move it.
      */
     bucket_id?: number;
     /**
@@ -5345,7 +5345,7 @@ export type TaskReadOneBodyWritable = {
      */
     assignees?: Array<UserWritable> | null;
     /**
-     * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
+     * The bucket the task is in, for the view with buckets it is read through. Task updates do not move the task: they return its current bucket in the sent bucket's view, or 0 if it has none there. Use task-bucket-update (PUT /projects/{project}/views/{view}/buckets/{bucket}/tasks) to move it.
      */
     bucket_id?: number;
     /**
@@ -5606,7 +5606,7 @@ export type TrashedTaskWritable = {
      */
     assignees?: Array<UserWritable> | null;
     /**
-     * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
+     * The bucket the task is in, for the view with buckets it is read through. Task updates do not move the task: they return its current bucket in the sent bucket's view, or 0 if it has none there. Use task-bucket-update (PUT /projects/{project}/views/{view}/buckets/{bucket}/tasks) to move it.
      */
     bucket_id?: number;
     /**
