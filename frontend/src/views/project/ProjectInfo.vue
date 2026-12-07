@@ -21,6 +21,14 @@
 			>
 				{{ $t('project.noDescriptionAvailable') }}
 			</p>
+			<BaseButton
+				v-if="project && projectId > 0 && isProjectAdmin"
+				:to="{name: 'project.settings.share', params: {projectId}}"
+				class="mb-4"
+			>
+				<Icon icon="share-alt" />
+				{{ $t('menu.share') }}
+			</BaseButton>
 			<section v-if="project && projectId > 0" class="project-schedule">
 				<h3>项目时间计划</h3>
 				<p class="schedule-help">用于设置项目整体时间范围；甘特图可一键按项目日期展示。</p>
@@ -46,6 +54,7 @@ import {projectsUpdate} from '@/client/generated'
 import type {ProjectWritable} from '@/client/generated'
 import {createProjectDraft, refreshProject, refreshProjects} from '@/client/queries/projects'
 import {PERMISSIONS} from '@/constants/permissions'
+import BaseButton from '@/components/base/BaseButton.vue'
 import {useGoBack} from '@/composables/useGoBack'
 import {useI18n} from 'vue-i18n'
 
@@ -82,6 +91,7 @@ const htmlDescription = computed(() => {
 
 type PlanningDates = {start_date?: string | null, end_date?: string | null, due_date?: string | null}
 const canWrite = computed(() => (project.value?.max_permission ?? 0) > PERMISSIONS.READ)
+const isProjectAdmin = computed(() => project.value?.max_permission === PERMISSIONS.ADMIN)
 const startDate = ref('')
 const endDate = ref('')
 const dueDate = ref('')
