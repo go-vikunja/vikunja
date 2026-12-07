@@ -959,8 +959,8 @@ func TestCleanupOldTokens(t *testing.T) {
 		loc, err := time.LoadLocation("America/New_York")
 		require.NoError(t, err)
 		originalLocal := time.Local                      //nolint:gosmopolitan // simulates a server behind UTC
-		time.Local = loc                                 //nolint:gosmopolitan
-		t.Cleanup(func() { time.Local = originalLocal }) //nolint:gosmopolitan
+		time.Local = loc                                 //nolint:gosmopolitan // simulates a server behind UTC
+		t.Cleanup(func() { time.Local = originalLocal }) //nolint:gosmopolitan // restores the real zone
 
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
