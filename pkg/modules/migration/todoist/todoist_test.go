@@ -21,6 +21,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -647,7 +648,7 @@ func TestConvertTodoistToVikunja(t *testing.T) {
 	t.Cleanup(func() { _ = spool.Close() })
 
 	doneItems := make(map[string]*doneItem)
-	hierachie, err := convertTodoistToVikunja(testSync, doneItems, spool)
+	hierachie, err := convertTodoistToVikunja(testSync, doneItems, spool, "")
 	require.NoError(t, err)
 	assert.NotNil(t, hierachie)
 	if diff, equal := messagediff.PrettyDiff(hierachie, expectedHierachie); !equal {
@@ -695,7 +696,7 @@ func TestConvertTodoistToVikunjaWithBrokenAttachment(t *testing.T) {
 		},
 	}
 
-	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil)
+	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil, "")
 	require.NoError(t, err)
 	require.Len(t, hierachie, 2)
 	require.Len(t, hierachie[1].Tasks, 1)
@@ -736,7 +737,7 @@ func TestConvertTodoistToVikunjaFailsOnSpoolError(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, spool.Close())
 
-	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool)
+	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "")
 	assert.True(t, migration.IsErrSpoolFailed(err), "got %v", err)
 }
 
@@ -785,12 +786,93 @@ func TestConvertTodoistToVikunjaSkipsFailedDownload(t *testing.T) {
 		require.NoError(t, spool.Close())
 	})
 
-	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool)
+	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "")
 	require.NoError(t, err)
 	require.Len(t, hierachie, 2)
 	require.Len(t, hierachie[1].Tasks, 1)
 	assert.Empty(t, hierachie[1].Tasks[0].Attachments)
 	assert.Equal(t, "Lorem Ipsum dolor sit amet", hierachie[1].Tasks[0].Description)
+}
+
+func TestConvertTodoistToVikunjaTodoistHostedAttachment(t *testing.T) {
+	prevAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
+	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
+	t.Cleanup(func() {
+		config.OutgoingRequestsAllowNonRoutableIPs.Set(prevAllowNonRoutable)
+	})
+
+	// Mimics files.todoist.com: unauthenticated requests end up on a login page that answers 200.
+	todoistServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/auth/login":
+			_, _ = w.Write([]byte("<html><title>Todoist</title></html>"))
+		case r.Header.Get("Authorization") == "Bearer secret-token":
+			_, _ = w.Write([]byte("file content"))
+		default:
+			http.Redirect(w, r, "/auth/login?success_page="+url.QueryEscape(r.URL.Path), http.StatusFound)
+		}
+	}))
+	t.Cleanup(todoistServer.Close)
+
+	serverURL, err := url.Parse(todoistServer.URL)
+	require.NoError(t, err)
+	prevIsTodoistFileURL := isTodoistFileURL
+	isTodoistFileURL = func(u *url.URL) bool { return u.Host == serverURL.Host }
+	t.Cleanup(func() { isTodoistFileURL = prevIsTodoistFileURL })
+
+	convert := func(t *testing.T, token string) (*migration.SpooledFiles, []*models.TaskAttachment) {
+		testSync := &sync{
+			Projects: []*project{{ID: "396936926", Name: "Project1"}},
+			Items:    []*item{{ID: "400000001", ProjectID: "396936926", Content: "Task1"}},
+			Notes: []*note{
+				{
+					ID:      "101478",
+					ItemID:  "400000001",
+					Content: "Lorem Ipsum dolor sit amet",
+					FileAttachment: &fileAttachment{
+						FileName:    "test.png",
+						FileType:    "image/png",
+						FileURL:     todoistServer.URL + "/abc123/by/1/as/test.png",
+						UploadState: "completed",
+					},
+				},
+			},
+		}
+		spool, err := migration.NewSpooledFiles()
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = spool.Close() })
+
+		hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, token)
+		require.NoError(t, err)
+		require.Len(t, hierachie, 2)
+		require.Len(t, hierachie[1].Tasks, 1)
+		return spool, hierachie[1].Tasks[0].Attachments
+	}
+
+	t.Run("sends the token", func(t *testing.T) {
+		spool, attachments := convert(t, "secret-token")
+		require.Len(t, attachments, 1)
+		file, _, err := spool.OpenAttachment(attachments[0])
+		require.NoError(t, err)
+		defer file.Close()
+		content, err := io.ReadAll(file)
+		require.NoError(t, err)
+		assert.Equal(t, "file content", string(content))
+	})
+
+	t.Run("skips the login page", func(t *testing.T) {
+		_, attachments := convert(t, "invalid-token")
+		assert.Empty(t, attachments)
+	})
+}
+
+func TestAttachmentHeadersOnlyForTodoist(t *testing.T) {
+	assert.Equal(t, http.Header{"Authorization": {"Bearer tok"}}, attachmentHeaders("https://files.todoist.com/abc/test.png", "tok"))
+	assert.Equal(t, http.Header{"Authorization": {"Bearer tok"}}, attachmentHeaders("https://todoist.com/abc/test.png", "tok"))
+	assert.Nil(t, attachmentHeaders("http://files.todoist.com/abc/test.png", "tok"))
+	assert.Nil(t, attachmentHeaders("https://example.com/test.png", "tok"))
+	assert.Nil(t, attachmentHeaders("https://eviltodoist.com/test.png", "tok"))
+	assert.Nil(t, attachmentHeaders("https://todoist.com.example.com/test.png", "tok"))
 }
 
 func TestConvertTodoistToVikunjaPreservesDescriptions(t *testing.T) {
@@ -810,7 +892,7 @@ func TestConvertTodoistToVikunjaPreservesDescriptions(t *testing.T) {
 		]
 	}`), testSync))
 
-	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil)
+	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil, "")
 	require.NoError(t, err)
 	require.Len(t, hierachie, 2)
 	require.Len(t, hierachie[1].Tasks, 3)
