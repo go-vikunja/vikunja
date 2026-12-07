@@ -12,6 +12,15 @@
 		<ErrorMessage v-if="loadError" />
 		<template v-else>
 			<FormField
+				v-if="project.max_permission === PERMISSIONS.ADMIN"
+				:label="$t('menu.share')"
+			>
+				<BaseButton :to="{name: 'project.settings.share', params: {projectId}}">
+					<Icon icon="share-alt" />
+					{{ $t('menu.share') }}
+				</BaseButton>
+			</FormField>
+			<FormField
 				id="title"
 				v-model="project.title"
 				v-focus
@@ -72,6 +81,7 @@ import CreateEdit from '@/components/misc/CreateEdit.vue'
 import FormField from '@/components/input/FormField.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 import ErrorMessage from '@/components/misc/Error.vue'
+import BaseButton from '@/components/base/BaseButton.vue'
 
 import type {ProjectResponse} from '@/client/queries/projects'
 import {useUpdateProjectMutation} from '@/client/queries/projects'
