@@ -1437,11 +1437,12 @@ func (t *Task) Update(s *xorm.Session, a web.Auth) (err error) {
 }
 
 func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) error {
-	tasks, views, err := lockViewsAndTasksForWrite(s, a, []int64{t.ID}, t.ProjectID)
+	tasks, err := updateTasks(s, a, t, []int64{t.ID}, fields)
 	if err != nil {
 		return err
 	}
-	return t.updateSingleTaskInViews(s, a, fields, tasks[t.ID], views)
+	*t = *tasks[0]
+	return nil
 }
 
 //nolint:gocyclo // over the gocyclo threshold; not split yet
