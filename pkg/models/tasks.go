@@ -971,6 +971,19 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 
 // checkBucketLimit counts pendingInBatch tasks whose task_buckets rows aren't inserted yet, and returns taskCount even on overflow so callers can tell which task overflows.
 func checkBucketLimit(s *xorm.Session, a web.Auth, t *Task, bucket *Bucket, view *ProjectView, pendingInBatch int64) (taskCount int64, err error) {
+	taskCount, err = countTasksInBucket(s, a, bucket, view)
+	if err != nil {
+		return 0, err
+	}
+
+	if bucket.Limit > 0 && taskCount+pendingInBatch >= bucket.Limit {
+		return taskCount, ErrBucketLimitExceeded{TaskID: t.ID, BucketID: bucket.ID, Limit: bucket.Limit}
+	}
+
+	return
+}
+
+func countTasksInBucket(s *xorm.Session, a web.Auth, bucket *Bucket, view *ProjectView) (taskCount int64, err error) {
 	if view.ProjectID < 0 || (view.Filter != nil && view.Filter.Filter != "") {
 		// For saved filters or views with a filter, the count must be scoped to
 		// this bucket *and* the filter: raw task_buckets rows can include tasks
@@ -995,10 +1008,6 @@ func checkBucketLimit(s *xorm.Session, a web.Auth, t *Task, bucket *Bucket, view
 		if err != nil {
 			return 0, err
 		}
-	}
-
-	if bucket.Limit > 0 && taskCount+pendingInBatch >= bucket.Limit {
-		return taskCount, ErrBucketLimitExceeded{TaskID: t.ID, BucketID: bucket.ID, Limit: bucket.Limit}
 	}
 
 	return
