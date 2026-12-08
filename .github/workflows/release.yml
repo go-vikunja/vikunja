@@ -521,6 +521,8 @@ jobs:
         run: printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/apple_api_key.p8"
       - name: Build desktop app
         working-directory: desktop
+        # notarytool waits on Apple without a limit of its own
+        timeout-minutes: 45
         env:
           # Gated on macOS: electron-builder would also sign Windows builds with CSC_LINK.
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
