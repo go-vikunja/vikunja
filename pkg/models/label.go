@@ -188,6 +188,10 @@ func (l *Label) ReadOne(s *xorm.Session, _ web.Auth) (err error) {
 }
 
 func getLabelByIDSimple(s *xorm.Session, labelID int64) (*Label, error) {
+	// A zero ID makes xorm drop the condition and return an arbitrary row.
+	if labelID == 0 {
+		return &Label{}, ErrLabelDoesNotExist{labelID}
+	}
 	return GetLabelSimple(s, &Label{ID: labelID})
 }
 
