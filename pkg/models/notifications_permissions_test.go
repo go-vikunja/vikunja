@@ -266,3 +266,10 @@ func readNotificationNames(t *testing.T, s *xorm.Session, notifiableID int64) []
 	}
 	return names
 }
+
+func TestNotificationProjectID(t *testing.T) {
+	assert.Equal(t, int64(3), notificationProjectID(&Task{ProjectID: 5}, &Project{ID: 3}))
+	assert.Equal(t, int64(5), notificationProjectID(&Task{ProjectID: 5}, &Project{}))
+	assert.Equal(t, int64(5), notificationProjectID(&Task{ProjectID: 5}, nil))
+	assert.Equal(t, notifications.ProjectIDUnresolved, notificationProjectID(nil, &Project{}))
+}
