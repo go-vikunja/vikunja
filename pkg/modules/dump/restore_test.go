@@ -17,8 +17,14 @@
 package dump
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/base64"
 	"testing"
+
+	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/log"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -125,6 +131,18 @@ func TestConvertFieldValue(t *testing.T) {
 	})
 
 	t.Run("Edge cases", func(t *testing.T) {
+		t.Run("should keep null JSON field", func(t *testing.T) {
+			result, err := convertFieldValue("filter", nil, false)
+			require.NoError(t, err)
+			assert.Nil(t, result)
+		})
+
+		t.Run("should keep null float field", func(t *testing.T) {
+			result, err := convertFieldValue("position", nil, true)
+			require.NoError(t, err)
+			assert.Nil(t, result)
+		})
+
 		t.Run("should return nil for empty string JSON field", func(t *testing.T) {
 			result, err := convertFieldValue("filter", "", false)
 			require.NoError(t, err)
@@ -160,4 +178,65 @@ func TestConvertFieldValue(t *testing.T) {
 func TestDotEnvKeys(t *testing.T) {
 	keys := dotEnvKeys("VIKUNJA_DATABASE_PASSWORD=hunter2\nVIKUNJA_SERVICE_SECRET=a=b\n\n")
 	assert.Equal(t, []string{"VIKUNJA_DATABASE_PASSWORD", "VIKUNJA_SERVICE_SECRET"}, keys)
+}
+
+type restoreJSONTest struct {
+	ID       int64          `xorm:"autoincr not null unique pk"`
+	Settings map[string]any `xorm:"json null"`
+}
+
+func zipEntry(t *testing.T, name, content string) *zip.File {
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	f, err := w.Create(name)
+	require.NoError(t, err)
+	_, err = f.Write([]byte(content))
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+
+	r, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	return r.File[0]
+}
+
+func TestRestoreTableData(t *testing.T) {
+	config.InitDefaultConfig()
+	log.InitLogger()
+	engine, err := db.CreateTestEngine()
+	require.NoError(t, err)
+	require.NoError(t, engine.Sync(&restoreJSONTest{}))
+	db.RegisterTables([]interface{}{&restoreJSONTest{}})
+
+	t.Run("empty string in json column from an older dump", func(t *testing.T) {
+		_, err := engine.Exec(`DELETE FROM restore_json_test`)
+		require.NoError(t, err)
+
+		err = restoreTableData(map[string]*zip.File{
+			"restore_json_test": zipEntry(t, "database/restore_json_test.json", `[{"id":1,"settings":""}]`),
+		})
+		require.NoError(t, err)
+
+		var settingsNull bool
+		has, err := engine.SQL(`SELECT settings IS NULL FROM restore_json_test WHERE id = 1`).Get(&settingsNull)
+		require.NoError(t, err)
+		require.True(t, has)
+		assert.True(t, settingsNull)
+	})
+
+	t.Run("base64 json from a postgres dump", func(t *testing.T) {
+		_, err := engine.Exec(`DELETE FROM restore_json_test`)
+		require.NoError(t, err)
+
+		encoded := base64.StdEncoding.EncodeToString([]byte(`{"Docs":"https://example.com"}`))
+		err = restoreTableData(map[string]*zip.File{
+			"restore_json_test": zipEntry(t, "database/restore_json_test.json", `[{"id":1,"settings":"`+encoded+`"}]`),
+		})
+		require.NoError(t, err)
+
+		row := &restoreJSONTest{ID: 1}
+		has, err := engine.Get(row)
+		require.NoError(t, err)
+		require.True(t, has)
+		assert.Equal(t, map[string]any{"Docs": "https://example.com"}, row.Settings)
+	})
 }

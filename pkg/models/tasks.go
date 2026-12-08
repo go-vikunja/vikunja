@@ -813,7 +813,7 @@ func addBucketsToTasks(s *xorm.Session, a web.Auth, taskIDs []int64, taskMap map
 // This function takes a map with pointers and returns a slice with pointers to tasks
 // It adds more stuff like assignees/labels/etc to a bunch of tasks
 //
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, view *ProjectView, expand []TaskCollectionExpandable) (err error) {
 
 	// No need to iterate over users and stuff if the project doesn't have tasks
@@ -971,6 +971,19 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 
 // checkBucketLimit counts pendingInBatch tasks whose task_buckets rows aren't inserted yet, and returns taskCount even on overflow so callers can tell which task overflows.
 func checkBucketLimit(s *xorm.Session, a web.Auth, t *Task, bucket *Bucket, view *ProjectView, pendingInBatch int64) (taskCount int64, err error) {
+	taskCount, err = countTasksInBucket(s, a, bucket, view)
+	if err != nil {
+		return 0, err
+	}
+
+	if bucket.Limit > 0 && taskCount+pendingInBatch >= bucket.Limit {
+		return taskCount, ErrBucketLimitExceeded{TaskID: t.ID, BucketID: bucket.ID, Limit: bucket.Limit}
+	}
+
+	return
+}
+
+func countTasksInBucket(s *xorm.Session, a web.Auth, bucket *Bucket, view *ProjectView) (taskCount int64, err error) {
 	if view.ProjectID < 0 || (view.Filter != nil && view.Filter.Filter != "") {
 		// For saved filters or views with a filter, the count must be scoped to
 		// this bucket *and* the filter: raw task_buckets rows can include tasks
@@ -995,10 +1008,6 @@ func checkBucketLimit(s *xorm.Session, a web.Auth, t *Task, bucket *Bucket, view
 		if err != nil {
 			return 0, err
 		}
-	}
-
-	if bucket.Limit > 0 && taskCount+pendingInBatch >= bucket.Limit {
-		return taskCount, ErrBucketLimitExceeded{TaskID: t.ID, BucketID: bucket.ID, Limit: bucket.Limit}
 	}
 
 	return
@@ -1425,7 +1434,7 @@ func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) er
 	return t.updateSingleTaskInViews(s, a, fields, tasks[t.ID], views)
 }
 
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView) (err error) {
 
 	if t.ProjectID == 0 {

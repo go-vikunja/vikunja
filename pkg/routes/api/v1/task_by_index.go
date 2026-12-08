@@ -36,4 +36,4 @@ package v1
 // @Failure 404 {object} models.Message "Task not found"
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{project}/tasks/by-index/{index} [get]
-func GetTaskByProjectIndex() {} //nolint:unused
+func GetTaskByProjectIndex() {} //nolint:unused // doc-only stub for swag, never called

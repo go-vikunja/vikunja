@@ -35,6 +35,80 @@ jobs:
           touch frontend/dist/index.html
       - uses: ./.github/actions/golangci-lint
 
+  api-lint-budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the budget config diffs against the merge base with origin/main
+      - name: prepare frontend files
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/index.html
+      - uses: ./.github/actions/golangci-lint
+        with:
+          args: -c .golangci.budget.yml
+
+  api-v2-compat:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Check
+        run: |
+          status=0
+          go tool mage check:api-v2-compat "$BASE_SHA" || status=$?
+          [ "$status" -eq 0 ] && exit 0
+          # Read live, not from the event: a re-run after labelling replays the old payload.
+          if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qxF 'breaking-api-change'; then
+            echo "Breaking v2 changes accepted via the breaking-api-change label."
+            exit 0
+          fi
+          echo "::error::Breaking v2 API change. Fix it, or add the breaking-api-change label and re-run this job."
+          exit "$status"
+
+  api-v1-frozen:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mage target checks out the base commit in a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Check
+        run: |
+          status=0
+          go tool mage check:api-v1-frozen "$BASE_SHA" || status=$?
+          [ "$status" -eq 0 ] && exit 0
+          # Read live, not from the event: a re-run after labelling replays the old payload.
+          if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qxF 'api-v1-change'; then
+            echo "v1 change accepted via the api-v1-change label."
+            exit 0
+          fi
+          echo "::error::/api/v1 is frozen. Bug fixes only; add the api-v1-change label and re-run this job if this is one."
+          exit "$status"
+
   veans-lint:
     runs-on: ubuntu-latest
     steps:
@@ -47,7 +121,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           cache-dependency-path: veans/go.sum
@@ -108,7 +182,7 @@ jobs:
         ports:
           - 3306:3306
       migration-smoke-db-postgres:
-        image: postgres:18@sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc
+        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
         env:
           POSTGRES_PASSWORD: vikunjatest
           POSTGRES_DB: vikunjatest
@@ -260,6 +334,17 @@ jobs:
           touch frontend/dist/index.html
           go tool mage test:caldav
 
+  test-api-race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+      - name: test
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/index.html
+          go tool mage test:race
+
   test-e2e-api:
     runs-on: ubuntu-latest
     steps:
@@ -371,7 +456,7 @@ jobs:
         with:
           name: vikunja_bin
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           cache-dependency-path: veans/go.sum
@@ -445,7 +530,7 @@ jobs:
         ports:
           - 5556:5556
       mailpit:
-        image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
+        image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
         ports:
           - 1025:1025
           - 8025:8025

@@ -100,7 +100,7 @@ func TestNewSSRFSafeHTTPClient(t *testing.T) {
 		client := NewSSRFSafeHTTPClient()
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
 		require.NoError(t, err)
-		_, err = client.Do(req) //nolint:bodyclose,gosec
+		_, err = client.Do(req) //nolint:bodyclose,gosec // request times out against a local test server, so there is no body
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "Client.Timeout")
 	})

@@ -17,6 +17,7 @@
 package db
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -194,4 +195,42 @@ func TestRestore(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "could not parse time value")
 	})
+}
+
+type dumpRestoreNullTest struct {
+	ID       int64          `xorm:"autoincr not null unique pk"`
+	Settings map[string]any `xorm:"json null"`
+	OwnerID  int64          `xorm:"bigint null"`
+}
+
+func TestDumpRestoreNull(t *testing.T) {
+	config.InitDefaultConfig()
+	engine, err := CreateTestEngine()
+	require.NoError(t, err)
+	require.NoError(t, engine.Sync(&dumpRestoreNullTest{}))
+	_, err = engine.Exec(`DELETE FROM dump_restore_null_test`)
+	require.NoError(t, err)
+	_, err = engine.Exec(`INSERT INTO dump_restore_null_test (id) VALUES (1)`)
+	require.NoError(t, err)
+
+	entries, err := dumpTable("dump_restore_null_test")
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Nil(t, entries[0]["settings"])
+	assert.Nil(t, entries[0]["owner_id"])
+
+	// Through JSON like a dump file
+	dumped, err := json.Marshal(entries)
+	require.NoError(t, err)
+	restored := []map[string]interface{}{}
+	require.NoError(t, json.Unmarshal(dumped, &restored))
+	require.NoError(t, RestoreAndTruncate("dump_restore_null_test", restored))
+
+	var settingsNull, ownerNull bool
+	has, err := engine.SQL(`SELECT settings IS NULL, owner_id IS NULL FROM dump_restore_null_test WHERE id = 1`).
+		Get(&settingsNull, &ownerNull)
+	require.NoError(t, err)
+	require.True(t, has)
+	assert.True(t, settingsNull, "settings should be NULL")
+	assert.True(t, ownerNull, "owner_id should be NULL")
 }

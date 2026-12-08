@@ -91,7 +91,7 @@ func (n *tickTickNumber) UnmarshalCSV(csv string) error {
 		// Deliberately ignore the parse error and fall back to 0 so a single
 		// malformed value does not abort the whole import.
 		*n = 0
-		return nil //nolint:nilerr
+		return nil //nolint:nilerr // malformed values deliberately fall back to 0
 	}
 	*n = tickTickNumber(parsed)
 	return nil
@@ -118,7 +118,7 @@ func (p *tickTickPriority) UnmarshalCSV(csv string) error {
 		// Deliberately ignore the parse error and fall back to 0 so a single
 		// malformed value does not abort the whole import.
 		*p = 0
-		return nil //nolint:nilerr
+		return nil //nolint:nilerr // malformed values deliberately fall back to 0
 	}
 	*p = tickTickPriority(parsed)
 	return nil
