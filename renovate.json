@@ -68,6 +68,19 @@
       ]
     },
     {
+      "description": "Never push a scoped override (pkg@N) across majors",
+      "matchDepTypes": [
+        "pnpm-workspace.overrides"
+      ],
+      "matchDepNames": [
+        "/^.+@/"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
       "matchManagers": [
         "github-actions"
       ],
