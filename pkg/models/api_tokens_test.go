@@ -17,10 +17,12 @@
 package models
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -50,6 +52,17 @@ func TestAPIToken_ReadAll(t *testing.T) {
 	assert.Equal(t, int64(10), tokens[3].ID)
 	assert.Equal(t, int64(11), tokens[4].ID)
 	assert.Equal(t, int64(12), tokens[5].ID)
+
+	t.Run("search", func(t *testing.T) {
+		result, _, total, err := token.ReadAll(s, u, "mcp", 1, 50)
+		require.NoError(t, err)
+		ids := []int64{}
+		for _, tk := range result.([]*APIToken) {
+			ids = append(ids, tk.ID)
+		}
+		assert.Equal(t, []int64{10, 11, 12}, ids)
+		assert.Equal(t, int64(3), total)
+	})
 }
 
 func TestAPIToken_CanDelete(t *testing.T) {
@@ -97,8 +110,43 @@ func TestAPIToken_Create(t *testing.T) {
 		defer s.Close()
 		db.LoadAndAssertFixtures(t)
 
+		events.ClearDispatchedEvents()
 		err := token.Create(s, u)
 		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		events.DispatchPending(context.Background(), s)
+		events.AssertDispatched(t, &APITokenIssuedEvent{})
+	})
+	t.Run("explicit own owner id", func(t *testing.T) {
+		s := db.NewSession()
+		defer s.Close()
+		db.LoadAndAssertFixtures(t)
+
+		token := &APIToken{OwnerID: 1}
+		require.NoError(t, token.Create(s, &user.User{ID: 1}))
+		assert.Equal(t, int64(1), token.OwnerID)
+	})
+	t.Run("for an owned bot", func(t *testing.T) {
+		s := db.NewSession()
+		defer s.Close()
+		db.LoadAndAssertFixtures(t)
+
+		token := &APIToken{OwnerID: 23}
+		require.NoError(t, token.Create(s, &user.User{ID: 21}))
+		assert.Equal(t, int64(23), token.OwnerID)
+	})
+	t.Run("for another user's bot", func(t *testing.T) {
+		s := db.NewSession()
+		defer s.Close()
+		db.LoadAndAssertFixtures(t)
+
+		err := (&APIToken{OwnerID: 24}).Create(s, &user.User{ID: 21})
+		require.Error(t, err)
+		assert.True(t, user.IsErrUserDoesNotExist(err))
+
+		count, err := s.Where("owner_id = ?", 24).Count(&APIToken{})
+		require.NoError(t, err)
+		assert.Zero(t, count)
 	})
 }
 
@@ -244,10 +292,13 @@ func TestAPIToken_GetTokenFromTokenString(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		t.Cleanup(func() { require.NoError(t, db.LoadFixtures()) })
 
+		logged := captureLog(t, "WARNING")
+
 		token, err := GetTokenFromTokenString(s, token9)
 
 		require.NoError(t, err)
 		assert.Equal(t, int64(9), token.ID)
+		assert.NotContains(t, logged(), "Could not backfill")
 
 		s2 := db.NewSession()
 		defer s2.Close()
