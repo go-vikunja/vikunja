@@ -53,6 +53,13 @@
       "groupName": "dev-dependencies"
     },
     {
+      "description": "vue-tsc, typescript-eslint and the client generator don't support the native TS 7 compiler yet",
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<7"
+    },
+    {
       "groupName": "playwright",
       "matchPackageNames": [
         "@playwright/{/,}**",
