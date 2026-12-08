@@ -80,7 +80,7 @@ describe('FilterEdit', () => {
 		})
 
 		const primary = wrapper.findAllComponents(XButton)
-			.find(button => button.props('variant') === 'primary')!
+			.find(button => button.classes().includes('is-primary'))!
 		await primary.get('button').trigger('click')
 		await flushPromises()
 
