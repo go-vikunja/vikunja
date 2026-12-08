@@ -1,48 +1,55 @@
 <template>
-	<ul
+	<div
 		v-if="webReferences.length > 0"
-		class="task-references"
-		:aria-label="$t('task.reference.title')"
+		class="content details"
 	>
-		<li
-			v-for="reference in webReferences"
-			:key="reference.id"
-		>
-			<a
-				class="task-reference"
-				:href="reference.url"
-				target="_blank"
-				rel="noopener noreferrer"
-				data-cy="task-reference"
+		<h2 class="task-section-title">
+			<span class="icon is-grey">
+				<Icon icon="link" />
+			</span>
+			{{ $t('task.reference.title') }}
+		</h2>
+		<ul class="task-references">
+			<li
+				v-for="reference in webReferences"
+				:key="reference.id"
 			>
-				<Icon
-					class="task-reference-icon"
-					:icon="taskReferenceIcon(reference)"
-					fixed-width
-				/>
-				<span
-					v-tooltip="reference.title"
-					class="task-reference-title"
-				>{{ reference.title }}</span>
-				<span
-					v-if="reference.kind"
-					class="task-reference-kind"
-				>{{ reference.kind }}</span>
-				<span
-					v-if="reference.status"
-					class="task-reference-status"
-					:class="`is-${taskReferenceTone(reference.status)}`"
+				<a
+					class="task-reference"
+					:href="reference.url"
+					target="_blank"
+					rel="noopener noreferrer"
+					data-cy="task-reference"
 				>
-					{{ reference.status.label }}
-				</span>
-				<Icon
-					class="task-reference-external"
-					icon="arrow-up-right-from-square"
-				/>
-				<span class="is-sr-only">{{ $t('task.reference.opensInNewTab') }}</span>
-			</a>
-		</li>
-	</ul>
+					<Icon
+						class="task-reference-icon"
+						:icon="taskReferenceIcon(reference)"
+						fixed-width
+					/>
+					<span
+						v-tooltip="reference.title"
+						class="task-reference-title"
+					>{{ reference.title }}</span>
+					<span
+						v-if="reference.kind"
+						class="task-reference-kind"
+					>{{ reference.kind }}</span>
+					<span
+						v-if="reference.status"
+						class="task-reference-status"
+						:class="`is-${taskReferenceTone(reference.status)}`"
+					>
+						{{ reference.status.label }}
+					</span>
+					<Icon
+						class="task-reference-external"
+						icon="arrow-up-right-from-square"
+					/>
+					<span class="is-sr-only">{{ $t('task.reference.opensInNewTab') }}</span>
+				</a>
+			</li>
+		</ul>
+	</div>
 </template>
 
 <script setup lang="ts">

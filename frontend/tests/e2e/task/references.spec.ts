@@ -27,7 +27,7 @@ test('a reference pushed through the API shows on the task without any attachmen
 
 	await page.goto(`/tasks/${task.id}`)
 
-	const reference = page.locator('.task-view .attachments [data-cy="task-reference"]')
+	const reference = page.locator('.task-view [data-cy="task-reference"]')
 	await expect(reference).toHaveCount(1)
 	await expect(reference).toBeVisible()
 	await expect(reference).toContainText('Add task references')
@@ -38,5 +38,5 @@ test('a reference pushed through the API shows on the task without any attachmen
 	const status = reference.locator('.task-reference-status')
 	await expect(status).toHaveText('merged')
 	await expect(status).toHaveClass(/is-success/)
-	await expect(page.locator('.task-view .attachments-count')).toHaveCount(0)
+	await expect(page.getByRole('heading', {name: 'Linked items'})).toBeVisible()
 })

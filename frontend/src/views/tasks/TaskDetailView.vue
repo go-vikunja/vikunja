@@ -111,7 +111,7 @@
 
 					<!-- Attachments -->
 					<div
-						v-show="activeSections.attachments || hasAttachments || hasReferences"
+						v-show="activeSections.attachments || hasAttachments"
 						class="content attachments"
 					>
 						<Attachments
@@ -120,6 +120,8 @@
 							:task="task"
 						/>
 					</div>
+
+					<TaskReferences :task-id="task.id" />
 
 					<!-- Time Tracking -->
 					<div
@@ -525,7 +527,6 @@ import {unrefElement, useDebounceFn, useElementSize, useIntersectionObserver, us
 import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
-import {useTaskReferences} from '@/composables/useTaskReferences'
 import {getHexColor} from '@/helpers/task'
 import {createTaskDraft, mergeTask, parseRepeatAfter} from '@/helpers/task'
 
@@ -558,6 +559,7 @@ import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
 import RepeatAfter from '@/components/tasks/partials/RepeatAfter.vue'
 import TaskPropertyRow from '@/components/tasks/partials/TaskPropertyRow.vue'
+import TaskReferences from '@/components/tasks/partials/TaskReferences.vue'
 import TaskSubscription from '@/components/misc/Subscription.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
@@ -678,8 +680,6 @@ const dueDateInput = dateInput('due_date')
 const startDateInput = dateInput('start_date')
 const endDateInput = dateInput('end_date')
 const hasAttachments = computed(() => (task.value.attachments?.length ?? 0) > 0)
-const {references: taskReferences} = useTaskReferences(() => task.value.id)
-const hasReferences = computed(() => taskReferences.value.length > 0)
 const remindersDefaultRelativeTo = computed(() => {
 	if (parseDateOrNull(task.value.due_date)) {
 		return REMINDER_PERIOD_RELATIVE_TO_TYPES.DUEDATE

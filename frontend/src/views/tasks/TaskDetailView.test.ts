@@ -12,7 +12,6 @@ const sdk = vi.hoisted(() => ({
 	projectViewTasksList: vi.fn(async () => ({data: {items: []}})),
 	projectViewBucketsTasksList: vi.fn(async () => ({data: {items: []}})),
 	bucketsList: vi.fn(async () => ({data: {items: []}})),
-	taskReferencesList: vi.fn(async () => ({data: {items: []}})),
 }))
 vi.mock('@/client/generated', () => sdk)
 const message = vi.hoisted(() => ({error: vi.fn(), success: vi.fn()}))
