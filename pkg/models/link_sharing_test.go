@@ -128,6 +128,22 @@ func TestLinkSharing_ReadAll(t *testing.T) {
 			assert.Empty(t, sharing.SharedBy.Email)
 		}
 	})
+	t.Run("paginated", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		share := &LinkSharing{
+			ProjectID: 1,
+		}
+		all, _, _, err := share.ReadAll(s, doer, "", 0, 0)
+		require.NoError(t, err)
+		require.Len(t, all, 2)
+		page, _, _, err := share.ReadAll(s, doer, "", 2, 1)
+		require.NoError(t, err)
+		require.Len(t, page, 1)
+		assert.Contains(t, []int64{1, 4}, page.([]*LinkSharing)[0].ID)
+	})
 	t.Run("search", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
