@@ -97,7 +97,7 @@ require (
 	golang.org/x/text v0.44.0
 	gopkg.in/d4l3k/messagediff.v1 v1.2.1
 	mvdan.cc/xurls/v2 v2.6.0
-	src.techknowlogick.com/xormigrate v1.7.1
+	src.techknowlogick.com/xormigrate v1.8.0
 	xorm.io/builder v0.3.13
 	xorm.io/xorm v1.4.3
 )
