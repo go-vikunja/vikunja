@@ -259,3 +259,99 @@ func TestGetMicrosoftTodoDataItemLimit(t *testing.T) {
 	var limitErr *migration.ErrImportItemLimitExceeded
 	require.ErrorAs(t, err, &limitErr)
 }
+
+func TestConvertDueDates(t *testing.T) {
+	t.Run("mixed timezones use home offset for intended day", func(t *testing.T) {
+		hkZone := time.FixedZone("", 8*60*60)
+		reminderTime, err := time.Parse(time.RFC3339, "2026-03-31T13:00:00Z")
+		require.NoError(t, err)
+
+		data := []*project{
+			{
+				DisplayName: "Home",
+				Tasks: []*task{
+					{
+						Title:  "HK 1",
+						Status: "notStarted",
+						DueDateTime: &dateTimeTimeZone{
+							DateTime: "2026-03-30T16:00:00.0000000",
+							TimeZone: "UTC",
+						},
+					},
+					{
+						Title:  "HK 2",
+						Status: "notStarted",
+						DueDateTime: &dateTimeTimeZone{
+							DateTime: "2026-03-31T16:00:00.0000000",
+							TimeZone: "UTC",
+						},
+					},
+					{
+						Title:  "Sydney",
+						Status: "notStarted",
+						DueDateTime: &dateTimeTimeZone{
+							DateTime: "2026-03-31T13:00:00.0000000",
+							TimeZone: "UTC",
+						},
+						ReminderDateTime: &dateTimeTimeZone{
+							DateTime: "2026-03-31T13:00:00.0000000",
+							TimeZone: "UTC",
+						},
+					},
+				},
+			},
+		}
+
+		got, err := convertMicrosoftTodoData(data)
+		require.NoError(t, err)
+		require.Len(t, got, 2)
+		require.Len(t, got[1].Tasks, 3)
+
+		assert.True(t, got[1].Tasks[0].DueDate.Equal(time.Date(2026, 3, 31, 0, 0, 0, 0, hkZone)))
+		assert.True(t, got[1].Tasks[1].DueDate.Equal(time.Date(2026, 4, 1, 0, 0, 0, 0, hkZone)))
+
+		sydneyTask := got[1].Tasks[2]
+		assert.True(t, sydneyTask.DueDate.Equal(time.Date(2026, 4, 1, 0, 0, 0, 0, hkZone)))
+		require.Len(t, sydneyTask.Reminders, 1)
+		assert.True(t, sydneyTask.Reminders[0].Reminder.Equal(reminderTime))
+	})
+
+	t.Run("single timezone import stays unchanged", func(t *testing.T) {
+		raw1, err := time.Parse(time.RFC3339, "2026-04-01T07:00:00Z")
+		require.NoError(t, err)
+		raw2, err := time.Parse(time.RFC3339, "2026-04-02T07:00:00Z")
+		require.NoError(t, err)
+
+		data := []*project{
+			{
+				DisplayName: "US",
+				Tasks: []*task{
+					{
+						Title:  "Task 1",
+						Status: "notStarted",
+						DueDateTime: &dateTimeTimeZone{
+							DateTime: "2026-04-01T07:00:00.0000000",
+							TimeZone: "UTC",
+						},
+					},
+					{
+						Title:  "Task 2",
+						Status: "notStarted",
+						DueDateTime: &dateTimeTimeZone{
+							DateTime: "2026-04-02T07:00:00.0000000",
+							TimeZone: "UTC",
+						},
+					},
+				},
+			},
+		}
+
+		got, err := convertMicrosoftTodoData(data)
+		require.NoError(t, err)
+		require.Len(t, got, 2)
+		require.Len(t, got[1].Tasks, 2)
+
+		assert.True(t, got[1].Tasks[0].DueDate.Equal(raw1))
+		assert.True(t, got[1].Tasks[1].DueDate.Equal(raw2))
+	})
+}

@@ -281,7 +281,57 @@ func getMicrosoftTodoData(token string) (microsoftTodoData []*project, err error
 	return
 }
 
+// To Do saves a due date as midnight in the device's timezone when the date was set; Graph returns that instant in UTC.
+func dueDateOffset(utc time.Time) (int, bool) {
+	if utc.Minute() != 0 || utc.Second() != 0 || utc.Nanosecond() != 0 {
+		return 0, false
+	}
+	offset := (24 - utc.Hour()) % 24
+	if offset > 14 {
+		offset -= 24
+	}
+	return offset, true
+}
+
+func homeDueOffset(todoData []*project) (int, bool) {
+	counts := make(map[int]int)
+	for _, p := range todoData {
+		if p == nil {
+			continue
+		}
+		for _, t := range p.Tasks {
+			if t == nil || t.DueDateTime == nil {
+				continue
+			}
+			due, err := t.DueDateTime.toTime()
+			if err != nil {
+				continue
+			}
+			if offset, ok := dueDateOffset(due.UTC()); ok {
+				counts[offset]++
+			}
+		}
+	}
+	if len(counts) == 0 {
+		return 0, false
+	}
+
+	bestOffset, bestCount := 0, -1
+	for offset, count := range counts {
+		if count > bestCount || (count == bestCount && offset < bestOffset) {
+			bestOffset, bestCount = offset, count
+		}
+	}
+	return bestOffset, true
+}
+
 func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.ProjectWithTasksAndBuckets, err error) {
+
+	homeOffset, hasHomeOffset := homeDueOffset(todoData)
+	var homeZone *time.Location
+	if hasHomeOffset {
+		homeZone = time.FixedZone("", homeOffset*60*60)
+	}
 
 	var pseudoParentID int64 = 1
 
@@ -366,6 +416,12 @@ func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.P
 				dueDate, err := t.DueDateTime.toTime()
 				if err != nil {
 					return nil, err
+				}
+				if hasHomeOffset {
+					if offset, ok := dueDateOffset(dueDate.UTC()); ok {
+						intended := dueDate.UTC().Add(time.Duration(offset) * time.Hour)
+						dueDate = time.Date(intended.Year(), intended.Month(), intended.Day(), 0, 0, 0, 0, homeZone)
+					}
 				}
 
 				task.DueDate = dueDate
