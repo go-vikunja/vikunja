@@ -163,3 +163,31 @@ func TestWebhook_CanUpdateAndDeleteRouteClass(t *testing.T) {
 		})
 	}
 }
+
+func TestWebhook_CanCreate(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	for _, tc := range []struct {
+		name    string
+		webhook Webhook
+		can     bool
+	}{
+		{name: "own project", webhook: Webhook{ProjectID: 1}, can: true},
+		{name: "write share", webhook: Webhook{ProjectID: 10}, can: true},
+		{name: "read share", webhook: Webhook{ProjectID: 9}, can: false},
+		{name: "no access", webhook: Webhook{ProjectID: 2}, can: false},
+		{name: "own user webhook", webhook: Webhook{UserID: 1}, can: true},
+		{name: "another user's user webhook", webhook: Webhook{UserID: 6}, can: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			w := tc.webhook
+			can, err := w.CanCreate(s, u)
+			require.NoError(t, err)
+			assert.Equal(t, tc.can, can)
+		})
+	}
+}
