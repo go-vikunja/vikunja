@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
-import {useNow} from '@vueuse/core'
+import {useIntervalFn, useNow} from '@vueuse/core'
 import {useI18n} from 'vue-i18n'
 import {useQuery} from '@tanstack/vue-query'
 import {allApiTokensQuery, mcpInfoQuery, useDeleteApiTokenMutation} from '@/client/queries/apiTokens'
@@ -37,7 +37,7 @@ const newToken = ref('')
 const tokenToDelete = ref<IApiToken>()
 const showDeleteModal = ref(false)
 const copy = useCopyToClipboard()
-const now = useNow({interval: 60_000})
+const now = useNow({scheduler: cb => useIntervalFn(cb, 60_000)})
 
 function presetGroups(groups: Record<string, string | string[] | null> = {}): ApiTokenPresetGroups {
 	return Object.fromEntries(Object.entries(groups).map(([group, permissions]) => [

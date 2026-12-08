@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
-import {useNow} from '@vueuse/core'
+import {useIntervalFn, useNow} from '@vueuse/core'
 import XButton from '@/components/input/Button.vue'
 import {useQuery} from '@tanstack/vue-query'
 import {apiTokenRoutesQuery, useCreateApiTokenMutation} from '@/client/queries/apiTokens'
@@ -42,7 +42,7 @@ const emit = defineEmits<{
 
 const createMutation = useCreateApiTokenMutation()
 const {data: routesData} = useQuery(computed(() => ({...apiTokenRoutesQuery(), enabled: props.routes === undefined})))
-const now = useNow({interval: 60_000})
+const now = useNow({scheduler: cb => useIntervalFn(cb, 60_000)})
 
 const DEFAULT_EXPIRY_DAYS = 30
 
