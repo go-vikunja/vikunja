@@ -340,7 +340,39 @@ func isDownloadableURL(rawURL string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *migration.SpooledFiles) (fullVikunjaHierachie []*models.ProjectWithTasksAndBuckets, err error) {
+// A var so tests can treat a local server as Todoist.
+var isTodoistFileURL = func(u *url.URL) bool {
+	host := strings.ToLower(u.Hostname())
+	return u.Scheme == "https" && (host == "todoist.com" || strings.HasSuffix(host, ".todoist.com"))
+}
+
+// Todoist-hosted files need the user's token. Without it, Todoist redirects to its login page,
+// which answers 200 and would be stored as the attachment.
+func newAttachmentClient() *http.Client {
+	hc := utils.NewSSRFSafeHTTPClient()
+	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if !isTodoistFileURL(req.URL) {
+			req.Header.Del("Authorization")
+		} else if strings.HasPrefix(req.URL.Path, "/auth/") {
+			return fmt.Errorf("%w: todoist redirected to its login page", migration.ErrRedirectRefused)
+		}
+		if len(via) >= 10 {
+			return fmt.Errorf("%w: too many redirects", migration.ErrRedirectRefused)
+		}
+		return nil
+	}
+	return hc
+}
+
+func attachmentHeaders(fileURL, token string) http.Header {
+	u, err := url.Parse(fileURL)
+	if err != nil || !isTodoistFileURL(u) {
+		return nil
+	}
+	return http.Header{"Authorization": {"Bearer " + token}}
+}
+
+func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *migration.SpooledFiles, token string) (fullVikunjaHierachie []*models.ProjectWithTasksAndBuckets, err error) {
 
 	var pseudoParentID int64 = 1
 
@@ -503,7 +535,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 
 	// Task Notes -> Task Descriptions
 	// FIXME: Should be comments
-	hc := utils.NewSSRFSafeHTTPClient()
+	hc := newAttachmentClient()
 	for _, n := range sync.Notes {
 		if _, exists := tasks[n.ItemID]; !exists {
 			log.Debugf("[Todoist Migration] Could not find task %s for note %s", n.ItemID, n.ID)
@@ -528,7 +560,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 				continue
 			}
 
-			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, nil, n.FileAttachment.FileName, n.FileAttachment.FileType)
+			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName, n.FileAttachment.FileType)
 			// Skipping would drop every attachment on a full or unwritable disk.
 			if migration.IsErrSpoolFailed(err) {
 				return nil, err
@@ -826,7 +858,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		}
 	}()
 
-	fullVikunjaHierachie, err := convertTodoistToVikunja(syncResponse, doneItems, spool)
+	fullVikunjaHierachie, err := convertTodoistToVikunja(syncResponse, doneItems, spool, token)
 	if err != nil {
 		return
 	}

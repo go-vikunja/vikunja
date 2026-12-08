@@ -46,7 +46,7 @@ type Bucket struct {
 	// How many tasks can be at the same time on this board max
 	Limit int64 `xorm:"default 0" json:"limit" minimum:"0" valid:"range(0|9223372036854775807)"`
 
-	// The number of tasks currently in this bucket
+	// The number of tasks currently in this bucket. On the bucket list, only filled with expand=count.
 	Count int64 `xorm:"-" json:"count"`
 
 	// The position this bucket has when querying all buckets. See the tasks.position property on how to use this.
@@ -61,12 +61,18 @@ type Bucket struct {
 	CreatedBy   *user.User `xorm:"-" json:"created_by" valid:"-"`
 	CreatedByID int64      `xorm:"bigint not null" json:"-"`
 
+	Expand BucketExpandable `xorm:"-" json:"-" query:"expand"`
+
 	// Including the task collection type so we can use task filters on kanban
 	TaskCollection `xorm:"-" json:"-"`
 
 	web.Permissions `xorm:"-" json:"-"`
 	web.CRUDable    `xorm:"-" json:"-"`
 }
+
+type BucketExpandable string
+
+const BucketExpandableCount BucketExpandable = `count`
 
 // TableName returns the table name for this bucket.
 func (b *Bucket) TableName() string {
@@ -111,6 +117,7 @@ func getDefaultBucketID(s *xorm.Session, view *ProjectView) (bucketID int64, err
 // @Security JWTKeyAuth
 // @Param id path int true "Project ID"
 // @Param view path int true "Project view ID"
+// @Param expand query string false "If set to `count`, each bucket includes the number of tasks in it. Costs one query per bucket."
 // @Success 200 {array} models.Bucket "The buckets"
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /projects/{id}/views/{view}/buckets [get]
@@ -152,6 +159,12 @@ func (b *Bucket) ReadAll(s *xorm.Session, auth web.Auth, _ string, _ int, _ int)
 	for _, bb := range buckets {
 		if createdBy, has := users[bb.CreatedByID]; has {
 			bb.CreatedBy = createdBy
+		}
+		if b.Expand == BucketExpandableCount {
+			bb.Count, err = countTasksInBucket(s, auth, bb, view)
+			if err != nil {
+				return nil, 0, 0, err
+			}
 		}
 	}
 

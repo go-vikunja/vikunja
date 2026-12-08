@@ -193,6 +193,44 @@ func TestBucket_ReadAll(t *testing.T) {
 			require.ElementsMatch(t, []int64{3, 4}, taskIDs(buckets[1]))
 		}
 	})
+	t.Run("bucket list leaves count empty without expand", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		b := &Bucket{ProjectViewID: 4, ProjectID: 1}
+		result, _, _, err := b.ReadAll(s, &user.User{ID: 1}, "", 0, 0)
+		require.NoError(t, err)
+
+		for _, bucket := range result.([]*Bucket) {
+			assert.Equal(t, int64(0), bucket.Count, "bucket %d", bucket.ID)
+		}
+	})
+	t.Run("bucket list fills count with expand", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		testuser := &user.User{ID: 1}
+		tc := &TaskCollection{ProjectViewID: 4, ProjectID: 1}
+		withTasks, _, _, err := tc.ReadAll(s, testuser, "", -1, 0)
+		require.NoError(t, err)
+		expected := map[int64]int64{}
+		for _, b := range withTasks.([]*Bucket) {
+			expected[b.ID] = b.Count
+		}
+
+		b := &Bucket{ProjectViewID: 4, ProjectID: 1, Expand: BucketExpandableCount}
+		result, _, _, err := b.ReadAll(s, testuser, "", 0, 0)
+		require.NoError(t, err)
+
+		buckets := result.([]*Bucket)
+		require.Len(t, buckets, 3)
+		assert.Equal(t, int64(11), buckets[0].Count)
+		for _, bucket := range buckets {
+			assert.Equal(t, expected[bucket.ID], bucket.Count, "bucket %d", bucket.ID)
+		}
+	})
 }
 
 func TestBucket_Delete(t *testing.T) {

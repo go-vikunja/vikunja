@@ -1,0 +1,37 @@
+{
+  "testRunner": "vitest",
+  "plugins": [
+    "@stryker-mutator/vitest-runner"
+  ],
+  "mutate": [
+    "src/modules/quickAddMagic/*.ts",
+    "!src/modules/quickAddMagic/*.test.ts",
+    "!src/modules/quickAddMagic/types.ts",
+    "!src/modules/quickAddMagic/index.ts",
+    "src/helpers/filters.ts",
+    "src/helpers/task.ts",
+    "src/helpers/time/parseDateMath.ts",
+    "src/helpers/time/dateShortcuts.ts",
+    "src/helpers/time/createDateFromString.ts",
+    "src/helpers/time/getDateWithTime.ts"
+  ],
+  "reporters": [
+    "json",
+    "clear-text"
+  ],
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "vitest": {
+    "configFile": "vitest.stryker.config.ts"
+  },
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "thresholds": {
+    "high": 85,
+    "low": 75,
+    "break": 80
+  },
+  "timeoutFactor": 3,
+  "timeoutMS": 20000
+}

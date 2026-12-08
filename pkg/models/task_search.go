@@ -191,7 +191,7 @@ func convertFiltersToDBFilterCond(rawFilters []*taskFilter, includeNulls bool) (
 // given task table alias. Passing "parent_tasks" lets the subtask-expansion root
 // condition ask "does the parent satisfy the filter" (see #2646).
 //
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNulls bool, taskAlias string) (filterCond builder.Cond, err error) {
 
 	var dbFilters = make([]builder.Cond, 0, len(rawFilters))
@@ -703,7 +703,7 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	}, nil
 }
 
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCount int64, err error) {
 	q, err := d.query(opts)
 	if err != nil {

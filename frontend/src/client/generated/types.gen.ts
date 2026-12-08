@@ -9623,6 +9623,10 @@ export type BucketsListData = {
     };
     query?: {
         /**
+         * If set to "count", each bucket includes the number of tasks in it (count).
+         */
+        expand?: 'count';
+        /**
          * 1-based page number.
          */
         page?: number;

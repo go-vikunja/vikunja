@@ -271,7 +271,8 @@ definitions:
   models.Bucket:
     properties:
       count:
-        description: The number of tasks currently in this bucket
+        description: The number of tasks currently in this bucket. On the bucket list,
+          only filled with expand=count.
         type: integer
       created:
         description: A timestamp when this bucket was created. You cannot change this
@@ -4210,6 +4211,11 @@ paths:
         name: view
         required: true
         type: integer
+      - description: If set to `count`, each bucket includes the number of tasks in
+          it. Costs one query per bucket.
+        in: query
+        name: expand
+        type: string
       produces:
       - application/json
       responses:
