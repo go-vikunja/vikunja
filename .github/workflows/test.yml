@@ -530,7 +530,7 @@ jobs:
         ports:
           - 5556:5556
       mailpit:
-        image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
+        image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
         ports:
           - 1025:1025
           - 8025:8025
