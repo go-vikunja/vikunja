@@ -167,6 +167,16 @@
         "ghcr.io/techknowlogick/xgo"
       ],
       "versioning": "regex:^go-(?<major>\\d+)\\.(?<minor>\\d+)\\.x$"
+    },
+    {
+      "description": "yaegi v2 is experimental upstream and needs a plugin loader rewrite",
+      "matchPackageNames": [
+        "github.com/traefik/yaegi"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ]
 }
