@@ -1,6 +1,6 @@
 import type {App} from 'vue'
 import type {Router} from 'vue-router'
-import {isReportableResourceUrl, redactSensitiveParams, shouldDropEvent, stripNavigationFragment} from './helpers/sentryFilters'
+import {isReportableResourceUrl, redactSensitiveParams, shouldDropEvent, stripNavigationFragment, stripSpanNavigationFragment} from './helpers/sentryFilters'
 import {VERSION} from './version.json'
 
 export default async function setupSentry(app: App, router: Router) {
@@ -59,7 +59,7 @@ export default async function setupSentry(app: App, router: Router) {
 		],
 
 
-		beforeSendSpan: span => redactSensitiveParams(stripNavigationFragment(span)),
+		beforeSendSpan: span => redactSensitiveParams(stripSpanNavigationFragment(span)),
 		beforeSend(event, hint) {
 			if (shouldDropEvent(hint.originalException, event)) {
 				return null
