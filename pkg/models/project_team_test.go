@@ -176,6 +176,20 @@ func TestTeamProject_Create(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrInvalidPermission(err))
 	})
+	t.Run("own team on a project without admin access", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		// Project 10 is shared to user 1 with write access.
+		tl := TeamProject{
+			TeamID:     1,
+			ProjectID:  10,
+			Permission: PermissionAdmin,
+		}
+		allowed, err := tl.CanCreate(s, u)
+		require.NoError(t, err)
+		assert.False(t, allowed)
+	})
 	t.Run("nonexistant team", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
