@@ -19,6 +19,7 @@ package models
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -33,6 +34,19 @@ import (
 	"github.com/stretchr/testify/require"
 	"xorm.io/xorm"
 )
+
+// captureLog routes the standard logger to a file until the test ends and returns a reader for it.
+func captureLog(t *testing.T, level string) func() string {
+	t.Helper()
+	dir := t.TempDir()
+	log.ConfigureStandardLogger(true, "file", dir, level, "text")
+	t.Cleanup(log.InitLogger)
+	return func() string {
+		logged, err := os.ReadFile(filepath.Join(dir, "standard.log"))
+		require.NoError(t, err)
+		return string(logged)
+	}
+}
 
 const behindTheBackTitle = "behind the back"
 

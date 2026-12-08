@@ -19,13 +19,10 @@ package models
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/license"
-	"code.vikunja.io/api/pkg/log"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -712,13 +709,9 @@ func TestCollectRoutes_SingleActionNonCRUDKeepsBareKey(t *testing.T) {
 }
 
 func TestCollectRoutes_PluginKeyCollisionLogsOnce(t *testing.T) {
-	logDir := t.TempDir()
-	log.ConfigureStandardLogger(true, "file", logDir, "ERROR", "text")
-	t.Cleanup(log.InitLogger)
+	logged := captureLog(t, "ERROR")
 	collisionLogs := func() int {
-		logged, err := os.ReadFile(filepath.Join(logDir, "standard.log"))
-		require.NoError(t, err)
-		return strings.Count(string(logged), "is not available to API tokens")
+		return strings.Count(logged(), "is not available to API tokens")
 	}
 
 	resetAPITokenRoutes(t)
