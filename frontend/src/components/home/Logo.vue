@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useNow } from '@vueuse/core'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { useColorScheme } from '@/composables/useColorScheme'
@@ -10,7 +10,7 @@ import LogoFullPride from '@/assets/logo-full-pride.svg?component'
 import {MILLISECONDS_A_HOUR} from '@/constants/date'
 
 const now = useNow({
-	interval: MILLISECONDS_A_HOUR,
+	scheduler: cb => useIntervalFn(cb, MILLISECONDS_A_HOUR),
 })
 
 const authStore = useAuthStore()
