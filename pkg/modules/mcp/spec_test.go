@@ -27,6 +27,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/autopatch"
 	"github.com/danielgtaylor/huma/v2/humatest"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -373,4 +374,42 @@ func TestDescribe_FormatHint(t *testing.T) {
 	assert.Contains(t, describeFor(t, api, http.MethodGet, "/things"), formatArgHint)
 	assert.NotContains(t, describeFor(t, api, http.MethodGet, "/things/{id}"), formatArgHint)
 	assert.Contains(t, describeFor(t, newRichTextAPI(t), http.MethodPatch, "/notes/{id}"), formatArgHint)
+}
+
+type nestedChild struct {
+	ID    int64  `json:"id" readOnly:"true"`
+	Name  string `json:"name" required:"true"`
+	Stamp string `json:"stamp" readOnly:"true" required:"true"`
+}
+
+type nestedParent struct {
+	Title    string         `json:"title"`
+	Children []*nestedChild `json:"children"`
+	Single   *nestedChild   `json:"single"`
+	Derived  []*nestedChild `json:"derived" readOnly:"true"`
+}
+
+func TestBuildToolSpec_StripsNestedReadOnly(t *testing.T) {
+	cfg := huma.DefaultConfig("test", "1")
+	cfg.FieldsOptionalByDefault = true
+	_, api := humatest.New(t, cfg)
+	huma.Register(api, huma.Operation{
+		OperationID: "parents-create",
+		Method:      http.MethodPost,
+		Path:        "/parents",
+	}, func(_ context.Context, _ *struct{ Body nestedParent }) (*struct{}, error) { return nil, nil })
+	spec, err := buildToolSpec(api.OpenAPI(), api.OpenAPI().Paths["/parents"].Post)
+	require.NoError(t, err)
+	props := spec.schema.Properties
+	assert.NotContains(t, props, "derived")
+	for _, child := range []*jsonschema.Schema{
+		props["children"].Items,
+		props["single"],
+	} {
+		require.NotNil(t, child)
+		assert.Contains(t, child.Properties, "name")
+		assert.NotContains(t, child.Properties, "id")
+		assert.NotContains(t, child.Properties, "stamp")
+		assert.Equal(t, []string{"name"}, child.Required)
+	}
 }
