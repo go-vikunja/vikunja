@@ -3,7 +3,7 @@ import Card from './Card.vue'
 </script>
 
 <template>
-	<Story :layout="{ type: 'grid', width: '200px' }">
+	<Story :layout="{ type: 'grid', width: 200 }">
 		<Card>
 			Card content
 		</Card>

@@ -16,7 +16,7 @@ const withoutInitialState = ref(false)
 
 
 <template>
-	<Story :layout="{ type: 'grid', width: '200px' }">
+	<Story :layout="{ type: 'grid', width: 200 }">
 		<Variant title="Default">
 			<FancyCheckbox
 				v-model="isChecked"

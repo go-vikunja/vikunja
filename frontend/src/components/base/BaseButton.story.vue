@@ -23,7 +23,7 @@ const state = reactive({
 <template>
 	<Story
 		:setup-app="setupApp"
-		:layout="{ type: 'grid', width: '200px' }"
+		:layout="{ type: 'grid', width: 200 }"
 	>
 		<Variant title="custom">
 			<template #controls>

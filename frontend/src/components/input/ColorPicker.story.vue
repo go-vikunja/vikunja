@@ -8,7 +8,7 @@ const state = reactive({
 </script>
 
 <template>
-	<Story :layout="{ type: 'grid', width: '200px' }">
+	<Story :layout="{ type: 'grid', width: 200 }">
 		<ColorPicker v-model="state.color" />
 	</Story>
 </template>
