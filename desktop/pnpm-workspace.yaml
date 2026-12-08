@@ -4,14 +4,14 @@ allowBuilds:
   electron-winstaller: false
 overrides:
   minimatch: 11.0.10
-  tar: 8.0.2
+  tar: 8.1.3
   '@tootallnate/once': 3.0.1
   picomatch: 4.0.7
   tmp: 0.2.7
-  ip-address: 10.7.6
+  ip-address: 10.7.7
   form-data: 4.0.6
-  js-yaml: 5.4.2
-  brace-expansion@5: 5.0.12
-  fast-uri@3: 4.2.3
-  undici@6: 8.12.2
-  undici@7: 8.12.2
+  js-yaml: 5.5.0
+  brace-expansion@5: 5.1.2
+  fast-uri@3: 4.2.4
+  undici@6: 8.14.1
+  undici@7: 8.14.1
