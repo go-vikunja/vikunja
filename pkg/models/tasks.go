@@ -1087,7 +1087,17 @@ func (t *Task) Create(s *xorm.Session, a web.Auth) (err error) {
 	if err := validateTaskLimits(t, nil); err != nil {
 		return err
 	}
+	t.clearUnstoredRelations()
 	return createTask(s, t, a, true, true)
+}
+
+// Create never stores these; clear them so the response doesn't echo them.
+func (t *Task) clearUnstoredRelations() {
+	t.Labels = nil
+	t.RelatedTasks = nil
+	t.Attachments = nil
+	t.Comments = nil
+	t.Reactions = nil
 }
 
 func createTask(s *xorm.Session, t *Task, a web.Auth, updateAssignees bool, setBucket bool) (err error) {

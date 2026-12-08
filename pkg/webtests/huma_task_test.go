@@ -165,6 +165,13 @@ func TestHumaTask_Create(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"title":"Lorem Ipsum"`)
 		assert.Contains(t, rec.Body.String(), `"project_id":1`)
 	})
+	t.Run("Labels are not echoed", func(t *testing.T) {
+		rec := create("1", `{"title":"no labels","labels":[{"title":"newlabel"}]}`)
+		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
+		created := &models.Task{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), created))
+		assert.Empty(t, created.Labels)
+	})
 	t.Run("Project id from body is ignored - URL wins", func(t *testing.T) {
 		rec := create("1", `{"title":"url wins","project_id":7}`)
 		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
