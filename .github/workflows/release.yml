@@ -514,11 +514,31 @@ jobs:
         with:
           name: frontend_dist
           path: frontend/dist
+      - name: Write notarization key
+        if: ${{ runner.os == 'macOS' }}
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/apple_api_key.p8"
       - name: Build desktop app
         working-directory: desktop
+        env:
+          # Gated on macOS: electron-builder would also sign Windows builds with CSC_LINK.
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
+          APPLE_API_KEY: ${{ runner.temp }}/apple_api_key.p8
+          APPLE_API_KEY_ID: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
         run: |
           pnpm install  --frozen-lockfile --prefer-offline --fetch-timeout 100000
           node build.js "${{ steps.ghd.outputs.describe }}" ${{ github.ref_type == 'tag' }}
+      - name: Verify macOS signature and notarization
+        if: ${{ runner.os == 'macOS' }}
+        working-directory: desktop
+        run: |
+          for app in dist/mac*/*.app; do
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
       - name: Upload to S3
         uses: kolaente/s3-action@7f58dddd682b2f93a6c6799c9f68e7a38f2da558 # main
         with:
