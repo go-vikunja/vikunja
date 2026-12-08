@@ -19,9 +19,13 @@ package models
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/license"
+	"code.vikunja.io/api/pkg/log"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -300,6 +304,16 @@ func TestCanDoAPIRoute_V2PatchAliasesPut(t *testing.T) {
 		assert.True(t, CanDoAPIRoute(c, token))
 	})
 
+	t.Run("PATCH needs the update permission", func(t *testing.T) {
+		CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "GET", Path: "/api/v2/labels/:id"}, true)
+		readOnly := &APIToken{
+			APIPermissions: APIPermissions{"labels": []string{"read_one"}},
+		}
+		req := httptest.NewRequest("PATCH", "/api/v2/labels/:id", nil)
+		c := e.NewContext(req, httptest.NewRecorder())
+		assert.False(t, CanDoAPIRoute(c, readOnly))
+	})
+
 	t.Run("PATCH on a different path is rejected", func(t *testing.T) {
 		req := httptest.NewRequest("PATCH", "/api/v2/projects/:id", nil)
 		c := e.NewContext(req, httptest.NewRecorder())
@@ -351,6 +365,22 @@ func TestCanDoAPIRoute_V2TasksReadAll(t *testing.T) {
 		req := httptest.NewRequest("GET", "/api/v2/projects/:project/tasks", nil)
 		c := e.NewContext(req, httptest.NewRecorder())
 		assert.True(t, CanDoAPIRoute(c, token))
+	})
+
+	t.Run("v1 list endpoints", func(t *testing.T) {
+		for _, path := range []string{"/api/v1/tasks", "/api/v1/projects/:project/tasks"} {
+			req := httptest.NewRequest("GET", path, nil)
+			c := e.NewContext(req, httptest.NewRecorder())
+			assert.True(t, CanDoAPIRoute(c, token), path)
+		}
+	})
+
+	t.Run("single task read is not a list", func(t *testing.T) {
+		for _, path := range []string{"/api/v1/tasks/:projecttask", "/api/v2/tasks/:task"} {
+			req := httptest.NewRequest("GET", path, nil)
+			c := e.NewContext(req, httptest.NewRecorder())
+			assert.False(t, CanDoAPIRoute(c, token), path)
+		}
 	})
 }
 
@@ -523,6 +553,20 @@ func TestPermissionsAreValid_MCPAccess(t *testing.T) {
 	require.NoError(t, PermissionsAreValid(APIPermissions{"mcp": {"access"}}))
 }
 
+func TestPermissionsAreValid_V1OnlyGroup(t *testing.T) {
+	require.NoError(t, PermissionsAreValid(APIPermissions{"caldav": {"access"}}))
+
+	err := PermissionsAreValid(APIPermissions{"caldav": {"nope"}})
+	invalid := &ErrInvalidAPITokenPermission{}
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, "nope", invalid.Permission)
+
+	err = PermissionsAreValid(APIPermissions{"nope": {"access"}})
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, "nope", invalid.Group)
+	assert.Empty(t, invalid.Permission, "an unknown group is rejected as a group")
+}
+
 func TestAPIToken_CanUseRoute(t *testing.T) {
 	prev := apiTokenRoutesV2["tasks"]
 	apiTokenRoutesV2["tasks"] = APITokenRoute{
@@ -609,4 +653,80 @@ func TestCollectRoutes_CoreKeyCollisionPanics(t *testing.T) {
 	assert.Panics(t, func() {
 		CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "GET", Path: "/api/v1/projects/background/:project"}, true)
 	})
+}
+
+func TestCollectRoutes_ExcludedGroupsStayUnscoped(t *testing.T) {
+	for _, route := range []echo.RouteInfo{
+		{Method: "GET", Path: "/api/v1/token/test"},
+		{Method: "GET", Path: "/api/v1/subscriptions/:entity/:entityID"},
+		{Method: "GET", Path: "/api/v1/tokens"},
+		{Method: "POST", Path: "/api/v1/tokens/:token/rotate"},
+		{Method: "GET", Path: "/api/v1/*"},
+		{Method: "POST", Path: "/api/v1/oauth/authorize"},
+		{Method: "GET", Path: "/api/v2/mcp"},
+		{Method: "GET", Path: "/api/v2/mcp/sse"},
+		{Method: "GET", Path: "/api/v1/user/settings/general"},
+	} {
+		t.Run(route.Method+" "+route.Path, func(t *testing.T) {
+			resetAPITokenRoutes(t)
+			CollectRoutesForAPITokenUsage(route, true)
+			assert.Empty(t, apiTokenRoutes)
+			assert.Empty(t, apiTokenRoutesV2)
+			assert.Empty(t, nonCRUDRoutes)
+		})
+	}
+}
+
+func TestCollectRoutes_SingleSegmentNonCRUD(t *testing.T) {
+	resetAPITokenRoutes(t)
+	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "GET", Path: "/api/v1/info"}, true)
+
+	assert.Equal(t, APITokenRoute{"info": {Method: "GET", Path: "/api/v1/info"}}, apiTokenRoutes["other"])
+	assert.NotContains(t, apiTokenRoutes, "info")
+}
+
+func TestIsStandardCRUDRoute_NoSegments(t *testing.T) {
+	assert.False(t, isStandardCRUDRoute("", []string{}, "GET"))
+}
+
+func TestCollectRoutes_NotificationsMarkAllAsRead(t *testing.T) {
+	resetAPITokenRoutes(t)
+	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "GET", Path: "/api/v1/notifications"}, true)
+	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "POST", Path: "/api/v1/notifications"}, true)
+
+	notifications := apiTokenRoutes["notifications"]
+	require.Contains(t, notifications, "read_all")
+	require.Contains(t, notifications, "mark_all_as_read")
+	assert.Equal(t, "GET", notifications["read_all"].Method)
+	assert.Equal(t, "POST", notifications["mark_all_as_read"].Method)
+	assert.NotContains(t, notifications, "update")
+}
+
+func TestCollectRoutes_SingleActionNonCRUDKeepsBareKey(t *testing.T) {
+	resetAPITokenRoutes(t)
+	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "POST", Path: "/api/v1/projects/:project/duplicate"}, true)
+
+	assert.Equal(t, APITokenRoute{
+		"duplicate": {Method: "POST", Path: "/api/v1/projects/:project/duplicate"},
+	}, apiTokenRoutes["projects"])
+}
+
+func TestCollectRoutes_PluginKeyCollisionLogsOnce(t *testing.T) {
+	logDir := t.TempDir()
+	log.ConfigureStandardLogger(true, "file", logDir, "ERROR", "text")
+	t.Cleanup(log.InitLogger)
+	collisionLogs := func() int {
+		logged, err := os.ReadFile(filepath.Join(logDir, "standard.log"))
+		require.NoError(t, err)
+		return strings.Count(string(logged), "is not available to API tokens")
+	}
+
+	resetAPITokenRoutes(t)
+	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "GET", Path: "/api/v1/plugins/foo/items"}, true)
+	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "GET", Path: "/api/v1/plugins/foo/items/:id"}, true)
+	assert.Equal(t, 1, collisionLogs(), "the colliding route is reported")
+
+	// Re-runs the collision check for the subkey.
+	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "POST", Path: "/api/v1/plugins/foo/items"}, true)
+	assert.Equal(t, 1, collisionLogs(), "an unrelated route must not repeat the report")
 }
