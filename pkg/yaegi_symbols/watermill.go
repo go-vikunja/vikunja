@@ -58,9 +58,7 @@ type _github_com_ThreeDotsLabs_watermill_message_Publisher struct {
 	WPublish func(topic string, messages ...*message.Message) error
 }
 
-func (W _github_com_ThreeDotsLabs_watermill_message_Publisher) Close() error {
-	return W.WClose()
-}
+func (W _github_com_ThreeDotsLabs_watermill_message_Publisher) Close() error { return W.WClose() }
 func (W _github_com_ThreeDotsLabs_watermill_message_Publisher) Publish(topic string, messages ...*message.Message) error {
 	return W.WPublish(topic, messages...)
 }
@@ -82,9 +80,7 @@ type _github_com_ThreeDotsLabs_watermill_message_Subscriber struct {
 	WSubscribe func(ctx context.Context, topic string) (<-chan *message.Message, error)
 }
 
-func (W _github_com_ThreeDotsLabs_watermill_message_Subscriber) Close() error {
-	return W.WClose()
-}
+func (W _github_com_ThreeDotsLabs_watermill_message_Subscriber) Close() error { return W.WClose() }
 func (W _github_com_ThreeDotsLabs_watermill_message_Subscriber) Subscribe(ctx context.Context, topic string) (<-chan *message.Message, error) {
 	return W.WSubscribe(ctx, topic)
 }
