@@ -4,7 +4,7 @@ import XButton from './Button.vue'
 </script>
 
 <template>
-	<Story :layout="{ type: 'grid', width: '200px' }">
+	<Story :layout="{ type: 'grid', width: 200 }">
 		<Variant title="primary">
 			<XButton
 				variant="primary"
