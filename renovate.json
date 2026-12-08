@@ -60,8 +60,7 @@
     {
       "description": "Transitive pins exist for security only; alerts bypass the schedule",
       "matchDepTypes": [
-        "pnpm.overrides",
-        "overrides"
+        "pnpm-workspace.overrides"
       ],
       "groupName": "overrides",
       "extends": [
