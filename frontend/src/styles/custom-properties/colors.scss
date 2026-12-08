@@ -224,12 +224,6 @@
   --warning-a: 1;
   --warning: hsla(var(--warning-h), var(--warning-s), var(--warning-l), var(--warning-a));
 
-  // Darker than --info/--warning: clear 4.5:1 as text, also on their 15% tints
-  --info-text-l: 38%;
-  --info-text: hsla(var(--info-h), var(--info-s), var(--info-text-l), var(--info-a));
-  --warning-text-l: 30%;
-  --warning-text: hsla(var(--warning-h), var(--warning-s), var(--warning-text-l), var(--warning-a));
-
   // $success / $green is #00db60
   --success-h: 146.3deg;
   --success-s: 100%;
@@ -342,10 +336,8 @@
       --switch-view-active-background: hsl(var(--primary-h), var(--primary-s), 50%);
 
       // Bright values already pass contrast on dark backgrounds; skip the light-theme darkening
-      --danger-text-l: var(--danger-l);
-      --success-text-l: var(--success-l);
-      --info-text-l: 65%;
-      --warning-text-l: 55%;
+      --danger-text: var(--danger);
+      --success-text: var(--success);
 
       --scheme-main-bis: var(--grey-100);
       --scheme-main-ter: var(--grey-100);

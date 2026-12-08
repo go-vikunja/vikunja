@@ -109,24 +109,23 @@ const webReferences = computed(() => references.value.filter(reference => isWebU
 	}
 
 	&.is-info {
-		background-color: color-mix(in srgb, var(--info) 15%, var(--site-background));
-		color: var(--info-text);
+		background-color: var(--info-light);
+		color: var(--info-dark);
 	}
 
-	// --success-text/--danger-text miss 4.5:1 on the tint; push their lightness away from it in both themes
 	&.is-success {
-		background-color: color-mix(in srgb, var(--success) 15%, var(--site-background));
-		color: hsl(var(--success-h), var(--success-s), calc(var(--success-text-l) * 1.5 - 21%));
+		background-color: var(--success-light);
+		color: var(--success-dark);
 	}
 
 	&.is-warning {
-		background-color: color-mix(in srgb, var(--warning) 15%, var(--site-background));
-		color: var(--warning-text);
+		background-color: var(--warning-light);
+		color: var(--warning-dark);
 	}
 
 	&.is-danger {
-		background-color: color-mix(in srgb, var(--danger) 15%, var(--site-background));
-		color: hsl(var(--danger-h), var(--danger-s), calc(var(--danger-text-l) * 1.5 - 21%));
+		background-color: var(--danger-light);
+		color: var(--danger-dark);
 	}
 }
 
