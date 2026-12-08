@@ -25,6 +25,10 @@
 					class="task-reference-title"
 				>{{ reference.title }}</span>
 				<span
+					v-if="reference.kind"
+					class="task-reference-kind"
+				>{{ reference.kind }}</span>
+				<span
 					v-if="reference.status"
 					class="task-reference-status"
 					:class="`is-${taskReferenceTone(reference.status)}`"
@@ -92,6 +96,16 @@ const webReferences = computed(() => references.value.filter(reference => isWebU
 .task-reference-title {
 	overflow: hidden;
 	min-inline-size: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.task-reference-kind {
+	overflow: hidden;
+	min-inline-size: 0;
+	max-inline-size: 10rem;
+	color: var(--grey-500);
+	font-size: .85rem;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }

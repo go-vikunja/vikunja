@@ -34,6 +34,7 @@ test('a reference pushed through the API shows on the task without any attachmen
 	await expect(reference).toHaveAttribute('href', 'https://github.com/go-vikunja/vikunja/pull/1')
 	await expect(reference).toHaveAttribute('target', '_blank')
 	await expect(reference).toHaveAttribute('rel', 'noopener noreferrer')
+	await expect(reference.locator('.task-reference-kind')).toHaveText('pull_request')
 	const status = reference.locator('.task-reference-status')
 	await expect(status).toHaveText('merged')
 	await expect(status).toHaveClass(/is-success/)
