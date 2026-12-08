@@ -839,12 +839,16 @@
 		"migrationInProgress": "Ein Import wird gerade durchgeführt. Bitte warte, bis dieser abgeschlossen ist.",
 		"credentials": {
 			"description": "Gib die Adresse deiner {name}-Instanz ein und lege fest, wie Vikunja sich anmelden soll. Vikunja importiert alle Projekte und Boards, auf die du Zugriff hast; die Anmeldedaten werden nur für diesen Import verwendet und nicht gespeichert.",
+			"descriptionTokenOnly": "Gib die Adresse deiner {name}-Instanz ein und lege fest, wie Vikunja sich anmelden soll. Vikunja importiert alle Projekte und Boards, auf die du Zugriff hast; der API-Key wird nur für diesen Import verwendet und nicht gespeichert.",
 			"url": "{name}-URL",
 			"authMethod": "Anmelden mit",
 			"apiKey": "API-Schlüssel",
 			"apiKeyRequired": "Bitte gib einen API-Schlüssel ein.",
 			"authPassword": "Anmeldename und Passwort",
 			"start": "Import starten"
+		},
+		"kaneo": {
+			"apiKeyHelp": "Öffne in Kaneo Einstellungen → Konto → Entwicklung, um einen API-Schlüssel zu erstellen. Kaneo erlaubt 100 Anfragen pro Minute, daher kann der Import eines großen Workspaces mehrere Stunden dauern."
 		},
 		"planka": {
 			"apiKeyHelp": "Ein API-Schlüssel muss für deinen Account von einem Planka-Administrator erstellt werden. Das Token aus dem Browser zu kopieren funktioniert nicht.",
@@ -1756,6 +1760,7 @@
 		"14018": "Der Import enthält mehr Elemente als erlaubt sind.",
 		"14019": "Der Migrationsstatus ist ungültig oder abgelaufen. Bitte starte die Migration erneut.",
 		"14020": "Ein Projekt im Import hat mehr Ansichten als erlaubt.",
+		"14021": "Der Import hat sein Ressourcenbudget überschritten.",
 		"14041": "Spalte {column} ist mehr als einmal zugeordnet. Ordne jede Spalte nur einem Attribut zu.",
 		"14042": "Zeile {row} der CSV-Datei hat mehr als {max} Labels.",
 		"14201": "Planka hat die angegebenen Anmeldedaten abgelehnt. Überprüfe die URL und den API-Schlüssel oder den Anmeldenamen und das Passwort.",
@@ -1763,6 +1768,11 @@
 		"14203": "Eine Planka-URL und entweder ein API-Schlüssel oder Anmeldename und Passwort sind erforderlich.",
 		"14204": "Die Planka-API konnte unter der angegebenen URL nicht erreicht werden. Prüfe die URL und ob Vikunja die Instanz erreichen kann.",
 		"14205": "Die Planka-URL zeigt auf eine private oder lokale Netzwerkadresse, die Vikunja standardmäßig blockiert. Ein Admin kann das ändern, indem outgoingrequests.allownonroutableips eingeschaltet werden.",
+		"14301": "Kaneo hat den API-Schlüssel abgelehnt.",
+		"14302": "Gib die URL einer Kaneo-Instanz und einen API-Schlüssel ein.",
+		"14303": "Die URL hat keine Liste von Kaneo-Workspaces zurückgegeben.",
+		"14304": "Die Kaneo-Instanz wird zu einer privaten oder lokalen Adresse aufgelöst, die durch Vikunjas Einstellungen für ausgehende Anfragen blockiert wird.",
+		"14305": "Vikunja konnte die Kaneo-Instanz nicht erreichen.",
 		"15002": "Dieser Account beim Identitätsanbieter ist bereits mit einem anderen Vikunja-Account verknüpft.",
 		"15003": "Du hast bereits einen Account dieses Anbieters verknüpft. Hebe zuerst dessen Verknüpfung auf.",
 		"15004": "Dieser verknüpfte Account existiert nicht.",

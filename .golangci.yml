@@ -10,6 +10,7 @@ linters:
     - bidichk
     - bodyclose
     - contextcheck
+    - depguard
     - err113
     - errchkjson
     - errorlint
@@ -27,6 +28,7 @@ linters:
     - misspell
     - nilerr
     - nilnesserr
+    - nolintlint
     - noctx
     - protogetter
     - reassign
@@ -43,6 +45,148 @@ linters:
     - goconst
     - musttag
   settings:
+    depguard:
+      rules:
+        # Layering, direct imports only. Each rule holds today; do not add an exception without a reason.
+        no-http-layer-below:
+          list-mode: lax
+          files:
+            - "**/pkg/models/**"
+            - "**/pkg/db/**"
+            - "**/pkg/user/**"
+            - "**/pkg/config/**"
+            - "**/pkg/log/**"
+            - "**/pkg/events/**"
+            - "**/pkg/files/**"
+            - "**/pkg/notifications/**"
+            - "**/pkg/mail/**"
+            - "**/pkg/utils/**"
+            - "**/pkg/cron/**"
+            - "**/pkg/i18n/**"
+            - "**/pkg/metrics/**"
+            - "**/pkg/audit/**"
+            - "**/pkg/health/**"
+            - "**/pkg/license/**"
+            - "**/pkg/red/**"
+            - "**/pkg/richtext/**"
+            - "**/pkg/errorreport/**"
+            - "**/pkg/version/**"
+            - "**/pkg/migration/**"
+            - "**/pkg/websocket/**"
+            - "**/pkg/doctor/**"
+            - "**/pkg/modules/**"
+            # The MCP module embeds the v2 API to loop requests back through it.
+            - "!**/pkg/modules/mcp/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/routes
+              desc: lower layers must not depend on the HTTP layer; move the shared code down into pkg/models or a utility package
+            - pkg: code.vikunja.io/api/pkg/web/handler
+              desc: web/handler is HTTP glue; lower layers must not depend on it, expose a plain function instead
+        no-domain-in-foundation:
+          list-mode: lax
+          files:
+            - "**/pkg/config/**"
+            - "**/pkg/log/**"
+            - "**/pkg/utils/**"
+            - "**/pkg/db/**"
+            - "**/pkg/i18n/**"
+            - "**/pkg/version/**"
+            - "**/pkg/mail/**"
+            - "**/pkg/red/**"
+            - "**/pkg/cron/**"
+            - "**/pkg/errorreport/**"
+            - "**/pkg/events/**"
+            - "**/pkg/notifications/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/models
+              desc: foundation packages sit below pkg/models; pass the data in as arguments or an interface instead of importing it
+            - pkg: code.vikunja.io/api/pkg/user
+              desc: foundation packages sit below pkg/user; pass the data in as arguments or an interface instead of importing it
+        user-below-models:
+          list-mode: lax
+          files:
+            - "**/pkg/user/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/models
+              desc: pkg/models depends on pkg/user, not the other way round; move the shared type into pkg/user
+        no-entrypoints-in-models:
+          list-mode: lax
+          files:
+            - "**/pkg/models/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/cmd
+              desc: models must not depend on the CLI
+            - pkg: code.vikunja.io/api/pkg/initialize
+              desc: models must not depend on the app bootstrap; register things from initialize instead
+        cmd-only-from-main:
+          list-mode: lax
+          files:
+            - "**/pkg/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/cmd
+              desc: pkg/cmd is the CLI entrypoint and is only imported by main.go
+        no-sql-in-routes:
+          list-mode: lax
+          files:
+            - "**/pkg/routes/**"
+          deny:
+            - pkg: xorm.io/builder
+              desc: the HTTP layer must not build queries; add a method to pkg/models and call it (importing xorm.io/xorm for the session type is fine)
+        api-versions-independent:
+          list-mode: lax
+          files:
+            - "**/pkg/routes/api/v2/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/routes/api/v1
+              desc: v1 is frozen; put code both versions need in pkg/routes/api/shared
+        api-v1-no-v2:
+          list-mode: lax
+          files:
+            - "**/pkg/routes/api/v1/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/routes/api/v2
+              desc: v1 must not depend on v2; put code both versions need in pkg/routes/api/shared
+        shared-no-version:
+          list-mode: lax
+          files:
+            - "**/pkg/routes/api/shared/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/routes/api/v1
+              desc: shared sits below both API versions; do not import one
+            - pkg: code.vikunja.io/api/pkg/routes/api/v2
+              desc: shared sits below both API versions; do not import one
+        no-test-packages:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/pkg/webtests/**"
+            - "!**/pkg/e2etests/**"
+            - "!**/pkg/caldavtests/**"
+          deny:
+            - pkg: code.vikunja.io/api/pkg/webtests
+              desc: integration-test package, not importable; share a helper through the package under test instead
+            - pkg: code.vikunja.io/api/pkg/e2etests
+              desc: integration-test package, not importable; share a helper through the package under test instead
+            - pkg: code.vikunja.io/api/pkg/caldavtests
+              desc: integration-test package, not importable; share a helper through the package under test instead
+        no-testify-in-production:
+          list-mode: lax
+          files:
+            - $all
+            - "!$test"
+            # Test helper packages and files built for use from tests.
+            - "!**/pkg/db/test*.go"
+            - "!**/pkg/events/testing.go"
+            - "!**/pkg/mail/testing.go"
+            - "!**/pkg/notifications/testing.go"
+            - "!**/pkg/webtests/**"
+            - "!**/pkg/e2etests/**"
+            - "!**/pkg/caldavtests/**"
+          deny:
+            - pkg: github.com/stretchr/testify
+              desc: testify belongs in _test.go files and test helper packages; return errors from production code
+            - pkg: github.com/go-testfixtures/testfixtures
+              desc: fixtures belong in _test.go files and pkg/db test helpers
     forbidigo:
       forbid:
         - pattern: ^tx\.Sync2?$
@@ -58,6 +202,10 @@ linters:
           failOn: all
     goheader:
       template-path: code-header-template.txt
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: true # 42 existing directives are stale; prune separately
     nestif:
       min-complexity: 6
     staticcheck:

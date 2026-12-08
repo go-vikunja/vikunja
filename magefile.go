@@ -62,6 +62,8 @@ var (
 	// Aliases are mage aliases of targets
 	Aliases = map[string]any{
 		"build":                    Build.Build,
+		"check:api-v1-frozen":      Check.APIV1Frozen,
+		"check:api-v2-compat":      Check.APIV2Compat,
 		"check:frontend-client":    Check.FrontendClient,
 		"check:got-swag":           Check.GotSwag,
 		"dev:make-migration":       Dev.MakeMigration,
@@ -75,6 +77,7 @@ var (
 		"plugins:build":            Plugins.Build,
 		"lint":                     Check.Golangci,
 		"lint:fix":                 Check.GolangciFix,
+		"lint:budget":              Check.GolangciBudget,
 		"generate:config-yaml":     Generate.ConfigYAML,
 		"generate:frontend-client": Generate.FrontendClient,
 		"generate:swagger-docs":    Generate.SwaggerDocs,
@@ -426,6 +429,12 @@ func (Test) Feature(ctx context.Context) error {
 	return runGoTest(ctx, featureTestArgs()...)
 }
 
+// Race runs the feature tests with the race detector
+func (Test) Race(ctx context.Context) error {
+	mg.Deps(initVars, ensureFrontendDistExists)
+	return runGoTest(ctx, featureTestArgs("-race")...)
+}
+
 // Coverage runs the tests and builds the coverage html file from coverage output
 func (Test) Coverage(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
@@ -764,6 +773,108 @@ func (Check) GotSwag(ctx context.Context) error {
 		return fmt.Errorf("swagger docs are not up to date: run 'mage generate:swagger-docs' and commit the result")
 	}
 	return nil
+}
+
+// oasdiffVersion is pinned so a new oasdiff rule cannot turn unrelated PRs red.
+const oasdiffVersion = "v1.41.0"
+
+// withBaseWorktree runs fn with a detached checkout of the git ref base.
+func withBaseWorktree(ctx context.Context, base string, fn func(dir string) error) error {
+	dir, err := os.MkdirTemp("", "vikunja-base-*")
+	if err != nil {
+		return fmt.Errorf("create temporary directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	if _, err := runGitCommandWithOutput(ctx, "worktree", "add", "--detach", dir, base); err != nil {
+		return fmt.Errorf("check out %s: %w", base, err)
+	}
+	// Fresh context: cleanup must still run after a cancelled ctx.
+	defer func() {
+		_, _ = runGitCommandWithOutput(context.WithoutCancel(ctx), "worktree", "remove", "--force", dir)
+	}()
+
+	if err := ensureFrontendDistExistsIn(dir); err != nil {
+		return err
+	}
+	return fn(dir)
+}
+
+// APIV2Compat fails when the v2 OpenAPI spec has breaking changes compared to the git ref <base>.
+func (Check) APIV2Compat(ctx context.Context, base string) error {
+	return withBaseWorktree(ctx, base, func(baseDir string) error {
+		tmp, err := os.MkdirTemp("", "vikunja-openapi-*")
+		if err != nil {
+			return fmt.Errorf("create temporary directory: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(tmp) }()
+
+		basePath := filepath.Join(tmp, "base.json")
+		headPath := filepath.Join(tmp, "head.json")
+		if err := dumpOpenAPI(ctx, baseDir, basePath); err != nil {
+			return fmt.Errorf("dump base spec: %w", err)
+		}
+		if err := dumpOpenAPI(ctx, ".", headPath); err != nil {
+			return fmt.Errorf("dump head spec: %w", err)
+		}
+
+		// Huma marks few fields required, so oasdiff rates most field removals below ERR by default.
+		cmd := exec.CommandContext(ctx, "go", "run", "github.com/oasdiff/oasdiff@"+oasdiffVersion,
+			"breaking", basePath, headPath, "--fail-on", "ERR",
+			"--severity-levels", ".github/oasdiff-severity-levels.txt")
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("breaking v2 API changes compared to %s: %w", base, err)
+		}
+		return nil
+	})
+}
+
+func dumpOpenAPI(ctx context.Context, dir, out string) error {
+	f, err := os.Create(out)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	cmd := exec.CommandContext(ctx, "go", "run", "./pkg/routes/api/v2/cmd/openapi")
+	cmd.Dir = dir
+	cmd.Stdout = f
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// APIV1Frozen fails when the generated v1 swagger.json differs from the git ref <base>.
+func (Check) APIV1Frozen(ctx context.Context, base string) error {
+	return withBaseWorktree(ctx, base, func(baseDir string) error {
+		tmp, err := os.MkdirTemp("", "vikunja-swagger-*")
+		if err != nil {
+			return fmt.Errorf("create temporary directory: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(tmp) }()
+
+		// The committed pkg/swagger is only refreshed on release, so regenerate both sides.
+		for side, dir := range map[string]string{"base": baseDir, "head": "."} {
+			cmd := exec.CommandContext(ctx, "go", "tool", "swag", "init", //nolint:gosec // tmp is a MkdirTemp path, no user input.
+				"-g", "./pkg/routes/routes.go", "--parseDependency", "-d", ".",
+				"-o", filepath.Join(tmp, side))
+			cmd.Dir = dir
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("generate %s swagger docs: %w\n%s", side, err, out)
+			}
+		}
+
+		// oasdiff cannot read swagger 2.0, so any difference counts.
+		diff := exec.CommandContext(ctx, "diff", "-u", //nolint:gosec // tmp is a MkdirTemp path, no user input.
+			filepath.Join(tmp, "base", "swagger.json"), filepath.Join(tmp, "head", "swagger.json"))
+		diff.Stdout = os.Stdout
+		diff.Stderr = os.Stderr
+		if err := diff.Run(); err != nil {
+			return fmt.Errorf("/api/v1 is frozen (bug fixes only): swagger.json differs from %s: %w", base, err)
+		}
+		return nil
+	})
 }
 
 // YaegiSymbols checks if the yaegi symbol tables in pkg/yaegi_symbols need to be re-generated
@@ -1259,6 +1370,14 @@ func (Check) GolangciFix(ctx context.Context) error {
 		return err
 	}
 	return runAndStreamOutput(ctx, "golangci-lint", "run", "--fix")
+}
+
+// GolangciBudget runs the complexity/suppression ratchet; it only reports code changed since origin/main.
+func (Check) GolangciBudget(ctx context.Context) error {
+	if err := checkGolangCiLintInstalled(ctx); err != nil {
+		return err
+	}
+	return runAndStreamOutput(ctx, "golangci-lint", "run", "-c", ".golangci.budget.yml")
 }
 
 // All runs golangci and the swagger test in parallel

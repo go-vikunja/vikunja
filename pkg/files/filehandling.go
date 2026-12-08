@@ -24,21 +24,15 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"sync"
-	"testing"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
-	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/log"
-	"code.vikunja.io/api/pkg/modules/keyvalue"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/stretchr/testify/require"
 )
 
 // This file handles storing and retrieving a file for different backends
@@ -145,54 +139,6 @@ func InitFileHandler(ctx context.Context) error {
 	}
 
 	return nil
-}
-
-// InitTestFileHandler initializes a new memory file system for testing
-func InitTestFileHandler() {
-	setDefaultLocalConfig()
-	storage = newMemStorage()
-}
-
-func initFixtures(t *testing.T) {
-	// DB fixtures
-	db.LoadAndAssertFixtures(t)
-	// File fixtures
-	InitTestFileFixtures(t)
-	err := config.SetMaxFileSizeMBytesFromString("20MB")
-	require.NoError(t, err)
-}
-
-// InitTestFileFixtures initializes file fixtures
-func InitTestFileFixtures(t *testing.T) {
-	testfile := &File{ID: 1}
-	err := storage.Write(testfile.fileID(), bytes.NewReader([]byte("testfile1")), 9)
-	require.NoError(t, err)
-}
-
-var syncTestTables sync.Once
-
-// InitTests handles the actual bootstrapping of the test env
-func InitTests() {
-	var err error
-	x, err = db.CreateTestEngine()
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	syncTestTables.Do(func() {
-		if err := x.Sync2(GetTables()...); err != nil {
-			log.Fatal(err)
-		}
-	})
-
-	err = db.InitTestFixtures("files")
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	InitTestFileHandler()
-
-	keyvalue.InitStorage()
 }
 
 // FileStat stats a file. This is an exported function to be able to test this from outside of the package

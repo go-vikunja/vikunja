@@ -17,6 +17,7 @@
 package webtests
 
 import (
+	"net/url"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -60,6 +61,15 @@ func TestBucket(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `testbucket2`)
 			assert.Contains(t, rec.Body.String(), `testbucket3`)
 			assert.NotContains(t, rec.Body.String(), `testbucket4`) // Different Project
+			assert.NotContains(t, rec.Body.String(), `"count":11`)
+		})
+		t.Run("Expand count", func(t *testing.T) {
+			rec, err := testHandler.testReadAllWithUser(url.Values{"expand": []string{"count"}}, map[string]string{
+				"project": "1",
+				"view":    "4",
+			})
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"count":11`)
 		})
 	})
 	t.Run("Update", func(t *testing.T) {

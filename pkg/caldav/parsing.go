@@ -296,7 +296,7 @@ func queryableUID(uid string) bool {
 
 // ParseTaskFromVTODO reads the first VTODO of a VCALENDAR.
 //
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	if err = CheckVCalendarLimits(content); err != nil {
 		return nil, err
