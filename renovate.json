@@ -93,6 +93,14 @@
       ]
     },
     {
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "extends": [
+        "schedule:monthly"
+      ]
+    },
+    {
       "groupName": "aws-sdk-go",
       "matchPackageNames": [
         "github.com/aws/aws-sdk-go-v2{/,}**",
