@@ -25,6 +25,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/labstack/echo/v5"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -79,4 +80,18 @@ func TestRealTools_InputSchemaSizeBudget(t *testing.T) {
 			t.Errorf("%s input schema is %d bytes, budget %d", name, len(raw), maxInputSchemaBytes)
 		}
 	}
+}
+
+func TestRealTools_CreateKeepsBucketID(t *testing.T) {
+	assert.Contains(t, realTools(t)["tasks_create"].spec.schema.Properties, "bucket_id")
+}
+
+func TestRealTools_UnwritableHintOnlyWhenPassed(t *testing.T) {
+	spec := realTools(t)["tasks_update"].spec
+	_, err := decodeArgs(spec, json.RawMessage(`{"task":4,"bucket_id":1}`))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "task_bucket_update")
+	_, err = decodeArgs(spec, json.RawMessage(`{"task":4,"bogus":1}`))
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "task_bucket_update")
 }

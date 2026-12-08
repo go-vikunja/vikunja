@@ -35,6 +35,7 @@ type toolSpec struct {
 	params     map[string]*huma.Param
 	hasBody    bool
 	projection projection
+	unwritable map[string]string
 }
 
 func falseSchema() *jsonschema.Schema { return &jsonschema.Schema{Not: &jsonschema.Schema{}} }
@@ -103,7 +104,7 @@ func buildToolSpec(oapi *huma.OpenAPI, op *huma.Operation) (*toolSpec, error) {
 	hasBody := false
 	if _, body := bodyMedia(src); body != nil {
 		fromPath := boundToPathParams(oapi, body, params)
-		body = inliner{oapi: oapi, strip: true}.inline(body, 0)
+		body = inliner{oapi: oapi, strip: true, drop: unwritable[src.OperationID]}.inline(body, 0)
 		hasBody = true
 		for name, prop := range body.Properties {
 			if fromPath[name] {
@@ -157,6 +158,7 @@ func buildToolSpec(oapi *huma.OpenAPI, op *huma.Operation) (*toolSpec, error) {
 		params:     params,
 		hasBody:    hasBody,
 		projection: proj,
+		unwritable: unwritable[src.OperationID],
 	}, nil
 }
 
@@ -253,13 +255,55 @@ var referenceSchemas = map[string]bool{
 	"User":  true,
 }
 
+// Accepted by the schema but ignored on write.
+var unwritable = map[string]map[string]string{
+	"tasks-update": {
+		"bucket_id": bucketMoveHint,
+	},
+	"tasks-bulk-update": {
+		"bucket_id": bucketMoveHint,
+	},
+}
+
+const bucketMoveHint = "move the task between kanban buckets with task_bucket_update"
+
+func unwritableMessage(name, hint string) string {
+	return name + " cannot be changed here; " + hint
+}
+
 type inliner struct {
 	oapi  *huma.OpenAPI
 	strip bool
+	drop  map[string]string
 }
 
 func inlineRefs(oapi *huma.OpenAPI, s *huma.Schema, depth int) *huma.Schema {
 	return inliner{oapi: oapi}.inline(s, depth)
+}
+
+func (in inliner) inlineProperties(s *huma.Schema, depth int, refName string) {
+	if s.Properties == nil {
+		return
+	}
+	props := make(map[string]*huma.Schema, len(s.Properties))
+	for k, v := range s.Properties {
+		if _, dropped := in.drop[k]; dropped {
+			continue
+		}
+		if in.strip && in.readOnly(v) {
+			if depth > 0 && k == "id" && referenceSchemas[refName] {
+				writable := *v
+				writable.ReadOnly = false
+				props[k] = &writable
+			}
+			continue
+		}
+		props[k] = in.inline(v, depth+1)
+	}
+	s.Properties = props
+	if in.strip && s.Required != nil {
+		s.Required = slices.DeleteFunc(slices.Clone(s.Required), func(name string) bool { return props[name] == nil })
+	}
 }
 
 func (in inliner) inline(s *huma.Schema, depth int) *huma.Schema {
@@ -282,24 +326,7 @@ func (in inliner) inline(s *huma.Schema, depth int) *huma.Schema {
 		}
 	}
 	s = &copied
-	if s.Properties != nil {
-		props := make(map[string]*huma.Schema, len(s.Properties))
-		for k, v := range s.Properties {
-			if in.strip && in.readOnly(v) {
-				if depth > 0 && k == "id" && referenceSchemas[refName] {
-					writable := *v
-					writable.ReadOnly = false
-					props[k] = &writable
-				}
-				continue
-			}
-			props[k] = in.inline(v, depth+1)
-		}
-		s.Properties = props
-		if in.strip && s.Required != nil {
-			s.Required = slices.DeleteFunc(slices.Clone(s.Required), func(name string) bool { return props[name] == nil })
-		}
-	}
+	in.inlineProperties(s, depth, refName)
 	s.Items = in.inline(s.Items, depth+1)
 	if ap, ok := s.AdditionalProperties.(*huma.Schema); ok {
 		s.AdditionalProperties = in.inline(ap, depth+1)
