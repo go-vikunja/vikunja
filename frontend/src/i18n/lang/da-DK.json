@@ -560,6 +560,15 @@
 			"createSuccess": "Visningen blev oprettet.",
 			"titleRequired": "Angiv venligst en titel.",
 			"delete": "Slet denne visning"
+		},
+		"calendar": {
+			"title": "Kalender",
+			"create": "Opret en opgave",
+			"cancel": "Annuller",
+			"retry": "Prøv igen",
+			"date": "Dato",
+			"loadError": "Opgaverne kunne ikke indlæses. Prøv igen.",
+			"saveError": "Datoerne kunne ikke gemmes. Flytningen blev fortrudt."
 		}
 	},
 	"filters": {

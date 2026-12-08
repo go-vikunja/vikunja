@@ -436,6 +436,15 @@
 			"deleteSuccess": "Vista eliminata correttamente.",
 			"onlyAdminsCanEdit": "Solo gli amministratori del progetto possono modificare le viste.",
 			"updateSuccess": "Vista aggiornata correttamente."
+		},
+		"calendar": {
+			"title": "Calendario",
+			"create": "Crea un'attività",
+			"cancel": "Annulla",
+			"retry": "Riprova",
+			"date": "Data",
+			"loadError": "Impossibile caricare le attività. Riprova.",
+			"saveError": "Impossibile salvare le date. Lo spostamento è stato annullato."
 		}
 	},
 	"filters": {

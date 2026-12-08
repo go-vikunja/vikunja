@@ -373,6 +373,15 @@
 			"deleteSuccess": "Pogled je bil uspešno izbrisan.",
 			"onlyAdminsCanEdit": "Samo skrbniki projekta lahko urejajo poglede.",
 			"updateSuccess": "Pogled je bil uspešno posodobljen."
+		},
+		"calendar": {
+			"title": "Koledar",
+			"create": "Ustvari opravilo",
+			"cancel": "Prekliči",
+			"retry": "Poskusi znova",
+			"date": "Datum",
+			"loadError": "Opravil ni bilo mogoče naložiti. Poskusite znova.",
+			"saveError": "Datumov ni bilo mogoče shraniti. Premik je bil razveljavljen."
 		}
 	},
 	"filters": {

@@ -489,6 +489,15 @@
 			"deleteSuccess": "視圖刪除成功。",
 			"onlyAdminsCanEdit": "只有專案管理員才能編輯視圖。",
 			"updateSuccess": "視圖更新成功。"
+		},
+		"calendar": {
+			"title": "行事曆",
+			"create": "新增任務",
+			"cancel": "取消",
+			"retry": "重試",
+			"date": "日期",
+			"loadError": "無法載入任務，請重試。",
+			"saveError": "無法儲存日期，已復原移動。"
 		}
 	},
 	"filters": {

@@ -646,6 +646,15 @@
 			"deleteSuccess": "Görünüm başarıyla silindi.",
 			"onlyAdminsCanEdit": "Görünümleri yalnızca proje yöneticileri düzenleyebilir.",
 			"updateSuccess": "Görünüm başarıyla güncellendi."
+		},
+		"calendar": {
+			"title": "Takvim",
+			"create": "Görev oluştur",
+			"cancel": "İptal",
+			"retry": "Yeniden dene",
+			"date": "Tarih",
+			"loadError": "Görevler yüklenemedi. Lütfen yeniden deneyin.",
+			"saveError": "Tarihler kaydedilemedi. Taşıma geri alındı."
 		}
 	},
 	"filters": {

@@ -465,6 +465,15 @@
 			"deleteSuccess": "Pohled byl úspěšně odstraněn.",
 			"onlyAdminsCanEdit": "Pohledy mohou upravovat pouze správci projektu.",
 			"updateSuccess": "Pohled byl úspěšně upraven."
+		},
+		"calendar": {
+			"title": "Kalendář",
+			"create": "Vytvořit úkol",
+			"cancel": "Zrušit",
+			"retry": "Zkusit znovu",
+			"date": "Datum",
+			"loadError": "Úkoly se nepodařilo načíst. Zkuste to znovu.",
+			"saveError": "Data se nepodařilo uložit. Přesun byl vrácen zpět."
 		}
 	},
 	"filters": {

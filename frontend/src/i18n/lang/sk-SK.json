@@ -1,1 +1,13 @@
-{}
+{
+  "project": {
+    "calendar": {
+      "title": "Kalendár",
+      "create": "Vytvoriť úlohu",
+      "cancel": "Zrušiť",
+      "retry": "Skúsiť znova",
+      "date": "Dátum",
+      "loadError": "Úlohy sa nepodarilo načítať. Skúste to znova.",
+      "saveError": "Dátumy sa nepodarilo uložiť. Presun bol vrátený späť."
+    }
+  }
+}

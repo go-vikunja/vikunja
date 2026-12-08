@@ -690,6 +690,15 @@
 			"includeSubprojects": "Aufgaben aus Unterprojekten ebenfalls anzeigen",
 			"includeSubprojectsHint": "Aufgaben aus allen Unterprojekten dieses Projekts anzeigen.",
 			"includeSubprojectsFromView": "In den Einstellungen dieser Ansicht aktiviert. Ändere es dort, um es auszuschalten."
+		},
+		"calendar": {
+			"title": "Kaländer",
+			"create": "Aufgabe erstellen",
+			"cancel": "Abbreche",
+			"retry": "Nomol versueche",
+			"date": "Datum",
+			"loadError": "D Ufgabe händ nöd chöne glade werde. Versuech es nomol.",
+			"saveError": "D Date händ nöd chöne gspeicheret werde. D Verschiebig isch rückgängig gmacht worde."
 		}
 	},
 	"filters": {

@@ -436,6 +436,15 @@
 			"deleteSuccess": "Esta vista foi eliminada com sucesso.",
 			"onlyAdminsCanEdit": "Apenas administradores do projeto podem editar esta vista.",
 			"updateSuccess": "A vista foi atualizada com sucesso."
+		},
+		"calendar": {
+			"title": "Calendário",
+			"create": "Cria uma tarefa",
+			"cancel": "Cancelar",
+			"retry": "Tentar novamente",
+			"date": "Data",
+			"loadError": "Não foi possível carregar as tarefas. Tenta novamente.",
+			"saveError": "Não foi possível guardar as datas. A deslocação foi anulada."
 		}
 	},
 	"filters": {

@@ -690,6 +690,15 @@
 			"includeSubprojects": "Alprojektek feladatai",
 			"includeSubprojectsHint": "Feladatok megjelenítése alprojektekből is.",
 			"includeSubprojectsFromView": "Engedélyezve a nézet beállításainál. Ott kapcsold ki, hogy itt állíthasd!"
+		},
+		"calendar": {
+			"title": "Naptár",
+			"create": "Feladat létrehozása",
+			"cancel": "Mégse",
+			"retry": "Újrapróbálkozás",
+			"date": "Dátum",
+			"loadError": "Nem sikerült betölteni a feladatokat. Próbálja újra.",
+			"saveError": "Nem sikerült menteni a dátumokat. Az áthelyezés vissza lett vonva."
 		}
 	},
 	"filters": {

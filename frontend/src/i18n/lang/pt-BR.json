@@ -326,6 +326,15 @@
 			"secret": "Segredo",
 			"secretHint": "Se fornecido, todas as requisições para a URL de destino do webhook serão assinadas usando HMAC.",
 			"secretDocs": "Confira a documentação para obter mais detalhes sobre como usar segredos."
+		},
+		"calendar": {
+			"title": "Calendário",
+			"create": "Criar uma tarefa",
+			"cancel": "Cancelar",
+			"retry": "Tentar novamente",
+			"date": "Data",
+			"loadError": "Não foi possível carregar as tarefas. Tente novamente.",
+			"saveError": "Não foi possível salvar as datas. A movimentação foi desfeita."
 		}
 	},
 	"filters": {

@@ -690,6 +690,15 @@
       "includeSubprojects": "Include subprojects",
       "includeSubprojectsHint": "Show tasks from all subprojects of this project.",
       "includeSubprojectsFromView": "Enabled in this view's settings. Change it there to turn it off."
+    },
+    "calendar": {
+      "title": "Calendar",
+      "create": "Create a task",
+      "cancel": "Cancel",
+      "retry": "Retry",
+      "date": "Date",
+      "loadError": "Could not load tasks. Please try again.",
+      "saveError": "Could not save dates. The move was reverted."
     }
   },
   "filters": {

@@ -576,6 +576,15 @@
 			"deleteSuccess": "ビューは正常に削除されました。",
 			"onlyAdminsCanEdit": "プロジェクト管理者のみビューを編集できます。",
 			"updateSuccess": "ビューは正常に更新されました。"
+		},
+		"calendar": {
+			"title": "カレンダー",
+			"create": "タスクの作成",
+			"cancel": "キャンセル",
+			"retry": "再試行",
+			"date": "日付",
+			"loadError": "タスクを読み込めませんでした。もう一度お試しください。",
+			"saveError": "日付を保存できませんでした。移動を元に戻しました。"
 		}
 	},
 	"filters": {

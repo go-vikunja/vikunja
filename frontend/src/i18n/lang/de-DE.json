@@ -690,6 +690,15 @@
 			"includeSubprojects": "Aufgaben aus Unterprojekten ebenfalls anzeigen",
 			"includeSubprojectsHint": "Aufgaben aus allen Unterprojekten dieses Projekts anzeigen.",
 			"includeSubprojectsFromView": "In den Einstellungen dieser Ansicht aktiviert. Ändere es dort, um es auszuschalten."
+		},
+		"calendar": {
+			"title": "Kalender",
+			"create": "Aufgabe erstellen",
+			"cancel": "Abbrechen",
+			"retry": "Erneut versuchen",
+			"date": "Datum",
+			"loadError": "Aufgaben konnten nicht geladen werden. Bitte versuche es erneut.",
+			"saveError": "Daten konnten nicht gespeichert werden. Die Verschiebung wurde rückgängig gemacht."
 		}
 	},
 	"filters": {

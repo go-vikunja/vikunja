@@ -379,6 +379,15 @@
 			"deleteSuccess": "Atvaizdavimas buvo sėkmingai ištrintas.",
 			"onlyAdminsCanEdit": "Tik projekto administratoriai gali keisti atvaizdavimą.",
 			"updateSuccess": "Atvaizdavimas buvo sėkmingai atnaujintas."
+		},
+		"calendar": {
+			"title": "Kalendorius",
+			"create": "Sukurti užduotį",
+			"cancel": "Atšaukti",
+			"retry": "Bandyti dar kartą",
+			"date": "Data",
+			"loadError": "Nepavyko įkelti užduočių. Bandykite dar kartą.",
+			"saveError": "Nepavyko išsaugoti datų. Perkėlimas atšauktas."
 		}
 	},
 	"filters": {

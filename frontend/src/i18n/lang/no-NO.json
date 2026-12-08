@@ -427,6 +427,15 @@
 			"deleteSuccess": "Visningen ble slettet.",
 			"onlyAdminsCanEdit": "Bare administratorer kan redigere visninger.",
 			"updateSuccess": "Visningen ble oppdatert."
+		},
+		"calendar": {
+			"title": "Kalender",
+			"create": "Opprett en oppgave",
+			"cancel": "Avbryt",
+			"retry": "Prøv igjen",
+			"date": "Dato",
+			"loadError": "Kunne ikke laste oppgavene. Prøv igjen.",
+			"saveError": "Kunne ikke lagre datoene. Flyttingen ble angret."
 		}
 	},
 	"filters": {
