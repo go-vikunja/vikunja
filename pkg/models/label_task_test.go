@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/d4l3k/messagediff.v1"
 )
@@ -510,4 +511,15 @@ func TestLabelTaskBulk_CreateLinkShare(t *testing.T) {
 	err = ltb.Create(s, share)
 	require.Error(t, err)
 	require.True(t, IsErrUserHasNoAccessToLabel(err), "got %#v", err)
+}
+
+func TestLabelTask_CanCreate_InaccessibleLabelSkipsTaskLookup(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	// A task lookup error here would tell the caller whether task 9999 exists.
+	can, err := (&LabelTask{LabelID: 6, TaskID: 9999}).CanCreate(s, &user.User{ID: 1})
+	require.NoError(t, err)
+	assert.False(t, can)
 }
