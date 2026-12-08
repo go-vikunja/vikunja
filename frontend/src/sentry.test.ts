@@ -19,6 +19,7 @@ import setupSentry from './sentry'
 
 let initOptions: {
 	beforeSendSpan: (span: object) => {attributes: Record<string, unknown>}
+	dataCollection: {userInfo: boolean}
 }
 
 function failImage(src: string | null, parent: HTMLElement = document.body) {
@@ -134,5 +135,9 @@ describe('sentry init', () => {
 		})
 
 		expect(span.attributes['url.full']).toBe('https://example.com/register')
+	})
+
+	it('does not collect user IPs', () => {
+		expect(initOptions.dataCollection.userInfo).toBe(false)
 	})
 })
