@@ -323,6 +323,13 @@
 					"projects": "Projektkezelés",
 					"fullAccess": "Teljes hozzáférés"
 				},
+				"rotate": {
+					"action": "Tokencsere",
+					"confirm": "Cseréled \"{title}\" tokened?",
+					"warning": "A jelenlegi token egyből érvényét veszti. Frissíts minden használatos integrációt az új tokennel, hogy működjenek!",
+					"success": "Új token",
+					"copy": "Token másolása"
+				},
 				"delete": {
 					"header": "Token törlése",
 					"text1": "Biztos vagy benne, hogy törölni akarod ezt a tokent \"{token}\"?",
@@ -832,12 +839,16 @@
 		"migrationInProgress": "Egy átvezetés folyamatban van. Kérlek várj, amíg elkészül!",
 		"credentials": {
 			"description": "Add meg a {name} példányod címét és hogy a Vikunja hogyan jelentkezzen be. A Vikunja importálja az összes olyan projektet és táblát, amelyhez hozzáférsz; a hitelesítő adatok csak ehhez az importáláshoz kellenek és nem kerülnek tárolásra.",
+			"descriptionTokenOnly": "Írj be {name}-példány URL-t, és API kulcsot! A Vikunja átemel minden projektet és táblát, amihez hozzáférésed van. Az API kulcsot csak ehhez az importhoz használja, és nem tárolja!",
 			"url": "{name} URL-je",
 			"authMethod": "Bejelentkezés ezzel: ",
 			"apiKey": "API kulcs",
 			"apiKeyRequired": "Kérlek, adj meg egy API kulcsot!",
 			"authPassword": "Felhasználónév és jelszó",
 			"start": "Importálás indítása"
+		},
+		"kaneo": {
+			"apiKeyHelp": "Hozz létre API kulcsot Kaneoban, a Beállítások→Fiók→Fejlesztői menüben! A Kaneo 100 kérést enged percenként, így nagy munkatér átemelése akár órákba is telhet."
 		},
 		"planka": {
 			"apiKeyHelp": "A fiókodhoz egy Planka rendszergazdának kell API kulcsot létrehoznia. A token böngészőből való kimásolása nem működik.",
@@ -1749,6 +1760,7 @@
 		"14018": "Az import több elemet tartalmaz, mint a beállított maximum.",
 		"14019": "Az átvezetés állapota invalid, vagy lejárt. Kérlek, kezdd újra az átvezetést!",
 		"14020": "Egy import projektnek a megengedettnél több nézete van!",
+		"14021": "Az import túllépte az erőforráskészletet.",
 		"14041": "A(z) {column}. oszlop egynél többször van leképezve. Egy oszlopot csak egy attribútumhoz rendelj!",
 		"14042": "A CSV fájl {row}. sorában több, mint {max} címke van!",
 		"14201": "A Planka elutasította a megadott hitelesítő adatokat. Ellenőrizd az URL-t, valamint az API kulcsot, vagy a felhasználónevet és a jelszót!",
@@ -1756,6 +1768,11 @@
 		"14203": "A Planka URL-je és egy API kulcs, vagy felhasználónév és jelszó szükséges.",
 		"14204": "Nem sikerült elérni a megadott URL-en lévő Planka API-t. Ellenőrizd az URL-t és hogy a Vikunja el tudja-e érni az adott példányt.",
 		"14205": "A Planka URL privát vagy helyi webcímre mutat, amit a Vikunja alapból blokkol. Egy rendszergazda enegedélyezheti az 'outgoingrequests.allownonroutableips' igazra állításával.",
+		"14301": "A Kaneo elutasította az API kulcsot.",
+		"14302": "Írj be Kaneo-példány URL-t, és API kulcsot!",
+		"14303": "Az URL nem tért vissza Kaneo munkatérrel.",
+		"14304": "A Kaneo-példány helyi, vagy privát címre mutat, amit a Vikunja (beállítások alapján) blokkol.",
+		"14305": "A Vikunja nem érte el a Kaneo-példányt.",
 		"15002": "A szolgáltató ezen fiókja már egy másik Vikunja fiókhoz van kapcsolva!",
 		"15003": "Már kapcsoltál egy fiókot ettől a szolgáltatótól. Előbb azt kapcsold szét!",
 		"15004": "Lehet, hogy keresünk egy kapcsolt fiókot, ami nem létezik!",

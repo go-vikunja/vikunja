@@ -193,7 +193,7 @@ func TestTaskReference_Upsert(t *testing.T) {
 
 func TestTaskReference_UpsertConcurrent(t *testing.T) {
 	if db.Type() != schemas.MYSQL && db.Type() != schemas.POSTGRES {
-		t.Skip("Requires concurrent write transactions")
+		t.Skip("Requires concurrent write transactions") //nolint:forbidigo // shared-cache SQLite test DB cannot run concurrent writers
 	}
 	db.LoadAndAssertFixtures(t)
 

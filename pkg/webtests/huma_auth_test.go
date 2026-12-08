@@ -233,7 +233,7 @@ func TestHumaOAuth(t *testing.T) {
 		challenge := pkceChallenge(verifier)
 		code := authorizeV2(t, e, challenge, "xyz")
 
-		body, _ := json.Marshal(map[string]string{ //nolint:errchkjson
+		body, _ := json.Marshal(map[string]string{ //nolint:errchkjson // marshalling a map[string]string cannot fail
 			"grant_type":    "authorization_code",
 			"code":          code,
 			"client_id":     "vikunja",
