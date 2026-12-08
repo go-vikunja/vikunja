@@ -55,7 +55,7 @@ require (
 	github.com/gorilla/feeds v1.2.0
 	github.com/hashicorp/go-version v1.9.0
 	github.com/hhsnopek/etag v0.0.0-20171206181245-aea95f647346
-	github.com/huandu/go-clone/generic v1.7.3
+	github.com/huandu/go-clone/generic v1.7.5
 	github.com/iancoleman/strcase v0.3.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/jaswdr/faker/v2 v2.9.1
@@ -155,7 +155,7 @@ require (
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/golang/snappy v0.0.4 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
-	github.com/huandu/go-clone v1.7.3 // indirect
+	github.com/huandu/go-clone v1.7.5 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
