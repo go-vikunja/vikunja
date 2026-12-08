@@ -10,9 +10,10 @@
 
 ## Mutation testing
 
-- Weekly job `.github/workflows/mutation-testing.yml` (also manual): gremlins mutates the pure Go packages listed in `magefile_mutation.go`, Stryker the helpers in `frontend/stryker.config.json`. Each fails below its efficacy threshold. A survived mutant means no test noticed the change.
-- Locally: `mage test:mutation` (about 15 min, reports in `dist/mutation/`) and `pnpm test:mutation` in `frontend/` (about 1 min).
-- Thresholds: `mutationThreshold` in `magefile_mutation.go`, `thresholds.break` in the Stryker config. Raise them when the score rises, never lower one to get green. Scores wobble by about 1 point between runs (timeouts).
+- Weekly job `.github/workflows/mutation-testing.yml` (also manual): one matrix shard per group in `mutationGroups` (`magefile_mutation.go`: permissions, task rules and filters, user/auth, caldav) plus Stryker on quick-add, filters and date helpers (`frontend/stryker.config.json`). A survived mutant means no test noticed the change; "not covered" mutants are listed separately.
+- Locally: `mage test:mutation <group>` (4 to 75 min per group, reports in `dist/mutation/<group>/`; needs about 10 GB of Go build cache and a `frontend/node_modules`-free checkout, or gremlins copies it per worker) and `pnpm test:mutation` in `frontend/` (about 8 min). Adding a group means adding it to the workflow matrix with `timeout-minutes` of about 2x its measured time.
+- Thresholds: `threshold` per group in `magefile_mutation.go`, `thresholds.break` in the Stryker config. Raise them when the score rises, never lower one to get green. Noisy groups wobble by 1 to 3 points (timeouts, order-dependent tests).
+- `go-permissions-webtests` runs the whole suite per mutant (`integration: true`, about 45 s each): only for files that package tests miss but `pkg/webtests` exercises.
 - On failure the job POSTs a signed JSON body to the hook in secrets `ZWEIGWERK_HOOK_URL` and `ZWEIGWERK_HOOK_SECRET`; without them it only warns.
 
 ## Frontend
