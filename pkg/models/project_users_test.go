@@ -139,6 +139,7 @@ func TestProjectUser_Create(t *testing.T) {
 					"user_id":    ul.UserID,
 					"project_id": tt.fields.ProjectID,
 				}, false)
+				assertProjectUpdatedBumped(t, tt.fields.ProjectID)
 			}
 		})
 	}
@@ -363,6 +364,7 @@ func TestProjectUser_Update(t *testing.T) {
 					"user_id":    lu.UserID,
 					"permission": tt.fields.Permission,
 				}, false)
+				assertProjectUpdatedBumped(t, tt.fields.ProjectID)
 			}
 		})
 	}
@@ -445,6 +447,7 @@ func TestProjectUser_Delete(t *testing.T) {
 					"user_id":    tt.fields.UserID,
 					"project_id": tt.fields.ProjectID,
 				})
+				assertProjectUpdatedBumped(t, tt.fields.ProjectID)
 			}
 		})
 	}
