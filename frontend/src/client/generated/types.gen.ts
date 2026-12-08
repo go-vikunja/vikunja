@@ -2386,9 +2386,9 @@ export type Task = {
      */
     readonly $schema?: string;
     /**
-     * The users assigned to this task. Read-only here; use the task-assignee endpoints to change assignments.
+     * The users assigned to this task. On write, users are matched by id and replace the current assignees.
      */
-    readonly assignees?: Array<User> | null;
+    assignees?: Array<User> | null;
     /**
      * The task's attachments. Read-only here; use the attachment endpoints to add or remove them.
      */
@@ -2728,9 +2728,9 @@ export type TaskReadOneBody = {
      */
     readonly $schema?: string;
     /**
-     * The users assigned to this task. Read-only here; use the task-assignee endpoints to change assignments.
+     * The users assigned to this task. On write, users are matched by id and replace the current assignees.
      */
-    readonly assignees?: Array<User> | null;
+    assignees?: Array<User> | null;
     /**
      * The task's attachments. Read-only here; use the attachment endpoints to add or remove them.
      */
@@ -3456,9 +3456,9 @@ export type TrashedSubProject = {
 
 export type TrashedTask = {
     /**
-     * The users assigned to this task. Read-only here; use the task-assignee endpoints to change assignments.
+     * The users assigned to this task. On write, users are matched by id and replace the current assignees.
      */
-    readonly assignees?: Array<User> | null;
+    assignees?: Array<User> | null;
     /**
      * The task's attachments. Read-only here; use the attachment endpoints to add or remove them.
      */
@@ -5236,6 +5236,10 @@ export type SavedFilterReadBodyWritable = {
 
 export type TaskWritable = {
     /**
+     * The users assigned to this task. On write, users are matched by id and replace the current assignees.
+     */
+    assignees?: Array<UserWritable> | null;
+    /**
      * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
      */
     bucket_id?: number;
@@ -5336,6 +5340,10 @@ export type TaskPositionWritable = {
 };
 
 export type TaskReadOneBodyWritable = {
+    /**
+     * The users assigned to this task. On write, users are matched by id and replace the current assignees.
+     */
+    assignees?: Array<UserWritable> | null;
     /**
      * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
      */
@@ -5593,6 +5601,10 @@ export type TrashedProjectWritable = {
 };
 
 export type TrashedTaskWritable = {
+    /**
+     * The users assigned to this task. On write, users are matched by id and replace the current assignees.
+     */
+    assignees?: Array<UserWritable> | null;
     /**
      * The bucket the task is in. Only populated when the task is accessed via a view with buckets. To move a task between buckets, the new bucket must be in the same view as the old one.
      */
