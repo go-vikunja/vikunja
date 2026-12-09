@@ -498,6 +498,10 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 		Identifier: "other",
 	}
 	require.NoError(t, other.Create(s, usr))
+	// ParadeDB's fuzzy prefix search matches every task on a one-character token, so the index needs two digits.
+	for range 9 {
+		require.NoError(t, (&Task{Title: "filler", ProjectID: other.ID}).Create(s, usr))
+	}
 	inOther := &Task{
 		Title:     "lives in another project",
 		ProjectID: other.ID,
@@ -527,9 +531,6 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 		assert.NotContains(t, found, inOther.ID)
 	})
 	t.Run("unknown identifier does not find the task", func(t *testing.T) {
-		if db.ParadeDBAvailable() {
-			t.Skip("ParadeDB's fuzzy prefix match on the one-digit index token matches every task")
-		}
 		assert.NotContains(t, search("NOPE-"+strconv.FormatInt(inOther.Index, 10), &TaskCollection{}), inOther.ID)
 	})
 	t.Run("identifier of an inaccessible project does not find the task", func(t *testing.T) {
