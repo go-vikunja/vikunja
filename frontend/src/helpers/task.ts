@@ -48,6 +48,14 @@ export function getTaskIdentifier(task: Pick<Task, 'identifier' | 'index'> | nul
 		: `#${task.index ?? 0}`
 }
 
+// Splits at the last dash: identifiers may contain dashes.
+export function parseTaskRef(ref: string): {project: string, index: number} | null {
+	const match = /^(.+)-(\d+)$/.exec(ref)
+	if (!match) return null
+	const index = Number(match[2])
+	return index > 0 ? {project: match[1], index} : null
+}
+
 export function getHexColor(color?: string): string | undefined {
 	if (!color || color === '#') return undefined
 	return color.startsWith('#') ? color : `#${color}`
