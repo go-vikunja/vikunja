@@ -1946,8 +1946,9 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 	}
 
 	if db.ParadeDBAvailable() {
-		// ParadeDB matches the title word "17" exactly (words under 3 characters are
-		// not fuzzy), so only the title hit and the index hit remain.
+		// Words under 3 characters match by prefix without fuzziness, so "17" finds
+		// tokens starting with 17 (task 17's title) plus the index hit (task 33),
+		// not the 14 tasks a fuzzy "17" used to return.
 		t.Run("search for task index", func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
 			s := db.NewSession()

@@ -95,7 +95,8 @@ const minFuzzyWordLength = 3
 
 // splitSearchWords separates words too short for fuzzy matching from the rest. Without
 // short words the search is returned untouched so ParadeDB tokenizes it as before.
-func splitSearchWords(search string) (fuzzy, exact string) {
+// Short words are lowercased: regex patterns are not run through the analyzer.
+func splitSearchWords(search string) (fuzzy string, prefixes []string) {
 	words := strings.FieldsFunc(search, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
@@ -103,15 +104,15 @@ func splitSearchWords(search string) (fuzzy, exact string) {
 	var long, short []string
 	for _, w := range words {
 		if utf8.RuneCountInString(w) < minFuzzyWordLength {
-			short = append(short, w)
+			short = append(short, strings.ToLower(w))
 		} else {
 			long = append(long, w)
 		}
 	}
 	if len(short) == 0 {
-		return search, ""
+		return search, nil
 	}
-	return strings.Join(long, " "), strings.Join(short, " ")
+	return strings.Join(long, " "), short
 }
 
 // MultiFieldSearchWithBoosts is MultiFieldSearchWithTableAlias with a relevance boost
@@ -119,7 +120,7 @@ func splitSearchWords(search string) (fuzzy, exact string) {
 // ParadeDB scoring; the substring fallback has no notion of relevance.
 func MultiFieldSearchWithBoosts(fields []string, boosts []float64, search, tableAlias string) builder.Cond {
 	if Type() == schemas.POSTGRES && paradedbInstalled {
-		fuzzyWords, exactWords := splitSearchWords(search)
+		fuzzyWords, prefixWords := splitSearchWords(search)
 		conditions := make([]builder.Cond, len(fields))
 		for i, field := range fields {
 			fieldName := field
@@ -137,9 +138,12 @@ func MultiFieldSearchWithBoosts(fields []string, boosts []float64, search, table
 				exprs = append(exprs, fieldName+" ||| ?::pdb.fuzzy(1, t)"+boost)
 				args = append(args, fuzzyWords)
 			}
-			if exactWords != "" {
-				exprs = append(exprs, fieldName+" ||| ?"+boost)
-				args = append(args, exactWords)
+			// fuzzy(0, t) does not prefix-match, and phrase_prefix needs term positions
+			// the bm25 index does not record. Words are letters and digits only, so the
+			// pattern needs no escaping.
+			for _, w := range prefixWords {
+				exprs = append(exprs, fieldName+" @@@ pdb.regex(?::text)"+boost)
+				args = append(args, w+".*")
 			}
 			expr := strings.Join(exprs, " OR ")
 			if len(exprs) > 1 {
