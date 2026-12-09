@@ -58,7 +58,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,7 +68,8 @@ jobs:
       - name: Check
         run: |
           status=0
-          go tool mage check:api-v2-compat "$BASE_SHA" || status=$?
+          # The event's base.sha goes stale once main moves; HEAD^1 is the main this merge commit was built on.
+          go tool mage check:api-v2-compat "$(git rev-parse HEAD^1)" || status=$?
           [ "$status" -eq 0 ] && exit 0
           # Read live, not from the event: a re-run after labelling replays the old payload.
           if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qxF 'breaking-api-change'; then
@@ -88,7 +88,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,7 +98,7 @@ jobs:
       - name: Check
         run: |
           status=0
-          go tool mage check:api-v1-frozen "$BASE_SHA" || status=$?
+          go tool mage check:api-v1-frozen "$(git rev-parse HEAD^1)" || status=$?
           [ "$status" -eq 0 ] && exit 0
           # Read live, not from the event: a re-run after labelling replays the old payload.
           if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qxF 'api-v1-change'; then
