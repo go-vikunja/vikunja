@@ -75,6 +75,32 @@ export const KEYBOARD_SHORTCUTS: ShortcutGroup[] = [
 		],
 	},
 	{
+		title: 'keyboardShortcuts.selection.title',
+		available: (route) => route.name === 'project.view',
+		shortcuts: [
+			{
+				title: 'keyboardShortcuts.selection.toggle',
+				keys: [ctrl, 'click'],
+			},
+			{
+				title: 'keyboardShortcuts.selection.range',
+				keys: ['shift', 'click'],
+			},
+			{
+				title: 'keyboardShortcuts.selection.toggleFocused',
+				keys: ['x'],
+			},
+			{
+				title: 'keyboardShortcuts.selection.toggleFocusedRow',
+				keys: ['space'],
+			},
+			{
+				title: 'keyboardShortcuts.selection.clear',
+				keys: ['esc'],
+			},
+		],
+	},
+	{
 		title: 'project.kanban.title',
 		available: (route) => route.name === 'project.view',
 		shortcuts: [

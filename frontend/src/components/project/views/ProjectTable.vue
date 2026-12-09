@@ -242,6 +242,10 @@
 								<tr
 									v-for="t in tasks"
 									:key="t.id"
+									:aria-selected="canWrite ? selection.isSelected(t.id) : undefined"
+									:tabindex="canWrite ? 0 : undefined"
+									v-bind="selection.rowListeners(t.id)"
+									@keydown="toggleFocusedRow(t.id, $event)"
 								>
 									<td v-if="activeColumns.index">
 										<RouterLink :to="taskDetailRoutes[t.id]">
@@ -340,6 +344,12 @@
 						:current-page="currentPage"
 					/>
 				</Card>
+
+				<BulkEditBar
+					v-if="selection.hasSelection.value"
+					:selection="selection"
+					:project-id="projectId"
+				/>
 			</div>
 		</template>
 	</ProjectWrapper>
@@ -364,6 +374,7 @@ import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import Popup from '@/components/misc/Popup.vue'
 import AddTask from '@/components/tasks/AddTask.vue'
+import BulkEditBar from '@/components/tasks/partials/BulkEditBar.vue'
 
 import type {SortBy} from '@/composables/useTaskList'
 import {useTaskList} from '@/composables/useTaskList'
@@ -378,6 +389,8 @@ import {isSavedFilterProject} from '@/client/queries/projects'
 import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
+import {useTaskSelection} from '@/composables/useTaskSelection'
+import {eventToShortcutString} from '@/helpers/shortcut'
 
 const props = defineProps<{
 	isLoadingProject: boolean,
@@ -457,6 +470,15 @@ function setActiveColumnsSortParam() {
 		}, {})
 }
 
+const selection = useTaskSelection(computed(() => canWrite.value ? tasks.value : []))
+
+function toggleFocusedRow(id: number, e: KeyboardEvent) {
+	if (e.target === e.currentTarget && ['KeyX', ' '].includes(eventToShortcutString(e))) {
+		e.preventDefault()
+		selection.toggle(id)
+	}
+}
+
 // TODO: re-enable opening task detail in modal
 // const router = useRouter()
 const taskDetailRoutes = computed(() => Object.fromEntries(
@@ -476,6 +498,27 @@ const taskDetailRoutes = computed(() => Object.fromEntries(
 	background: transparent;
 	overflow-x: auto;
 	overflow-y: hidden;
+
+	tr[aria-selected="true"],
+	&.is-hoverable tbody tr[aria-selected="true"]:hover {
+		background-color: hsla(var(--primary-hsl), .15);
+	}
+
+	tr[aria-selected="true"] > td:first-child {
+		// Not a box-shadow: Firefox paints a seam next to the cell with one.
+		background: linear-gradient(var(--primary), var(--primary)) no-repeat left / 3px 100%;
+
+		[dir="rtl"] & {
+			background-position: right;
+		}
+	}
+
+	// box-shadow, the global focus ring, does not paint on rows of a collapsed table.
+	tbody tr[tabindex]:focus-visible {
+		box-shadow: none;
+		outline: 2px solid hsla(var(--primary-hsl), .5);
+		outline-offset: -2px;
+	}
 
 	th {
 		white-space: nowrap;
