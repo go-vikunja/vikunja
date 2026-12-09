@@ -1556,6 +1556,18 @@ export type PaginatedTaskComment = {
     total_pages?: number;
 };
 
+export type PaginatedTaskReference = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<TaskReference> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedTeam = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2866,6 +2878,123 @@ export type TaskReadOneBody = {
      * When this task was last updated. Set by the server; ignored on write.
      */
     readonly updated?: string;
+};
+
+export type TaskReference = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * A timestamp when this reference was created.
+     */
+    readonly created?: string;
+    /**
+     * The user who first pushed this reference. Later upserts keep it.
+     */
+    readonly created_by?: User;
+    /**
+     * The unique, numeric id of this reference.
+     */
+    readonly id?: number;
+    /**
+     * What the item is within its provider, e.g. pull_request or file. Free text.
+     */
+    kind?: string;
+    /**
+     * The mime type of a file-like item, used to pick a file-type icon.
+     */
+    mime_type?: string;
+    /**
+     * The system the item lives in, e.g. github or google_drive. Free text, lowercased on write. Picks the icon in the web UI from a built-in set, with a generic fallback.
+     */
+    provider?: string;
+    /**
+     * The external state of the item. Omit it to show no status.
+     */
+    status?: TaskReferenceStatus;
+    /**
+     * The task this reference belongs to. Taken from the URL path.
+     */
+    readonly task_id?: number;
+    /**
+     * The display title of the external item.
+     */
+    title: string;
+    /**
+     * A timestamp when this reference was last upserted.
+     */
+    readonly updated?: string;
+    /**
+     * The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization.
+     */
+    url: string;
+};
+
+export type TaskReferenceReadBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * A timestamp when this reference was created.
+     */
+    readonly created?: string;
+    /**
+     * The user who first pushed this reference. Later upserts keep it.
+     */
+    readonly created_by?: User;
+    /**
+     * The unique, numeric id of this reference.
+     */
+    readonly id?: number;
+    /**
+     * What the item is within its provider, e.g. pull_request or file. Free text.
+     */
+    kind?: string;
+    /**
+     * The maximum permission the requesting user has on the reference's task (0=read, 1=read/write, 2=admin).
+     */
+    readonly max_permission?: number;
+    /**
+     * The mime type of a file-like item, used to pick a file-type icon.
+     */
+    mime_type?: string;
+    /**
+     * The system the item lives in, e.g. github or google_drive. Free text, lowercased on write. Picks the icon in the web UI from a built-in set, with a generic fallback.
+     */
+    provider?: string;
+    /**
+     * The external state of the item. Omit it to show no status.
+     */
+    status?: TaskReferenceStatus;
+    /**
+     * The task this reference belongs to. Taken from the URL path.
+     */
+    readonly task_id?: number;
+    /**
+     * The display title of the external item.
+     */
+    title: string;
+    /**
+     * A timestamp when this reference was last upserted.
+     */
+    readonly updated?: string;
+    /**
+     * The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization.
+     */
+    url: string;
+};
+
+export type TaskReferenceStatus = {
+    /**
+     * The external state as the pushing tool names it, e.g. "merged" or "failing". Shown verbatim as a badge.
+     */
+    label: string;
+    /**
+     * Picks the badge color. Presentation only: Vikunja attaches no logic to it. Defaults to neutral.
+     */
+    tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 };
 
 export type TaskRelation = {
@@ -4879,6 +5008,14 @@ export type PaginatedTaskCommentWritable = {
     total_pages?: number;
 };
 
+export type PaginatedTaskReferenceWritable = {
+    items?: Array<TaskReferenceWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedTeamWritable = {
     items?: Array<TeamWritable> | null;
     page?: number;
@@ -5387,6 +5524,60 @@ export type TaskReadOneBodyWritable = {
      * The task title. This is what you'll see in the project.
      */
     title?: string;
+};
+
+export type TaskReferenceWritable = {
+    /**
+     * What the item is within its provider, e.g. pull_request or file. Free text.
+     */
+    kind?: string;
+    /**
+     * The mime type of a file-like item, used to pick a file-type icon.
+     */
+    mime_type?: string;
+    /**
+     * The system the item lives in, e.g. github or google_drive. Free text, lowercased on write. Picks the icon in the web UI from a built-in set, with a generic fallback.
+     */
+    provider?: string;
+    /**
+     * The external state of the item. Omit it to show no status.
+     */
+    status?: TaskReferenceStatus;
+    /**
+     * The display title of the external item.
+     */
+    title: string;
+    /**
+     * The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization.
+     */
+    url: string;
+};
+
+export type TaskReferenceReadBodyWritable = {
+    /**
+     * What the item is within its provider, e.g. pull_request or file. Free text.
+     */
+    kind?: string;
+    /**
+     * The mime type of a file-like item, used to pick a file-type icon.
+     */
+    mime_type?: string;
+    /**
+     * The system the item lives in, e.g. github or google_drive. Free text, lowercased on write. Picks the icon in the web UI from a built-in set, with a generic fallback.
+     */
+    provider?: string;
+    /**
+     * The external state of the item. Omit it to show no status.
+     */
+    status?: TaskReferenceStatus;
+    /**
+     * The display title of the external item.
+     */
+    title: string;
+    /**
+     * The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization.
+     */
+    url: string;
 };
 
 export type TaskRelationWritable = {
@@ -11177,6 +11368,161 @@ export type TasksMarkReadResponses = {
 };
 
 export type TasksMarkReadResponse = TasksMarkReadResponses[keyof TasksMarkReadResponses];
+
+export type TaskReferencesListData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the task whose references to list.
+         */
+        task: number;
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+    };
+    url: '/tasks/{task}/references';
+};
+
+export type TaskReferencesListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskReferencesListError = TaskReferencesListErrors[keyof TaskReferencesListErrors];
+
+export type TaskReferencesListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedTaskReference;
+};
+
+export type TaskReferencesListResponse = TaskReferencesListResponses[keyof TaskReferencesListResponses];
+
+export type TaskReferencesUpsertData = {
+    body: TaskReferenceWritable;
+    path: {
+        /**
+         * The id of the task to attach the reference to.
+         */
+        task: number;
+    };
+    query?: never;
+    url: '/tasks/{task}/references';
+};
+
+export type TaskReferencesUpsertErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskReferencesUpsertError = TaskReferencesUpsertErrors[keyof TaskReferencesUpsertErrors];
+
+export type TaskReferencesUpsertResponses = {
+    /**
+     * OK
+     */
+    200: TaskReference;
+};
+
+export type TaskReferencesUpsertResponse = TaskReferencesUpsertResponses[keyof TaskReferencesUpsertResponses];
+
+export type TaskReferencesDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the task the reference belongs to.
+         */
+        task: number;
+        /**
+         * The id of the reference to delete.
+         */
+        reference: number;
+    };
+    query?: never;
+    url: '/tasks/{task}/references/{reference}';
+};
+
+export type TaskReferencesDeleteErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskReferencesDeleteError = TaskReferencesDeleteErrors[keyof TaskReferencesDeleteErrors];
+
+export type TaskReferencesDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type TaskReferencesDeleteResponse = TaskReferencesDeleteResponses[keyof TaskReferencesDeleteResponses];
+
+export type TaskReferencesReadData = {
+    body?: never;
+    headers?: {
+        /**
+         * Succeeds if the server's resource matches one of the passed values.
+         */
+        'If-Match'?: Array<string> | null;
+        /**
+         * Succeeds if the server's resource matches none of the passed values. On writes, the special value * may be used to match any existing value.
+         */
+        'If-None-Match'?: Array<string> | null;
+        /**
+         * Succeeds if the server's resource date is more recent than the passed date.
+         */
+        'If-Modified-Since'?: string;
+        /**
+         * Succeeds if the server's resource date is older or the same as the passed date.
+         */
+        'If-Unmodified-Since'?: string;
+    };
+    path: {
+        /**
+         * The id of the task the reference belongs to.
+         */
+        task: number;
+        /**
+         * The id of the reference.
+         */
+        reference: number;
+    };
+    query?: never;
+    url: '/tasks/{task}/references/{reference}';
+};
+
+export type TaskReferencesReadErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskReferencesReadError = TaskReferencesReadErrors[keyof TaskReferencesReadErrors];
+
+export type TaskReferencesReadResponses = {
+    /**
+     * OK
+     */
+    200: TaskReferenceReadBody;
+};
+
+export type TaskReferencesReadResponse = TaskReferencesReadResponses[keyof TaskReferencesReadResponses];
 
 export type TasksRelationsCreateData = {
     body: TaskRelationWritable;

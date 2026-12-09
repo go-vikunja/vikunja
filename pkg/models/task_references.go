@@ -355,3 +355,8 @@ func (r *TaskReference) Delete(s *xorm.Session, a web.Auth) error {
 	events.DispatchOnCommit(s, &TaskReferenceDeletedEvent{Task: &task, Reference: r, Doer: doerFromAuth(s, a)})
 	return nil
 }
+
+// Create refuses: Update upserts, and the promoted method would break Huma's $schema wrapper (go#15924).
+func (r *TaskReference) Create(_ *xorm.Session, _ web.Auth) error {
+	return ErrGenericForbidden{}
+}
