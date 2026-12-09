@@ -1946,8 +1946,8 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 	}
 
 	if db.ParadeDBAvailable() {
-		// ParadeDB fuzzy(1, prefix=true) on "17" also matches tokens within
-		// edit distance 1 ("1", "7", "10"-"19", "27", "47"), returning more results.
+		// ParadeDB matches the title word "17" exactly (words under 3 characters are
+		// not fuzzy), so only the title hit and the index hit remain.
 		t.Run("search for task index", func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
 			s := db.NewSession()
@@ -1957,7 +1957,7 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 			got, _, _, err := lt.ReadAll(s, &user.User{ID: 1}, "number #17", 0, 50)
 			require.NoError(t, err)
 			gotTasks := got.([]*Task)
-			require.Len(t, gotTasks, 14)
+			require.Len(t, gotTasks, 2)
 			gotIDs := make([]int64, len(gotTasks))
 			for i, tsk := range gotTasks {
 				gotIDs[i] = tsk.ID
