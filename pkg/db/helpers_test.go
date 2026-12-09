@@ -119,6 +119,27 @@ func TestMultiFieldSearchMultiFieldWithTableAlias(t *testing.T) {
 	}
 }
 
+func TestSplitSearchWords(t *testing.T) {
+	tests := []struct {
+		search, fuzzy, exact string
+	}{
+		{"landing", "landing", ""},
+		{"landing page", "landing page", ""},
+		{"NOPE-1", "NOPE", "1"},
+		{"x 1", "", "x 1"},
+		{"ab abc", "abc", "ab"},
+		{"éé café", "café", "éé"},
+		{"-", "-", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.search, func(t *testing.T) {
+			fuzzy, exact := splitSearchWords(tt.search)
+			assert.Equal(t, tt.fuzzy, fuzzy)
+			assert.Equal(t, tt.exact, exact)
+		})
+	}
+}
+
 func TestIsMySQLDuplicateEntryError(t *testing.T) {
 	tests := []struct {
 		name           string
