@@ -1171,6 +1171,18 @@
     }
   },
   "task": {
+    "bulkEdit": {
+      "label": "Edit selected tasks",
+      "selected": "{count} task selected | {count} tasks selected",
+      "selectAll": "Select all on this page",
+      "markDone": "Mark done",
+      "markUndone": "Mark not done",
+      "setPriority": "Set priority",
+      "replaceAssignees": "Replace assignees",
+      "replaceAssigneesHint": "The selected tasks get exactly these assignees. Anyone currently assigned but not listed here is removed.",
+      "success": "{count} task updated. | {count} tasks updated.",
+      "rowSelected": "Selected"
+    },
     "new": "Create a task",
     "createSuccess": "The task was successfully created.",
     "bulkCreateUnexpectedResponse": "The server returned an unexpected number of created tasks.",
