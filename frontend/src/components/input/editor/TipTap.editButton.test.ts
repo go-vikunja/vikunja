@@ -22,6 +22,28 @@ async function editButtonShown(isEditEnabled: boolean, bottomActions: {title: st
 describe('TipTap edit button', () => {
 	const reply = [{title: 'Reply', action: () => {}}]
 
+	it('mounts editing controls when editing starts and keeps them mounted on save', async () => {
+		const wrapper = mount(TipTap, {
+			props: {modelValue: '<p>hello</p>', showSave: true, bottomActions: reply},
+			global: {plugins: [i18n]},
+			attachTo: document.body,
+		})
+		try {
+			await flushPromises()
+			expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+
+			await wrapper.get('.done-edit').trigger('click')
+			const toolbar = wrapper.get('[role="toolbar"]')
+			expect(toolbar.isVisible()).toBe(true)
+
+			await wrapper.get('.done-edit').trigger('click')
+			expect(toolbar.element.isConnected).toBe(true)
+			expect(toolbar.isVisible()).toBe(false)
+		} finally {
+			wrapper.unmount()
+		}
+	})
+
 	it.each([
 		[true, [], true],
 		[false, [], false],
