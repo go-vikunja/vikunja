@@ -377,3 +377,22 @@ func TestMCP_Tools_UserShowReturnsTheTokenOwner(t *testing.T) {
 	assert.Contains(t, settings, "timezone")
 	assert.NotContains(t, me, "email")
 }
+
+func TestMCP_Tools_UpdateRejectsBucketIDAndPointsToTaskBucketUpdate(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	res := c.callTool("tasks_update", map[string]any{"task": 4, "bucket_id": 1})
+	assert.Equal(t, true, res["isError"])
+	assert.Contains(t, toolResultText(t, res), "bucket_id cannot be changed here; move the task between kanban buckets with task_bucket_update")
+	assert.Contains(t, c.toolDescription("tasks_update"), "task_bucket_update")
+}
+
+func TestMCP_Tools_BulkUpdateRejectsBucketID(t *testing.T) {
+	c := newAllScopesMCPClient(t)
+	res := c.callTool("tasks_bulk_update", map[string]any{
+		"task_ids": []any{4},
+		"fields":   []any{"bucket_id"},
+		"values":   map[string]any{"bucket_id": 1},
+	})
+	assert.Equal(t, true, res["isError"])
+	assert.Contains(t, toolResultText(t, res), "task_bucket_update")
+}

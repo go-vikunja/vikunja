@@ -45,7 +45,7 @@ func TestMCP_Catalog_FindActionFollowsScopes(t *testing.T) {
 		assert.Nil(t, a["input_schema"])
 	}
 	assert.Contains(t, names, "task_labels_create")
-	assert.Contains(t, names, "project_views_list")
+	assert.Contains(t, names, "project_tasks_list")
 	for _, name := range []string{
 		"teams_members_add",
 		"tasks_create",
@@ -55,9 +55,30 @@ func TestMCP_Catalog_FindActionFollowsScopes(t *testing.T) {
 	}
 	assert.NotContains(t, newMCPClient(t, mcpOnlyToken).toolNames(), "find_action")
 }
+
+var promotedTools = []string{
+	"tasks_bulk_create",
+	"tasks_bulk_update",
+	"task_bucket_update",
+	"project_views_list",
+	"buckets_list",
+}
+
+func TestMCP_Catalog_BulkAndKanbanToolsAreListedDirectly(t *testing.T) {
+	c := newAllScopesMCPClient(t)
+	direct := c.toolNames()
+	var cataloged []string
+	for _, a := range findActions(t, c, map[string]any{}) {
+		cataloged = append(cataloged, a["name"].(string))
+	}
+	for _, name := range promotedTools {
+		assert.True(t, direct[name], "%s should be a direct tool", name)
+		assert.NotContains(t, cataloged, name)
+	}
+}
 func TestMCP_Catalog_FindActionDescriptionListsAuthorizedAreas(t *testing.T) {
 	desc := newMCPClient(t, mcpFullToken).toolDescription("find_action")
-	assert.Equal(t, "Discover additional Vikunja actions for: labels, project_views, sharing, tasks. Returns only actions your token authorizes; pass action or resource for full input schemas. Call with no arguments to list all action names. Invoke them with do_action.", desc)
+	assert.Equal(t, "Discover additional Vikunja actions for: labels, sharing, tasks. Returns only actions your token authorizes; pass action or resource (an area or action-name prefix) for full input schemas. Call with no arguments to list all action names. Invoke them with do_action.", desc)
 }
 func TestMCP_Catalog_FindActionReturnsSchemas(t *testing.T) {
 	c := newMCPClient(t, mcpFullToken)
@@ -66,9 +87,10 @@ func TestMCP_Catalog_FindActionReturnsSchemas(t *testing.T) {
 	for _, a := range actions {
 		assert.NotNil(t, a["input_schema"])
 	}
-	one := findActions(t, c, map[string]any{"action": "project_views_list"})
+	one := findActions(t, c, map[string]any{"action": "project_tasks_list"})
 	require.Len(t, one, 1)
 	assert.Contains(t, one[0]["input_schema"].(map[string]any)["properties"], "project")
+	assert.Len(t, findActions(t, c, map[string]any{"action": "Project-Tasks-List"}), 1)
 }
 func TestMCP_Catalog_DoActionRoundTrip(t *testing.T) {
 	c := newMCPClient(t, mcpFullToken)

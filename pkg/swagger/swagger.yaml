@@ -860,8 +860,8 @@ definitions:
         type: array
       bucket_id:
         description: |-
-          The bucket id. Will only be populated when the task is accessed via a view with buckets.
-          Can be used to move a task between buckets. In that case, the new bucket must be in the same view as the old one.
+          The bucket id. Populated for the view with buckets the task is read through.
+          Task updates never move the task; use the task-bucket endpoint for that.
         type: integer
       buckets:
         description: All buckets across all views this task is part of. Only present

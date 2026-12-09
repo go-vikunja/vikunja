@@ -10261,7 +10261,7 @@
                     }
                 },
                 "bucket_id": {
-                    "description": "The bucket id. Will only be populated when the task is accessed via a view with buckets.\nCan be used to move a task between buckets. In that case, the new bucket must be in the same view as the old one.",
+                    "description": "The bucket id. Populated for the view with buckets the task is read through.\nTask updates never move the task; use the task-bucket endpoint for that.",
                     "type": "integer"
                 },
                 "buckets": {

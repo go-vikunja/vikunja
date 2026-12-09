@@ -12,6 +12,7 @@ func init() {
 		// function, constant and variable definitions
 		"ErrMigrationIDDoesNotExist": reflect.ValueOf(&xormigrate.ErrMigrationIDDoesNotExist).Elem(),
 		"ErrMissingID":               reflect.ValueOf(&xormigrate.ErrMissingID).Elem(),
+		"ErrMissingMigrate":          reflect.ValueOf(&xormigrate.ErrMissingMigrate).Elem(),
 		"ErrNoMigrationDefined":      reflect.ValueOf(&xormigrate.ErrNoMigrationDefined).Elem(),
 		"ErrNoRunMigration":          reflect.ValueOf(&xormigrate.ErrNoRunMigration).Elem(),
 		"ErrRollbackImpossible":      reflect.ValueOf(&xormigrate.ErrRollbackImpossible).Elem(),
@@ -38,37 +39,29 @@ func init() {
 // _src_techknowlogick_com_xormigrate_LoggerInterface is an interface wrapper for LoggerInterface type
 type _src_techknowlogick_com_xormigrate_LoggerInterface struct {
 	IValue  interface{}
-	WDebug  func(v ...interface{})
-	WDebugf func(format string, v ...interface{})
-	WError  func(v ...interface{})
-	WErrorf func(format string, v ...interface{})
-	WInfo   func(v ...interface{})
-	WInfof  func(format string, v ...interface{})
-	WWarn   func(v ...interface{})
-	WWarnf  func(format string, v ...interface{})
+	WDebug  func(v ...any)
+	WDebugf func(format string, v ...any)
+	WError  func(v ...any)
+	WErrorf func(format string, v ...any)
+	WInfo   func(v ...any)
+	WInfof  func(format string, v ...any)
+	WWarn   func(v ...any)
+	WWarnf  func(format string, v ...any)
 }
 
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Debug(v ...interface{}) {
-	W.WDebug(v...)
-}
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Debugf(format string, v ...interface{}) {
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Debug(v ...any) { W.WDebug(v...) }
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Debugf(format string, v ...any) {
 	W.WDebugf(format, v...)
 }
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Error(v ...interface{}) {
-	W.WError(v...)
-}
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Errorf(format string, v ...interface{}) {
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Error(v ...any) { W.WError(v...) }
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Errorf(format string, v ...any) {
 	W.WErrorf(format, v...)
 }
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Info(v ...interface{}) {
-	W.WInfo(v...)
-}
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Infof(format string, v ...interface{}) {
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Info(v ...any) { W.WInfo(v...) }
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Infof(format string, v ...any) {
 	W.WInfof(format, v...)
 }
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Warn(v ...interface{}) {
-	W.WWarn(v...)
-}
-func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Warnf(format string, v ...interface{}) {
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Warn(v ...any) { W.WWarn(v...) }
+func (W _src_techknowlogick_com_xormigrate_LoggerInterface) Warnf(format string, v ...any) {
 	W.WWarnf(format, v...)
 }

@@ -148,7 +148,7 @@ func init() {
 		"TrustLoopback":                         reflect.ValueOf(echo.TrustLoopback),
 		"TrustPrivateNet":                       reflect.ValueOf(echo.TrustPrivateNet),
 		"UnwrapResponse":                        reflect.ValueOf(echo.UnwrapResponse),
-		"Version":                               reflect.ValueOf(constant.MakeFromLiteral("\"5.4.2\"", token.STRING, 0)),
+		"Version":                               reflect.ValueOf(constant.MakeFromLiteral("\"5.4.7\"", token.STRING, 0)),
 		"WrapHandler":                           reflect.ValueOf(echo.WrapHandler),
 		"WrapMiddleware":                        reflect.ValueOf(echo.WrapMiddleware),
 
@@ -231,9 +231,7 @@ type _github_com_labstack_echo_v5_HTTPStatusCoder struct {
 	WStatusCode func() int
 }
 
-func (W _github_com_labstack_echo_v5_HTTPStatusCoder) StatusCode() int {
-	return W.WStatusCode()
-}
+func (W _github_com_labstack_echo_v5_HTTPStatusCoder) StatusCode() int { return W.WStatusCode() }
 
 // _github_com_labstack_echo_v5_JSONSerializer is an interface wrapper for JSONSerializer type
 type _github_com_labstack_echo_v5_JSONSerializer struct {
@@ -297,9 +295,7 @@ func (W _github_com_labstack_echo_v5_Router) Remove(method string, path string) 
 func (W _github_com_labstack_echo_v5_Router) Route(c *echo.Context) echo.HandlerFunc {
 	return W.WRoute(c)
 }
-func (W _github_com_labstack_echo_v5_Router) Routes() echo.Routes {
-	return W.WRoutes()
-}
+func (W _github_com_labstack_echo_v5_Router) Routes() echo.Routes { return W.WRoutes() }
 
 // _github_com_labstack_echo_v5_Validator is an interface wrapper for Validator type
 type _github_com_labstack_echo_v5_Validator struct {
@@ -307,6 +303,4 @@ type _github_com_labstack_echo_v5_Validator struct {
 	WValidate func(i any) error
 }
 
-func (W _github_com_labstack_echo_v5_Validator) Validate(i any) error {
-	return W.WValidate(i)
-}
+func (W _github_com_labstack_echo_v5_Validator) Validate(i any) error { return W.WValidate(i) }
