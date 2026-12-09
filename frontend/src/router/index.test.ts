@@ -42,6 +42,14 @@ describe('settings route matching', () => {
 	})
 })
 
+describe('legacy list routes', () => {
+	it('matches old list urls so they redirect to projects', () => {
+		for (const path of ['/lists', '/lists/5', '/lists/5/1']) {
+			expect(router.resolve(path).name).toBe('lists')
+		}
+	})
+})
+
 function route(query: RouteLocation['query'] = {}, hash = '', name = 'home') {
 	return {
 		name,

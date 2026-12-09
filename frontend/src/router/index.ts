@@ -251,7 +251,7 @@ const router = createRouter({
 		{
 			// Redirect old list routes to the respective project routes
 			// see: https://router.vuejs.org/guide/essentials/dynamic-matching.html#catch-all-404-not-found-route
-			path: '/lists:pathMatch(.*)*',
+			path: '/lists/:pathMatch(.*)*',
 			name: 'lists',
 			redirect(to) {
 				return {
