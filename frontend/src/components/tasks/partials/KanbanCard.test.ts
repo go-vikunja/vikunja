@@ -124,6 +124,7 @@ function mountCard(task: TaskResponse) {
 				}),
 			],
 			directives: {tooltip},
+			stubs: {RouterLink: false},
 			mocks: {$t: (key: string) => key},
 			config: {errorHandler},
 		},
@@ -147,12 +148,11 @@ describe('KanbanCard', () => {
 		vi.useRealTimers()
 	})
 
-	// The ctrl click itself is covered by e2e project-view-kanban.spec.ts, which reads the task back from the API.
 	it('announces a completed recurring task to the board', async () => {
 		sdk.patchTasksRead.mockResolvedValue({data: {...recurringTask, done: true}})
 		const wrapper = mountCard(recurringTask)
 
-		await wrapper.get('.task').trigger('click', {ctrlKey: true})
+		await wrapper.get('h3 a').trigger('click', {metaKey: true})
 		await flushPromises()
 
 		expect(wrapper.emitted('taskCompletedRecurring')).toHaveLength(1)

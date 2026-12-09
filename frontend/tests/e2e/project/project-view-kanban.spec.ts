@@ -363,7 +363,7 @@ test.describe('Project View Kanban', () => {
 		await expect(page).toHaveURL(new RegExp(`/tasks/${tasks[0].id}`), {timeout: 1000})
 	})
 
-	test('Should mark a task done when ctrl-clicking its card', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('Should mark a task done when ctrl-clicking its kanban card title', async ({authenticatedPage: page, apiContext, userToken}) => {
 		const [task] = await createTaskWithBuckets(buckets, 1)
 		await page.goto('/projects/1/4')
 
@@ -373,12 +373,12 @@ test.describe('Project View Kanban', () => {
 		const update = page.waitForResponse(r =>
 			new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
 		)
-		// The title link stops ctrl-click propagation, so click the card body.
-		await card.locator('.task-id').click({modifiers: ['ControlOrMeta']})
+		await card.getByRole('link', {name: task.title}).click({modifiers: ['ControlOrMeta']})
 		expect((await update).ok()).toBeTruthy()
 
 		await expect(card.locator('.kanban-card__done')).toBeVisible()
 		await expect(page).toHaveURL(/\/projects\/1\/4/)
+		expect(page.context().pages()).toHaveLength(1)
 
 		const stored = await apiContext.get(`tasks/${task.id}`, {
 			headers: {Authorization: `Bearer ${userToken}`},
@@ -424,7 +424,6 @@ test.describe('Project View Kanban', () => {
 		const update = page.waitForResponse(r =>
 			new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
 		)
-		// The title link stops ctrl-click propagation, so click the card body.
 		await card.locator('.task-id').click({modifiers: ['ControlOrMeta']})
 		expect((await update).ok()).toBeTruthy()
 

@@ -12,8 +12,8 @@
 		:data-task-id="task.id"
 		:data-is-overdue="isOverdue || undefined"
 		@click.exact="openTaskDetail()"
-		@click.ctrl="() => toggleTaskDone(task)"
-		@click.meta="() => toggleTaskDone(task)"
+		@click.ctrl.prevent="toggleTaskDone(task)"
+		@click.meta.prevent="toggleTaskDone(task)"
 	>
 		<img
 			v-if="coverImageBlobUrl"
@@ -61,8 +61,6 @@
 					class="kanban-card__title-link"
 					draggable="false"
 					@click.exact.prevent.stop="openTaskDetail()"
-					@click.ctrl.stop
-					@click.meta.stop
 				>
 					{{ task.title }}
 				</RouterLink>
