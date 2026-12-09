@@ -1567,6 +1567,22 @@ test.describe('Task', () => {
 			await expect(page.locator('.task-view .property-percent-done').locator('.select select')).toHaveValue('0.5')
 		})
 
+		test('Hides the back button and attachments when printing a task', async ({authenticatedPage: page}) => {
+			const [task] = await TaskFactory.create(1) as Task[]
+			await page.goto(`/tasks/${task.id}`)
+			await uploadAttachmentAndVerify(page, task.id)
+
+			const backButton = page.getByRole('button', {name: 'Back to project'})
+			const attachments = page.locator('.detail-content > .attachments')
+			await expect(backButton).toBeVisible()
+			await expect(attachments).toBeVisible()
+
+			await page.emulateMedia({media: 'print'})
+			await expect(page.locator('.task-header')).toBeVisible()
+			await expect(backButton).toBeHidden()
+			await expect(attachments).toBeHidden()
+		})
+
 		test('Can add an attachment to a task', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
