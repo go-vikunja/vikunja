@@ -102,7 +102,7 @@
     "vue": "3.5.47",
     "vue-advanced-cropper": "2.8.9",
     "vue-i18n": "11.4.25",
-    "vue-router": "5.3.1",
+    "vue-router": "5.6.1",
     "workbox-core": "7.4.1",
     "workbox-precaching": "7.4.1",
     "workbox-routing": "7.4.1",
