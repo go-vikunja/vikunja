@@ -42,6 +42,8 @@ import type {TaskAttachment as IAttachment} from '@/client/generated'
 import {fetchAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
 import {getApiRootUrl} from '@/helpers/apiUrl'
 
+const lowlight = createLowlight(common)
+
 type ImageNodeKey = `${ITask['id']}-${IAttachment['id']}`
 
 // stored srcs predate the v2 flip, so the version segment is matched, not compared
@@ -331,7 +333,7 @@ export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
 		BlockquoteWithCommentId,
 
 		CodeBlockLowlight.configure({
-			lowlight: createLowlight(common),
+			lowlight,
 		}).extend({
 			addNodeView() {
 				return VueNodeViewRenderer(CodeBlockView)
