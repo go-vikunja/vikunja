@@ -188,6 +188,62 @@ describe('task domain helpers', () => {
 		expect(task.repeat_mode).toBe(TASK_REPEAT_MODES.REPEAT_MODE_MONTH)
 		expect(task.repeat_after).toBe(0)
 	})
+	describe('quick add repeats', () => {
+		const {REPEAT_MODE_DEFAULT: DEFAULT, REPEAT_MODE_MONTH: MONTH} = TASK_REPEAT_MODES
+		const cases: [string, {title: string, repeat_after: number, repeat_mode: number}][] = [
+			['Task every 12 hours', {title: 'Task', repeat_after: 43200, repeat_mode: DEFAULT}],
+			['Task hourly', {title: 'Task', repeat_after: 3600, repeat_mode: DEFAULT}],
+			['Task every 3 days', {title: 'Task', repeat_after: 259200, repeat_mode: DEFAULT}],
+			['Task every 2 weeks', {title: 'Task', repeat_after: 1209600, repeat_mode: DEFAULT}],
+			['Task every month', {title: 'Task', repeat_after: 0, repeat_mode: MONTH}],
+			['Task every 1 month', {title: 'Task', repeat_after: 0, repeat_mode: MONTH}],
+			['Task monthly', {title: 'Task', repeat_after: 0, repeat_mode: MONTH}],
+			// A task only repeats after a fixed time or once a month: keep what it can't store in the title.
+			['Task every 2 months', {title: 'Task every 2 months', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task every three months', {title: 'Task every three months', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task semiannually', {title: 'Task semiannually', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task every year', {title: 'Task every year', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task yearly', {title: 'Task yearly', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task annually', {title: 'Task annually', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task biennially', {title: 'Task biennially', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task every 2 years', {title: 'Task every 2 years', repeat_after: 0, repeat_mode: DEFAULT}],
+			['Task every 0 days', {title: 'Task every 0 days', repeat_after: 0, repeat_mode: DEFAULT}],
+		]
+		it.each(cases)('"%s"', (text, expected) => {
+			const task = buildQuickAddTask(
+				parseTaskText(text, PrefixMode.Default),
+				{title: text, project_id: 1},
+				PREFIXES[PrefixMode.Default],
+				[],
+			)
+			expect(task).toMatchObject(expected)
+		})
+		it('does not make a task due for a repeat it can\'t store', () => {
+			const task = buildQuickAddTask(
+				parseTaskText('Renew insurance yearly', PrefixMode.Default),
+				{title: 'Renew insurance yearly', project_id: 1},
+				PREFIXES[PrefixMode.Default],
+				[],
+				[{relative_period: -900, relative_to: 'due_date'}],
+			)
+			expect(task.due_date).toBeUndefined()
+			expect(task.reminders).toEqual([])
+		})
+		it('keeps the date next to a repeat it can\'t store', () => {
+			vi.useFakeTimers()
+			vi.setSystemTime(new Date(2026, 8, 23, 9, 15))
+			const task = buildQuickAddTask(
+				parseTaskText('Renew insurance every year at 11:42', PrefixMode.Default),
+				{title: 'Renew insurance every year at 11:42', project_id: 1},
+				PREFIXES[PrefixMode.Default],
+				[],
+			)
+			vi.useRealTimers()
+			expect(task.title).toBe('Renew insurance every year')
+			expect(task.due_date).toBe(new Date(2026, 8, 23, 11, 42).toISOString())
+			expect(task.repeat_after).toBe(0)
+		})
+	})
 	describe('repeating quick add without a date', () => {
 		afterEach(() => {
 			vi.useRealTimers()

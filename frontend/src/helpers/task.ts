@@ -2,7 +2,7 @@ import type {Bucket, ProjectView, Task, TaskReminder, User} from '@/client/gener
 import {REPEAT_TYPES, type IRepeatAfter} from '@/types/IRepeatAfter'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
-import {secondsToPeriod, periodToSeconds} from '@/helpers/time/period'
+import {secondsToPeriod, periodToSeconds, isStorableRepeat} from '@/helpers/time/period'
 import {getDateWithTime} from '@/helpers/time/getDateWithTime'
 import {cleanupItemText, PREFIXES, type ParsedTaskText, type PrefixMode} from '@/modules/quickAddMagic'
 
@@ -171,16 +171,18 @@ export function buildQuickAddTask(
 	const title = prefixes?.assignee
 		? cleanupItemText(parsed.text, assignees.map(user => user.match), prefixes.assignee)
 		: parsed.text
+	const repeats = parsed.repeats && isStorableRepeat(parsed.repeats) ? parsed.repeats : null
 	// Without a due date, a repeating task never becomes due.
-	const dueDate = (parsed.date ?? (parsed.repeats ? getDateWithTime(new Date()) : null))?.toISOString()
+	const dueDate = (parsed.date ?? (repeats ? getDateWithTime(new Date()) : null))?.toISOString()
 	return createTaskDraft({
 		...input,
 		title,
 		due_date: dueDate,
 		priority: parsed.priority ?? 0,
 		assignees: assignees.map(({match: _match, ...user}) => user),
-		repeat_after: repeatAfterToSeconds(parsed.repeats),
-		repeat_mode: parsed.repeats?.type === REPEAT_TYPES.Months && parsed.repeats.amount === 1
+		repeat_after: repeatAfterToSeconds(repeats),
+		// The only storable month repeat is "every month", which has its own repeat mode.
+		repeat_mode: repeats?.type === REPEAT_TYPES.Months
 			? TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 			: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT,
 		reminders: buildDefaultRemindersForQuickAdd(defaults, dueDate),
