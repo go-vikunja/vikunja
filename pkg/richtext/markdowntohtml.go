@@ -35,11 +35,11 @@ import (
 // user-supplied markdown from smuggling in scripts.
 var (
 	gfmParser = parser.New(
-		parser.WithExtensions(extension.GFMParser),
+		parser.WithExtensions(extension.NewGFMParser()),
 		// Right before goldmark's table transformer (priority 200).
 		parser.WithParagraphTransformers(util.Prioritized[parser.ParagraphTransformer](tableBudgetTransformer{}, 199)),
 	)
-	gfmRenderer = html.New(html.WithExtensions(extension.GFMHTMLRenderer))
+	gfmRenderer = html.New(html.WithExtensions(extension.NewGFMHTMLRenderer()))
 
 	commonMarkParser   = parser.New()
 	commonMarkRenderer = html.New()
