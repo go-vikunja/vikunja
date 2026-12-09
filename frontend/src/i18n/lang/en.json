@@ -1292,6 +1292,10 @@
       "subscribeSuccessTask": "You are now subscribed to this task",
       "unsubscribeSuccessTask": "You are now unsubscribed to this task"
     },
+    "reference": {
+      "title": "Linked items",
+      "opensInNewTab": "(opens in a new tab)"
+    },
     "attachment": {
       "title": "Attachments",
       "createdBy": "created {0} by {1}",

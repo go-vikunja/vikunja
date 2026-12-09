@@ -121,6 +121,8 @@
 						/>
 					</div>
 
+					<TaskReferences :task-id="task.id" />
+
 					<!-- Time Tracking -->
 					<div
 						v-if="timeTrackingEnabled && activeSections.timeTracking"
@@ -557,6 +559,7 @@ import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
 import RepeatAfter from '@/components/tasks/partials/RepeatAfter.vue'
 import TaskPropertyRow from '@/components/tasks/partials/TaskPropertyRow.vue'
+import TaskReferences from '@/components/tasks/partials/TaskReferences.vue'
 import TaskSubscription from '@/components/misc/Subscription.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
