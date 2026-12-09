@@ -21,6 +21,23 @@ in {
     done
     mage build
 
+    mkdir -p .devenv/state/vikunja
+    if [ ! -e config.yml ]; then
+      cat > config.yml <<EOF
+    service:
+      rootpath: "."
+      publicurl: "http://localhost:4173"
+    database:
+      path: ".devenv/state/vikunja/vikunja.db"
+    files:
+      basepath: ".devenv/state/vikunja/files"
+    mailer:
+      enabled: true
+      host: "127.0.0.1"
+      port: 1025
+    EOF
+    fi
+
     pnpm --dir desktop install --frozen-lockfile --prefer-offline
     PUPPETEER_SKIP_DOWNLOAD=1 pnpm --dir frontend install --frozen-lockfile --prefer-offline
   '';
@@ -65,6 +82,19 @@ in {
     enable = true;
     package = pkgs-unstable.mailpit;
   };
+
+  processes.api.exec = ''
+    cd "$DEVENV_ROOT" && mage build && exec ./vikunja
+  '';
+
+  processes.frontend.exec = ''
+    # Vite rejects unknown Host headers, e.g. from preview proxies
+    if [ -n "''${ZWEIG_PREVIEW_DOMAIN:-}" ]; then
+      export __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=".$ZWEIG_PREVIEW_DOMAIN"
+    fi
+    export DEV_PROXY=http://127.0.0.1:3456
+    cd "$DEVENV_ROOT/frontend" && exec pnpm dev
+  '';
 
   env = {
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
