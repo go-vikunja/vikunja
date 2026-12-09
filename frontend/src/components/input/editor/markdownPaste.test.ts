@@ -9,6 +9,8 @@ import {createEditorExtensions, type EditorExtensionDeps} from './editorExtensio
 
 window.API_URL = 'http://localhost:3456'
 
+const editors: Editor[] = []
+
 function createEditor(content: string) {
 	const holder = document.createElement('div')
 	document.body.appendChild(holder)
@@ -27,6 +29,7 @@ function createEditor(content: string) {
 	}
 
 	editor = new Editor({element: holder, extensions: createEditorExtensions(deps), content})
+	editors.push(editor)
 
 	return editor
 }
@@ -52,6 +55,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+	editors.splice(0).forEach(editor => editor.destroy())
 	document.body.innerHTML = ''
 })
 
