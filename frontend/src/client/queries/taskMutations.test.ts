@@ -11,6 +11,7 @@ import {
 import {
 	addTaskAssigneeMutationOptions,
 	bulkCreateTasksMutationOptions,
+	bulkUpdateTasksMutationOptions,
 	createTaskMutationOptions,
 	deleteTaskMutationOptions,
 	duplicateTaskMutationOptions,
@@ -31,6 +32,7 @@ const sdk = vi.hoisted(() => ({
 	taskAssigneesCreate: vi.fn(),
 	taskBucketUpdate: vi.fn(),
 	tasksBulkCreate: vi.fn(),
+	tasksBulkUpdate: vi.fn(),
 	tasksCreate: vi.fn(),
 	tasksDelete: vi.fn(),
 	tasksDuplicate: vi.fn(),
@@ -206,6 +208,26 @@ describe('task mutations', () => {
 		expect(result.tasks[100]).toMatchObject({id: 7, title: '100'})
 		expect(result.tasks.slice(0, 100)).toEqual(Array(100).fill(null))
 		expect(result.error).toBeInstanceOf(Error)
+	})
+
+	it('refreshes cached tasks and lists after a bulk update', async () => {
+		const client = new QueryClient()
+		const key = taskKeys.list({project: 1})
+		client.setQueryData(taskKeys.detail(1), {id: 1, title: 'a', priority: 0})
+		client.setQueryData(taskKeys.detail(2), {id: 2, title: 'b', priority: 0})
+		client.setQueryData(key, {items: [{id: 1, title: 'a'}, {id: 2, title: 'b'}], total: 2})
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [
+			{id: 1, project_id: 1, title: 'a', priority: 3},
+			{id: 2, project_id: 1, title: 'b', priority: 3},
+		]}})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({taskIds: [1, 2], values: {priority: 3}})
+		expect(client.getQueryData<Task>(taskKeys.detail(1))?.priority).toBe(3)
+		expect(client.getQueryData<Task>(taskKeys.detail(2))?.priority).toBe(3)
+		expect(client.getQueryData<PaginatedTask>(key)?.items).toMatchObject([{priority: 3}, {priority: 3}])
+		expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
 	})
 
 	it('stops a bulk write before the next batch when the identity changes', async () => {
