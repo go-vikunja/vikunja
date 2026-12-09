@@ -19,6 +19,7 @@ in {
     for module in . build veans; do
       go -C "$module" mod download
     done
+    mage build
 
     pnpm --dir desktop install --frozen-lockfile --prefer-offline
     PUPPETEER_SKIP_DOWNLOAD=1 pnpm --dir frontend install --frozen-lockfile --prefer-offline
