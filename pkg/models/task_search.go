@@ -591,7 +591,6 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		// times the field's boost. Boosting titles 1.5x keeps "more matched words
 		// wins": two description words (2.0) still beat a single title word (1.5),
 		// the boost only decides between tasks matching the same number of words.
-		// Words under 3 characters are matched exactly and scored by BM25 instead.
 		where = db.MultiFieldSearchWithBoosts([]string{"title", "description"}, []float64{1.5, 1}, opts.search, "tasks")
 
 		if searchIndex > 0 {
