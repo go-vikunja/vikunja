@@ -70,5 +70,10 @@ test.describe('Saved filter subtasks', () => {
 
 		await expect(page.locator('.tasks .task-link').filter({hasText: subtask.title})).toHaveCount(1)
 		await expect(page.locator('.tasks .task-link').filter({hasText: parent.title})).toHaveCount(0)
+
+		await page.locator('.tasks .single-task')
+			.filter({hasText: subtask.title})
+			.click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
 })

@@ -1,4 +1,5 @@
 import {describe, it, expect, vi, beforeEach} from 'vitest'
+import {ref} from 'vue'
 import {mount, shallowMount, flushPromises} from '@vue/test-utils'
 import {createPinia, setActivePinia} from 'pinia'
 import {createRouter, createMemoryHistory} from 'vue-router'
@@ -22,6 +23,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 }))
 
 import SingleTaskInProject from './SingleTaskInProject.vue'
+import {useTaskSelection} from '@/composables/useTaskSelection'
 
 const theTask = {id: 7, project_id: 1, title: 'Water the plants', done: true, is_favorite: false} as ITask
 
@@ -101,6 +103,45 @@ describe('SingleTaskInProject', () => {
 		await flushPromises()
 
 		expect(wrapper.get('.task').classes()).not.toContain('is-loading')
+	})
+
+	describe('selection clicks', () => {
+		async function mountSelectable(selection: ReturnType<typeof useTaskSelection>) {
+			const router = createTestRouter()
+			await router.push('/projects/1')
+			const global = globalOptions(router)
+			const wrapper = mount(SingleTaskInProject, {
+				props: {theTask, selection},
+				global: {
+					...global,
+					stubs: {
+						...global.stubs,
+						TaskGlanceTooltip: {template: '<slot />'},
+					},
+				},
+			})
+			return {wrapper, router}
+		}
+
+		it('opens the task on a plain click', async () => {
+			const selection = useTaskSelection(ref([theTask as TaskResponse]))
+			const {wrapper, router} = await mountSelectable(selection)
+
+			await wrapper.get('.task').trigger('click')
+			await flushPromises()
+
+			expect(selection.hasSelection.value).toBe(false)
+			expect(router.currentRoute.value.name).toBe('task.detail')
+		})
+
+		it('opens the task on ctrl-click when the row is not selectable', async () => {
+			const {wrapper, router} = await mountSelectable(useTaskSelection(ref([])))
+
+			await wrapper.get('.task').trigger('click', {ctrlKey: true})
+			await flushPromises()
+
+			expect(router.currentRoute.value.name).toBe('task.detail')
+		})
 	})
 
 	it('renders the nested subtasks it is given', () => {
