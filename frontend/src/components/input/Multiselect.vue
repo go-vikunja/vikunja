@@ -228,6 +228,8 @@ const props = withDefaults(defineProps<{
 	multiple?: boolean
 	/** If true, displays the search results inline instead of using a dropdown. */
 	inline?: boolean
+	/** The side of the input the results dropdown opens on. Flips when there is no room. */
+	resultsPlacement?: 'bottom' | 'top'
 	/** If true, shows search results when no query is specified. */
 	showEmpty?: boolean
 	/** The delay in ms after which the search event will be fired. Used to avoid hitting the network on every keystroke. */
@@ -254,6 +256,7 @@ const props = withDefaults(defineProps<{
 	selectPlaceholder: () => useI18n().t('input.multiselect.selectPlaceholder'),
 	multiple: false,
 	inline: false,
+	resultsPlacement: 'bottom',
 	showEmpty: false,
 	searchDelay: 200,
 	closeAfterSelect: true,
@@ -362,7 +365,7 @@ async function updateResultsPosition() {
 	let maxBlockSize = 0
 	let inlineSize = 0
 	const {x, y, placement} = await computePosition(inputWrapper.value, resultsEl.value, {
-		placement: 'bottom-start',
+		placement: `${props.resultsPlacement}-start`,
 		strategy: 'fixed',
 		middleware: [
 			flip({padding: VIEWPORT_PADDING, fallbackStrategy: 'initialPlacement'}),
