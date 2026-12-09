@@ -1181,7 +1181,8 @@ test.describe('Task', () => {
 			await page.keyboard.press('Tab')
 			await expect(popup.locator('.datepicker__quick-select-date').first()).toBeFocused()
 			await page.keyboard.press('Escape')
-			await expect(popup).not.toBeVisible()
+			// Native dismissal hides the panel before Vue removes it.
+			await expect(popup).toHaveCount(0)
 
 			await openDueDatePopupWithShortcut(page)
 		})
