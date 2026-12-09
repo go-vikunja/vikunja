@@ -74,7 +74,7 @@
 								:show-list-color="false"
 								:can-mark-as-done="canWrite || isPseudoProject"
 								:the-task="t"
-								:all-tasks="allTasks"
+								:subtasks="taskTree[index].subtasks"
 								@taskUpdated="updateTasks"
 							>
 								<span
@@ -119,6 +119,7 @@ import {shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
+import {buildListViewTaskTree} from '@/helpers/listViewTaskTree'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
@@ -181,6 +182,7 @@ const tasks = computed({
 	set: value => { dragTasks.value = value },
 })
 watch([projectId, () => props.viewId], () => { dragTasks.value = null })
+const taskTree = computed(() => buildListViewTaskTree(tasks.value, allTasks.value))
 
 const isPositionSorting = computed(() => 'position' in sortByParam.value)
 

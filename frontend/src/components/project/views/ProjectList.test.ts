@@ -42,7 +42,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 import ProjectList from './ProjectList.vue'
 
 function makeTask(id: number, position: number): ITask {
-	return {id, title: `Task ${id}`, position} as ITask
+	return {id, title: `Task ${id}`, position, related_tasks: {}} as ITask
 }
 
 async function mountList() {
