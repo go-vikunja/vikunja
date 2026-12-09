@@ -489,7 +489,7 @@
 								:ref="e => setFieldRef('color', e)"
 								v-model="taskColor"
 								:resettable="false"
-								@update:modelValue="saveTask()"
+								@change="saveTask()"
 							/>
 							<ColorBubble
 								v-else
