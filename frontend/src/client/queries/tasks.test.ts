@@ -1,9 +1,10 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
-import {normalizeTask, taskKeys, taskQuery, tasksQuery, allTasksQuery} from './tasks'
+import {normalizeTask, taskIdByIndex, taskKeys, taskQuery, tasksQuery, allTasksQuery} from './tasks'
 import {bucketHasMore, bucketKeys, bucketsQuery, kanbanKeys, kanbanQuery, nextBucketPage, normalizeBucket, TASKS_PER_BUCKET} from './kanban'
 const sdk = vi.hoisted(() => ({
 	tasksRead: vi.fn(),
+	tasksReadByIndex: vi.fn(),
 	tasksList: vi.fn(),
 	projectTasksList: vi.fn(),
 	projectViewTasksList: vi.fn(),
@@ -14,6 +15,11 @@ vi.mock('@/client/generated', () => sdk)
 
 describe('task queries', () => {
 	beforeEach(() => vi.resetAllMocks())
+	it('resolves a task id by project ref and index', async () => {
+		sdk.tasksReadByIndex.mockResolvedValue({data: {id: 7}})
+		expect(await taskIdByIndex('PROJ', 12)).toBe(7)
+		expect(sdk.tasksReadByIndex).toHaveBeenCalledWith({path: {project: 'PROJ', index: 12}})
+	})
 	it('reads detail with requested expansions and leaves dates as strings', async () => {
 		const task = {id: 1, due_date: '2026-09-17T12:00:00Z'}
 		sdk.tasksRead.mockResolvedValue({data: task})

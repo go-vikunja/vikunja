@@ -4,6 +4,7 @@ import {
 	createTaskDraft,
 	createReminderDraft,
 	getTaskIdentifier,
+	parseTaskRef,
 	getHexColor,
 	parseRepeatAfter,
 	repeatAfterToSeconds,
@@ -56,6 +57,15 @@ describe('task domain helpers', () => {
 		expect(getHexColor('aabbcc')).toBe('#aabbcc')
 		expect(getHexColor('#aabbcc')).toBe('#aabbcc')
 		expect(getHexColor('#')).toBeUndefined()
+	})
+	it('parses task refs at the last dash', () => {
+		expect(parseTaskRef('PROJ-12')).toEqual({project: 'PROJ', index: 12})
+		expect(parseTaskRef('42-12')).toEqual({project: '42', index: 12})
+		expect(parseTaskRef('A-B-3')).toEqual({project: 'A-B', index: 3})
+		expect(parseTaskRef('PROJ-0')).toBeNull()
+		expect(parseTaskRef('PROJ-')).toBeNull()
+		expect(parseTaskRef('-12')).toBeNull()
+		expect(parseTaskRef('PROJ')).toBeNull()
 	})
 	it('converts repeat periods at the form boundary', () => {
 		expect(parseRepeatAfter(604800)).toEqual({type: 'weeks', amount: 1})
