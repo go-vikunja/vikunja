@@ -75,6 +75,7 @@
 								:can-mark-as-done="canWrite || isPseudoProject"
 								:the-task="t"
 								:subtasks="taskTree[index].subtasks"
+								:selection="selection"
 								@taskUpdated="updateTasks"
 							>
 								<span
@@ -92,6 +93,12 @@
 						:current-page="currentPage"
 					/>
 				</Card>
+
+				<BulkEditBar
+					v-if="selection.hasSelection.value"
+					:selection="selection"
+					:project-id="projectId"
+				/>
 			</div>
 		</template>
 	</ProjectWrapper>
@@ -111,15 +118,17 @@ import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import Nothing from '@/components/misc/Nothing.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import SortPopup from '@/components/project/partials/SortPopup.vue'
+import BulkEditBar from '@/components/tasks/partials/BulkEditBar.vue'
 
 import {useTaskList} from '@/composables/useTaskList'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
+import {useTaskSelection} from '@/composables/useTaskSelection'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
-import {buildListViewTaskTree} from '@/helpers/listViewTaskTree'
+import {buildListViewTaskTree, listViewTasks} from '@/helpers/listViewTaskTree'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
@@ -191,6 +200,9 @@ const canWrite = computed(() => {
 		project.value.max_permission > Permissions.READ &&
 		project.value.id > 0
 })
+
+const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
+const selection = useTaskSelection(computed(() => canBulkEdit.value ? listViewTasks(taskTree.value) : []))
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 
@@ -333,6 +345,15 @@ function handleListNavigation(e: KeyboardEvent) {
 		}
 
 		focusTask(Math.max(focusedIndex.value - 1, 0))
+		return
+	}
+
+	const row = shortcut === 'KeyX' && e.target instanceof HTMLElement
+		? e.target.closest<HTMLElement>('[data-task-id]')
+		: null
+	if (row) {
+		e.preventDefault()
+		selection.toggle(Number(row.dataset.taskId))
 		return
 	}
 

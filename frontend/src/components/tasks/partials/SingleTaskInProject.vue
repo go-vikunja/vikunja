@@ -8,9 +8,15 @@
 			class="task loader-container single-task"
 			tabindex="-1"
 			:data-is-overdue="isOverdue || undefined"
+			:data-selected="isSelected ? 'true' : undefined"
+			v-bind="selectionListeners"
 			@click="openTaskDetail"
 			@keyup.enter="openTaskDetail"
 		>
+			<span
+				v-if="isSelected"
+				class="is-sr-only"
+			>{{ $t('task.bulkEdit.rowSelected') }}</span>
 			<span
 				v-tooltip="!canMarkAsDone ? $t('task.readOnlyCheckbox') : ''"
 				class="is-inline-flex is-align-items-center"
@@ -196,6 +202,7 @@
 			:subtasks="subtask.subtasks"
 			:disabled="disabled"
 			:can-mark-as-done="canMarkAsDone"
+			:selection="selection"
 			class="subtask-nested"
 		/>
 	</div>
@@ -237,6 +244,7 @@ import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import type {ListViewTaskNode} from '@/helpers/listViewTaskTree'
+import type {TaskSelection} from '@/composables/useTaskSelection'
 
 const props = withDefaults(defineProps<{
 	theTask: ITask,
@@ -245,12 +253,14 @@ const props = withDefaults(defineProps<{
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
 	subtasks?: ListViewTaskNode[],
+	selection?: Pick<TaskSelection, 'isSelected' | 'rowListeners'>,
 }>(), {
 	isArchived: false,
 	showProject: false,
 	disabled: false,
 	canMarkAsDone: true,
 	subtasks: () => [],
+	selection: undefined,
 })
 
 const emit = defineEmits<{
@@ -376,6 +386,12 @@ function hasTextSelected() {
 	return !(typeof isTextSelected === 'undefined' || isTextSelected === '' || isTextSelected === '\n')
 }
 
+const isSelected = computed(() => task.value.id !== undefined && (props.selection?.isSelected(task.value.id) ?? false))
+
+const selectionListeners = computed(() => task.value.id !== undefined
+	? props.selection?.rowListeners(task.value.id)
+	: undefined)
+
 function openTaskDetail(event: MouseEvent | KeyboardEvent) {
 	if (event.target instanceof HTMLElement) {
 		const isInteractiveElement = event.target.closest('a, button, label, input[type="checkbox"], .favorite, [role="button"]')
@@ -406,6 +422,17 @@ defineExpose({
 
 	&:hover {
 		background-color: var(--grey-100);
+	}
+
+	// Square corners and an edge painted over the border box, so adjacent selected rows join up.
+	&[data-selected="true"] {
+		border-radius: 0;
+		background: linear-gradient(var(--primary), var(--primary)) no-repeat border-box left / 3px 100%,
+			hsla(var(--primary-hsl), .15);
+
+		[dir="rtl"] & {
+			background-position: right;
+		}
 	}
 
 	&:has(*:focus-visible), &:focus {
