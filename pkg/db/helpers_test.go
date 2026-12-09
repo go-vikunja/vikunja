@@ -121,21 +121,22 @@ func TestMultiFieldSearchMultiFieldWithTableAlias(t *testing.T) {
 
 func TestSplitSearchWords(t *testing.T) {
 	tests := []struct {
-		search, fuzzy, exact string
+		search, fuzzy string
+		prefixes      []string
 	}{
-		{"landing", "landing", ""},
-		{"landing page", "landing page", ""},
-		{"NOPE-1", "NOPE", "1"},
-		{"x 1", "", "x 1"},
-		{"ab abc", "abc", "ab"},
-		{"éé café", "café", "éé"},
-		{"-", "-", ""},
+		{"landing", "landing", nil},
+		{"landing page", "landing page", nil},
+		{"NOPE-1", "NOPE", []string{"1"}},
+		{"x 1", "", []string{"x", "1"}},
+		{"AB abc", "abc", []string{"ab"}},
+		{"ÉÉ café", "café", []string{"éé"}},
+		{"-", "-", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.search, func(t *testing.T) {
-			fuzzy, exact := splitSearchWords(tt.search)
+			fuzzy, prefixes := splitSearchWords(tt.search)
 			assert.Equal(t, tt.fuzzy, fuzzy)
-			assert.Equal(t, tt.exact, exact)
+			assert.Equal(t, tt.prefixes, prefixes)
 		})
 	}
 }

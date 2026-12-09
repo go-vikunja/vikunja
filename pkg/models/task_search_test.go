@@ -439,6 +439,10 @@ func TestTaskSearchShortTokens(t *testing.T) {
 	require.NoError(t, exactShort.Create(s, usr))
 	unrelated := &Task{Title: "gardening shed", Description: "tools and soil", ProjectID: 1}
 	require.NoError(t, unrelated.Create(s, usr))
+	prefixHit := &Task{Title: "taxonomy review", ProjectID: 1}
+	require.NoError(t, prefixHit.Create(s, usr))
+	numberHit := &Task{Title: "123 report", ProjectID: 1}
+	require.NoError(t, numberHit.Create(s, usr))
 
 	all := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "")
 
@@ -456,5 +460,27 @@ func TestTaskSearchShortTokens(t *testing.T) {
 		assert.NotContains(t, pos, unrelated.ID)
 		assert.NotContains(t, pos, nope.ID)
 		assert.Less(t, len(pos), len(all), "the search must not return every task")
+	})
+
+	t.Run("two characters prefix-match a longer word", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "ta")
+		assert.Contains(t, pos, prefixHit.ID)
+		assert.NotContains(t, pos, unrelated.ID)
+		assert.NotContains(t, pos, nope.ID)
+		assert.Less(t, len(pos), len(all), "the search must not return every task")
+	})
+
+	t.Run("one character prefix-matches without matching unrelated tasks", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "1")
+		assert.Contains(t, pos, numberHit.ID)
+		assert.Contains(t, pos, exactShort.ID)
+		assert.NotContains(t, pos, unrelated.ID)
+		assert.NotContains(t, pos, nope.ID)
+		assert.Less(t, len(pos), len(all), "the search must not return every task")
+	})
+
+	t.Run("short words are case-insensitive", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "TA")
+		assert.Contains(t, pos, prefixHit.ID)
 	})
 }
