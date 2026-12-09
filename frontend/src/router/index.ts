@@ -17,6 +17,7 @@ import {useAuthStore} from '@/stores/auth'
 import {useBaseStore} from '@/stores/base'
 import {useConfigStore} from '@/stores/config'
 import {loadUserInfo} from '@/router/loadUserInfo'
+import {resolveTaskRef} from '@/router/resolveTaskRef'
 import {canLinkAccounts} from '@/helpers/canLinkAccounts'
 
 import Login from '@/views/user/Login.vue'
@@ -232,10 +233,17 @@ const router = createRouter({
 			component: LinkSharingAuth,
 		},
 		{
-			path: '/tasks/:id',
+			path: '/tasks/:id(\\d+)',
 			name: 'task.detail',
 			component: () => import('@/views/tasks/TaskDetailView.vue'),
 			props: route => ({ taskId: Number(route.params.id as string) }),
+		},
+		{
+			// PROJ-12, or 42-12 for project id 42 when the project has no identifier
+			path: '/tasks/:ref',
+			name: 'task.by-ref',
+			component: NotFoundComponent,
+			beforeEnter: resolveTaskRef,
 		},
 		{
 			path: '/tasks/by/upcoming',
