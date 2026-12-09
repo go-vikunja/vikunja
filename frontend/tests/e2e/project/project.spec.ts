@@ -153,6 +153,7 @@ test.describe('Projects', () => {
 
 	test('Should upload and remove a project background without stale previews', async ({authenticatedPage: page}) => {
 		const project = projects[0]
+		const projectView = `/projects/${project.id}/${project.views[0].id}`
 		const background = page.locator('.app-container-background')
 		const card = page.locator('.project-card').filter({has: page.getByRole('link', {name: project.title, exact: true})})
 
@@ -162,7 +163,7 @@ test.describe('Projects', () => {
 			await expect(page.locator('.project-background-setting')).toBeVisible()
 		}
 
-		await page.goto(`/projects/${project.id}/${project.views[0].id}`)
+		await page.goto(projectView)
 		await expect(page.locator('.project-title')).toContainText(project.title)
 		await openBackgroundSettings()
 		const upload = page.waitForResponse(response =>
@@ -178,6 +179,7 @@ test.describe('Projects', () => {
 		await expect(background).toHaveClass(/is-visible/)
 		await expect(background).toHaveCSS('background-image', /url\(/)
 		await page.locator('.project-background-setting footer.card-footer').getByRole('button', {name: 'Close', exact: true}).click()
+		await expect(page).toHaveURL(projectView)
 
 		await page.reload()
 		await expect(background).toHaveClass(/is-visible/)
@@ -193,6 +195,7 @@ test.describe('Projects', () => {
 		)
 		await page.getByRole('button', {name: 'Remove Background', exact: true}).click()
 		expect((await removal).ok()).toBe(true)
+		await expect(page).toHaveURL(projectView)
 		await expect(background).not.toHaveClass(/is-visible/)
 		await expect(background).toHaveCSS('background-image', 'none')
 
