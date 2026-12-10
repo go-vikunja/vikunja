@@ -149,7 +149,7 @@ const NonInclusiveLink = Link.extend({
 	},
 })
 
-const additionalLinkProtocols = [
+const defaultAdditionalLinkProtocols = [
 	'ftp',
 	'git',
 	'obsidian',
@@ -157,7 +157,26 @@ const additionalLinkProtocols = [
 	'message',
 ]
 
+export function getAdditionalLinkProtocols(configured: unknown): string[] {
+	const protocols = new Set(defaultAdditionalLinkProtocols)
+	if (!Array.isArray(configured)) {
+		return [...protocols]
+	}
+
+	for (const candidate of configured) {
+		// Linkify rejects repeated or trailing hyphens when TipTap registers a scheme.
+		if (typeof candidate !== 'string' || candidate.trim() !== candidate || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/i.test(candidate)) {
+			continue
+		}
+
+		protocols.add(candidate.toLowerCase())
+	}
+
+	return [...protocols]
+}
+
 export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
+	const additionalLinkProtocols = getAdditionalLinkProtocols(window.ADDITIONAL_LINK_PROTOCOLS)
 	const {
 		t,
 		isEditing,
@@ -370,11 +389,20 @@ export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
 		NonInclusiveLink.configure({
 			openOnClick: false,
 			markdownLinks: true,
-			validate: (href) => (new RegExp(
-				`^(https?|${additionalLinkProtocols.join('|')}):\\/\\/`,
-				'i',
-			)).test(href),
 			protocols: additionalLinkProtocols,
+			isAllowedUri: (href, {defaultValidate}) => {
+				if (!defaultValidate(href)) {
+					return false
+				}
+				let protocol: string
+				try {
+					protocol = new URL(href).protocol.slice(0, -1)
+				} catch {
+					return true
+				}
+				// TipTap's relative URL fallback can match a digit inside an unknown scheme.
+				return !/[0-9]/.test(protocol) || additionalLinkProtocols.includes(protocol)
+			},
 			HTMLAttributes: LINK_HTML_ATTRIBUTES,
 		}),
 		TaskLink,
