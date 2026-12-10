@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/notifications"
+	"code.vikunja.io/api/pkg/richtext"
 	"code.vikunja.io/api/pkg/utils"
 	"golang.org/x/net/html"
 )
@@ -106,7 +107,7 @@ func (a *taskAssets) render(md string) (string, error) {
 		}
 	}
 	out.WriteString(md[last:])
-	return markdown(out.String())
+	return richtext.MarkdownToHTML(out.String())
 }
 
 func (a *taskAssets) reference(e assetEmbed) (string, error) {
