@@ -41,6 +41,23 @@ async function seedProjectsWithTasks() {
 	return parent
 }
 
+async function seedExactHitTasks() {
+	const currentProject = (await ProjectFactory.create(1, {id: 1, title: 'Current Project'}))[0]
+	await createDefaultViews(currentProject.id)
+	const otherProject = (await ProjectFactory.create(1, {id: 2, title: 'Other Project', identifier: 'PROJ'}, false))[0]
+	await createDefaultViews(otherProject.id, 5)
+
+	const parent = (await TaskFactory.create(1, {id: 1, title: 'Parent task', project_id: currentProject.id}, false))[0]
+	await TaskFactory.create(1, {id: 2, index: 7, title: 'Identifier target', project_id: otherProject.id}, false)
+	await TaskFactory.create(1, {id: 3, title: 'Follow up on proj-7', project_id: currentProject.id}, false)
+	await TaskFactory.create(1, {id: 412, index: 4, title: 'Url target', project_id: otherProject.id}, false)
+	await TaskFactory.create(1, {id: 6, index: 412, title: 'Same index as url id', project_id: currentProject.id}, false)
+	await TaskFactory.create(1, {id: 8, index: 538, title: 'Index hit elsewhere', project_id: otherProject.id}, false)
+	await TaskFactory.create(1, {id: 9, title: 'Invoice 538', project_id: currentProject.id}, false)
+
+	return parent
+}
+
 async function openRelatedTasksForm(page) {
 	await clickTaskAction(page, 'Add relation')
 	const input = page.locator('.task-relations .multiselect input').first()
@@ -99,5 +116,45 @@ test.describe('Related tasks suggestions', () => {
 		await page.reload()
 		await expect(page.locator('.task-relations .related-tasks .task a').filter({hasText: 'Suggestion 12'}))
 			.toBeVisible({timeout: 10000})
+	})
+})
+
+test.describe('Related tasks search exact hits', () => {
+	test('Lists the task named by a project identifier first', async ({authenticatedPage: page}) => {
+		const parent = await seedExactHitTasks()
+
+		await page.goto(`/tasks/${parent.id}`)
+		const input = await openRelatedTasksForm(page)
+		await input.pressSequentially('proj-7')
+
+		const results = relationTaskSearchResults(page)
+		await expect(results).toHaveCount(2, {timeout: 10000})
+		await expect(results.first()).toContainText('Identifier target')
+		await expect(results.nth(1)).toContainText('Follow up on proj-7')
+	})
+
+	test('Lists the task of a pasted url first and ignores index matches', async ({authenticatedPage: page}) => {
+		const parent = await seedExactHitTasks()
+
+		await page.goto(`/tasks/${parent.id}`)
+		const input = await openRelatedTasksForm(page)
+		await input.pressSequentially(`${new URL(page.url()).origin}/tasks/412`)
+
+		const results = relationTaskSearchResults(page)
+		await expect(results.first()).toContainText('Url target', {timeout: 10000})
+		await expect(results.filter({hasText: 'Same index as url id'})).toHaveCount(0)
+	})
+
+	test('Lists index hits in other projects before title hits in the current project', async ({authenticatedPage: page}) => {
+		const parent = await seedExactHitTasks()
+
+		await page.goto(`/tasks/${parent.id}`)
+		const input = await openRelatedTasksForm(page)
+		await input.pressSequentially('538')
+
+		const results = relationTaskSearchResults(page)
+		await expect(results).toHaveCount(2, {timeout: 10000})
+		await expect(results.first()).toContainText('Index hit elsewhere')
+		await expect(results.nth(1)).toContainText('Invoice 538')
 	})
 })
