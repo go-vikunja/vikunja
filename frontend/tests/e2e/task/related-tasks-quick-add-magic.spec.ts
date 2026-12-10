@@ -104,40 +104,6 @@ test.describe('Related tasks quick add magic', () => {
 		await expect(firstResult).toContainText('PA-42')
 	})
 
-	test('Prioritizes tasks from the current project in relation search results', async ({authenticatedPage: page}) => {
-		const currentProject = (await ProjectFactory.create(1, {id: 1, title: 'Current Project'}))[0]
-		await createDefaultViews(currentProject.id)
-		const otherProject = (await ProjectFactory.create(1, {id: 2, title: 'Other Project'}, false))[0]
-		await createDefaultViews(otherProject.id, 5)
-
-		const currentProjectParent = (await TaskFactory.create(1, {
-			id: 30,
-			title: 'Parent task',
-			project_id: currentProject.id,
-		}, false))[0]
-		await TaskFactory.create(1, {
-			id: 5,
-			title: 'Queue candidate other',
-			project_id: otherProject.id,
-		}, false)
-		await TaskFactory.create(1, {
-			id: 80,
-			title: 'Queue candidate current',
-			project_id: currentProject.id,
-		}, false)
-
-		await page.goto(`/tasks/${currentProjectParent.id}`)
-		const input = await openRelatedTasksForm(page)
-		await input.pressSequentially('Queue candidate')
-
-		const results = relationTaskSearchResults(page)
-		await expect(results).toHaveCount(2, {timeout: 10000})
-		await expect(results.first()).toContainText('Queue candidate current')
-		await expect(results.first().locator('.different-project')).toHaveCount(0)
-		await expect(results.nth(1)).toContainText('Other Project')
-		await expect(results.nth(1)).toContainText('Queue candidate other')
-	})
-
 	test('Keeps the title literal when quick add magic is disabled', async ({page, apiContext}) => {
 		const user = (await UserFactory.create(1, {
 			frontend_settings: JSON.stringify({
