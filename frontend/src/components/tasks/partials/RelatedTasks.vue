@@ -247,7 +247,7 @@ const showNewRelationForm = ref(false)
 const showCreate = computed(() => Object.keys(relatedTasks.value).length === 0 || showNewRelationForm.value)
 
 const query = ref('')
-const taskQuery = useTasks(() => ({params: {q: query.value, sort_by: ['done']}}), {enabled: () => query.value !== ''})
+const taskQuery = useTasks(() => ({params: {q: query.value, sort_by: ['done'], prefer_project: props.projectId}}), {enabled: () => query.value !== ''})
 const foundTasks = taskQuery.tasks
 function findTasks(value: string) { query.value = value }
 
