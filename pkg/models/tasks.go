@@ -386,13 +386,9 @@ func parseSearchNumber(s string) int64 {
 	return n
 }
 
-func (t taskSearchTarget) isZero() bool {
-	return t.index <= 0 && t.id <= 0
-}
-
 // cond matches the target on the given task table alias; nil when there is none.
 func (t taskSearchTarget) cond(alias string) builder.Cond {
-	if t.isZero() {
+	if t.index <= 0 && t.id <= 0 {
 		return nil
 	}
 
