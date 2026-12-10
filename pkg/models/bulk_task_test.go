@@ -1013,10 +1013,12 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		defer s.Close()
 
 		bucket := addBucket(t, s, targetView, 0)
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"project_id", "bucket_id"},
+				Values: &Task{ProjectID: targetProject, BucketID: bucket.ID},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 10, ProjectViewID: 37, Filter: "id = 19"},
-			Fields:   []string{"project_id", "bucket_id"},
-			Values:   &Task{ProjectID: targetProject, BucketID: bucket.ID},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.NoError(t, err)
