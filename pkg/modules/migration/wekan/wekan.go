@@ -140,10 +140,6 @@ var wekanColorMap = map[string]string{
 	"indigo":        "4b0082",
 }
 
-func convertMarkdownToHTML(input string) (string, error) {
-	return richtext.CommonMarkToHTML([]byte(input))
-}
-
 func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBuckets {
 	// Build lookup maps
 	labelsByID := make(map[string]wekanLabel, len(board.Labels))
@@ -220,7 +216,7 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 		}
 
 		if card.Description != "" {
-			html, err := convertMarkdownToHTML(card.Description)
+			html, err := richtext.MarkdownToHTML(card.Description)
 			if err != nil {
 				log.Errorf("[WeKan migration] Error converting description to HTML for card %s: %s", card.ID, err.Error())
 				task.Description = card.Description
@@ -284,7 +280,7 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 		if comments, ok := commentsByCardID[card.ID]; ok {
 			for _, c := range comments {
 				commentText := c.Text
-				commentHTML, err := convertMarkdownToHTML(c.Text)
+				commentHTML, err := richtext.MarkdownToHTML(c.Text)
 				if err != nil {
 					log.Errorf("[WeKan migration] Error converting comment to HTML for card %s: %s", card.ID, err.Error())
 				} else {
