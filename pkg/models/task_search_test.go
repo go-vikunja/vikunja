@@ -525,9 +525,16 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 	t.Run("unknown identifier does not find the task", func(t *testing.T) {
 		assert.NotContains(t, search("NOPE-"+strconv.FormatInt(inOther.Index, 10), &TaskCollection{}), inOther.ID)
 	})
-	t.Run("identifier of an inaccessible project does not find the task", func(t *testing.T) {
-		// Task 13 is TEST2-1; project 2 is owned by user 3 and not shared with user 1.
-		assert.NotContains(t, search("TEST2-1", &TaskCollection{}), int64(13))
+	t.Run("identifier resolves only to accessible projects", func(t *testing.T) {
+		// Project 2 (TEST2) is owned by user 3 and not shared with user 1.
+		target, err := (&dbTaskSearcher{s: s, a: &user.User{ID: 1}}).searchTarget("TEST2-1")
+		require.NoError(t, err)
+		assert.Empty(t, target.identifierProjectIDs)
+		assert.Nil(t, target.cond("tasks"))
+
+		target, err = (&dbTaskSearcher{s: s, a: &user.User{ID: 3}}).searchTarget("TEST2-1")
+		require.NoError(t, err)
+		assert.Equal(t, []int64{2}, target.identifierProjectIDs)
 	})
 	t.Run("identifier still matches text", func(t *testing.T) {
 		textHit := &Task{
