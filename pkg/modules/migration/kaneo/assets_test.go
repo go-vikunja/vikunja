@@ -147,3 +147,16 @@ func TestKaneoAssetsCountAgainstItemLimit(t *testing.T) {
 	_, err := convert([]workspace{{Name: "w", Projects: []project{{Tasks: []*task{in}}}}}, c, testSpool(t), unlimitedStorage)
 	require.ErrorAs(t, err, new(*migration.ErrImportItemLimitExceeded))
 }
+
+func TestKaneoLinkifiesBareURLs(t *testing.T) {
+	c := testClient(t, serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	in := &task{ID: "a", Title: "Post", Description: "See https://example.org/docs", Comments: []comment{{Content: "See https://example.org/help"}}}
+	ps, err := convert([]workspace{{Name: "w", Description: "See https://example.org/ws", Projects: []project{{Tasks: []*task{in}}}}}, c, testSpool(t), unlimitedStorage)
+	require.NoError(t, err)
+	require.Contains(t, ps[0].Description, `<a href="https://example.org/ws">https://example.org/ws</a>`)
+	result := ps[1].Tasks[0]
+	require.Contains(t, result.Description, `<a href="https://example.org/docs">https://example.org/docs</a>`)
+	require.Contains(t, result.Comments[0].Comment, `<a href="https://example.org/help">https://example.org/help</a>`)
+}

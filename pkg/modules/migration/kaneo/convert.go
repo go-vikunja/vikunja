@@ -80,13 +80,8 @@ func convert(workspaces []workspace, kc *client, spool *migration.SpooledFiles, 
 	return c.projects, nil
 }
 
-func markdown(md string) (string, error) {
-	rendered, err := richtext.CommonMarkToHTML([]byte(md))
-	return strings.TrimSpace(rendered), err
-}
-
 func (c *converter) newProject(title, description string) (*models.ProjectWithTasksAndBuckets, error) {
-	desc, err := markdown(description)
+	desc, err := richtext.MarkdownToHTML(description)
 	if err != nil {
 		return nil, err
 	}
