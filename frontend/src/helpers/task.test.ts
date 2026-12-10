@@ -5,7 +5,6 @@ import {
 	createReminderDraft,
 	getTaskIdentifier,
 	parseTaskRef,
-	isExactTaskSearchHit,
 	getHexColor,
 	parseRepeatAfter,
 	repeatAfterToSeconds,
@@ -240,34 +239,5 @@ describe('task domain helpers', () => {
 				assignees: null,
 			}))[0],
 		).toMatchObject({...task, title: 'new'})
-	})
-})
-
-describe('isExactTaskSearchHit', () => {
-	const task = {
-		id: 12345,
-		index: 7,
-		identifier: 'PROJ-7',
-	}
-
-	it('does not match another identifier', () => {
-		expect(isExactTaskSearchHit(task, 'PROJ-8')).toBe(false)
-		expect(isExactTaskSearchHit(task, 'PROJ')).toBe(false)
-	})
-
-	it('matches a plain number against the id', () => {
-		expect(isExactTaskSearchHit(task, '12345')).toBe(true)
-	})
-
-	it('matches #N against the index only', () => {
-		expect(isExactTaskSearchHit(task, '#7')).toBe(true)
-		expect(isExactTaskSearchHit(task, '#8')).toBe(false)
-		expect(isExactTaskSearchHit(task, '#12345')).toBe(false)
-	})
-
-	it('matches the id in a pasted task url', () => {
-		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/12345')).toBe(true)
-		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/12345?x=1#c')).toBe(true)
-		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/999')).toBe(false)
 	})
 })

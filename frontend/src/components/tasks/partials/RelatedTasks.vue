@@ -193,7 +193,7 @@ import {useRoute} from 'vue-router'
 import {useTasks} from '@/composables/useTasks'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useCreateTaskRelationMutation, useDeleteTaskRelationMutation, useUpdateTaskMutation} from '@/client/queries/taskMutations'
-import {createTaskDraft, getTaskIdentifier, isExactTaskSearchHit} from '@/helpers/task'
+import {createTaskDraft, getTaskIdentifier} from '@/helpers/task'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskRelation as ITaskRelation} from '@/client/generated'
 import {RELATION_KINDS, type IRelationKind} from '@/types/IRelationKind'
@@ -269,29 +269,6 @@ const isSearching = computed(() => query.value === ''
 	? suggestionQuery.isFetching.value
 	: taskQuery.isFetching.value)
 
-function sortTasksForRelationSearch(tasks: ITask[]) {
-	const isExact = (task: ITask) => isExactTaskSearchHit(task, query.value)
-
-	return [...tasks].sort((a, b) => {
-		if (isExact(a) !== isExact(b)) {
-			return isExact(a) ? -1 : 1
-		}
-
-		if (a.done !== b.done) {
-			return a.done ? 1 : -1
-		}
-
-		const aIsCurrentProject = a.project_id === props.projectId
-		const bIsCurrentProject = b.project_id === props.projectId
-
-		if (aIsCurrentProject === bIsCurrentProject) {
-			return 0
-		}
-
-		return aIsCurrentProject ? -1 : 1
-	})
-}
-
 const mapRelationKindsTitleGetter = computed(() => ({
 	'subtask': (count: number) => t('task.relation.kinds.subtask', count),
 	'parenttask': (count: number) => t('task.relation.kinds.parenttask', count),
@@ -315,7 +292,7 @@ const mappedRelatedTasks = computed(() => Object.entries(relatedTasks.value).map
 ))
 const mappedFoundTasks = computed(() => query.value === ''
 	? suggestedTasks.value
-	: sortTasksForRelationSearch(foundTasks.value.filter(t => t.id !== props.taskId)))
+	: foundTasks.value.filter(t => t.id !== props.taskId))
 
 
 const saved = ref(false)
