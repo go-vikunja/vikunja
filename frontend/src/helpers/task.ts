@@ -59,7 +59,7 @@ export function parseTaskRef(ref: string): {project: string, index: number} | nu
 const TASK_URL_PATH = /\/tasks\/(\d+)(?:[/?#]|$)/
 
 /** Whether the search query names this task by its identifier, id or pasted task URL. */
-export function isExactTaskSearchHit(task: Pick<Task, 'id' | 'identifier'>, query: string): boolean {
+export function isExactTaskSearchHit(task: Pick<Task, 'id' | 'index' | 'identifier'>, query: string): boolean {
 	const trimmed = query.trim()
 	if (trimmed === '') return false
 
@@ -68,8 +68,13 @@ export function isExactTaskSearchHit(task: Pick<Task, 'id' | 'identifier'>, quer
 		return task.id === Number(urlId)
 	}
 
+	const index = /#([0-9]+)/.exec(trimmed)?.[1]
+	if (index !== undefined) {
+		return task.index === Number(index)
+	}
+
 	if (/^\d+$/.test(trimmed)) {
-		return task.id === Number(trimmed)
+		return task.id === Number(trimmed) || task.index === Number(trimmed)
 	}
 
 	return task.identifier?.toLowerCase() === trimmed.toLowerCase()

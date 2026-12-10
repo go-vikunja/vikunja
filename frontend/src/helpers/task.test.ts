@@ -246,6 +246,7 @@ describe('task domain helpers', () => {
 describe('isExactTaskSearchHit', () => {
 	const task = {
 		id: 12345,
+		index: 7,
 		identifier: 'PROJ-7',
 	}
 
@@ -259,9 +260,15 @@ describe('isExactTaskSearchHit', () => {
 		expect(isExactTaskSearchHit(task, 'PROJ')).toBe(false)
 	})
 
-	it('matches a plain number against the id', () => {
+	it('matches a plain number against the id or index', () => {
 		expect(isExactTaskSearchHit(task, '12345')).toBe(true)
-		expect(isExactTaskSearchHit(task, '7')).toBe(false)
+		expect(isExactTaskSearchHit(task, '7')).toBe(true)
+		expect(isExactTaskSearchHit(task, '8')).toBe(false)
+	})
+
+	it('matches #N against the index only', () => {
+		expect(isExactTaskSearchHit(task, '#7')).toBe(true)
+		expect(isExactTaskSearchHit(task, '#8')).toBe(false)
 	})
 
 	it('matches the id in a pasted task url', () => {
@@ -277,6 +284,6 @@ describe('isExactTaskSearchHit', () => {
 
 	it('does not match an empty query or a task without identifier', () => {
 		expect(isExactTaskSearchHit(task, '  ')).toBe(false)
-		expect(isExactTaskSearchHit({id: 1}, 'PROJ-7')).toBe(false)
+		expect(isExactTaskSearchHit({id: 1, index: 1}, 'PROJ-7')).toBe(false)
 	})
 })
