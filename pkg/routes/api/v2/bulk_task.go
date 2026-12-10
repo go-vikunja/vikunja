@@ -37,7 +37,7 @@ func RegisterBulkTaskRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "tasks-bulk-update",
 		Summary:     "Bulk update tasks",
-		Description: "Applies the fields named in `fields` from `values` to every task in `task_ids`. The user needs write access to every project the involved tasks belong to; if write is missing on even one, the whole request is rejected and nothing is changed. Returns the updated tasks.",
+		Description: "Applies the fields named in `fields` from `values` to every task in `task_ids`. Send `label_changes` to add or remove labels with or without field edits. The user needs write access to every project the involved tasks belong to; if write is missing on even one, the whole request is rejected and nothing is changed. Returns the updated tasks.",
 		Method:      http.MethodPut,
 		Path:        "/tasks/bulk",
 		Tags:        tags,
@@ -48,7 +48,7 @@ func init() { AddRouteRegistrar(RegisterBulkTaskRoutes) }
 
 func tasksBulkUpdate(ctx context.Context, in *struct {
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   models.BulkTask
+	Body   models.BulkTaskUpdate
 }) (*singleBody[models.BulkTask], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
@@ -66,5 +66,5 @@ func tasksBulkUpdate(ctx context.Context, in *struct {
 	// Echo values + updated tasks back in the requested format (values.description
 	// was converted to HTML above for persistence).
 	convertTasksToMarkdown(ctx, append([]*models.Task{bt.Values}, bt.Tasks...)...)
-	return &singleBody[models.BulkTask]{Body: bt}, nil
+	return &singleBody[models.BulkTask]{Body: &bt.BulkTask}, nil
 }

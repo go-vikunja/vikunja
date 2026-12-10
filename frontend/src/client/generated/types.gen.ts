@@ -499,7 +499,7 @@ export type BulkTask = {
      */
     readonly $schema?: string;
     /**
-     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. At least one field is required.
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
      */
     fields?: Array<string> | null;
     /**
@@ -525,6 +525,44 @@ export type BulkTaskCreation = {
      * The tasks to create. Each entry accepts the same fields as the single-task create endpoint. Creation is atomic: if one task is invalid, none are created.
      */
     tasks?: Array<Task> | null;
+};
+
+export type BulkTaskLabelChanges = {
+    /**
+     * Visible labels to attach where missing.
+     */
+    add?: Array<number> | null;
+    /**
+     * Labels to detach where present. An ID cannot appear in both lists.
+     */
+    remove?: Array<number> | null;
+};
+
+export type BulkTaskUpdate = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
+     */
+    fields?: Array<string> | null;
+    /**
+     * Label IDs to add or remove on every selected task, alone or alongside fields. Other labels are preserved.
+     */
+    label_changes?: BulkTaskLabelChanges;
+    /**
+     * The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected.
+     */
+    task_ids?: Array<number> | null;
+    /**
+     * The updated tasks, returned in the response.
+     */
+    readonly tasks?: Array<Task> | null;
+    /**
+     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task.
+     */
+    values?: Task;
 };
 
 export type Callback = {
@@ -4397,7 +4435,7 @@ export type BulkAssigneesWritable = {
 
 export type BulkTaskWritable = {
     /**
-     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. At least one field is required.
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
      */
     fields?: Array<string> | null;
     /**
@@ -4415,6 +4453,25 @@ export type BulkTaskCreationWritable = {
      * The tasks to create. Each entry accepts the same fields as the single-task create endpoint. Creation is atomic: if one task is invalid, none are created.
      */
     tasks?: Array<TaskWritable> | null;
+};
+
+export type BulkTaskUpdateWritable = {
+    /**
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
+     */
+    fields?: Array<string> | null;
+    /**
+     * Label IDs to add or remove on every selected task, alone or alongside fields. Other labels are preserved.
+     */
+    label_changes?: BulkTaskLabelChanges;
+    /**
+     * The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected.
+     */
+    task_ids?: Array<number> | null;
+    /**
+     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task.
+     */
+    values?: TaskWritable;
 };
 
 export type CallbackWritable = {
@@ -10100,7 +10157,7 @@ export type TasksListResponses = {
 export type TasksListResponse = TasksListResponses[keyof TasksListResponses];
 
 export type TasksBulkUpdateData = {
-    body: BulkTaskWritable;
+    body: BulkTaskUpdateWritable;
     path?: never;
     query?: {
         /**

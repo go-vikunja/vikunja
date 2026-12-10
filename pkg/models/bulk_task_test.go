@@ -33,6 +33,39 @@ import (
 func TestBulkTask_Update(t *testing.T) {
 	u := &user.User{ID: 1}
 
+	t.Run("label edits notify only changed tasks", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		events.ClearDispatchedEvents()
+		bt := &BulkTaskUpdate{
+			BulkTask:     BulkTask{TaskIDs: []int64{1, 3}},
+			LabelChanges: &BulkTaskLabelChanges{Add: []int64{4}},
+		}
+		can, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.True(t, can)
+		before, err := GetTaskByIDSimple(s, 1)
+		require.NoError(t, err)
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+		events.DispatchPending(context.Background(), s)
+		assert.Equal(t, 1, events.CountDispatchedEvents("task.updated"))
+		assert.Equal(t, before.Updated, bt.Tasks[0].Updated)
+	})
+	t.Run("label edits require write on every task", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		bt := &BulkTaskUpdate{
+			BulkTask:     BulkTask{TaskIDs: []int64{1, 32}},
+			LabelChanges: &BulkTaskLabelChanges{Remove: []int64{4}},
+		}
+		can, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.False(t, can)
+	})
+
 	t.Run("successful update across projects", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

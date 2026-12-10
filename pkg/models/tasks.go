@@ -1437,7 +1437,7 @@ func (t *Task) Update(s *xorm.Session, a web.Auth) (err error) {
 }
 
 func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) error {
-	tasks, err := updateTasks(s, a, t, []int64{t.ID}, fields)
+	tasks, err := updateTasks(s, a, t, []int64{t.ID}, fields, nil)
 	if err != nil {
 		return err
 	}
@@ -1839,7 +1839,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 
 // updateTasks updates multiple tasks with the same payload.
 // If fields is nil, it updates the default set of columns.
-func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []string) (tasks []*Task, err error) {
+func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []string, labelChanges *BulkTaskLabelChanges) (tasks []*Task, err error) {
 	seen := make(map[int64]struct{}, len(ids))
 	uniqueIDs := make([]int64, 0, len(ids))
 	for _, id := range ids {
@@ -1856,6 +1856,16 @@ func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []str
 		return nil, err
 	}
 
+	if labelChanges != nil {
+		changed, err := labelChanges.apply(s, a, ids)
+		if err != nil {
+			return nil, err
+		}
+		if len(fields) == 0 {
+			return finishBulkLabelUpdate(s, a, ids, existing, changed)
+		}
+	}
+
 	for _, id := range ids {
 		nt := clone.Clone(t)
 		nt.ID = id
@@ -1863,6 +1873,17 @@ func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []str
 			return []*Task{}, err
 		}
 		tasks = append(tasks, nt)
+	}
+
+	if labelChanges != nil {
+		taskMap := make(map[int64]*Task, len(tasks))
+		for _, task := range tasks {
+			task.Labels = []*Label{}
+			taskMap[task.ID] = task
+		}
+		if err := addLabelsToTasks(s, ids, taskMap); err != nil {
+			return nil, err
+		}
 	}
 
 	if t.BucketID == 0 {
