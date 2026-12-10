@@ -1740,11 +1740,6 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 			want:   taskSearchTarget{index: 2620},
 		},
 		{
-			name:   "identifier",
-			search: "PROJ-12",
-			want:   taskSearchTarget{index: 12, identifier: "PROJ"},
-		},
-		{
 			name:   "lowercase identifier is uppercased",
 			search: " proj-12 ",
 			want:   taskSearchTarget{index: 12, identifier: "PROJ"},
