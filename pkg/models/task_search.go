@@ -799,10 +799,8 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 		if needsDistinct {
 			query = query.Distinct()
 		}
-	case needsDistinct && exactRank != "":
-		query = query.Select(selectCols).Distinct()
 	case needsDistinct:
-		query = query.Distinct(selectCols)
+		query = query.Select(selectCols).Distinct()
 	default:
 		query = query.Select(selectCols)
 	}
