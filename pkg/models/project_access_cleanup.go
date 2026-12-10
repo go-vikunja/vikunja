@@ -178,6 +178,32 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 	return nil
 }
 
+// A user can read the projects present in their map.
+type projectPermissions map[int64]map[int64]Permission
+
+func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects map[int64]*Project) (projectPermissions, error) {
+	access := make(projectPermissions, len(userIDs))
+	for _, userID := range userIDs {
+		access[userID] = make(map[int64]Permission, len(projects))
+		if isInstanceAdmin(s, &user.User{ID: userID}) {
+			for id := range projects {
+				access[userID][id] = PermissionAdmin
+			}
+			continue
+		}
+		pa, err := getProjectAccessIncludingTrash(s, userID)
+		if err != nil {
+			return nil, err
+		}
+		for id := range projects {
+			if permission, has := pa.permission(id); has {
+				access[userID][id] = permission
+			}
+		}
+	}
+	return access, nil
+}
+
 func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int64][]int64) error {
 	userIDs := make([]int64, 0, len(projectIDsByUser))
 	projectIDs := []int64{}
