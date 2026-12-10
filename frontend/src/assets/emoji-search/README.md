@@ -1,6 +1,11 @@
 The emoji picker ships 64-dimensional vectors derived from MinishLab's English
-[potion-base-2M](https://huggingface.co/minishlab/potion-base-2M) model (MIT,
-see LICENSE) and the English emojibase catalog in `emoji-picker-element-data`.
+[potion-base-2M](https://huggingface.co/minishlab/potion-base-2M) model
+and the English emojibase catalog in `emoji-picker-element-data`.
+
+`index.bin` includes a quantized copy of the model's word vectors for local
+search. The MIT license requires its copyright and permission notice to accompany
+redistributed copies. The generator embeds [LICENSE](./LICENSE) in the binary
+header for that reason. The notice comes from [MinishLab's Model2Vec repository](https://github.com/MinishLab/model2vec/blob/main/LICENSE).
 
 Renovate runs the generator on `emoji-picker-element-data` updates and includes
 the changed index in the dependency PR. Both commands in the repository's
