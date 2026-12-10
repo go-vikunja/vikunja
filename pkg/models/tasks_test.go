@@ -1705,9 +1705,10 @@ func TestTask_ReadOne(t *testing.T) {
 
 func Test_parseTaskSearchTarget(t *testing.T) {
 	tests := []struct {
-		name   string
-		search string
-		want   taskSearchTarget
+		name           string
+		search         string
+		want           taskSearchTarget
+		wantIdentifier string
 	}{
 		{
 			name:   "task index in text",
@@ -1740,14 +1741,16 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 			want:   taskSearchTarget{index: 2620},
 		},
 		{
-			name:   "lowercase identifier is uppercased",
-			search: " proj-12 ",
-			want:   taskSearchTarget{index: 12, identifier: "PROJ"},
+			name:           "identifier",
+			search:         " proj-12 ",
+			want:           taskSearchTarget{index: 12},
+			wantIdentifier: "proj",
 		},
 		{
-			name:   "identifier with a dash",
-			search: "my-proj-3",
-			want:   taskSearchTarget{index: 3, identifier: "MY-PROJ"},
+			name:           "identifier with a dash",
+			search:         "my-proj-3",
+			want:           taskSearchTarget{index: 3},
+			wantIdentifier: "my-proj",
 		},
 		{
 			name:   "identifier in text",
@@ -1782,7 +1785,9 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, parseTaskSearchTarget(tt.search))
+			target, identifier := parseTaskSearchTarget(tt.search)
+			assert.Equal(t, tt.want, target)
+			assert.Equal(t, tt.wantIdentifier, identifier)
 		})
 	}
 }

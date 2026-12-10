@@ -508,21 +508,20 @@ func buildParentSearchCondition(search string, target taskSearchTarget) builder.
 
 // Resolved to ids up front so the rank SQL embeds only ints.
 func (d *dbTaskSearcher) searchTarget(search string) (taskSearchTarget, error) {
-	target := parseTaskSearchTarget(search)
-	if target.identifier == "" {
+	target, identifier := parseTaskSearchTarget(search)
+	if identifier == "" {
 		return target, nil
 	}
 
-	accessible, err := accessibleProjectIDsCond(d.s, d.a, "projects.id")
-	if err != nil {
-		return target, err
+	project, err := GetProjectSimpleByIdentifier(d.s, d.a, identifier)
+	if IsErrProjectDoesNotExist(err) {
+		return taskSearchTarget{}, nil
 	}
-	err = d.s.
-		Table("projects").
-		Cols("id").
-		Where(builder.And(builder.Eq{"projects.identifier": target.identifier}, accessible)).
-		Find(&target.identifierProjectIDs)
-	return target, err
+	if err != nil {
+		return taskSearchTarget{}, err
+	}
+	target.projectID = project.ID
+	return target, nil
 }
 
 // lastUpdated is a top-1, not max(): xorm cannot read an aggregated datetime on every database.

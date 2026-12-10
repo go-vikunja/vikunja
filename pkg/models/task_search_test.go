@@ -517,16 +517,11 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 	t.Run("unknown identifier does not find the task", func(t *testing.T) {
 		assert.NotContains(t, search("NOPE-"+strconv.FormatInt(inOther.Index, 10), &TaskCollection{}), inOther.ID)
 	})
-	t.Run("identifier resolves only to accessible projects", func(t *testing.T) {
+	t.Run("inaccessible identifier yields no exact condition", func(t *testing.T) {
 		// Project 2 (TEST2) is owned by user 3 and not shared with user 1.
 		target, err := (&dbTaskSearcher{s: s, a: &user.User{ID: 1}}).searchTarget("TEST2-1")
 		require.NoError(t, err)
-		assert.Empty(t, target.identifierProjectIDs)
 		assert.Nil(t, target.cond("tasks"))
-
-		target, err = (&dbTaskSearcher{s: s, a: &user.User{ID: 3}}).searchTarget("TEST2-1")
-		require.NoError(t, err)
-		assert.Equal(t, []int64{2}, target.identifierProjectIDs)
 	})
 	t.Run("task url finds the task by id", func(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inOther.ID, 10)

@@ -343,14 +343,13 @@ var (
 )
 
 type taskSearchTarget struct {
-	index                int64
-	id                   int64
-	identifier           string
-	identifierProjectIDs []int64
+	index     int64
+	id        int64
+	projectID int64
 }
 
 // A plain number is both index and id; "#12" is only an index.
-func parseTaskSearchTarget(s string) (target taskSearchTarget) {
+func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string) {
 	if match := taskURLSearchRegex.FindStringSubmatch(s); match != nil {
 		target.id = parseSearchNumber(match[1])
 		return
@@ -368,7 +367,7 @@ func parseTaskSearchTarget(s string) (target taskSearchTarget) {
 	}
 
 	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
-		target.identifier = strings.ToUpper(match[1])
+		identifier = match[1]
 		target.index = parseSearchNumber(match[2])
 	}
 	return
@@ -388,13 +387,10 @@ func (t taskSearchTarget) cond(alias string) builder.Cond {
 		return nil
 	}
 
-	if t.identifier != "" {
-		if len(t.identifierProjectIDs) == 0 {
-			return nil
-		}
+	if t.projectID > 0 {
 		return builder.And(
 			builder.Eq{alias + ".`index`": t.index},
-			builder.In(alias+".project_id", t.identifierProjectIDs),
+			builder.Eq{alias + ".project_id": t.projectID},
 		)
 	}
 
