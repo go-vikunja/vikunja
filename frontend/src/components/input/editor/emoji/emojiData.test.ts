@@ -1,5 +1,5 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest'
-import {filterEmojis, __resetEmojiCacheForTest, loadEmojis, loadEmojiCatalog} from './emojiData'
+import {filterEmojis, rankPickerEmojis, __resetEmojiCacheForTest, loadEmojis, loadEmojiCatalog} from './emojiData'
 import {maxSupportedEmojiVersion} from './emojiSupport'
 
 vi.mock('./emojiSupport', () => ({
@@ -70,6 +70,17 @@ describe('emojiData', () => {
 		expect(result[0].shortcode).toBe('eyeglasses')
 		expect(result[1].shortcode).toBe('eyes')
 		expect(result[2].shortcode).toBe('smile')
+	})
+
+	it('pins exact names and shortcodes and counts each glyph once per ranking', () => {
+		const index = [
+			{shortcode: 'rainbow', emoji: '🌈', annotation: 'rainbow', tags: []},
+			{shortcode: 'rainbow_arc', emoji: '🌈', annotation: 'rainbow', tags: []},
+			{shortcode: 'raincoat', emoji: '🧥', annotation: 'coat', tags: []},
+			{shortcode: 'rain', emoji: '🌧️', annotation: 'cloud with rain', tags: []},
+			{shortcode: 'umbrella', emoji: '☔', annotation: 'rain', tags: []},
+		]
+		expect(rankPickerEmojis(index, 'RAIN', ['💧', '🧥'])).toEqual(['🌧️', '☔', '🧥', '🌈', '💧'])
 	})
 
 	it('limits results to 15 by default', () => {

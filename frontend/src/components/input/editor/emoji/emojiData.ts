@@ -104,3 +104,30 @@ export function filterEmojis(index: EmojiEntry[], rawQuery: string, limit = MAX_
 
 	return [...starts, ...contains].slice(0, limit)
 }
+
+const RRF_K = 60
+
+export function rankPickerEmojis(index: EmojiEntry[], query: string, related: string[]): string[] {
+	const normalized = query.toLowerCase()
+	const literal = new Set<string>()
+	const exact = new Set<string>()
+	for (const match of filterEmojis(index, normalized, Infinity)) {
+		literal.add(match.emoji)
+		if (match.shortcode === normalized || match.annotation.toLowerCase() === normalized) {
+			exact.add(match.emoji)
+		}
+	}
+
+	const scores = new Map<string, number>()
+	for (const ranking of [literal, related]) {
+		let rank = 0
+		for (const emoji of ranking) {
+			rank++
+			scores.set(emoji, (scores.get(emoji) ?? 0) + 1 / (RRF_K + rank))
+		}
+	}
+
+	// Stable sorting breaks equal scores in favor of the literal ranking.
+	const fused = [...scores].sort((a, b) => b[1] - a[1]).map(([emoji]) => emoji)
+	return [...new Set([...exact, ...fused])]
+}

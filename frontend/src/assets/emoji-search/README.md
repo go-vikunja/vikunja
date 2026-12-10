@@ -19,3 +19,7 @@ The binary starts with a newline-terminated JSON header listing words and glyphs
 in row order, followed by signed 8-bit word vectors and normalized emoji vectors.
 The picker sums known word vectors, normalizes the query, and ranks emoji by
 approximate cosine similarity. Unknown words contribute no weight.
+
+Exact shortcode and name matches come first. The picker combines the literal
+and semantic rankings using reciprocal rank fusion. Each list contributes
+`1 / (60 + rank)` per emoji, with ranks starting at 1. Literal order breaks ties.
