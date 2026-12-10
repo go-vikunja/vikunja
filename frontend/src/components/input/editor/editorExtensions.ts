@@ -27,6 +27,7 @@ import {TaskLink, LINK_HTML_ATTRIBUTES} from './taskLink'
 import {createClipboardParser, fillRequiredContent, repairSliceContent} from './contentRepair'
 import {htmlHasFormatting} from './clipboardHtml'
 import {parseSpan, tableLimitedElementFromString} from './tableBudget'
+import {PreviewWebLinks} from './previewWebLinks'
 import {serializeClipboardText} from './clipboardText'
 import CodeBlockView from './CodeBlockView.vue'
 
@@ -377,6 +378,7 @@ export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
 			HTMLAttributes: LINK_HTML_ATTRIBUTES,
 		}),
 		TaskLink,
+		PreviewWebLinks,
 		Table.configure({
 			resizable: true,
 		}),
