@@ -246,3 +246,33 @@ describe('table cell spans', () => {
 		expect(editor.getText()).toContain('x')
 	})
 })
+
+describe('markdown link input rule', () => {
+	function type(editor: Editor, text: string) {
+		for (const char of text) {
+			const {from, to} = editor.state.selection
+			const handled = editor.view.someProp('handleTextInput', f => f(editor.view, from, to, char, () => editor.state.tr.insertText(char, from, to)))
+			if (!handled) {
+				editor.view.dispatch(editor.state.tr.insertText(char, from, to))
+			}
+		}
+	}
+
+	it('turns typed [text](url) into a link', () => {
+		const {editor} = createEditor('')
+		editor.commands.focus()
+		type(editor, 'see [example link](https://example.org)')
+
+		expect(editor.getHTML()).toContain('<a')
+		expect(editor.getHTML()).toContain('href="https://example.org"')
+		expect(editor.getText()).toBe('see example link')
+	})
+
+	it('leaves a disallowed protocol as text', () => {
+		const {editor} = createEditor('')
+		editor.commands.focus()
+		type(editor, '[x](javascript:alert(1))')
+
+		expect(editor.getHTML()).not.toContain('<a')
+	})
+})
