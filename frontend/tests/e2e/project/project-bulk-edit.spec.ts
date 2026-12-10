@@ -6,6 +6,7 @@ import {TaskFactory} from '../../factories/task'
 import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
 import {workerApiRootUrl} from '../../support/apiUrl'
+import {serverPageSize} from '../../support/pagination'
 import {createProjects} from './prepareProjects'
 
 const TITLES = ['Alpha task', 'Bravo task', 'Charlie task', 'Delta task']
@@ -667,5 +668,77 @@ test.describe('Bulk edit', () => {
 			await sheet.getByRole('button', {name: 'Replace assignees'}).click()
 			expect((await bulk).ok()).toBe(true)
 		})
+	})
+})
+
+test.describe('Bulk edit across pages', () => {
+	const MEMOS = 5
+
+	// Invoices fill more than one page; the memos never match the search.
+	async function seedInvoicesAndMemos(apiContext: APIRequestContext) {
+		const pageSize = await serverPageSize(apiContext)
+		const invoices = pageSize + 5
+		await createProjects(2)
+		await TaskFactory.create(invoices + MEMOS, {
+			id: '{increment}',
+			project_id: 1,
+			title: (i: number) => i <= invoices ? `Invoice ${i}` : `Memo ${i}`,
+		}, false)
+		// A parent and child on the list make its own total one lower than the tasks it selects.
+		await TaskRelationFactory.create(1, {id: 1, task_id: 1, other_task_id: 2, relation_kind: 'subtask'}, false)
+		await TaskRelationFactory.create(1, {id: 2, task_id: 2, other_task_id: 1, relation_kind: 'parenttask'}, false)
+		return {pageSize, invoices}
+	}
+
+	async function selectEveryInvoice(page: Page, invoices: number) {
+		await page.goto('/projects/1/1?s=Invoice')
+		await expect(page.locator('.tasks .single-task').first()).toBeVisible()
+		await page.locator('.tasks .single-task').first().click({modifiers: ['ControlOrMeta'], position: listEdge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Select all on this page'}).click()
+		await bar.getByRole('button', {name: `Select all ${invoices} tasks`}).click()
+		await expect(bar.getByRole('status')).toHaveText(`All ${invoices} tasks selected`)
+		return bar
+	}
+
+	test('List: select all matching marks tasks beyond the page and leaves the rest alone', async ({authenticatedPage: page, apiContext, userToken}) => {
+		const {invoices} = await seedInvoicesAndMemos(apiContext)
+		const bar = await selectEveryInvoice(page, invoices)
+
+		await bar.getByRole('button', {name: 'Mark done'}).click()
+		const dialog = page.getByRole('dialog', {name: `Update ${invoices} tasks?`})
+		await expect(dialog).toBeVisible()
+		await dialog.getByRole('button', {name: 'Cancel'}).click()
+		await expect(dialog).toHaveCount(0)
+		await expect(bar.getByRole('status')).toHaveText(`All ${invoices} tasks selected`)
+		expect((await fetchTask(apiContext, userToken, invoices)).done).toBe(false)
+
+		const confirmedBulk = waitForBulk(page)
+		await bar.getByRole('button', {name: 'Mark done'}).click()
+		await page.getByRole('dialog', {name: `Update ${invoices} tasks?`}).getByRole('button', {name: 'Do it!'}).click()
+		const response = await confirmedBulk
+		expect(response.ok()).toBe(true)
+		// A page of ids could not update more than the page holds.
+		expect((await response.json()).tasks).toHaveLength(invoices)
+		await expect(bar).toHaveCount(0)
+
+		await page.reload()
+		// First, last and a task the list shows only through its parent are all stored as done.
+		for (const id of [1, 2, invoices]) {
+			expect((await fetchTask(apiContext, userToken, id)).done).toBe(true)
+		}
+		for (const id of [invoices + 1, invoices + MEMOS]) {
+			expect((await fetchTask(apiContext, userToken, id)).done).toBe(false)
+		}
+	})
+
+	test('List: toggling a row leaves select all matching', async ({authenticatedPage: page, apiContext}) => {
+		const {invoices} = await seedInvoicesAndMemos(apiContext)
+		const bar = await selectEveryInvoice(page, invoices)
+
+		await page.locator('.tasks .single-task').nth(1).click({modifiers: ['ControlOrMeta'], position: listEdge})
+		await expect(bar.getByRole('status')).toHaveText(/^\d+ tasks selected$/)
+		await expect(bar.getByRole('status')).not.toHaveText(`All ${invoices} tasks selected`)
+		await expect(bar.getByRole('button', {name: `Select all ${invoices} tasks`})).toHaveCount(0)
 	})
 })
