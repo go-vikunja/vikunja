@@ -49,6 +49,7 @@ async function seedExactHitTasks() {
 
 	const parent = (await TaskFactory.create(1, {id: 1, title: 'Parent task', project_id: currentProject.id}, false))[0]
 	await TaskFactory.create(1, {id: 2, index: 7, title: 'Identifier target', project_id: otherProject.id}, false)
+	await TaskFactory.create(1, {id: 7, index: 7, title: 'Same index as identifier', project_id: currentProject.id}, false)
 	await TaskFactory.create(1, {id: 3, title: 'Follow up on proj-7', project_id: currentProject.id}, false)
 	await TaskFactory.create(1, {id: 412, index: 4, title: 'Url target', project_id: otherProject.id}, false)
 	await TaskFactory.create(1, {id: 6, index: 412, title: 'Same index as url id', project_id: currentProject.id}, false)
