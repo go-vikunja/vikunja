@@ -47,6 +47,70 @@ func TestBulkTaskV2(t *testing.T) {
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 2, "title": "bulkupdated"}, false)
 	})
 
+	t.Run("label changes preserve other labels and task fields", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
+		for _, fields := range []string{"", `,"fields":["priority"],"values":{"priority":3}`} {
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"task_ids":[1,3,1],"label_changes":{"add":[7,7],"remove":[2]}`+fields+`}`, token, "")
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var body models.BulkTask
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			require.Len(t, body.Tasks, 2)
+			for i, want := range [][]int64{{4, 7}, {7}} {
+				var ids []int64
+				for _, label := range body.Tasks[i].Labels {
+					ids = append(ids, label.ID)
+				}
+				assert.ElementsMatch(t, want, ids)
+			}
+		}
+		rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+			`{"task_ids":[1,3],"label_changes":{"remove":[4,7]}}`, token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var cleared models.BulkTask
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &cleared))
+		require.Len(t, cleared.Tasks, 2)
+		for _, task := range cleared.Tasks {
+			assert.Equal(t, []*models.Label{}, task.Labels)
+		}
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "description": "Lorem Ipsum", "priority": 3}, false)
+		db.AssertMissing(t, "label_tasks", map[string]interface{}{"task_id": 1, "label_id": 4})
+		db.AssertMissing(t, "label_tasks", map[string]interface{}{"task_id": 3, "label_id": 7})
+		db.AssertExists(t, "label_tasks", map[string]interface{}{"task_id": 2, "label_id": 4}, false)
+	})
+	t.Run("invalid label edits leave fields and labels intact", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
+		for _, tc := range []struct {
+			changes string
+			status  int
+		}{
+			{`{"add":[7,6],"remove":[4]}`, http.StatusForbidden},
+			{`{"add":[7],"remove":[7]}`, http.StatusBadRequest},
+		} {
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"task_ids":[1,3],"fields":["title"],"values":{"title":"rolled back"},"label_changes":`+tc.changes+`}`, token, "")
+			assert.Equal(t, tc.status, rec.Code, rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "rolled back"})
+			db.AssertMissing(t, "label_tasks", map[string]interface{}{"task_id": 1, "label_id": 7})
+			db.AssertExists(t, "label_tasks", map[string]interface{}{"task_id": 1, "label_id": 4}, false)
+		}
+	})
+
+	t.Run("a rejected field rolls back label edits", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
+		rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+			`{"task_ids":[1,3],"fields":["unknown"],"label_changes":{"add":[7],"remove":[4]}}`, token, "")
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		db.AssertExists(t, "label_tasks", map[string]interface{}{"task_id": 1, "label_id": 4}, false)
+		db.AssertMissing(t, "label_tasks", map[string]interface{}{"task_id": 3, "label_id": 7})
+	})
+
 	t.Run("bucket id does not move the tasks and returns each stored bucket", func(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
@@ -107,8 +171,9 @@ func TestBulkTaskV2(t *testing.T) {
 
 	t.Run("missing or empty fields is rejected", func(t *testing.T) {
 		for name, body := range map[string]string{
-			"missing": `{"task_ids":[1],"values":{"priority":3}}`,
-			"empty":   `{"task_ids":[1],"fields":[],"values":{"priority":3}}`,
+			"missing":             `{"task_ids":[1],"values":{"priority":3}}`,
+			"empty":               `{"task_ids":[1],"fields":[],"values":{"priority":3}}`,
+			"empty label changes": `{"task_ids":[1],"label_changes":{"add":[],"remove":[]}}`,
 		} {
 			t.Run(name, func(t *testing.T) {
 				e, err := setupTestEnv()

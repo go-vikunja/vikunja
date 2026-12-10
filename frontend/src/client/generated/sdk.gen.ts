@@ -2572,7 +2572,7 @@ export const tasksList = <ThrowOnError extends boolean = true>(options?: Options
 /**
  * Bulk update tasks
  *
- * Applies the fields named in `fields` from `values` to every task in `task_ids`. The user needs write access to every project the involved tasks belong to; if write is missing on even one, the whole request is rejected and nothing is changed. Returns the updated tasks.
+ * Applies the fields named in `fields` from `values` to every task in `task_ids`. Send `label_changes` to add or remove labels with or without field edits. The user needs write access to every project the involved tasks belong to; if write is missing on even one, the whole request is rejected and nothing is changed. Returns the updated tasks.
  */
 export const tasksBulkUpdate = <ThrowOnError extends boolean = true>(options: Options<TasksBulkUpdateData, ThrowOnError>): RequestResult<TasksBulkUpdateResponses, TasksBulkUpdateErrors, ThrowOnError> => (options.client ?? client).put<TasksBulkUpdateResponses, TasksBulkUpdateErrors, ThrowOnError>({
     security: [{

@@ -25,7 +25,7 @@ import (
 // BulkTask represents a bulk task update payload.
 type BulkTask struct {
 	TaskIDs []int64  `json:"task_ids" doc:"The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
-	Fields  []string `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. At least one field is required."`
+	Fields  []string `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update."`
 	Values  *Task    `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task."`
 	Tasks   []*Task  `json:"tasks,omitempty" readOnly:"true" doc:"The updated tasks, returned in the response."`
 
@@ -40,6 +40,10 @@ func (bt *BulkTask) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 		return false, ErrBulkTaskFieldsRequired{}
 	}
 
+	return bt.canWriteTasks(s, a)
+}
+
+func (bt *BulkTask) canWriteTasks(s *xorm.Session, a web.Auth) (bool, error) {
 	tasks, err := GetTasksSimpleByIDs(s, bt.TaskIDs)
 	if err != nil {
 		return false, err
@@ -86,10 +90,20 @@ func (bt *BulkTask) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /tasks/bulk [post]
 func (bt *BulkTask) Update(s *xorm.Session, a web.Auth) (err error) {
+	return bt.update(s, a, nil)
+}
+
+func (bt *BulkTask) update(s *xorm.Session, a web.Auth, changes *BulkTaskLabelChanges) error {
+	if changes.empty() {
+		if len(bt.Fields) == 0 {
+			return ErrBulkTaskFieldsRequired{}
+		}
+		changes = nil
+	}
 	if bt.Values == nil {
 		bt.Values = &Task{}
 	}
-	tasks, err := updateTasks(s, a, bt.Values, bt.TaskIDs, bt.Fields)
+	tasks, err := updateTasks(s, a, bt.Values, bt.TaskIDs, bt.Fields, changes)
 	if err != nil {
 		return err
 	}

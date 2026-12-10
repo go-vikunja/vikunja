@@ -383,7 +383,7 @@ func TestBulkTaskWriteRejectsMoveAfterViewDiscovery(t *testing.T) {
 		_, err := updateTasks(writer, u, &Task{Done: true}, []int64{
 			1,
 			3,
-		}, []string{"done"})
+		}, []string{"done"}, nil)
 		_ = writer.Rollback()
 		result <- err
 	}()
