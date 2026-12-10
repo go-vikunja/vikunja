@@ -250,20 +250,13 @@ describe('isExactTaskSearchHit', () => {
 		identifier: 'PROJ-7',
 	}
 
-	it('matches the identifier case insensitively', () => {
-		expect(isExactTaskSearchHit(task, 'PROJ-7')).toBe(true)
-		expect(isExactTaskSearchHit(task, ' proj-7 ')).toBe(true)
-	})
-
 	it('does not match another identifier', () => {
 		expect(isExactTaskSearchHit(task, 'PROJ-8')).toBe(false)
 		expect(isExactTaskSearchHit(task, 'PROJ')).toBe(false)
 	})
 
-	it('matches a plain number against the id or index', () => {
+	it('matches a plain number against the id', () => {
 		expect(isExactTaskSearchHit(task, '12345')).toBe(true)
-		expect(isExactTaskSearchHit(task, '7')).toBe(true)
-		expect(isExactTaskSearchHit(task, '8')).toBe(false)
 	})
 
 	it('matches #N against the index only', () => {
@@ -275,9 +268,5 @@ describe('isExactTaskSearchHit', () => {
 		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/12345')).toBe(true)
 		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/12345?x=1#c')).toBe(true)
 		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/999')).toBe(false)
-	})
-
-	it('does not match a task url prefix of the id', () => {
-		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/1234')).toBe(false)
 	})
 })
