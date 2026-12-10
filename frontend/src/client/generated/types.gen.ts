@@ -6881,7 +6881,12 @@ export type PatchFiltersReadData = {
     path: {
         filter: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * How rich-text fields are exchanged. See the API description.
+         */
+        format?: 'html' | 'markdown';
+    };
     url: '/filters/{filter}';
 };
 
@@ -7164,7 +7169,12 @@ export type PatchLabelsReadData = {
     path: {
         id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * How rich-text fields are exchanged. See the API description.
+         */
+        format?: 'html' | 'markdown';
+    };
     url: '/labels/{id}';
 };
 
@@ -8333,7 +8343,12 @@ export type PatchProjectsReadData = {
     path: {
         id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * How rich-text fields are exchanged. See the API description.
+         */
+        format?: 'html' | 'markdown';
+    };
     url: '/projects/{id}';
 };
 
@@ -10408,7 +10423,12 @@ export type PatchTasksReadData = {
     path: {
         task: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * How rich-text fields are exchanged. See the API description.
+         */
+        format?: 'html' | 'markdown';
+    };
     url: '/tasks/{task}';
 };
 
@@ -10935,7 +10955,12 @@ export type PatchTaskCommentsReadData = {
         task: number;
         commentid: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * How rich-text fields are exchanged. See the API description.
+         */
+        format?: 'html' | 'markdown';
+    };
     url: '/tasks/{task}/comments/{commentid}';
 };
 
@@ -11496,7 +11521,12 @@ export type PatchTeamsReadData = {
     path: {
         id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * How rich-text fields are exchanged. See the API description.
+         */
+        format?: 'html' | 'markdown';
+    };
     url: '/teams/{id}';
 };
 
