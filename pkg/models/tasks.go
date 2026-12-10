@@ -338,7 +338,7 @@ func getFilterCond(f *taskFilter, includeNulls bool) (cond builder.Cond, err err
 var (
 	taskIndexSearchRegex   = regexp.MustCompile(`#([0-9]+)`)
 	plainNumberSearchRegex = regexp.MustCompile(`^\s*([0-9]+)\s*$`)
-	taskURLSearchRegex     = regexp.MustCompile(`/tasks/([0-9]+)(?:[/?#]|$)`)
+	taskURLSearchRegex     = regexp.MustCompile(`/tasks/([^/?#\s]+)(?:[/?#]|$)`)
 	taskIdentSearchRegex   = regexp.MustCompile(`^\s*(\S+)-([0-9]+)\s*$`)
 )
 
@@ -350,9 +350,13 @@ type taskSearchTarget struct {
 
 // A plain number is both index and id; "#12" is only an index.
 func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string) {
-	if match := taskURLSearchRegex.FindStringSubmatch(s); match != nil {
-		target.id = parseSearchNumber(match[1])
-		return
+	url := taskURLSearchRegex.FindStringSubmatch(s)
+	if url != nil {
+		if plainNumberSearchRegex.MatchString(url[1]) {
+			target.id = parseSearchNumber(url[1])
+			return
+		}
+		s = url[1]
 	}
 
 	if match := taskIndexSearchRegex.FindStringSubmatch(s); match != nil {
@@ -369,6 +373,10 @@ func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string
 	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
 		identifier = match[1]
 		target.index = parseSearchNumber(match[2])
+		if url != nil && plainNumberSearchRegex.MatchString(identifier) {
+			target.projectID = parseSearchNumber(identifier)
+			identifier = ""
+		}
 	}
 	return
 }
