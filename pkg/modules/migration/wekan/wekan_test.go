@@ -401,3 +401,17 @@ func TestConvertWekanFromFixtureFile(t *testing.T) {
 	assert.Equal(t, "Update README", task3.Title)
 	assert.True(t, task3.Done)
 }
+
+func TestConvertWekanLinkifiesBareURLs(t *testing.T) {
+	board := &wekanBoard{
+		Title:    "Board",
+		Lists:    []wekanList{{ID: "list1", Title: "List", Sort: 1}},
+		Cards:    []wekanCard{{ID: "c1", Title: "Task", ListID: "list1", Sort: 1, Description: "See https://example.org/docs for details."}},
+		Comments: []wekanComment{{ID: "co1", CardID: "c1", Text: "See https://example.org/help for help."}},
+	}
+
+	task := convertWekanToVikunja(board)[0].Tasks[0]
+	assert.Contains(t, task.Description, `<a href="https://example.org/docs">https://example.org/docs</a>`)
+	require.Len(t, task.Comments, 1)
+	assert.Contains(t, task.Comments[0].Comment, `<a href="https://example.org/help">https://example.org/help</a>`)
+}
