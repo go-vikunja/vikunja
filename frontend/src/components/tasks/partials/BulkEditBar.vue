@@ -232,12 +232,11 @@
 								v-if="isOpen"
 								class="bulk-edit-bar__card"
 							>
-								<div class="bulk-edit-bar__form">
-									<ProjectSearch
-										:filter="project => project.id !== projectId"
-										@update:modelValue="project => moveTo(project, close)"
-									/>
-								</div>
+								<BulkMoveProject
+									:source-project-id="projectId"
+									:pending="isPending"
+									:move="(project, bucket) => moveTo(project, bucket, close)"
+								/>
 							</Card>
 						</template>
 					</Popup>
@@ -293,14 +292,13 @@ import DatepickerPanel from '@/components/input/DatepickerPanel.vue'
 import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
 import BulkLabelChecklist from '@/components/tasks/partials/BulkLabelChecklist.vue'
 import EditAssignees from '@/components/tasks/partials/EditAssignees.vue'
-import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
+import BulkMoveProject from '@/components/tasks/partials/BulkMoveProject.vue'
 
 import {
 	useBulkUpdateTasksMutation,
 	type BulkUpdateTasksInput,
 	type TaskSelectionTarget,
 } from '@/client/queries/taskMutations'
-import type {ProjectResponse} from '@/client/queries/projects'
 import type {TaskSelection} from '@/composables/useTaskSelection'
 import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
@@ -423,13 +421,15 @@ function applyAssignees(close: () => void) {
 	return applyFromPopup({assignees: assignees.value}, close, assigneesTrigger.value)
 }
 
-async function moveTo(project: ProjectResponse | null, close: () => void) {
-	if (project === null) {
-		return
-	}
-	if (await apply({project_id: project.id})) {
+async function moveTo(project: number, bucket: number | undefined, close: () => void) {
+	const moveFocus = captureFocus()
+	// No bucket_id key at all for the default: `fields` is built from the keys.
+	const moved = await apply(bucket === undefined ? {project_id: project} : {project_id: project, bucket_id: bucket})
+	if (moved) {
 		close()
+		await moveFocus(() => moveTrigger.value?.$el)
 	}
+	return moved
 }
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
