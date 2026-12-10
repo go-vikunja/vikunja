@@ -506,8 +506,7 @@ func buildParentSearchCondition(search string, target taskSearchTarget) builder.
 	return cond
 }
 
-// searchTarget resolves the project identifier through the caller's accessible
-// projects, so an exact rank never has to bind user input outside the where clause.
+// Resolves the identifier to accessible project ids so the rank SQL embeds only ints.
 func (d *dbTaskSearcher) searchTarget(search string) (taskSearchTarget, error) {
 	target := parseTaskSearchTarget(search)
 	if target.identifier == "" {
@@ -566,8 +565,7 @@ type taskQuery struct {
 	expandSubtasks         bool
 	rankByRelevance        bool
 	relevanceSortRequested bool
-	// exactRank is a select expression, 0 for the exact target and 1 otherwise; empty without a target.
-	exactRank string
+	exactRank              string
 }
 
 // query is nil when no task can match.
@@ -629,8 +627,8 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	// sorts by relevance — order by that score so tasks matching all query words
 	// rank above tasks matching only some.
 	//
-	// Limited to pure-text searches: exact-target searches (number, identifier,
-	// task URL) add an `OR index = N` or `OR id = N` branch, which pdb.score rejects as an unsupported query shape.
+	// Limited to pure-text searches: an exact target adds an `OR index = N` or
+	// `OR id = N` branch, which pdb.score rejects as an unsupported query shape.
 	// pdb.score is also invalid SQL on sqlite/mysql/plain postgres, hence the
 	// ParadeDBAvailable() gate.
 	wantsRelevanceRanking := db.ParadeDBAvailable() &&
@@ -713,8 +711,7 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 
 	var exactRank string
 	if exactCond != nil {
-		// Only ints in here, the identifier was resolved to project ids. Select()
-		// takes no bind args and Postgres wants the ORDER BY term in the DISTINCT select list.
+		// Select() takes no bind args; Postgres DISTINCT needs the ORDER BY term in the select list.
 		boundExact, err := builder.ToBoundSQL(exactCond)
 		if err != nil {
 			return nil, err

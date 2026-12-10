@@ -342,17 +342,15 @@ var (
 	taskIdentSearchRegex   = regexp.MustCompile(`^\s*(\S+)-([0-9]+)\s*$`)
 )
 
-// taskSearchTarget is the exact task a search string points at, on top of the text search.
 type taskSearchTarget struct {
 	index      int64
 	id         int64
 	identifier string
-	// Resolved by dbTaskSearcher.searchTarget, not by parsing.
+	// Filled by dbTaskSearcher.searchTarget.
 	identifierProjectIDs []int64
 }
 
-// parseTaskSearchTarget: "#12" is an index, a plain number an index or id, a
-// /tasks/<id> URL an id and "PROJ-12" an index within the project with that identifier.
+// A plain number is both index and id; "#12" is only an index.
 func parseTaskSearchTarget(s string) (target taskSearchTarget) {
 	if match := taskURLSearchRegex.FindStringSubmatch(s); match != nil {
 		target.id = parseSearchNumber(match[1])
@@ -386,7 +384,6 @@ func parseSearchNumber(s string) int64 {
 	return n
 }
 
-// cond matches the target on the given task table alias; nil when there is none.
 func (t taskSearchTarget) cond(alias string) builder.Cond {
 	if t.index <= 0 && t.id <= 0 {
 		return nil

@@ -58,7 +58,7 @@ export function parseTaskRef(ref: string): {project: string, index: number} | nu
 
 const TASK_URL_PATH = /\/tasks\/(\d+)(?:[/?#]|$)/
 
-/** Whether the search query names this task by its identifier, id or pasted task URL. */
+// Must agree with parseTaskSearchTarget in pkg/models/tasks.go.
 export function isExactTaskSearchHit(task: Pick<Task, 'id' | 'index' | 'identifier'>, query: string): boolean {
 	const trimmed = query.trim()
 	if (trimmed === '') return false
