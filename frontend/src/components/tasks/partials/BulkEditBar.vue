@@ -169,6 +169,40 @@
 					</Popup>
 
 					<Popup
+						placement="top"
+						:anchor="labelsTrigger?.$el"
+						sheet-on-mobile
+						:sheet-title="labelsTitle"
+					>
+						<template #trigger="{toggle, isOpen}">
+							<XButton
+								ref="labelsTrigger"
+								v-tooltip="$t('label.title')"
+								variant="secondary"
+								icon="tags"
+								:shadow="false"
+								:wrap="false"
+								:aria-label="$t('label.title')"
+								:aria-expanded="isOpen"
+								@click.stop="toggle()"
+							/>
+						</template>
+						<template #content="{isOpen, close}">
+							<Card
+								v-if="isOpen"
+								:title="isMobile ? '' : labelsTitle"
+								class="bulk-edit-bar__card"
+							>
+								<BulkLabelChecklist
+									:tasks="selection.selectedTasks.value"
+									:pending="isPending"
+									@apply="changes => applyFromPopup({}, close, labelsTrigger, changes)"
+								/>
+							</Card>
+						</template>
+					</Popup>
+
+					<Popup
 						placement="top-start"
 						:anchor="moveTrigger?.$el"
 						sheet-on-mobile
@@ -235,6 +269,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import Popup from '@/components/misc/Popup.vue'
 import DatepickerPanel from '@/components/input/DatepickerPanel.vue'
 import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
+import BulkLabelChecklist from '@/components/tasks/partials/BulkLabelChecklist.vue'
 import EditAssignees from '@/components/tasks/partials/EditAssignees.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 
@@ -245,6 +280,7 @@ import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
 import {isTypingTarget} from '@/helpers/shortcut'
 import {useBottomBannersOffset} from '@/composables/useBottomBanners'
+import {useIsMobile} from '@/composables/useIsMobile'
 import {captureFocus} from '@/composables/useFocusAfterRemoval'
 
 const props = defineProps<{
@@ -258,6 +294,8 @@ const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
 
 const selectedCount = computed(() => props.selection.selectedTasks.value.length)
 
+const isMobile = useIsMobile()
+const labelsTitle = computed(() => t('task.bulkEdit.labelsTitle', {count: selectedCount.value}, selectedCount.value))
 const allFavorite = computed(() => props.selection.selectedTasks.value.every(task => task.is_favorite))
 const favoriteLabel = computed(() => allFavorite.value
 	? t('task.detail.actions.unfavorite')
@@ -269,18 +307,19 @@ const assignees = ref<User[]>([])
 
 const dueDateTrigger = ref<ComponentPublicInstance | null>(null)
 const priorityTrigger = ref<ComponentPublicInstance | null>(null)
+const labelsTrigger = ref<ComponentPublicInstance | null>(null)
 const assigneesTrigger = ref<ComponentPublicInstance | null>(null)
 const moveTrigger = ref<ComponentPublicInstance | null>(null)
 
 const {left, right} = useElementBounding(useTemplateRef('spacer'))
 const bannersOffset = useBottomBannersOffset(() => ({left: left.value, right: right.value}))
 
-async function apply(values: BulkUpdateTasksInput['values']): Promise<boolean> {
+async function apply(values: BulkUpdateTasksInput['values'], labelChanges?: BulkUpdateTasksInput['labelChanges']): Promise<boolean> {
 	if (isPending.value) {
 		return false
 	}
 	try {
-		await mutateAsync({taskIds: props.selection.selectedTasks.value.map(({id}) => id), values})
+		await mutateAsync({taskIds: props.selection.selectedTasks.value.map(({id}) => id), values, labelChanges})
 	} catch {
 		// The mutation shows the error.
 		return false
@@ -292,9 +331,10 @@ async function applyFromPopup(
 	values: BulkUpdateTasksInput['values'],
 	close: () => void,
 	trigger: ComponentPublicInstance | null,
+	labelChanges?: BulkUpdateTasksInput['labelChanges'],
 ) {
 	const moveFocus = captureFocus()
-	if (await apply(values)) {
+	if (await apply(values, labelChanges)) {
 		close()
 		await moveFocus(() => trigger?.$el)
 	}

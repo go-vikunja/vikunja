@@ -1,5 +1,7 @@
 import type {APIRequestContext, Page} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
+import {LabelFactory} from '../../factories/labels'
+import {LabelTaskFactory} from '../../factories/label_task'
 import {TaskFactory} from '../../factories/task'
 import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
@@ -45,6 +47,82 @@ async function fetchTask(apiContext: APIRequestContext, userToken: string, taskI
 }
 
 test.describe('Bulk edit', () => {
+	for (const mobile of [false, true]) {
+		test(`Label checklist in ${mobile ? 'mobile List' : 'desktop Table'}`, async ({authenticatedPage: page, apiContext, userToken, currentUser}) => {
+			await seedTasks()
+			await LabelFactory.create(4, {title: (i: number) => ['Backend', 'Urgent', 'Review', 'Design'][i - 1], created_by_id: currentUser.id})
+			await LabelTaskFactory.create(5, {
+				task_id: (i: number) => [1, 2, 1, 2, 3][i - 1],
+				label_id: (i: number) => [1, 1, 2, 4, 1][i - 1],
+			})
+			if (mobile) await page.setViewportSize({width: 390, height: 844})
+			await page.goto(mobile ? '/projects/1/1' : '/projects/1/3')
+			for (const title of TITLES.slice(0, 2)) {
+				const row = mobile ? listRow(page, title) : tableRow(page, title)
+				await row.click({modifiers: ['ControlOrMeta'], position: mobile ? {x: 250, y: 10} : edge})
+			}
+			const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+			const trigger = bar.getByRole('button', {name: 'Labels', exact: true})
+			await trigger.click()
+			const picker = mobile ? page.getByRole('dialog', {name: 'Labels for 2 tasks'}) : page.locator('.popup.is-open')
+			const urgent = picker.getByRole('checkbox', {name: /Urgent/})
+			const urgentRow = picker.locator('label').filter({hasText: 'Urgent'})
+			const dash = urgentRow.locator('.fancy-checkbox__dash')
+			const apply = picker.getByRole('button', {name: 'Apply'})
+			await expect(urgent).toBeChecked({indeterminate: true})
+			if (!mobile) {
+				const button = (await trigger.boundingBox())!
+				const popup = (await picker.boundingBox())!
+				expect(popup.y + popup.height).toBeLessThanOrEqual(button.y)
+				expect(popup.x + popup.width / 2).toBeCloseTo(button.x + button.width / 2, 0)
+			}
+			await expect(apply).toBeDisabled()
+			await expect(dash).toHaveCSS('display', 'inline')
+			await urgent.press('Space')
+			await expect(urgent).toBeChecked()
+			await expect(dash).toBeHidden()
+			await urgentRow.click()
+			await expect(urgent).not.toBeChecked()
+			await urgent.press('Space')
+			await expect(urgent).toBeChecked({indeterminate: true})
+			await expect(apply).toBeDisabled()
+			await urgentRow.click()
+			await page.keyboard.press('Escape')
+			await expect(picker).not.toBeVisible()
+			await trigger.click()
+			await expect(urgent).toBeChecked({indeterminate: true})
+			await urgentRow.click()
+			await picker.getByText('Backend', {exact: true}).click()
+			const search = picker.getByRole('searchbox')
+			await search.fill('rev')
+			await expect(urgent).toHaveCount(0)
+			await picker.getByText('Review', {exact: true}).click()
+			await page.route('**/api/v2/tasks/bulk', route => route.fulfill({status: 403, contentType: 'application/json', body: JSON.stringify({status: 403, detail: 'Forbidden'})}), {times: 1})
+			const rejected = waitForBulk(page)
+			await apply.click()
+			expect((await rejected).status()).toBe(403)
+			await expect(picker.getByRole('checkbox', {name: /Review/})).toBeChecked()
+			await expect(apply).toBeEnabled()
+			const bulk = waitForBulk(page)
+			await apply.click()
+			const response = await bulk
+			expect(response.ok()).toBe(true)
+			expect((await response.json()).tasks).toHaveLength(2)
+			await expect(picker).not.toBeVisible()
+			await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+			await trigger.click()
+			await expect(urgent).toBeChecked()
+			await expect(picker.getByRole('checkbox', {name: /Review/})).toBeChecked()
+			await expect(picker.getByRole('checkbox', {name: /Backend/})).not.toBeChecked()
+			await expect(picker.getByRole('checkbox', {name: /Design/})).toBeChecked({indeterminate: true})
+			await page.reload()
+			for (const [id, expected] of [[1, [2, 3]], [2, [2, 3, 4]], [3, [1]]] as const) {
+				const task = await fetchTask(apiContext, userToken, id)
+				expect(task.labels.map((label: {id: number}) => label.id).sort()).toEqual(expected)
+			}
+		})
+	}
+
 	test('Table: ctrl-click selects rows, mark done keeps the selection', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/3')
