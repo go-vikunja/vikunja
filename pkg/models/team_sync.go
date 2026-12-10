@@ -146,7 +146,7 @@ func removeUserFromTeams(s *xorm.Session, u *user.User, teamIDs []int64) error {
 	if err != nil {
 		return err
 	}
-	return cleanupAfterProjectAccessLoss(s, nil, u.ID, projectIDs, teamSyncAccessLossCleanup())
+	return cleanupAfterProjectAccessLoss(s, nil, u.ID, projectIDs, AccessLossCleanup{KeepWebhooks: true})
 }
 
 // getOrCreateTeamsByIssuer returns a slice of teams which were generated from the external provider data.

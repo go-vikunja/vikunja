@@ -19,7 +19,6 @@ package models
 import (
 	"slices"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
@@ -32,14 +31,6 @@ type AccessLossCleanup struct {
 	// Kept webhooks move to an acting user with write access; otherwise they are disabled.
 	KeepWebhooks     bool
 	RevokeLinkShares bool
-}
-
-// No admin is around to ask during a login-time sync.
-func teamSyncAccessLossCleanup() AccessLossCleanup {
-	return AccessLossCleanup{
-		KeepWebhooks:     true,
-		RevokeLinkShares: config.AuthTeamSyncRevokeLinkShares.GetBool(),
-	}
 }
 
 func cleanupAfterProjectAccessLoss(s *xorm.Session, doer web.Auth, userID int64, projectIDs []int64, cleanup AccessLossCleanup) error {

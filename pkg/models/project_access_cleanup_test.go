@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"testing"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
@@ -155,12 +154,6 @@ func (f *accessLossFixture) assertCleanedUp(t *testing.T) {
 	db.AssertMissing(t, "subscriptions", map[string]interface{}{"entity_type": SubscriptionEntityProject, "entity_id": f.parent.ID, "user_id": f.member.ID})
 	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
 	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
-}
-
-func (f *accessLossFixture) assertLinkSharesRevoked(t *testing.T) {
-	t.Helper()
-	db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.shareP})
-	db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.shareC})
 }
 
 func (f *accessLossFixture) assertWebhooksDeleted(t *testing.T) {
@@ -520,13 +513,9 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 			"is_disabled":   true,
 		}, false)
 	})
-	t.Run("team sync disables webhooks and can revoke link shares", func(t *testing.T) {
+	t.Run("team sync disables webhooks and keeps link shares", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
-		config.AuthTeamSyncRevokeLinkShares.Set(true)
-		t.Cleanup(func() {
-			config.AuthTeamSyncRevokeLinkShares.Set(false)
-		})
 
 		require.NoError(t, removeUserFromTeamsByIDs(f.s, f.member, []int64{team.ID}))
 		require.NoError(t, f.s.Commit())
@@ -540,7 +529,8 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 				"is_disabled":   true,
 			}, false)
 		}
-		f.assertLinkSharesRevoked(t)
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
 	})
 }
 
