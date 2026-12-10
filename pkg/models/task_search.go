@@ -506,7 +506,7 @@ func buildParentSearchCondition(search string, target taskSearchTarget) builder.
 	return cond
 }
 
-// Resolves the identifier to accessible project ids so the rank SQL embeds only ints.
+// Resolved to ids up front so the rank SQL embeds only ints.
 func (d *dbTaskSearcher) searchTarget(search string) (taskSearchTarget, error) {
 	target := parseTaskSearchTarget(search)
 	if target.identifier == "" {

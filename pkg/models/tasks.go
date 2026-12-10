@@ -343,10 +343,9 @@ var (
 )
 
 type taskSearchTarget struct {
-	index      int64
-	id         int64
-	identifier string
-	// Filled by dbTaskSearcher.searchTarget.
+	index                int64
+	id                   int64
+	identifier           string
 	identifierProjectIDs []int64
 }
 
