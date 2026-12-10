@@ -20,6 +20,24 @@
   "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["frontend/package.json"],
+      "matchPackageNames": ["emoji-picker-element-data"],
+      "postUpgradeTasks": {
+        "executionMode": "branch",
+        "workingDirTemplate": "frontend",
+        "installTools": {
+          "node": {},
+          "pnpm": {}
+        },
+        "commands": [
+          "pnpm install --prod --frozen-lockfile --ignore-scripts",
+          "node scripts/generate-emoji-search.mjs"
+        ],
+        "fileFilters": ["frontend/src/assets/emoji-search/index.bin"]
+      }
+    },
+    {
       "groupName": "caniuse-and-related",
       "matchPackageNames": [
         "caniuse-lite",
