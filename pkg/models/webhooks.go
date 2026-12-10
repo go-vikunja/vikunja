@@ -70,7 +70,7 @@ type Webhook struct {
 	BasicAuthPassword string `xorm:"null" json:"basic_auth_password" writeOnly:"true" doc:"The password for the Basic Auth header. Write-only: never returned in responses."`
 
 	// The user whose access controls delivery.
-	CreatedBy   *user.User `xorm:"-" json:"created_by" valid:"-" readOnly:"true" doc:"The user whose access controls delivery. Changes when the webhook is re-enabled by another user."`
+	CreatedBy   *user.User `xorm:"-" json:"created_by" valid:"-" readOnly:"true" doc:"The user whose access controls delivery. Changes when the webhook is transferred or re-enabled by another user."`
 	CreatedByID int64      `xorm:"bigint not null" json:"-"`
 
 	// A timestamp when this webhook target was created. You cannot change this value.

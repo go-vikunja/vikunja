@@ -20,16 +20,24 @@ import (
 	"slices"
 
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
-func cleanupAfterProjectAccessLoss(s *xorm.Session, userID int64, projectIDs []int64) error {
-	return cleanupAfterProjectAccessLossForUsers(s, []int64{userID}, projectIDs)
+// AccessLossCleanup's zero value deletes webhooks and keeps link shares.
+type AccessLossCleanup struct {
+	// Kept webhooks move to an acting user with write access; otherwise they are disabled.
+	KeepWebhooks     bool
+	RevokeLinkShares bool
 }
 
-func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, userIDs []int64, projectIDs []int64) error {
+func cleanupAfterProjectAccessLoss(s *xorm.Session, doer web.Auth, userID int64, projectIDs []int64, cleanup AccessLossCleanup) error {
+	return cleanupAfterProjectAccessLossForUsers(s, doer, []int64{userID}, projectIDs, cleanup)
+}
+
+func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, doer web.Auth, userIDs []int64, projectIDs []int64, cleanup AccessLossCleanup) error {
 	if len(userIDs) == 0 || len(projectIDs) == 0 {
 		return nil
 	}
@@ -55,50 +63,137 @@ func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, userIDs []int64, pro
 	}
 
 	deletedIDs := make([]int64, 0, len(candidates))
-	liveIDs := make([]int64, 0, len(existing))
-	trashedIDs := []int64{}
 	for _, id := range candidates {
-		project, has := existing[id]
-		switch {
-		case !has:
+		if _, has := existing[id]; !has {
 			deletedIDs = append(deletedIDs, id)
-		case project.DeletedAt.IsZero():
-			liveIDs = append(liveIDs, id)
-		default:
-			trashedIDs = append(trashedIDs, id)
 		}
 	}
 
+	return cleanupProjectAccessLoss(s, doer, userIDs, existing, deletedIDs, cleanup)
+}
+
+func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing map[int64]*Project, deletedIDs []int64, cleanup AccessLossCleanup) error {
+	// Revoked link shares are other users' data a link share can't access.
+	if _, isLinkShare := doer.(*LinkSharing); isLinkShare {
+		cleanup = AccessLossCleanup{}
+	}
+
+	doerID := int64(0)
+	if u, isUser := doer.(*user.User); isUser {
+		doerID = u.ID
+	}
+	accessUserIDs := userIDs
+	if cleanup.KeepWebhooks && doerID != 0 {
+		accessUserIDs = slices.Concat(userIDs, []int64{doerID})
+	}
+	access, err := getProjectPermissionsForUsers(s, accessUserIDs, existing)
+	if err != nil {
+		return err
+	}
+	lostByUser := lostProjectAccess(userIDs, existing, access)
+
 	for _, userID := range userIDs {
-		permissions, err := checkReadPermissionsForProjects(s, &user.User{ID: userID}, liveIDs)
+		userCleanup := cleanup
+		if userID == doerID {
+			userCleanup.KeepWebhooks = false
+		}
+		if err := deleteLostUserData(s, userID, lostByUser[userID], deletedIDs, userCleanup); err != nil {
+			return err
+		}
+	}
+
+	if !cleanup.KeepWebhooks {
+		return nil
+	}
+	for userID, lost := range lostByUser {
+		if userID == doerID {
+			continue
+		}
+		if err := retainLostUserWebhooks(s, userID, doerID, lost, access[doerID]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func lostProjectAccess(userIDs []int64, existing map[int64]*Project, access projectPermissions) map[int64][]int64 {
+	lostByUser := make(map[int64][]int64, len(userIDs))
+	for _, userID := range userIDs {
+		for id := range existing {
+			if _, canRead := access[userID][id]; !canRead {
+				lostByUser[userID] = append(lostByUser[userID], id)
+			}
+		}
+	}
+	return lostByUser
+}
+
+func deleteLostUserData(s *xorm.Session, userID int64, lost, deletedIDs []int64, cleanup AccessLossCleanup) error {
+	if err := deleteUserDataInProjects(s, userID, slices.Concat(lost, deletedIDs)); err != nil {
+		return err
+	}
+	// Nothing left to keep in deleted projects.
+	if err := deleteUserWebhooksAndLinkShares(s, userID, deletedIDs, AccessLossCleanup{RevokeLinkShares: true}); err != nil {
+		return err
+	}
+	return deleteUserWebhooksAndLinkShares(s, userID, lost, cleanup)
+}
+
+func retainLostUserWebhooks(s *xorm.Session, userID, doerID int64, lost []int64, doerAccess map[int64]Permission) error {
+	transferIDs := []int64{}
+	disableIDs := []int64{}
+	for _, projectID := range lost {
+		if doerAccess[projectID] >= PermissionWrite {
+			transferIDs = append(transferIDs, projectID)
+		} else {
+			disableIDs = append(disableIDs, projectID)
+		}
+	}
+	if len(transferIDs) > 0 {
+		_, err := s.In("project_id", transferIDs).
+			And("created_by_id = ?", userID).
+			Cols("created_by_id").
+			NoAutoTime().
+			Update(&Webhook{CreatedByID: doerID})
 		if err != nil {
 			return err
 		}
-		lost := slices.Clone(deletedIDs)
-		for id, permission := range permissions {
-			if !permission.canRead {
-				lost = append(lost, id)
-			}
-		}
+	}
+	if len(disableIDs) == 0 {
+		return nil
+	}
+	_, err := s.In("project_id", disableIDs).
+		And("created_by_id = ?", userID).
+		Cols("is_disabled").
+		NoAutoTime().
+		Update(&Webhook{IsDisabled: true})
+	return err
+}
 
-		if len(trashedIDs) > 0 {
-			access, err := getProjectAccessIncludingTrash(s, userID)
-			if err != nil {
-				return err
-			}
-			for _, id := range trashedIDs {
-				if _, has := access.permission(id); !has {
-					lost = append(lost, id)
-				}
-			}
-		}
+// A user can read the projects present in their map.
+type projectPermissions map[int64]map[int64]Permission
 
-		if err := deleteUserDataInProjects(s, userID, lost); err != nil {
-			return err
+func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects map[int64]*Project) (projectPermissions, error) {
+	access := make(projectPermissions, len(userIDs))
+	for _, userID := range userIDs {
+		access[userID] = make(map[int64]Permission, len(projects))
+		if isInstanceAdmin(s, &user.User{ID: userID}) {
+			for id := range projects {
+				access[userID][id] = PermissionAdmin
+			}
+			continue
+		}
+		pa, err := getProjectAccessIncludingTrash(s, userID)
+		if err != nil {
+			return nil, err
+		}
+		for id := range projects {
+			if permission, has := pa.permission(id); has {
+				access[userID][id] = permission
+			}
 		}
 	}
-
-	return nil
+	return access, nil
 }
 
 // Keep in sync with ProjectAccessCleanupList.vue.
@@ -127,14 +222,32 @@ func deleteUserDataInProjects(s *xorm.Session, userID int64, projectIDs []int64)
 	_, err = s.In("entity_id", projectIDs).
 		And("entity_type = ? AND user_id = ?", SubscriptionEntityProject, userID).
 		Delete(&Subscription{})
-	if err != nil {
-		return err
+	return err
+}
+
+func deleteUserWebhooksAndLinkShares(s *xorm.Session, userID int64, projectIDs []int64, cleanup AccessLossCleanup) error {
+	if len(projectIDs) == 0 {
+		return nil
 	}
 
-	_, err = s.In("project_id", projectIDs).
-		And("created_by_id = ?", userID).
-		Delete(&Webhook{})
-	return err
+	if !cleanup.KeepWebhooks {
+		_, err := s.In("project_id", projectIDs).
+			And("created_by_id = ?", userID).
+			Delete(&Webhook{})
+		if err != nil {
+			return err
+		}
+	}
+
+	if cleanup.RevokeLinkShares {
+		_, err := s.In("project_id", projectIDs).
+			And("shared_by_id = ?", userID).
+			Delete(&LinkSharing{})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func teamProjectIDs(s *xorm.Session, teamIDs ...int64) (projectIDs []int64, err error) {
