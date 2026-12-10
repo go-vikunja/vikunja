@@ -78,6 +78,16 @@ func CreateTestEngine() (engine *xorm.Engine, err error) {
 	engine.SetTZLocation(config.GetTimeZone())
 	engine.AddHook(writeInvalidationHook{})
 	engine.AddHook(writeCountingHook{})
+	if writeEngine == nil {
+		writeEngine, err = newWriteEngine(engine)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if writeEngine != engine {
+		writeEngine.SetLogger(logger)
+		writeEngine.AddHook(writeCountingHook{})
+	}
 	x = engine
 	return
 }

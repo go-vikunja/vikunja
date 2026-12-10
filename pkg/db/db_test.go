@@ -18,11 +18,14 @@ package db
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/xorm"
 )
 
 func TestGetPostgreSQLConnectionString(t *testing.T) {
@@ -77,4 +80,42 @@ func TestSanitizePostgresConnectionErrorWithShortPassword(t *testing.T) {
 	assert.NotContains(t, sanitized.Error(), "postgres:x@")
 	assert.Contains(t, sanitized.Error(), "postgres://<redacted>@")
 	assert.Contains(t, sanitized.Error(), "invalid IP-literal")
+}
+
+func TestSQLiteWriteSessionReservesWriterBeforeReading(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tasks.db")
+	engine, err := xorm.NewEngine("sqlite3", path+"?_journal_mode=WAL&_busy_timeout=0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = engine.Close() })
+	_, err = engine.Exec("CREATE TABLE task (id INTEGER PRIMARY KEY, done INTEGER)")
+	require.NoError(t, err)
+	_, err = engine.Exec("INSERT INTO task VALUES (1, 0)")
+	require.NoError(t, err)
+
+	writer, err := newWriteEngine(engine)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = writer.Close() })
+	request, err := beginSession(writer)
+	require.NoError(t, err)
+	defer request.Close()
+
+	var done int
+	_, err = request.SQL("SELECT done FROM task WHERE id = 1").Get(&done)
+	require.NoError(t, err)
+	reader, err := beginSession(engine)
+	require.NoError(t, err)
+	defer reader.Close()
+	_, err = reader.SQL("SELECT done FROM task WHERE id = 1").Get(&done)
+	require.NoError(t, err)
+
+	// A listener cannot invalidate the request's snapshot between its check and write.
+	_, err = engine.Exec("UPDATE task SET done = 1 WHERE id = 1")
+	var busy sqlite3.Error
+	require.ErrorAs(t, err, &busy)
+	require.Equal(t, sqlite3.ErrBusy, busy.Code)
+	_, err = request.Exec("UPDATE task SET done = 1 WHERE id = 1")
+	require.NoError(t, err)
+	require.NoError(t, request.Commit())
+	_, err = engine.Exec("UPDATE task SET done = 0 WHERE id = 1")
+	require.NoError(t, err)
 }
