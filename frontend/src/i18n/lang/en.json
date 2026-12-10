@@ -564,6 +564,14 @@
           "revokeLinkShares": "Revoke link shares you created"
         }
       },
+      "accessLossConfirm": {
+        "header": "Some users will lose access",
+        "text": "After this move, some users can no longer see this project or projects under it. They created {created} there.",
+        "webhooks": "{count} webhook | {count} webhooks",
+        "linkShares": "{count} link share | {count} link shares",
+        "webhooksAndLinkShares": "{webhooks} and {linkShares}",
+        "cleanupText": "Their access ends with the move, and they will also lose:"
+      },
       "permission": {
         "title": "Permission",
         "read": "Read only",
