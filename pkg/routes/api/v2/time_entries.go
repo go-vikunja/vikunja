@@ -33,20 +33,8 @@ import (
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
 
-// timeTrackingGate is Huma operation middleware that 404s a time-tracking op when the license
-// feature is off. It's a middleware because license state can change while the instance is running.
-func timeTrackingGate(api huma.API) func(huma.Context, func(huma.Context)) {
-	return func(ctx huma.Context, next func(huma.Context)) {
-		if !license.IsFeatureEnabled(license.FeatureTimeTracking) {
-			_ = huma.WriteErr(api, ctx, http.StatusNotFound, "Not Found")
-			return
-		}
-		next(ctx)
-	}
-}
-
 func registerGated[I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
-	op.Middlewares = append(op.Middlewares, timeTrackingGate(api))
+	op.Middlewares = append(op.Middlewares, featureGate(api, license.FeatureTimeTracking))
 	Register(api, op, handler)
 }
 

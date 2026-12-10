@@ -354,6 +354,36 @@ func TestGetOrCreateUser(t *testing.T) {
 		assert.Nil(t, u)
 		assert.NotContains(t, logged(), fallbackWarningMarker)
 	})
+	t.Run("ProviderFallback: reject guest matched by preferred_username", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		cl := &claims{PreferredUsername: "guest_accepted"}
+		provider := &Provider{UsernameFallback: true}
+		idToken := &oidc.IDToken{Issuer: "https://some.issuer", Subject: "guest-subject"}
+
+		u, _, err := getOrCreateUser(s, cl, provider, idToken)
+		assert.True(t, user.IsErrAccountIsGuest(err))
+		assert.Nil(t, u)
+	})
+	t.Run("ProviderFallback: reject guest matched by verified email", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		cl := &claims{
+			Email:             "guest_accepted@example.com",
+			EmailVerified:     true,
+			PreferredUsername: "someone-else",
+		}
+		provider := &Provider{EmailFallback: true}
+		idToken := &oidc.IDToken{Issuer: "https://some.issuer", Subject: "guest-subject"}
+
+		u, _, err := getOrCreateUser(s, cl, provider, idToken)
+		assert.True(t, user.IsErrAccountIsGuest(err))
+		assert.Nil(t, u)
+	})
 	t.Run("ProviderFallback: Falls back to sub when preferred_username is empty", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

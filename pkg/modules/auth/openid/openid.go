@@ -459,6 +459,16 @@ func logFallbackDeprecation(provider *Provider, u *user.User) {
 	)
 }
 
+func refuseFallbackMatch(u *user.User) error {
+	if u.IsBot() {
+		return &user.ErrAccountIsBot{UserID: u.ID}
+	}
+	if u.IsGuest {
+		return &user.ErrAccountIsGuest{UserID: u.ID}
+	}
+	return nil
+}
+
 // Disabled or locked users are returned without error so the caller refuses the login.
 func getLinkedUser(s *xorm.Session, idToken *oidc.IDToken) (*user.User, bool, error) {
 	identity, found, err := user.GetIdentityByIssuerAndSubject(s, idToken.Issuer, idToken.Subject)
@@ -524,8 +534,10 @@ func getOrCreateUser(s *xorm.Session, cl *claims, provider *Provider, idToken *o
 		}
 	}
 
-	if fallbackMatchFound && u.IsBot() {
-		return nil, false, &user.ErrAccountIsBot{UserID: u.ID}
+	if fallbackMatchFound {
+		if err := refuseFallbackMatch(u); err != nil {
+			return nil, false, err
+		}
 	}
 
 	if !alreadyCreatedFromIssuer && !fallbackMatchFound {

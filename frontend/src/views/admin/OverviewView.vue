@@ -16,6 +16,24 @@
 						{{ data.users }}
 					</p>
 				</div>
+				<div
+					v-cy="'admin-overview-guests'"
+					class="admin-overview__card"
+				>
+					<h2 class="admin-overview__card-title">
+						{{ $t('admin.overview.guests') }}
+					</h2>
+					<p class="admin-overview__card-value">
+						{{ data.guests?.count ?? 0 }}
+					</p>
+					<p class="admin-overview__hint">
+						{{
+							data.guests?.max_guests == null
+								? $t('admin.overview.guestsUnlimited')
+								: $t('admin.overview.guestsOfMax', {max: data.guests.max_guests})
+						}}
+					</p>
+				</div>
 				<div class="admin-overview__card">
 					<h2 class="admin-overview__card-title">
 						{{ $t('project.projects') }}

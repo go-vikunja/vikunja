@@ -21,6 +21,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -41,4 +42,13 @@ func isInstanceAdmin(s *xorm.Session, a web.Auth) bool {
 		return false
 	}
 	return fresh.IsAdmin
+}
+
+// isGuest reads the flag from the database, not from the auth object, which may carry a stale claim.
+func isGuest(s *xorm.Session, a web.Auth) (bool, error) {
+	u, ok := a.(*user.User)
+	if !ok {
+		return false, nil
+	}
+	return s.Where(builder.Eq{"id": u.ID, "is_guest": true}).Exist(&user.User{})
 }

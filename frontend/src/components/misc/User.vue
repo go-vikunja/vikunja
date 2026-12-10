@@ -22,7 +22,13 @@
 		<span
 			v-if="showUsername"
 			class="username"
-		>{{ displayName }}</span>
+		>
+			{{ displayName }}
+			<GuestBadge
+				v-if="user.is_guest"
+				class="mis-2"
+			/>
+		</span>
 	</div>
 </template>
 
@@ -31,11 +37,12 @@ import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import UserAvatar from '@/components/misc/UserAvatar.vue'
+import GuestBadge from '@/components/misc/GuestBadge.vue'
 import {getDisplayName} from '@/helpers/user'
 import type {User as IUser} from '@/client/generated'
 
 const props = withDefaults(defineProps<{
-	user: Pick<IUser, 'name' | 'username' | 'bot_owner_id' | 'bot_owner'> & {botOwnerId?: number},
+	user: Pick<IUser, 'name' | 'username' | 'bot_owner_id' | 'bot_owner' | 'is_guest'> & {botOwnerId?: number},
 	showUsername?: boolean,
 	avatarSize?: number,
 	isInline?: boolean,

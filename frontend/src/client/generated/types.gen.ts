@@ -126,6 +126,14 @@ export type AdminUser = {
      */
     email?: string;
     /**
+     * Whether this is a guest who has not accepted the invite yet.
+     */
+    readonly guest_pending?: boolean;
+    /**
+     * The project a guest is bound to. Empty for non-guests and unbound guests. Only set on the user list.
+     */
+    readonly guest_project?: GuestProjectRef;
+    /**
      * The unique, numeric id of this user.
      */
     readonly id?: number;
@@ -133,6 +141,10 @@ export type AdminUser = {
      * Whether the user is an instance admin.
      */
     readonly is_admin?: boolean;
+    /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
     /**
      * Authentication issuer; empty or 'local' for local accounts.
      */
@@ -345,6 +357,10 @@ export type BotUser = {
      */
     readonly id?: number;
     /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
+    /**
      * The full name of the user.
      */
     name?: string;
@@ -387,6 +403,10 @@ export type BotUserReadBody = {
      * The unique, numeric id of this user.
      */
     readonly id?: number;
+    /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
     /**
      * The maximum permission the requesting user has on this bot user (0=read, 1=read/write, 2=admin).
      */
@@ -434,6 +454,10 @@ export type BotUserUpdateBody = {
      * The unique, numeric id of this user.
      */
     readonly id?: number;
+    /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
     readonly max_permission?: number;
     /**
      * The full name of the user.
@@ -755,6 +779,66 @@ export type File = {
      * The size of the file in bytes.
      */
     readonly size?: number;
+};
+
+export type GuestAcceptBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The guest's full name.
+     */
+    name?: string;
+    /**
+     * The password the guest will log in with.
+     */
+    password?: string;
+    /**
+     * The invite token from the invite link.
+     */
+    token?: string;
+};
+
+export type GuestCounts = {
+    /**
+     * Number of guests holding a guest slot: accepted and pending, not disabled.
+     */
+    readonly count?: number;
+    /**
+     * The guest cap from the license. null means unlimited, 0 means no guests.
+     */
+    readonly max_guests?: number | null;
+};
+
+export type GuestInvite = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The email address the invite is sent to.
+     */
+    email?: string;
+    /**
+     * The guest's permission on the project. 0 = Read only, 1 = Read & Write. Never admin.
+     */
+    permission?: number;
+    /**
+     * The guest's username. Generated when omitted. The guest cannot change it later.
+     */
+    username?: string;
+};
+
+export type GuestProjectRef = {
+    /**
+     * The ID of the project the guest is bound to.
+     */
+    readonly id?: number;
+    /**
+     * The title of the project the guest is bound to.
+     */
+    readonly title?: string;
 };
 
 export type HealthBodyBody = {
@@ -1339,6 +1423,10 @@ export type Overview = {
      */
     readonly $schema?: string;
     /**
+     * Guest accounts against the license guest cap.
+     */
+    readonly guests?: GuestCounts;
+    /**
      * Snapshot of the instance license state.
      */
     readonly license?: Info;
@@ -1359,7 +1447,7 @@ export type Overview = {
      */
     readonly teams?: number;
     /**
-     * Total number of user accounts.
+     * Number of regular user accounts, guests excluded.
      */
     readonly users?: number;
 };
@@ -3058,6 +3146,10 @@ export type TeamUser = {
      */
     readonly id?: number;
     /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
+    /**
      * The full name of the user.
      */
     name?: string;
@@ -3622,6 +3714,10 @@ export type User = {
      */
     readonly id?: number;
     /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
+    /**
      * The full name of the user.
      */
     name?: string;
@@ -3872,6 +3968,10 @@ export type UserInfoBody = {
      */
     readonly is_admin?: boolean;
     /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
+    /**
      * True if the user authenticates locally (not via LDAP or OpenID).
      */
     readonly is_local_user?: boolean;
@@ -3950,6 +4050,10 @@ export type UserInviteLink = {
 
 export type UserWithPermission = {
     /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
      * The user who created this bot. Only set for bot users.
      */
     readonly bot_owner?: User;
@@ -3970,9 +4074,17 @@ export type UserWithPermission = {
      */
     readonly id?: number;
     /**
+     * Whether this user is a guest, limited to a single project.
+     */
+    readonly is_guest?: boolean;
+    /**
      * The full name of the user.
      */
     name?: string;
+    /**
+     * Whether this is a guest who has not accepted the invite yet.
+     */
+    readonly pending?: boolean;
     /**
      * The permission this user has on the project. 0 = Read only, 1 = Read & Write, 2 = Admin.
      */
@@ -4521,6 +4633,36 @@ export type DetectionResultWritable = {
 
 export type EmailConfirmWritable = {
     token?: string;
+};
+
+export type GuestAcceptBodyWritable = {
+    /**
+     * The guest's full name.
+     */
+    name?: string;
+    /**
+     * The password the guest will log in with.
+     */
+    password?: string;
+    /**
+     * The invite token from the invite link.
+     */
+    token?: string;
+};
+
+export type GuestInviteWritable = {
+    /**
+     * The email address the invite is sent to.
+     */
+    email?: string;
+    /**
+     * The guest's permission on the project. 0 = Read only, 1 = Read & Write. Never admin.
+     */
+    permission?: number;
+    /**
+     * The guest's username. Generated when omitted. The guest cannot change it later.
+     */
+    username?: string;
 };
 
 export type HealthBodyBodyWritable = {
@@ -6258,6 +6400,10 @@ export type AdminUsersListData = {
          * Search query; filters the list to items matching this string.
          */
         q?: string;
+        /**
+         * When true, only guests are returned.
+         */
+        guests?: boolean;
     };
     url: '/admin/users';
 };
@@ -6429,6 +6575,36 @@ export type AdminUsersPasswordResetEmailResponses = {
 };
 
 export type AdminUsersPasswordResetEmailResponse = AdminUsersPasswordResetEmailResponses[keyof AdminUsersPasswordResetEmailResponses];
+
+export type AdminUsersPromoteGuestData = {
+    body?: never;
+    path: {
+        /**
+         * The numeric ID of the guest.
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/admin/users/{id}/promote';
+};
+
+export type AdminUsersPromoteGuestErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type AdminUsersPromoteGuestError = AdminUsersPromoteGuestErrors[keyof AdminUsersPromoteGuestErrors];
+
+export type AdminUsersPromoteGuestResponses = {
+    /**
+     * OK
+     */
+    200: AdminUser;
+};
+
+export type AdminUsersPromoteGuestResponse = AdminUsersPromoteGuestResponses[keyof AdminUsersPromoteGuestResponses];
 
 export type AdminUsersSettingsReadData = {
     body?: never;
@@ -6877,6 +7053,31 @@ export type FiltersUpdateResponses = {
 };
 
 export type FiltersUpdateResponse = FiltersUpdateResponses[keyof FiltersUpdateResponses];
+
+export type GuestInvitesAcceptData = {
+    body: GuestAcceptBodyWritable;
+    path?: never;
+    query?: never;
+    url: '/guest-invites/accept';
+};
+
+export type GuestInvitesAcceptErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type GuestInvitesAcceptError = GuestInvitesAcceptErrors[keyof GuestInvitesAcceptErrors];
+
+export type GuestInvitesAcceptResponses = {
+    /**
+     * OK
+     */
+    200: AuthTokenBodyBody;
+};
+
+export type GuestInvitesAcceptResponse = GuestInvitesAcceptResponses[keyof GuestInvitesAcceptResponses];
 
 export type HealthData = {
     body?: never;
@@ -8613,6 +8814,70 @@ export type ProjectsBackgroundUploadResponses = {
 };
 
 export type ProjectsBackgroundUploadResponse = ProjectsBackgroundUploadResponses[keyof ProjectsBackgroundUploadResponses];
+
+export type ProjectGuestsInviteData = {
+    body: GuestInviteWritable;
+    path: {
+        /**
+         * The project the guest is bound to.
+         */
+        project: number;
+    };
+    query?: never;
+    url: '/projects/{project}/guests';
+};
+
+export type ProjectGuestsInviteErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectGuestsInviteError = ProjectGuestsInviteErrors[keyof ProjectGuestsInviteErrors];
+
+export type ProjectGuestsInviteResponses = {
+    /**
+     * Created
+     */
+    201: UserWithPermission;
+};
+
+export type ProjectGuestsInviteResponse = ProjectGuestsInviteResponses[keyof ProjectGuestsInviteResponses];
+
+export type ProjectGuestsResendData = {
+    body?: never;
+    path: {
+        /**
+         * The project the guest is bound to.
+         */
+        project: number;
+        /**
+         * The guest's username.
+         */
+        user: string;
+    };
+    query?: never;
+    url: '/projects/{project}/guests/{user}/invite';
+};
+
+export type ProjectGuestsResendErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectGuestsResendError = ProjectGuestsResendErrors[keyof ProjectGuestsResendErrors];
+
+export type ProjectGuestsResendResponses = {
+    /**
+     * OK
+     */
+    200: UserWithPermission;
+};
+
+export type ProjectGuestsResendResponse = ProjectGuestsResendResponses[keyof ProjectGuestsResendResponses];
 
 export type SharesListData = {
     body?: never;

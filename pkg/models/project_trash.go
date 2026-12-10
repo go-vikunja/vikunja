@@ -203,6 +203,11 @@ func hardDeleteProjectTree(s *xorm.Session, p *Project, doer *user.User, ancesto
 		return
 	}
 
+	err = unbindGuestsOfProject(s, doer, p)
+	if err != nil {
+		return
+	}
+
 	_, err = s.Where("project_id = ?", p.ID).Delete(&ProjectUser{})
 	if err != nil {
 		return

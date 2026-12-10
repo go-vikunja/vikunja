@@ -36,6 +36,7 @@ const (
 	TokenEmailConfirm
 	TokenAccountDeletion
 	TokenCaldavAuth
+	TokenGuestInvite
 
 	tokenSize = 64
 )
@@ -126,22 +127,29 @@ func removeTokenByID(s *xorm.Session, u *User, kind TokenKind, id int64) (err er
 	return
 }
 
-// CleanupOldTokens removes all password reset, account deletion and email change tokens older than 24 hours.
+// CleanupOldTokens removes all password reset, account deletion and email change tokens older than 24 hours,
+// and guest invite tokens older than their own lifetime.
 // Email confirm tokens are only swept for users with a pending email change, registration confirm links never expire.
 func CleanupOldTokens(s *xorm.Session) (deleted int64, err error) {
 	// Builder args skip xorm's time formatting, so the driver would send the local offset.
 	cutoff := time.Now().UTC().Add(time.Hour * 24 * -1)
 	deleted, err = s.
-		Where(builder.And(
-			builder.Lt{"created": cutoff},
-			builder.Or(
-				builder.In("kind", TokenPasswordReset, TokenAccountDeletion),
-				builder.And(
-					builder.Eq{"kind": TokenEmailConfirm},
-					builder.In("user_id",
-						builder.Select("id").From("users").Where(builder.Neq{"pending_email": ""}),
+		Where(builder.Or(
+			builder.And(
+				builder.Lt{"created": cutoff},
+				builder.Or(
+					builder.In("kind", TokenPasswordReset, TokenAccountDeletion),
+					builder.And(
+						builder.Eq{"kind": TokenEmailConfirm},
+						builder.In("user_id",
+							builder.Select("id").From("users").Where(builder.Neq{"pending_email": ""}),
+						),
 					),
 				),
+			),
+			builder.And(
+				builder.Eq{"kind": TokenGuestInvite},
+				builder.Lt{"created": time.Now().Add(-GuestInviteTokenLifetime)},
 			),
 		)).
 		Delete(&Token{})

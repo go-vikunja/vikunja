@@ -630,6 +630,7 @@ const taskMutating = computed(() => [
 const configStore = useConfigStore()
 const authStore = useAuthStore()
 const timeTrackingEnabled = computed(() => configStore.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING)
+	&& !authStore.isGuest
 	&& !authStore.isLinkShareAuth)
 const baseStore = useBaseStore()
 

@@ -26,7 +26,7 @@
 						v-bind="DRAG_OPTIONS"
 						:model-value="buckets"
 						group="buckets"
-						:disabled="!canWrite || newTaskInputFocused"
+						:disabled="!canEditBuckets || newTaskInputFocused"
 						tag="ul"
 						:item-key="({id}: BucketResponse) => `bucket${id}`"
 						:component-data="bucketDraggableComponentData"
@@ -55,7 +55,7 @@
 									</span>
 									<h2
 										class="title input"
-										:contenteditable="(bucketTitleEditable && canWrite && !collapsedBuckets[bucket.id]) ? true : undefined"
+										:contenteditable="(bucketTitleEditable && canEditBuckets && !collapsedBuckets[bucket.id]) ? true : undefined"
 										:spellcheck="false"
 										@keydown.enter.prevent.stop="!$event.isComposing && ($event.target as HTMLElement).blur()"
 										@keydown.esc.prevent.stop="!$event.isComposing && ($event.target as HTMLElement).blur()"
@@ -82,7 +82,7 @@
 										>{{ $t('project.kanban.bucketLimitReachedShort') }}</span>
 									</span>
 									<Dropdown
-										v-if="canWrite && !collapsedBuckets[bucket.id]"
+										v-if="canEditBuckets && !collapsedBuckets[bucket.id]"
 										class="is-right options"
 										trigger-icon="ellipsis-v"
 										:trigger-label="$t('project.kanban.bucketOptions')"
@@ -250,7 +250,7 @@
 					</BucketDraggable>
 
 					<div
-						v-if="canWrite && !initialLoading && buckets.length > 0"
+						v-if="canEditBuckets && !initialLoading && buckets.length > 0"
 						class="bucket new-bucket"
 					>
 						<input
@@ -464,6 +464,7 @@ const canWrite = computed(() =>
 	project.value.max_permission > Permissions.READ &&
 	props.view.bucket_configuration_mode === 'manual',
 )
+const canEditBuckets = computed(() => canWrite.value && !authStore.isGuest)
 const canCreateTasks = computed(() => canWrite.value && projectId.value > 0)
 
 const isTouchDevice = ref(false)

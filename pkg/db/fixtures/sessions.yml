@@ -236,3 +236,19 @@
   is_long_session: false
   last_active: 2099-01-01 00:00:00
   created: 2024-01-01 00:00:00
+- id: "test-session-26"
+  user_id: 26
+  token_hash: "d4a672e63cb54298214def100660d01aa773ddaffdb553f7aa9eaec6539e25d9"
+  device_info: "Test helper"
+  ip_address: "127.0.0.1"
+  is_long_session: false
+  last_active: 2099-01-01 00:00:00
+  created: 2024-01-01 00:00:00
+- id: "test-session-27"
+  user_id: 27
+  token_hash: "771eb64d78223548c7fa275db93a89f0189289e68569ef3b882a43080fdc35f9"
+  device_info: "Test helper"
+  ip_address: "127.0.0.1"
+  is_long_session: false
+  last_active: 2099-01-01 00:00:00
+  created: 2024-01-01 00:00:00

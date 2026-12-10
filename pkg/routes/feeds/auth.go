@@ -79,6 +79,9 @@ func AuthenticateFeedToken(s *xorm.Session, username, password string) (*user.Us
 		log.Warningf("Feed auth rejected for bot user %d", u.ID)
 		return nil, nil
 	}
+	if u.IsGuest {
+		return nil, nil
+	}
 
 	return u, nil
 }

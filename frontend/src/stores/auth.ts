@@ -10,6 +10,7 @@ import {
 	authLinkShare as authenticateLinkShare,
 	authLogout,
 	authConfirmEmail,
+	guestInvitesAccept,
 	tokenRenew,
 } from '@/client/generated'
 import {getBrowserLanguage, i18n, setLanguage, type SupportedLocale} from '@/i18n'
@@ -65,14 +66,16 @@ export type SessionClaims = {
 type JwtClaims = SessionClaims & {
 	username?: string,
 	is_admin?: boolean,
+	is_guest?: boolean,
 	sid?: string,
 }
 
 // is_admin is deliberately absent: it comes from GET /user, never from the unverified JWT.
-function userFromClaims({id, username}: JwtClaims): UserInfoBody {
+function userFromClaims({id, username, is_guest}: JwtClaims): UserInfoBody {
 	return {
 		id,
 		username,
+		is_guest,
 	}
 }
 
@@ -180,6 +183,8 @@ export const useAuthStore = defineStore('auth', () => {
 	const userDisplayName = computed(() => info.value ? getDisplayName(info.value) : undefined)
 	
 	const isLinkShareAuth = computed(() => session.value?.type === AUTH_TYPES.LINK_SHARE)
+
+	const isGuest = computed(() => info.value?.is_guest === true)
 
 	const identityKey = computed(() => `${session.value?.id ?? ''}:${session.value?.type ?? ''}`)
 
@@ -327,6 +332,20 @@ export const useAuthStore = defineStore('auth', () => {
 			}
 
 			throw e
+		} finally {
+			setIsLoading(false)
+		}
+	}
+
+	async function acceptGuestInvite(body: {token: string, name: string, password: string}) {
+		setIsLoading(true)
+		removeToken()
+		try {
+			const response = await guestInvitesAccept({body})
+			adoptSession(response.data.token, true)
+			await checkAuth()
+			// The account query may not have caught up yet; callers need default_project_id now.
+			return await refreshUserInfo()
 		} finally {
 			setIsLoading(false)
 		}
@@ -644,6 +663,7 @@ export const useAuthStore = defineStore('auth', () => {
 		authLinkShare,
 		userDisplayName,
 		isLinkShareAuth,
+		isGuest,
 		identityKey,
 
 		isLoading: readonly(isLoading),
@@ -659,6 +679,7 @@ export const useAuthStore = defineStore('auth', () => {
 		login,
 		register,
 		registerWithInvite,
+		acceptGuestInvite,
 		openIdAuth,
 		handleDesktopOAuthTokens,
 		linkShareAuth,

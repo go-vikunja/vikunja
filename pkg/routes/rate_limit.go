@@ -128,6 +128,11 @@ func unauthRateLimit() echo.MiddlewareFunc {
 	return perMinuteIPRateLimit("noauth", config.RateLimitNoAuthRoutesLimit.GetInt64())
 }
 
+// Always on, like the pre-auth limiters: the global limiter is off by default.
+func guestInviteRateLimit() echo.MiddlewareFunc {
+	return RateLimit(createRateLimiter("guestinvite", limiter.Rate{Period: time.Hour, Limit: 20}), "user")
+}
+
 // Renewal is routine traffic - sharing the credential-guessing floor let it starve /login.
 func tokenRefreshRateLimit() echo.MiddlewareFunc {
 	return perMinuteIPRateLimit("tokenrefresh", config.RateLimitTokenRefreshLimit.GetInt64())

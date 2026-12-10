@@ -1,0 +1,156 @@
+// Vikunja is a to-do list application to facilitate your life.
+// Copyright 2018-present Vikunja and contributors. All rights reserved.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package license
+
+import (
+	"testing"
+
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/user"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"xorm.io/builder"
+)
+
+func TestMaxGuestsJSON(t *testing.T) {
+	for raw, want := range map[string]*int64{
+		`{}`:                  nil,
+		`{"max_guests":null}`: nil,
+		`{"max_guests":0}`:    new(int64),
+	} {
+		resp, err := parseResponse(raw)
+		require.NoError(t, err, raw)
+		assert.Equal(t, want, resp.MaxGuests, raw)
+
+		// cached response round trip
+		again, err := serializeResponse(resp)
+		require.NoError(t, err)
+		resp, err = parseResponse(again)
+		require.NoError(t, err)
+		assert.Equal(t, want, resp.MaxGuests, raw)
+	}
+}
+
+func seedUsers(t *testing.T, users ...*user.User) {
+	t.Helper()
+	x, err := db.CreateTestEngine()
+	require.NoError(t, err)
+	require.NoError(t, x.Sync2(&user.User{}))
+	_, err = x.Where(builder.Gt{"id": 0}).Delete(&user.User{})
+	require.NoError(t, err)
+	_, err = x.Insert(users)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := x.Where(builder.Gt{"id": 0}).Delete(&user.User{})
+		require.NoError(t, err)
+	})
+}
+
+func seededUsers() []*user.User {
+	return []*user.User{
+		{Username: "regular", Status: user.StatusActive},
+		{Username: "regular-pending", Status: user.StatusEmailConfirmationRequired},
+		{Username: "guest", Status: user.StatusActive, IsGuest: true},
+		{Username: "guest-pending", Status: user.StatusEmailConfirmationRequired, IsGuest: true},
+		{Username: "guest-disabled", Status: user.StatusDisabled, IsGuest: true},
+	}
+}
+
+func TestGuestSlotAvailable(t *testing.T) {
+	seedUsers(t, seededUsers()...)
+	s := db.NewSession()
+	defer s.Close()
+
+	count, err := GuestCount(s)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), count)
+
+	tests := []struct {
+		name string
+		resp Response
+		want bool
+	}{
+		{
+			name: "unlimited",
+			resp: Response{
+				Valid:    true,
+				Features: []Feature{FeatureGuests},
+			},
+			want: true,
+		},
+		{
+			name: "cap leaves a slot",
+			resp: Response{
+				Valid:     true,
+				Features:  []Feature{FeatureGuests},
+				MaxGuests: new(int64(3)),
+			},
+			want: true,
+		},
+		{
+			name: "cap reached",
+			resp: Response{
+				Valid:     true,
+				Features:  []Feature{FeatureGuests},
+				MaxGuests: new(int64(2)),
+			},
+			want: false,
+		},
+		{
+			name: "feature missing",
+			resp: Response{
+				Valid:    true,
+				Features: []Feature{FeatureAdminPanel},
+			},
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(ResetForTests)
+			applyResponse(&tt.resp)
+			ok, err := GuestSlotAvailable(s)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, ok)
+		})
+	}
+}
+
+func TestUserCountsSeparateGuests(t *testing.T) {
+	seedUsers(t, seededUsers()...)
+
+	counts, err := getUserCounts()
+	require.NoError(t, err)
+	assert.Equal(t, UserCounts{
+		Active:                   1,
+		Disabled:                 1,
+		EmailConfirmationPending: 1,
+		Guests:                   2,
+	}, counts)
+}
+
+func TestMaxUsersReachedIgnoresGuests(t *testing.T) {
+	seedUsers(t, seededUsers()...)
+	t.Cleanup(ResetForTests)
+	applyResponse(&Response{Valid: true, MaxUsers: 1})
+	assert.True(t, MaxUsersReached())
+
+	applyResponse(&Response{Valid: true, MaxUsers: 2})
+	assert.False(t, MaxUsersReached())
+}
