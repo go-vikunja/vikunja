@@ -56,7 +56,7 @@ func getTestBoard(t *testing.T) ([]*trello.Board, time.Time) {
 					Cards: []*trello.Card{
 						{
 							Name: "Test Card 1",
-							Desc: "Card Description **bold**",
+							Desc: "Card Description **bold**\n\nSee https://example.org/docs",
 							Pos:  123,
 							Due:  &time1,
 							Labels: []*trello.Label{
@@ -332,7 +332,7 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 					{
 						Task: models.Task{
 							Title: "Test Card 1",
-							Description: "<p>Card Description <strong>bold</strong></p>\n" +
+							Description: "<p>Card Description <strong>bold</strong></p>\n<p>See <a href=\"https://example.org/docs\">https://example.org/docs</a></p>" +
 								"<p><a href=\"https://vikunja.io/?a=1&amp;b=&#34;x&#34;\">Website &lt;docs&gt; &amp; more</a></p>\n",
 							BucketID: 1,
 							DueDate:  time1,

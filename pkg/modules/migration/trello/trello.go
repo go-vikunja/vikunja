@@ -245,11 +245,6 @@ func fillCardData(client *trello.Client, board *trello.Board) (err error) {
 	return
 }
 
-func convertMarkdownToHTML(input string) (output string, err error) {
-	//#nosec - we are not responsible to escape this as we don't know the context where it is used
-	return richtext.CommonMarkToHTML([]byte(input))
-}
-
 // Converts all previously obtained data from trello into the vikunja format.
 // `trelloData` should contain all boards with their projects and cards respectively.
 func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Board, client *trello.Client, currentMember *trello.Member, spool *migration.SpooledFiles) (fullVikunjaHierachie []*models.ProjectWithTasksAndBuckets, err error) {
@@ -322,7 +317,7 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 					},
 				}
 
-				task.Description, err = convertMarkdownToHTML(card.Desc)
+				task.Description, err = richtext.MarkdownToHTML(card.Desc)
 				if err != nil {
 					return nil, err
 				}
@@ -452,7 +447,7 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 							comment.Comment = "*" + fullName + "*:\n\n" + comment.Comment
 						}
 
-						comment.Comment, err = convertMarkdownToHTML(comment.Comment)
+						comment.Comment, err = richtext.MarkdownToHTML(comment.Comment)
 						if err != nil {
 							return
 						}
