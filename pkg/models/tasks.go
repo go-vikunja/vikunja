@@ -372,7 +372,7 @@ func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string
 	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
 		identifier = match[1]
 		target.index = parseSearchNumber(match[2])
-		// A typed 2024-12 must stay a text search, so a numeric project only counts inside a url.
+		// A typed 2024-12 stays an identifier search; a numeric project id only counts inside a url.
 		if ref != nil && plainNumberSearchRegex.MatchString(identifier) {
 			target.projectID = parseSearchNumber(identifier)
 			identifier = ""
