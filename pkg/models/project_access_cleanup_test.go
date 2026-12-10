@@ -488,6 +488,19 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		f.assertWebhooksDisabledFor(t, f.member)
 	})
+	t.Run("team deletion by a doer who can write transfers kept webhooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		doer := &user.User{ID: 3, Username: "user3"}
+		_, err := f.s.Insert(&TeamMember{TeamID: team.ID, UserID: doer.ID, Admin: true})
+		require.NoError(t, err)
+		require.NoError(t, (&ProjectUser{ProjectID: f.parent.ID, Username: doer.Username, Permission: PermissionWrite}).Create(f.s, f.owner))
+		team.AccessLossCleanup = AccessLossCleanup{KeepWebhooks: true}
+
+		require.NoError(t, team.Delete(f.s, doer))
+		require.NoError(t, f.s.Commit())
+		f.assertWebhooksTransferredTo(t, doer)
+	})
 	t.Run("removing your own team from the project cannot keep your webhooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
@@ -729,6 +742,49 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		db.AssertExists(t, "webhooks", map[string]interface{}{"id": f.webhookC}, false)
 	})
+}
+
+func TestProjectMovePreservesPreviouslyInaccessibleData(t *testing.T) {
+	f := setupAccessLoss(t)
+	f.shareDirectly(t, PermissionWrite)
+	other, oldWebhook := f.otherUserWithWebhook(t)
+	oldShare := &LinkSharing{
+		Hash:       "previously-inaccessible",
+		ProjectID:  f.child.ID,
+		SharedByID: other.ID,
+		Permission: PermissionRead,
+	}
+	_, err := f.s.Insert(oldShare)
+	require.NoError(t, err)
+	require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{
+		KeepWebhooks:     true,
+		RevokeLinkShares: true,
+	}, false))
+	require.NoError(t, f.s.Commit())
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":            oldWebhook,
+		"created_by_id": other.ID,
+	}, false)
+	db.AssertExists(t, "link_shares", map[string]interface{}{
+		"id":           oldShare.ID,
+		"shared_by_id": other.ID,
+	}, false)
+	db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.shareC})
+}
+
+func TestProjectMoveDoesNotAskAboutPreviouslyInaccessibleData(t *testing.T) {
+	f := setupAccessLoss(t)
+	require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, true))
+	require.NoError(t, f.s.Commit())
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":            f.webhookC,
+		"created_by_id": f.member.ID,
+	}, false)
+	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
+	db.AssertExists(t, "projects", map[string]interface{}{
+		"id":                f.child.ID,
+		"parent_project_id": nil,
+	}, false)
 }
 
 func TestWebhookListener_DeliversTransferredWebhook(t *testing.T) {
