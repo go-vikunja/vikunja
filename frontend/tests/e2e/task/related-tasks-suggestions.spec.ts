@@ -146,6 +146,18 @@ test.describe('Related tasks search exact hits', () => {
 		await expect(results.filter({hasText: 'Same index as url id'})).toHaveCount(0)
 	})
 
+	test('Lists the task of a pasted task ref url', async ({authenticatedPage: page}) => {
+		const parent = await seedExactHitTasks()
+
+		await page.goto(`/tasks/${parent.id}`)
+		const input = await openRelatedTasksForm(page)
+		await input.pressSequentially(`${new URL(page.url()).origin}/tasks/PROJ-7`)
+
+		const results = relationTaskSearchResults(page)
+		await expect(results.first()).toContainText('Identifier target', {timeout: 10000})
+		await expect(results).toHaveCount(1, {timeout: 10000})
+	})
+
 	test('Lists index hits in other projects before title hits in the current project', async ({authenticatedPage: page}) => {
 		const parent = await seedExactHitTasks()
 
