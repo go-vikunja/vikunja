@@ -413,10 +413,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		want := listIDs(t, s, &TaskCollection{ProjectID: 1, ProjectViewID: 1, Filter: "done = false"}, "task")
 		require.Greater(t, len(want), 1)
 
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"title"},
+				Values: &Task{Title: "bulkupdated"},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "done = false", Search: "task"},
-			Fields:   []string{"title"},
-			Values:   &Task{Title: "bulkupdated"},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.NoError(t, err)
@@ -437,10 +439,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		defer s.Close()
 
 		all := listIDs(t, s, &TaskCollection{ProjectID: 1, ProjectViewID: 1}, "")
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"priority"},
+				Values: &Task{Priority: 4},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "done = true"},
-			Fields:   []string{"priority"},
-			Values:   &Task{Priority: 4},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.NoError(t, err)
@@ -463,10 +467,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		require.NotEmpty(t, want)
 		require.Less(t, len(want), len(all))
 
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"priority"},
+				Values: &Task{Priority: 4},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 161},
-			Fields:   []string{"priority"},
-			Values:   &Task{Priority: 4},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.NoError(t, err)
@@ -479,11 +485,13 @@ func TestBulkTask_Selector(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		bt := &BulkTask{
-			TaskIDs:  []int64{1},
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				TaskIDs: []int64{1},
+				Fields:  []string{"title"},
+				Values:  &Task{Title: "bulkupdated"},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1},
-			Fields:   []string{"title"},
-			Values:   &Task{Title: "bulkupdated"},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.ErrorIs(t, err, ErrBulkTaskSelectionConflict{})
@@ -499,10 +507,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"title"},
+				Values: &Task{Title: "bulkupdated"},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 1"},
-			Fields:   []string{"title"},
-			Values:   &Task{Title: "bulkupdated"},
 		}
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())
@@ -515,10 +525,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"title"},
+				Values: &Task{Title: "bulkupdated"},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 99999"},
-			Fields:   []string{"title"},
-			Values:   &Task{Title: "bulkupdated"},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.ErrorIs(t, err, ErrBulkTasksNeedAtLeastOne{})
@@ -536,7 +548,7 @@ func TestBulkTask_Selector(t *testing.T) {
 				s := db.NewSession()
 				defer s.Close()
 
-				bt := &BulkTask{Selector: sel, Fields: []string{"title"}, Values: &Task{Title: "bulkupdated"}}
+				bt := &BulkTaskUpdate{BulkTask: BulkTask{Fields: []string{"title"}, Values: &Task{Title: "bulkupdated"}}, Selector: sel}
 				allowed, err := bt.CanUpdate(s, u)
 				require.Error(t, err)
 				assert.True(t, IsErrInvalidData(err), "got %v", err)
@@ -551,10 +563,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"title"},
+				Values: &Task{Title: "bulkupdated"},
+			},
 			Selector: &BulkTaskSelector{ProjectID: -2, ProjectViewID: 1},
-			Fields:   []string{"title"},
-			Values:   &Task{Title: "bulkupdated"},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.Error(t, err)
@@ -568,10 +582,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		defer s.Close()
 
 		// Project 2 is not shared with user 1.
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"title"},
+				Values: &Task{Title: "bulkupdated"},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 2, ProjectViewID: 5},
-			Fields:   []string{"title"},
-			Values:   &Task{Title: "bulkupdated"},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.Error(t, err)
@@ -586,10 +602,12 @@ func TestBulkTask_Selector(t *testing.T) {
 		defer s.Close()
 
 		// User 1 can read project 3 but not write it.
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"title"},
+				Values: &Task{Title: "bulkupdated"},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 3, ProjectViewID: 9},
-			Fields:   []string{"title"},
-			Values:   &Task{Title: "bulkupdated"},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.NoError(t, err)
@@ -604,20 +622,24 @@ func TestBulkTask_Selector(t *testing.T) {
 		defer s.Close()
 
 		// Project 3 is read-only for user 1, project 10 is writable.
-		denied := &BulkTask{
+		denied := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"project_id"},
+				Values: &Task{ProjectID: 3},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 1"},
-			Fields:   []string{"project_id"},
-			Values:   &Task{ProjectID: 3},
 		}
 		allowed, err := denied.CanUpdate(s, u)
 		require.NoError(t, err)
 		assert.False(t, allowed)
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 1}, false)
 
-		granted := &BulkTask{
+		granted := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"project_id"},
+				Values: &Task{ProjectID: 10},
+			},
 			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 1"},
-			Fields:   []string{"project_id"},
-			Values:   &Task{ProjectID: 10},
 		}
 		allowed, err = granted.CanUpdate(s, u)
 		require.NoError(t, err)

@@ -28,7 +28,10 @@ import (
 
 type BulkTaskUpdate struct {
 	BulkTask
+	Selector     *BulkTaskSelector     `json:"selector,omitempty" doc:"Selects the tasks to update by what a task list request for a project view would return, across all pages. Exactly one of task_ids and selector is required. The selection is whatever matches when the request runs, and the same write checks as for task_ids apply to it. Echoed back with the resolved task_ids."`
 	LabelChanges *BulkTaskLabelChanges `json:"label_changes,omitempty" doc:"Label IDs to add or remove on every selected task, alone or alongside fields. Other labels are preserved."`
+
+	selectionResolved bool
 }
 
 type BulkTaskLabelChanges struct {
@@ -37,6 +40,9 @@ type BulkTaskLabelChanges struct {
 }
 
 func (bt *BulkTaskUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
+	if err := bt.resolveSelection(s, a); err != nil {
+		return false, err
+	}
 	if bt.LabelChanges.empty() {
 		return bt.BulkTask.CanUpdate(s, a)
 	}
@@ -44,6 +50,9 @@ func (bt *BulkTaskUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (bt *BulkTaskUpdate) Update(s *xorm.Session, a web.Auth) error {
+	if err := bt.resolveSelection(s, a); err != nil {
+		return err
+	}
 	return bt.update(s, a, bt.LabelChanges)
 }
 
