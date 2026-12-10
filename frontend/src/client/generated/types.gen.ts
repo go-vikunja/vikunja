@@ -4221,6 +4221,10 @@ export type WebhookUpdate = {
      * Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user.
      */
     is_disabled?: boolean;
+    /**
+     * Ignored. The target URL cannot be changed.
+     */
+    target_url?: string;
     [key: string]: unknown;
 };
 
@@ -6093,6 +6097,14 @@ export type WebhookWritable = {
 
 export type WebhookUpdateWritable = {
     /**
+     * Ignored. The basic auth password cannot be changed.
+     */
+    basic_auth_password?: string;
+    /**
+     * Ignored. The basic auth user cannot be changed.
+     */
+    basic_auth_user?: string;
+    /**
      * The webhook events to subscribe to.
      */
     events?: Array<string> | null;
@@ -6100,6 +6112,14 @@ export type WebhookUpdateWritable = {
      * Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user.
      */
     is_disabled?: boolean;
+    /**
+     * Ignored. The secret cannot be changed.
+     */
+    secret?: string;
+    /**
+     * Ignored. The target URL cannot be changed.
+     */
+    target_url?: string;
     [key: string]: unknown;
 };
 

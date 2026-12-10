@@ -38,6 +38,11 @@ type webhookUpdate struct {
 	_          struct{} `json:"-" additionalProperties:"true"`
 	Events     []string `json:"events" valid:"required" doc:"The webhook events to subscribe to."`
 	IsDisabled *bool    `json:"is_disabled,omitempty" doc:"Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user."`
+	// Declared only so typed clients written against the full webhook keep compiling.
+	TargetURL         string `json:"target_url,omitempty" doc:"Ignored. The target URL cannot be changed."`
+	Secret            string `json:"secret,omitempty" writeOnly:"true" doc:"Ignored. The secret cannot be changed."`
+	BasicAuthUser     string `json:"basic_auth_user,omitempty" writeOnly:"true" doc:"Ignored. The basic auth user cannot be changed."`
+	BasicAuthPassword string `json:"basic_auth_password,omitempty" writeOnly:"true" doc:"Ignored. The basic auth password cannot be changed."`
 }
 
 // RegisterWebhookRoutes wires the nested project-webhook CRUD onto the Huma API.
