@@ -503,7 +503,7 @@ export type BulkTask = {
      */
     fields?: Array<string> | null;
     /**
-     * The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected.
+     * The ids of the tasks to update. Exactly one of task_ids and selector is required. The user needs write access to every project these tasks belong to, or the whole request is rejected.
      */
     task_ids?: Array<number> | null;
     /**
@@ -538,6 +538,37 @@ export type BulkTaskLabelChanges = {
     remove?: Array<number> | null;
 };
 
+export type BulkTaskSelector = {
+    /**
+     * The filter query to match tasks by, as for the task list, e.g. "done = false".
+     */
+    filter?: string;
+    /**
+     * If true, the selection also includes tasks whose filtered field is null.
+     */
+    filter_include_nulls?: boolean;
+    /**
+     * The time zone in which dates like "now" in the filter are resolved, e.g. Europe/Berlin.
+     */
+    filter_timezone?: string;
+    /**
+     * If true, also selects tasks from the descendant subprojects the user can access.
+     */
+    include_subprojects?: boolean;
+    /**
+     * The project to select tasks from. Needs read access. Saved filters are not accepted.
+     */
+    project_id: number;
+    /**
+     * The view of that project to select tasks from. Its own filter and search apply on top of the rest of the selector.
+     */
+    project_view_id: number;
+    /**
+     * A search term to match tasks by their title or description, as for the task list.
+     */
+    s?: string;
+};
+
 export type BulkTaskUpdate = {
     /**
      * A URL to the JSON Schema for this object.
@@ -552,7 +583,11 @@ export type BulkTaskUpdate = {
      */
     label_changes?: BulkTaskLabelChanges;
     /**
-     * The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected.
+     * Selects the tasks to update by what a task list request for a project view would return, across all pages. Exactly one of task_ids and selector is required. The selection is whatever matches when the request runs, and the same write checks as for task_ids apply to it. Echoed back with the resolved task_ids.
+     */
+    selector?: BulkTaskSelector;
+    /**
+     * The ids of the tasks to update. Exactly one of task_ids and selector is required. The user needs write access to every project these tasks belong to, or the whole request is rejected.
      */
     task_ids?: Array<number> | null;
     /**
@@ -4439,7 +4474,7 @@ export type BulkTaskWritable = {
      */
     fields?: Array<string> | null;
     /**
-     * The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected.
+     * The ids of the tasks to update. Exactly one of task_ids and selector is required. The user needs write access to every project these tasks belong to, or the whole request is rejected.
      */
     task_ids?: Array<number> | null;
     /**
@@ -4465,7 +4500,11 @@ export type BulkTaskUpdateWritable = {
      */
     label_changes?: BulkTaskLabelChanges;
     /**
-     * The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected.
+     * Selects the tasks to update by what a task list request for a project view would return, across all pages. Exactly one of task_ids and selector is required. The selection is whatever matches when the request runs, and the same write checks as for task_ids apply to it. Echoed back with the resolved task_ids.
+     */
+    selector?: BulkTaskSelector;
+    /**
+     * The ids of the tasks to update. Exactly one of task_ids and selector is required. The user needs write access to every project these tasks belong to, or the whole request is rejected.
      */
     task_ids?: Array<number> | null;
     /**
