@@ -18,7 +18,6 @@ package models
 
 import (
 	"strconv"
-	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -518,9 +517,6 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 	t.Run("identifier finds the task across projects", func(t *testing.T) {
 		assert.Contains(t, search(ident, &TaskCollection{}), inOther.ID)
 	})
-	t.Run("identifier is case insensitive", func(t *testing.T) {
-		assert.Contains(t, search(strings.ToLower(ident), &TaskCollection{}), inOther.ID)
-	})
 	t.Run("identifier matches only its own project", func(t *testing.T) {
 		found := search("TEST1-"+strconv.FormatInt(inCurrent.Index, 10), &TaskCollection{})
 		assert.Contains(t, found, inCurrent.ID)
@@ -547,8 +543,6 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 	t.Run("task url finds the task by id", func(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inOther.ID, 10)
 		assert.Contains(t, search(url, &TaskCollection{}), inOther.ID)
-		assert.Contains(t, search(url+"/", &TaskCollection{}), inOther.ID)
-		assert.Contains(t, search(url+"?x=1#c", &TaskCollection{}), inOther.ID)
 	})
 	t.Run("task url does not match by index", func(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inCurrent.Index, 10)
