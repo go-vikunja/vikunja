@@ -348,7 +348,6 @@ type taskSearchTarget struct {
 	projectID int64
 }
 
-// A plain number is both index and id; "#12" is only an index.
 func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string) {
 	ref := taskURLSearchRegex.FindStringSubmatch(s)
 	if ref != nil {
@@ -373,6 +372,7 @@ func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string
 	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
 		identifier = match[1]
 		target.index = parseSearchNumber(match[2])
+		// A typed 2024-12 must stay a text search, so a numeric project only counts inside a url.
 		if ref != nil && plainNumberSearchRegex.MatchString(identifier) {
 			target.projectID = parseSearchNumber(identifier)
 			identifier = ""
