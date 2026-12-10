@@ -48,6 +48,11 @@ it('keeps shortcode results usable while loading, then searches the current phra
 	await teeth!.trigger('click')
 	expect(picker.emitted('select')).toEqual([['🦷']])
 
+	await search.setValue('happy')
+	expect(picker.get('.emoji-button').text()).toBe('😀')
+	await search.setValue('travel')
+	expect(picker.findAll('.emoji-button').slice(0, 8).map(button => button.text())).toContain('🛫')
+
 	await search.setValue('zzzzqwerty')
 	expect(picker.findAll('.emoji-button')).toHaveLength(0)
 	await search.setValue('rocket')
@@ -69,4 +74,24 @@ it('falls back to literal search when the semantic index is unavailable', async 
 	expect(picker.get('.emoji-button').text()).toBe('🚀')
 	expect(loader).toHaveBeenCalledTimes(1)
 	picker.unmount()
+})
+
+it('keeps the focused reaction active when semantic results reorder the grid', async () => {
+	const {promise, resolve} = Promise.withResolvers<semanticSearch.EmojiSemanticSearch>()
+	vi.spyOn(semanticSearch, 'loadEmojiSemanticSearch').mockReturnValue(promise)
+	vi.stubGlobal('fetch', vi.fn(async () => new Response(catalog)))
+	const picker = mount(EmojiPicker, {attachTo: document.body, global: {plugins: [i18n], stubs: {XButton: true}}})
+	try {
+		await flushPromises()
+		await picker.get('input').setValue('happy')
+		const [first, second] = picker.findAll<HTMLButtonElement>('.emoji-button')
+		first.element.focus()
+		resolve(() => [second.text()])
+		await flushPromises()
+		expect(picker.get('.emoji-button').text()).toBe(second.text())
+		expect(document.activeElement).toBe(first.element)
+		expect(first.attributes('tabindex')).toBe('0')
+	} finally {
+		picker.unmount()
+	}
 })

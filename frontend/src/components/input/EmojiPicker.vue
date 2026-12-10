@@ -3,7 +3,7 @@ import {computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef, w
 import {useStorage} from '@vueuse/core'
 import {useI18n} from 'vue-i18n'
 import {
-	filterEmojis,
+	rankPickerEmojis,
 	loadEmojiCatalog,
 	loadEmojis,
 	type EmojiCatalogEntry,
@@ -124,9 +124,9 @@ watch(() => Boolean(searchQuery.value), async searching => {
 const catalogByEmoji = computed(() => new Map(catalog.value.map(entry => [entry.emoji, entry])))
 const visibleEmojis = computed(() => {
 	if (searchQuery.value) {
-		const literal = filterEmojis(searchIndex.value, searchQuery.value, Infinity).map(match => match.emoji)
 		const related = semanticSearch.value?.(searchQuery.value, catalogByEmoji.value) ?? []
-		return [...new Set([...literal, ...related])].flatMap(emoji => catalogByEmoji.value.get(emoji) ?? [])
+		return rankPickerEmojis(searchIndex.value, searchQuery.value, related)
+			.flatMap(emoji => catalogByEmoji.value.get(emoji) ?? [])
 	}
 	if (group.value === -1) {
 		return recent.value.flatMap(emoji => {
@@ -164,6 +164,15 @@ watch([searchQuery, group], () => {
 	if (results.value) results.value.scrollTop = 0
 })
 
+watch(semanticSearch, async () => {
+	const focused = document.activeElement
+	if (!(focused instanceof HTMLButtonElement) || !results.value?.contains(focused)) return
+	await nextTick()
+	const buttons = results.value?.querySelectorAll<HTMLButtonElement>('.emoji-button')
+	const index = Array.from(buttons ?? []).indexOf(focused)
+	if (index >= 0) await focusEmoji(index)
+})
+
 async function focusEmoji(index: number) {
 	activeIndex.value = Math.max(0, Math.min(index, visibleEmojis.value.length - 1))
 	await nextTick()
@@ -199,7 +208,7 @@ async function load() {
 		const [entries, emojiIndex] = await Promise.all([loadEmojiCatalog(), loadEmojis()])
 		// group 2 holds lone skin tone and hair components, not postable emoji
 		catalog.value = entries.filter(entry => entry.group !== 2)
-		searchIndex.value = emojiIndex
+		searchIndex.value = emojiIndex.filter(entry => catalogByEmoji.value.has(entry.emoji))
 	} catch {
 		failed.value = true
 	} finally {
