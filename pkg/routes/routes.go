@@ -471,6 +471,7 @@ func gateV2AdminRoutes() echo.MiddlewareFunc {
 func registerAPIRoutesV2(e *echo.Echo, a *echo.Group, noAuthRateLimit, refreshRateLimit echo.MiddlewareFunc) *mcpmodule.Module {
 	a.Use(rejectFormBodies())
 	a.Use(noStoreCacheControl())
+	a.Use(apiv2.PatchFormatQueryAsHeader())
 	a.Use(SetupTokenMiddleware())
 	a.Use(pathScoped(v2SessionRenewalPaths.has, refreshRateLimit))
 	a.Use(pathScoped(v2CredentialPaths.has, noAuthRateLimit))
