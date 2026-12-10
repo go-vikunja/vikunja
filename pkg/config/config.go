@@ -58,6 +58,7 @@ const (
 	ServiceMaxItemsPerPage                Key = `service.maxitemsperpage`
 	ServiceDemoMode                       Key = `service.demomode`
 	ServiceMotd                           Key = `service.motd`
+	ServiceAdditionalLinkProtocols        Key = `service.additionallinkprotocols`
 	ServiceEnableLinkSharing              Key = `service.enablelinksharing`
 	ServiceEnableRegistration             Key = `service.enableregistration`
 	ServiceEnableTaskAttachments          Key = `service.enabletaskattachments`
@@ -301,6 +302,25 @@ func (k Key) Get() interface{} {
 	return viper.Get(string(k))
 }
 
+// GetAdditionalLinkProtocols reads scheme names without converting non-string YAML values into names.
+func GetAdditionalLinkProtocols() []string {
+	protocols := []string{}
+	switch configured := ServiceAdditionalLinkProtocols.Get().(type) {
+	case string:
+		protocols = append(protocols, strings.Fields(configured)...)
+	case []string:
+		protocols = append(protocols, configured...)
+	case []any:
+		// Viper decodes YAML sequences as []any.
+		for _, value := range configured {
+			if protocol, ok := value.(string); ok {
+				protocols = append(protocols, protocol)
+			}
+		}
+	}
+	return protocols
+}
+
 var timezone *time.Location
 
 // GetTimeZone returns the time zone configured for vikunja
@@ -395,6 +415,7 @@ func initDefaultConfig() {
 	ServiceRootpath.setDefault(getRootpathLocation())
 	ServiceMaxItemsPerPage.setDefault(50)
 	ServiceMotd.setDefault("")
+	ServiceAdditionalLinkProtocols.setDefault([]string{})
 	ServiceEnableLinkSharing.setDefault(true)
 	ServiceEnableRegistration.setDefault(true)
 	ServiceEnableTaskAttachments.setDefault(true)
