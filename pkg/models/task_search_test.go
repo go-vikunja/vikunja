@@ -531,6 +531,10 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(other.ID, 10) + "-" + strconv.FormatInt(inOther.Index, 10)
 		assert.Contains(t, search(url, &TaskCollection{}), inOther.ID)
 	})
+	t.Run("task ref url to an inaccessible project finds nothing", func(t *testing.T) {
+		// Task 13 is index 1 in project 2, which is owned by user 3 and not shared with user 1.
+		assert.NotContains(t, search("https://app.vikunja.cloud/tasks/2-1", &TaskCollection{}), int64(13))
+	})
 	t.Run("task url does not match by index", func(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inCurrent.Index, 10)
 		assert.NotContains(t, search(url, &TaskCollection{}), inCurrent.ID)
