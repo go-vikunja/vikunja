@@ -276,3 +276,33 @@ describe('markdown link input rule', () => {
 		expect(editor.getHTML()).not.toContain('<a')
 	})
 })
+
+describe('bare web links in preview', () => {
+	it('displays links without adding them to the editor document', () => {
+		const source = [
+			'<p>Read https://example.org/docs.</p>',
+			'<p><a href="https://example.org/named">Named</a> <code>https://example.org/inline-code</code></p>',
+			'<pre><code>https://example.org/code-block</code></pre>',
+			'<p>ftp://example.org/file www.example.org user@example.org</p>',
+		].join('')
+		const {editor, holder} = createEditor('')
+		editor.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor, source)).run()
+		const stored = editor.getHTML()
+		const hrefs = () => [...holder.querySelectorAll('a')].map(link => link.getAttribute('href'))
+
+		editor.setEditable(false, false)
+		expect(hrefs()).toEqual(['https://example.org/docs', 'https://example.org/named'])
+		expect(holder.querySelector('p')?.innerHTML).toContain('</a>.')
+		expect(editor.getHTML()).toBe(stored)
+		expect(stored).toContain('<p>Read https://example.org/docs.</p>')
+
+		editor.setEditable(true, false)
+		expect(hrefs()).toEqual(['https://example.org/named'])
+		expect(editor.getHTML()).toBe(stored)
+
+		editor.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor, stored)).run()
+		editor.setEditable(false, false)
+		expect(hrefs()).toEqual(['https://example.org/docs', 'https://example.org/named'])
+		expect(editor.getHTML()).toBe(stored)
+	})
+})
