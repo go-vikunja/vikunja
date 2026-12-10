@@ -1753,6 +1753,12 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 			wantIdentifier: "my-proj",
 		},
 		{
+			name:           "typed number pair is an identifier",
+			search:         "2024-12",
+			want:           taskSearchTarget{index: 12},
+			wantIdentifier: "2024",
+		},
+		{
 			name:   "identifier in text",
 			search: "see PROJ-12",
 			want:   taskSearchTarget{},
@@ -1766,6 +1772,20 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 			name:   "task url with query",
 			search: "https://app.vikunja.cloud/tasks/12345?foo=1",
 			want:   taskSearchTarget{id: 12345},
+		},
+		{
+			name:           "task url with an identifier ref",
+			search:         "https://app.vikunja.cloud/tasks/my-proj-12",
+			want:           taskSearchTarget{index: 12},
+			wantIdentifier: "my-proj",
+		},
+		{
+			name:   "task url with a project id ref",
+			search: "https://app.vikunja.cloud/tasks/42-12",
+			want: taskSearchTarget{
+				index:     12,
+				projectID: 42,
+			},
 		},
 		{
 			name:   "tasks by route is no task url",

@@ -527,6 +527,9 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inOther.ID, 10)
 		assert.Contains(t, search(url, &TaskCollection{}), inOther.ID)
 	})
+	t.Run("task ref url finds the task", func(t *testing.T) {
+		assert.Contains(t, search("https://app.vikunja.cloud/tasks/"+ident, &TaskCollection{}), inOther.ID)
+	})
 	t.Run("task url does not match by index", func(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inCurrent.Index, 10)
 		assert.NotContains(t, search(url, &TaskCollection{}), inCurrent.ID)
