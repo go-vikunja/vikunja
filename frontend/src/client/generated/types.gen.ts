@@ -5127,6 +5127,10 @@ export type ProjectDuplicateWritable = {
 
 export type ProjectReadBodyWritable = {
     /**
+     * Only read when the update moves the project. If any user would lose access to a project holding webhooks or link shares they created, fail with 409 and code 3022 without changing anything. i18n_params carries the webhooks and link_shares counts.
+     */
+    ask_before_access_loss?: boolean;
+    /**
      * The description of the project.
      */
     description?: string;
@@ -5147,6 +5151,10 @@ export type ProjectReadBodyWritable = {
      */
     is_favorite?: boolean;
     /**
+     * Only read when the update moves the project. Keep the webhooks created by users who lose access. They transfer to you with the same destination if you can write to the project; otherwise they are disabled. By default they are deleted. Your own webhooks are deleted if you lose access.
+     */
+    keep_webhooks?: boolean;
+    /**
      * The id of the parent project, or 0 for a top-level project. Always present in responses. Omit it on a write to leave the parent unchanged; sending an explicit 0 detaches the project to the top level and requires admin permission.
      */
     parent_project_id?: number | null;
@@ -5154,6 +5162,10 @@ export type ProjectReadBodyWritable = {
      * The position of this project when listing all projects. See the tasks.position property for how positions work.
      */
     position?: number;
+    /**
+     * Only read when the update moves the project. Delete the link shares created by users who lose access. By default they keep working.
+     */
+    revoke_link_shares?: boolean;
     /**
      * The title of the project. You'll see this in the overview.
      */

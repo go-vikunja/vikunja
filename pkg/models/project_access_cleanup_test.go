@@ -23,6 +23,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -182,6 +183,24 @@ func (f *accessLossFixture) assertWebhooksDisabledFor(t *testing.T, creator *use
 			"is_disabled":   true,
 		}, false)
 	}
+}
+
+func (f *accessLossFixture) moveChildToTopLevel(t *testing.T, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
+	t.Helper()
+	return f.moveChildToTopLevelAs(t, f.owner, cleanup, askBeforeAccessLoss)
+}
+
+func (f *accessLossFixture) moveChildToTopLevelAs(t *testing.T, doer web.Auth, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
+	t.Helper()
+	detached := int64(0)
+	child := &Project{
+		ID:                  f.child.ID,
+		Title:               f.child.Title,
+		ParentProjectID:     &detached,
+		AccessLossCleanup:   cleanup,
+		AskBeforeAccessLoss: askBeforeAccessLoss,
+	}
+	return child.Update(f.s, doer)
 }
 
 func (f *accessLossFixture) assertWebhooksKept(t *testing.T) {
@@ -489,6 +508,249 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 	})
 }
 
+func TestProjectMoveAccessLossCleanup(t *testing.T) {
+	t.Run("cleans up the moved subtree", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, false))
+		require.NoError(t, f.s.Commit())
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhookC})
+		db.AssertMissing(t, "task_assignees", map[string]interface{}{
+			"task_id": f.task.ID,
+			"user_id": f.member.ID,
+		})
+		db.AssertMissing(t, "subscriptions", map[string]interface{}{
+			"entity_type": SubscriptionEntityTask,
+			"entity_id":   f.task.ID,
+			"user_id":     f.member.ID,
+		})
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{"id": f.webhookP}, false)
+		db.AssertExists(t, "subscriptions", map[string]interface{}{
+			"entity_type": SubscriptionEntityProject,
+			"entity_id":   f.parent.ID,
+			"user_id":     f.member.ID,
+		}, false)
+	})
+	t.Run("moving the project out of your inherited access cannot keep your webhooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionAdmin)
+		other, othersWebhook := f.otherUserWithWebhook(t)
+		pu := &ProjectUser{
+			ProjectID:  f.parent.ID,
+			Username:   other.Username,
+			Permission: PermissionWrite,
+		}
+		require.NoError(t, pu.Create(f.s, f.owner))
+
+		require.NoError(t, f.moveChildToTopLevelAs(t, f.member, AccessLossCleanup{KeepWebhooks: true}, false))
+		require.NoError(t, f.s.Commit())
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhookC})
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhookP,
+			"created_by_id": f.member.ID,
+		}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            othersWebhook,
+			"created_by_id": other.ID,
+			"is_disabled":   true,
+		}, false)
+	})
+	t.Run("a link share moving the project gets the default cleanup", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		adminShare := &LinkSharing{
+			Hash:        "access-loss-admin-share",
+			ProjectID:   f.child.ID,
+			Permission:  PermissionAdmin,
+			SharingType: SharingTypeWithoutPassword,
+			SharedByID:  f.owner.ID,
+		}
+		_, err := f.s.Insert(adminShare)
+		require.NoError(t, err)
+
+		require.NoError(t, f.moveChildToTopLevelAs(t, adminShare, AccessLossCleanup{
+			KeepWebhooks:     true,
+			RevokeLinkShares: true,
+		}, true))
+		require.NoError(t, f.s.Commit())
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhookC})
+	})
+	t.Run("covers grandchildren", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		childID := f.child.ID
+		grandchild := &Project{
+			Title:           "access loss grandchild",
+			ParentProjectID: &childID,
+		}
+		require.NoError(t, grandchild.Create(f.s, f.owner))
+		share := &LinkSharing{
+			Hash:        "access-loss-grandchild",
+			ProjectID:   grandchild.ID,
+			SharingType: SharingTypeWithoutPassword,
+			SharedByID:  f.member.ID,
+		}
+		_, err := f.s.Insert(share)
+		require.NoError(t, err)
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{RevokeLinkShares: true}, false))
+		require.NoError(t, f.s.Commit())
+		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": share.ID})
+	})
+	t.Run("covers trashed descendants", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		childID := f.child.ID
+		trashed := &Project{
+			Title:           "access loss trashed grandchild",
+			ParentProjectID: &childID,
+		}
+		require.NoError(t, trashed.Create(f.s, f.owner))
+		webhook := f.insertWebhook(t, trashed.ID, f.member.ID)
+		require.NoError(t, (&Project{ID: trashed.ID}).Delete(f.s, f.owner))
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, false))
+		require.NoError(t, f.s.Commit())
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": webhook})
+	})
+	t.Run("ask passes when everyone keeps access", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		pu := &ProjectUser{
+			ProjectID:  f.child.ID,
+			Username:   f.member.Username,
+			Permission: PermissionRead,
+		}
+		require.NoError(t, pu.Create(f.s, f.owner))
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, true))
+		require.NoError(t, f.s.Commit())
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhookC,
+			"created_by_id": f.member.ID,
+		}, false)
+		db.AssertExists(t, "link_shares", map[string]interface{}{
+			"id":           f.shareC,
+			"shared_by_id": f.member.ID,
+		}, false)
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":                f.child.ID,
+			"parent_project_id": nil,
+		}, false)
+	})
+	t.Run("ask counts only data in projects its creator loses", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		childID := f.child.ID
+		grandchild := &Project{
+			Title:           "access loss grandchild",
+			ParentProjectID: &childID,
+		}
+		require.NoError(t, grandchild.Create(f.s, f.owner))
+		other := &user.User{ID: 3, Username: "user3"}
+		for _, pu := range []*ProjectUser{
+			{ProjectID: f.parent.ID, Username: other.Username, Permission: PermissionWrite},
+			{ProjectID: grandchild.ID, Username: other.Username, Permission: PermissionRead},
+		} {
+			require.NoError(t, pu.Create(f.s, f.owner))
+		}
+		f.insertWebhook(t, grandchild.ID, other.ID)
+		_, err := f.s.Insert(&LinkSharing{
+			Hash:        "access-loss-kept-grandchild",
+			ProjectID:   grandchild.ID,
+			SharingType: SharingTypeWithoutPassword,
+			SharedByID:  other.ID,
+		})
+		require.NoError(t, err)
+
+		err = f.moveChildToTopLevel(t, AccessLossCleanup{}, true)
+		require.Equal(t, &ErrAccessLossNeedsConfirmation{Webhooks: 1, LinkShares: 1}, err)
+	})
+	t.Run("ask ignores link shares of deleted users", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		pu := &ProjectUser{
+			ProjectID:  f.child.ID,
+			Username:   f.member.Username,
+			Permission: PermissionRead,
+		}
+		require.NoError(t, pu.Create(f.s, f.owner))
+		share := &LinkSharing{
+			Hash:        "access-loss-deleted-sharer",
+			ProjectID:   f.child.ID,
+			SharingType: SharingTypeWithoutPassword,
+			SharedByID:  9999,
+		}
+		_, err := f.s.Insert(share)
+		require.NoError(t, err)
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, true))
+		require.NoError(t, f.s.Commit())
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": share.ID}, false)
+	})
+	t.Run("a plain edit does not clean up", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		_, err := f.s.Where("project_id = ? AND user_id = ?", f.parent.ID, f.member.ID).Delete(&ProjectUser{})
+		require.NoError(t, err)
+
+		child := &Project{
+			ID:                  f.child.ID,
+			Title:               "renamed",
+			AskBeforeAccessLoss: true,
+		}
+		require.NoError(t, child.Update(f.s, f.owner))
+		require.NoError(t, f.s.Commit())
+		db.AssertExists(t, "webhooks", map[string]interface{}{"id": f.webhookC}, false)
+	})
+}
+
+func TestProjectMovePreservesPreviouslyInaccessibleData(t *testing.T) {
+	f := setupAccessLoss(t)
+	f.shareDirectly(t, PermissionWrite)
+	other, oldWebhook := f.otherUserWithWebhook(t)
+	oldShare := &LinkSharing{
+		Hash:       "previously-inaccessible",
+		ProjectID:  f.child.ID,
+		SharedByID: other.ID,
+		Permission: PermissionRead,
+	}
+	_, err := f.s.Insert(oldShare)
+	require.NoError(t, err)
+	require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{
+		KeepWebhooks:     true,
+		RevokeLinkShares: true,
+	}, false))
+	require.NoError(t, f.s.Commit())
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":            oldWebhook,
+		"created_by_id": other.ID,
+	}, false)
+	db.AssertExists(t, "link_shares", map[string]interface{}{
+		"id":           oldShare.ID,
+		"shared_by_id": other.ID,
+	}, false)
+	db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.shareC})
+}
+
+func TestProjectMoveDoesNotAskAboutPreviouslyInaccessibleData(t *testing.T) {
+	f := setupAccessLoss(t)
+	require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, true))
+	require.NoError(t, f.s.Commit())
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":            f.webhookC,
+		"created_by_id": f.member.ID,
+	}, false)
+	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
+	db.AssertExists(t, "projects", map[string]interface{}{
+		"id":                f.child.ID,
+		"parent_project_id": nil,
+	}, false)
+}
+
 func TestWebhookListener_DeliversTransferredWebhook(t *testing.T) {
 	f := setupAccessLoss(t)
 	f.shareDirectly(t, PermissionWrite)
@@ -548,7 +810,6 @@ func TestWebhookListener_SkipsCreatorWithoutAccess(t *testing.T) {
 	f := setupAccessLoss(t)
 	f.shareDirectly(t, PermissionWrite)
 
-	// A move drops access without triggering the cleanup.
 	_, err := f.s.Insert(&Webhook{
 		TargetURL:   "https://example.com/owner",
 		Events:      []string{"task.updated"},
@@ -556,9 +817,9 @@ func TestWebhookListener_SkipsCreatorWithoutAccess(t *testing.T) {
 		CreatedByID: f.owner.ID,
 	})
 	require.NoError(t, err)
-	detached := int64(0)
-	f.child.ParentProjectID = &detached
-	require.NoError(t, f.child.Update(f.s, f.owner))
+	// Drops access while skipping the cleanup.
+	_, err = f.s.Where("project_id = ? AND user_id = ?", f.parent.ID, f.member.ID).Delete(&ProjectUser{})
+	require.NoError(t, err)
 	require.NoError(t, f.s.Commit())
 
 	events.ClearDispatchedEvents()

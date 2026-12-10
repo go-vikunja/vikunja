@@ -17,12 +17,17 @@
 package webtests
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/user"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -192,5 +197,104 @@ func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
 		rec := apiTokenReq(e, http.MethodDelete, path, userJWT(t, 1), "")
 		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
+	})
+}
+
+func TestProjectMoveCleanupOptions(t *testing.T) {
+	setup := func(t *testing.T) (child *models.Project, f *accessLossV2Fixture) {
+		t.Helper()
+		s := db.NewSession()
+		defer s.Close()
+		owner := &user.User{ID: 6}
+		parent := &models.Project{Title: "move parent"}
+		require.NoError(t, parent.Create(s, owner))
+		parentID := parent.ID
+		child = &models.Project{
+			Title:           "move child",
+			ParentProjectID: &parentID,
+		}
+		require.NoError(t, child.Create(s, owner))
+		_, err := s.Insert(&models.ProjectUser{
+			ProjectID:  parent.ID,
+			UserID:     1,
+			Permission: models.PermissionWrite,
+		})
+		require.NoError(t, err)
+		f = &accessLossV2Fixture{
+			webhook: &models.Webhook{
+				TargetURL:   "https://example.com/move",
+				Events:      []string{"task.updated"},
+				ProjectID:   child.ID,
+				CreatedByID: 1,
+			},
+			linkShare: &models.LinkSharing{
+				Hash:        "access-loss-move",
+				ProjectID:   child.ID,
+				SharingType: models.SharingTypeWithoutPassword,
+				SharedByID:  1,
+			},
+		}
+		_, err = s.Insert(f.webhook)
+		require.NoError(t, err)
+		_, err = s.Insert(f.linkShare)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		return child, f
+	}
+	patch := func(t *testing.T, e *echo.Echo, child *models.Project, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		return humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/projects/%d", child.ID), body, humaTokenFor(t, &user.User{ID: 6}), "application/merge-patch+json")
+	}
+
+	t.Run("ask returns counts without changes then applies choices", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		child, f := setup(t)
+
+		rec := patch(t, e, child, `{"parent_project_id":0,"ask_before_access_loss":true}`)
+		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		var body struct {
+			Code       int               `json:"code"`
+			I18nParams map[string]string `json:"i18n_params"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		assert.Equal(t, models.ErrCodeAccessLossNeedsConfirmation, body.Code)
+		assert.Equal(t, map[string]string{
+			"webhooks":    "1",
+			"link_shares": "1",
+		}, body.I18nParams)
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":                child.ID,
+			"parent_project_id": *child.ParentProjectID,
+		}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhook.ID,
+			"created_by_id": 1,
+		}, false)
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
+
+		rec = patch(t, e, child, `{"parent_project_id":0,"keep_webhooks":true,"revoke_link_shares":true}`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "keep_webhooks")
+		assert.NotContains(t, rec.Body.String(), "ask_before_access_loss")
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":                child.ID,
+			"parent_project_id": nil,
+		}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhook.ID,
+			"created_by_id": 6,
+		}, false)
+		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID})
+	})
+	t.Run("without options a move keeps today's defaults", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		child, f := setup(t)
+
+		rec := patch(t, e, child, `{"parent_project_id":0}`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
 	})
 }
