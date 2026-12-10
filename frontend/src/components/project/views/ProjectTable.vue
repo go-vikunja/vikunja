@@ -390,6 +390,7 @@ import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {useTaskSelection} from '@/composables/useTaskSelection'
+import {useMatchingTasks} from '@/composables/useTasks'
 import {eventToShortcutString} from '@/helpers/shortcut'
 
 const props = defineProps<{
@@ -447,6 +448,7 @@ const taskList = useTaskList(
 const {
 	params,
 	totalPages,
+	selector,
 	currentPage,
 	sortByParam,
 } = taskList
@@ -470,7 +472,9 @@ function setActiveColumnsSortParam() {
 		}, {})
 }
 
-const selection = useTaskSelection(computed(() => canWrite.value ? tasks.value : []))
+// Another page can only exist when there is more than one.
+const matching = useMatchingTasks(selector, () => canWrite.value && totalPages.value > 1)
+const selection = useTaskSelection(computed(() => canWrite.value ? tasks.value : []), matching)
 
 function toggleFocusedRow(id: number, e: KeyboardEvent) {
 	if (e.target === e.currentTarget && ['KeyX', ' '].includes(eventToShortcutString(e))) {
