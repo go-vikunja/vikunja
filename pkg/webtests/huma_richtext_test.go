@@ -85,9 +85,7 @@ func TestHumaRichText_FormatDocumented(t *testing.T) {
 	assert.True(t, hasParam("/labels", "post", "format", "query"), "labels create must document ?format")
 	assert.True(t, hasParam("/tasks/{task}", "put", "format", "query"), "tasks update must document ?format")
 
-	// PATCH must NOT advertise ?format — AutoPatch strips the query at runtime, so
-	// it would be a trap (markdown stored as HTML). Stripped by stripPatchFormatQuery.
-	assert.False(t, hasParam("/labels/{id}", "patch", "format", "query"), "PATCH must not advertise ?format")
+	assert.True(t, hasParam("/labels/{id}", "patch", "format", "query"), "labels patch must document ?format")
 
 	// The X-Vikunja-Format header is documented centrally, not as a per-op param.
 	assert.False(t, hasParam("/labels/{id}", "get", "X-Vikunja-Format", "header"))
@@ -315,6 +313,24 @@ func TestHumaRichText_Write(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 		_, md2 := decodeLabel(t, rec.Body.Bytes())
 		assert.Equal(t, md1, md2, "markdown projection must be stable across a round trip")
+	})
+
+	t.Run("patch honours markdown via query", func(t *testing.T) {
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/1/tasks",
+			`{"title":"w6","description":"<p>old</p>"}`, token, "")
+		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
+		id, _ := decodeField(t, rec.Body.Bytes(), "title")
+
+		rec = humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d?format=markdown", id),
+			`{"description":"**bold** and <b>raw</b>"}`, token, "application/merge-patch+json")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		_, echoed := decodeField(t, rec.Body.Bytes(), "description")
+		assert.Equal(t, "**bold** and raw", echoed)
+
+		rec = humaRequest(t, e, http.MethodGet, fmt.Sprintf("/api/v2/tasks/%d", id), "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		_, desc := decodeField(t, rec.Body.Bytes(), "description")
+		assert.Equal(t, "<p><strong>bold</strong> and <!-- raw HTML omitted -->raw<!-- raw HTML omitted --></p>", desc)
 	})
 
 	t.Run("patch honours markdown via header", func(t *testing.T) {

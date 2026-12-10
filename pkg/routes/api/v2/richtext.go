@@ -20,13 +20,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/humabridge"
 	"code.vikunja.io/api/pkg/richtext"
 
-	"github.com/danielgtaylor/huma/v2"
+	"github.com/labstack/echo/v5"
 )
 
 const (
@@ -54,8 +55,8 @@ func requestWantsMarkdown(ctx context.Context) bool {
 const richTextFormatAPIDescription = "## Rich-text fields\n\n" +
 	"Descriptions (task, project, label, team, saved filter) and task comments are stored as HTML. " +
 	"Add `?format=markdown` to read and write them as GFM Markdown instead; on write it is converted " +
-	"to HTML and `@mentions` resolved to existing users. On `PATCH`, send the `X-Vikunja-Format: markdown` " +
-	"header instead (merge-patch drops query parameters). CalDAV always exchanges task descriptions as " +
+	"to HTML and `@mentions` resolved to existing users. The `X-Vikunja-Format: markdown` header works the " +
+	"same way. CalDAV always exchanges task descriptions as " +
 	"Markdown.\n\n" +
 	"Writing is lossy: Markdown can't express every HTML construct (e.g. underline), so a field you send " +
 	"as Markdown is stored as its converted HTML — formatting Markdown can't represent is dropped. Omit a " +
@@ -63,23 +64,19 @@ const richTextFormatAPIDescription = "## Rich-text fields\n\n" +
 	"whole resource, so send `format=html` unless you actually edited the rich-text fields). Unknown " +
 	"`@mentions` stay as plain text."
 
-// stripPatchFormatQuery removes the `format` query param AutoPatch copies onto
-// each synthesised PATCH. The query doesn't survive AutoPatch's re-dispatch, so
-// advertising it on PATCH would be a trap (markdown silently stored as HTML);
-// PATCH uses the X-Vikunja-Format header instead. Call after EnableAutoPatch.
-func stripPatchFormatQuery(api huma.API) {
-	for _, item := range api.OpenAPI().Paths {
-		if item == nil || item.Patch == nil {
-			continue
-		}
-		kept := item.Patch.Parameters[:0]
-		for _, p := range item.Patch.Parameters {
-			if p.Name == richTextFormatQuery && p.In == "query" {
-				continue
+// PatchFormatQueryAsHeader copies `?format` onto the X-Vikunja-Format header for
+// PATCH: AutoPatch drops the query on its internal GET/PUT but forwards headers.
+func PatchFormatQueryAsHeader() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			req := c.Request()
+			if req.Method == http.MethodPatch && req.Header.Get(RichTextFormatHeader) == "" {
+				if format := c.QueryParam(richTextFormatQuery); format != "" {
+					req.Header.Set(RichTextFormatHeader, format)
+				}
 			}
-			kept = append(kept, p)
+			return next(c)
 		}
-		item.Patch.Parameters = kept
 	}
 }
 
