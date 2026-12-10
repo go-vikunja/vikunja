@@ -158,7 +158,7 @@ test.describe('Related tasks search exact hits', () => {
 		await expect(results).toHaveCount(1, {timeout: 10000})
 	})
 
-	test('Lists index hits in other projects before title hits in the current project', async ({authenticatedPage: page}) => {
+	test('Lists index hits before title hits', async ({authenticatedPage: page}) => {
 		const parent = await seedExactHitTasks()
 
 		await page.goto(`/tasks/${parent.id}`)
