@@ -15,7 +15,7 @@ import {error} from '@/message'
 import {useAuthStore} from '@/stores/auth'
 import {useViewFiltersStore} from '@/stores/viewFilters'
 import {useIncludeSubprojects} from '@/composables/useIncludeSubprojects'
-import type {ProjectView} from '@/client/generated'
+import type {BulkTaskSelector, ProjectView} from '@/client/generated'
 import {INCLUDE_SUBPROJECTS_QUERY_PARAM} from '@/constants/projectView'
 
 export type Order = 'asc' | 'desc' | 'none'
@@ -222,6 +222,19 @@ export function useTaskList(
 			expand: expandGetter(),
 		},
 	}))
+	// Built from the same params as the list request, so it matches what the list shows.
+	const selector = computed<BulkTaskSelector>(() => {
+		const {filter, q, filter_include_nulls, include_subprojects, filter_timezone} = scope.value.params
+		return {
+			project_id: scope.value.project,
+			project_view_id: scope.value.view,
+			filter,
+			s: q,
+			filter_include_nulls,
+			include_subprojects,
+			filter_timezone,
+		}
+	})
 	const query = useTasks(scope, {
 		page,
 		// Scope updates before the restore decision is made; hold the fetch until then.
@@ -243,6 +256,7 @@ export function useTaskList(
 		tasks,
 		loading,
 		totalPages,
+		selector,
 		currentPage: page,
 		loadTasks,
 		params,

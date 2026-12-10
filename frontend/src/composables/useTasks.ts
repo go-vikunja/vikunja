@@ -1,6 +1,7 @@
 import {computed, toValue, type MaybeRefOrGetter} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
 import {tasksQuery, type TaskScope} from '@/client/queries/tasks'
+import type {BulkTaskSelector} from '@/client/generated'
 
 export type UseTasksOptions = {
 	enabled?: MaybeRefOrGetter<boolean>
@@ -19,4 +20,21 @@ export function useTasks(
 	const total = computed(() => query.data.value?.total ?? 0)
 	const totalPages = computed(() => query.data.value?.total_pages ?? 0)
 	return {...query, tasks, total, totalPages}
+}
+
+// Counts what a bulk selector resolves to. The list total is not that: with subtasks
+// expanded it counts only top-level tasks, and it only exists for the page asked for.
+export function useMatchingTaskTotal(
+	selector: MaybeRefOrGetter<BulkTaskSelector>,
+	enabled: MaybeRefOrGetter<boolean>,
+) {
+	const query = useTasks(() => {
+		const {project_id, project_view_id, s, ...params} = toValue(selector)
+		return {
+			project: project_id,
+			view: project_view_id,
+			params: {...params, q: s, per_page: 1},
+		}
+	}, {enabled})
+	return computed(() => query.isSuccess.value ? query.total.value : undefined)
 }
