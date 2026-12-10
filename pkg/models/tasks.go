@@ -350,13 +350,13 @@ type taskSearchTarget struct {
 
 // A plain number is both index and id; "#12" is only an index.
 func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string) {
-	url := taskURLSearchRegex.FindStringSubmatch(s)
-	if url != nil {
-		if plainNumberSearchRegex.MatchString(url[1]) {
-			target.id = parseSearchNumber(url[1])
+	ref := taskURLSearchRegex.FindStringSubmatch(s)
+	if ref != nil {
+		if plainNumberSearchRegex.MatchString(ref[1]) {
+			target.id = parseSearchNumber(ref[1])
 			return
 		}
-		s = url[1]
+		s = ref[1]
 	}
 
 	if match := taskIndexSearchRegex.FindStringSubmatch(s); match != nil {
@@ -373,7 +373,7 @@ func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string
 	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
 		identifier = match[1]
 		target.index = parseSearchNumber(match[2])
-		if url != nil && plainNumberSearchRegex.MatchString(identifier) {
+		if ref != nil && plainNumberSearchRegex.MatchString(identifier) {
 			target.projectID = parseSearchNumber(identifier)
 			identifier = ""
 		}
