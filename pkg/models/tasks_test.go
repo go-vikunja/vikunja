@@ -1760,11 +1760,6 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 			want:   taskSearchTarget{index: 3, identifier: "MY-PROJ"},
 		},
 		{
-			name:   "identifier longer than 10 runes",
-			search: "ABCDEFGHIJK-1",
-			want:   taskSearchTarget{},
-		},
-		{
 			name:   "identifier in text",
 			search: "see PROJ-12",
 			want:   taskSearchTarget{},

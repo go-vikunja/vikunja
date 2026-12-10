@@ -342,8 +342,6 @@ var (
 	taskIdentSearchRegex   = regexp.MustCompile(`^\s*(\S+)-([0-9]+)\s*$`)
 )
 
-const maxProjectIdentifierLength = 10
-
 // taskSearchTarget is the exact task a search string points at, on top of the text search.
 type taskSearchTarget struct {
 	index      int64
@@ -373,11 +371,8 @@ func parseTaskSearchTarget(s string) (target taskSearchTarget) {
 	}
 
 	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
-		identifier := strings.ToUpper(match[1])
-		if utf8.RuneCountInString(identifier) <= maxProjectIdentifierLength {
-			target.identifier = identifier
-			target.index = parseSearchNumber(match[2])
-		}
+		target.identifier = strings.ToUpper(match[1])
+		target.index = parseSearchNumber(match[2])
 	}
 	return
 }
