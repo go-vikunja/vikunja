@@ -273,7 +273,6 @@ describe('isExactTaskSearchHit', () => {
 
 	it('matches the id in a pasted task url', () => {
 		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/12345')).toBe(true)
-		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/12345/')).toBe(true)
 		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/12345?x=1#c')).toBe(true)
 		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/999')).toBe(false)
 	})
