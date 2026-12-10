@@ -262,6 +262,7 @@ describe('isExactTaskSearchHit', () => {
 	it('matches #N against the index only', () => {
 		expect(isExactTaskSearchHit(task, '#7')).toBe(true)
 		expect(isExactTaskSearchHit(task, '#8')).toBe(false)
+		expect(isExactTaskSearchHit(task, '#12345')).toBe(false)
 	})
 
 	it('matches the id in a pasted task url', () => {
