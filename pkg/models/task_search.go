@@ -152,6 +152,11 @@ func getOrderByDBStatement(opts *taskSearchOptions) (orderby string, err error) 
 			continue
 		}
 
+		if param.sortBy == taskPropertyPreferredProject {
+			parts = append(parts, "preferred_project_rank")
+			continue
+		}
+
 		var prefix string
 		switch param.sortBy {
 		case taskPropertyPosition:
@@ -774,6 +779,17 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 	if needsDistinct && strings.Contains(orderby, "task_positions.") {
 		// Postgres requires ORDER BY expressions to be in the DISTINCT select list.
 		selectCols += ", task_positions.position"
+	}
+
+	for _, param := range opts.sortby {
+		if param.sortBy == taskPropertyPreferredProject {
+			preferred, err := builder.ToBoundSQL(builder.Eq{"tasks.project_id": param.projectID})
+			if err != nil {
+				return nil, 0, err
+			}
+			selectCols += ", CASE WHEN " + preferred + " THEN 0 ELSE 1 END AS preferred_project_rank"
+			break
+		}
 	}
 
 	if exactRank != "" {
