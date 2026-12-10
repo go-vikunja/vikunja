@@ -388,7 +388,7 @@ func stripBucketIDFilters(filters []*taskFilter) []*taskFilter {
 // A correlated NOT EXISTS (rather than NOT over LEFT JOINs) keeps SQL three-valued
 // logic from dropping the child: a NULL predicate inside EXISTS yields no row, so
 // the whole thing collapses to a clean FALSE and the child stays a root.
-func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions) (builder.Cond, error) {
+func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions, target taskSearchTarget) (builder.Cond, error) {
 	// The base result set is (projectIDCond OR favoritesCond); mirror both so the
 	// parent is considered "in scope" exactly when it could appear as a result row.
 	scopes := make([]builder.Cond, 0, 2)
@@ -434,10 +434,6 @@ func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions) (bui
 		}
 	}
 
-	target, err := d.searchTarget(opts.search)
-	if err != nil {
-		return nil, err
-	}
 	if searchCond := buildParentSearchCondition(opts.search, target); searchCond != nil {
 		predicates = append(predicates, searchCond)
 	}
@@ -586,13 +582,17 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		}
 	}
 
+	target, err := d.searchTarget(opts.search)
+	if err != nil {
+		return nil, err
+	}
+
 	// The root condition asks whether a task's parent is part of this result set,
 	// which means re-building the filter against the parent_tasks alias. Compute it
 	// before convertFiltersToDBFilterCond mutates the shared filter field names.
 	var subtaskRootCond builder.Cond
 	if expandSubtasks {
-		var err error
-		subtaskRootCond, err = d.buildSubtaskRootCondition(opts)
+		subtaskRootCond, err = d.buildSubtaskRootCondition(opts, target)
 		if err != nil {
 			return nil, err
 		}
@@ -606,10 +606,6 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	// Then return all tasks for that projects
 	var where builder.Cond
 
-	target, err := d.searchTarget(opts.search)
-	if err != nil {
-		return nil, err
-	}
 	exactCond := target.cond("tasks")
 	if opts.search != "" {
 		// With the fuzzy cast the relevance score is a constant sum, not BM25: each
