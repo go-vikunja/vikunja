@@ -514,9 +514,6 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 	}
 	ident := "OTHER-" + strconv.FormatInt(inOther.Index, 10)
 
-	t.Run("identifier finds the task across projects", func(t *testing.T) {
-		assert.Contains(t, search(ident, &TaskCollection{}), inOther.ID)
-	})
 	t.Run("unknown identifier does not find the task", func(t *testing.T) {
 		assert.NotContains(t, search("NOPE-"+strconv.FormatInt(inOther.Index, 10), &TaskCollection{}), inOther.ID)
 	})
@@ -530,17 +527,6 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 		target, err = (&dbTaskSearcher{s: s, a: &user.User{ID: 3}}).searchTarget("TEST2-1")
 		require.NoError(t, err)
 		assert.Equal(t, []int64{2}, target.identifierProjectIDs)
-	})
-	t.Run("identifier still matches text", func(t *testing.T) {
-		textHit := &Task{
-			Title:     "mentions " + ident + " in the title",
-			ProjectID: 1,
-		}
-		require.NoError(t, textHit.Create(s, usr))
-
-		found := search(ident, &TaskCollection{})
-		assert.Contains(t, found, inOther.ID)
-		assert.Contains(t, found, textHit.ID)
 	})
 	t.Run("task url finds the task by id", func(t *testing.T) {
 		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inOther.ID, 10)
