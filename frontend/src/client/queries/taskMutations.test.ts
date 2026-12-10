@@ -23,6 +23,7 @@ import {
 import {trashKeys} from './trash'
 import {timeEntryKeys} from './timeEntries'
 import type {Task, PaginatedTask} from '@/client/generated'
+import {success} from '@/message'
 
 const sdk = vi.hoisted(() => ({
 	bucketsList: vi.fn(),
@@ -216,7 +217,7 @@ describe('task mutations', () => {
 		const labelChanges = {add: [2, 3], remove: [1]}
 		await client.getMutationCache()
 			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({taskIds: [1, 2], values: {priority: 3}, labelChanges})
+			.execute({target: {kind: 'ids', taskIds: [1, 2]}, values: {priority: 3}, labelChanges})
 		expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
 			task_ids: [1, 2], fields: ['priority'], values: {priority: 3}, label_changes: labelChanges,
 		}})
@@ -234,11 +235,49 @@ describe('task mutations', () => {
 		]}})
 		await client.getMutationCache()
 			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({taskIds: [1, 2], values: {priority: 3}})
+			.execute({target: {kind: 'ids', taskIds: [1, 2]}, values: {priority: 3}})
 		expect(client.getQueryData<Task>(taskKeys.detail(1))?.priority).toBe(3)
 		expect(client.getQueryData<Task>(taskKeys.detail(2))?.priority).toBe(3)
 		expect(client.getQueryData<PaginatedTask>(key)?.items).toMatchObject([{priority: 3}, {priority: 3}])
 		expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
+	})
+
+	it('sends the selector and no task_ids for a query target', async () => {
+		const client = new QueryClient()
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
+		const selector = {project_id: 1, project_view_id: 2, filter: 'done = false', s: 'invoice'}
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({target: {kind: 'query', selector, total: 412}, values: {priority: 3}})
+		const {body} = sdk.tasksBulkUpdate.mock.calls[0][0]
+		expect(body).toEqual({selector, fields: ['priority'], values: {priority: 3}})
+		expect(body).not.toHaveProperty('task_ids')
+	})
+
+	it('reports and caches what the server updated for a query target, not the total', async () => {
+		const client = new QueryClient()
+		const key = taskKeys.list({project: 1})
+		for (const id of [1, 2, 3, 4]) {
+			client.setQueryData(taskKeys.detail(id), {id, project_id: 1, title: `t${id}`})
+		}
+		client.setQueryData(key, {
+			items: [1, 2, 3, 4].map(id => ({id, project_id: 1, title: `t${id}`})),
+			total: 4,
+		})
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [1, 2, 3].map(id => ({id, project_id: 9, title: `t${id}`}))}})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({
+				target: {kind: 'query', selector: {project_id: 1, project_view_id: 2}, total: 412},
+				values: {project_id: 9},
+			})
+		expect(success).toHaveBeenCalledWith({message: '3 tasks updated.'})
+		expect(client.getQueryData<PaginatedTask>(key)?.items?.map(task => task.id)).toEqual([4])
+		expect(client.getQueryData<Task>(taskKeys.detail(2))?.project_id).toBe(9)
+		expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+		// Not in the response, so only the blanket detail invalidation can mark it.
+		expect(client.getQueryState(taskKeys.detail(4))?.isInvalidated).toBe(true)
 		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
 	})
 

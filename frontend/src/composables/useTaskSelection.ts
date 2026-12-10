@@ -7,6 +7,9 @@ import {
 } from 'vue'
 
 import type {TaskResponse} from '@/client/queries/tasks'
+import type {TaskSelectionTarget} from '@/client/queries/taskMutations'
+
+export type {TaskSelectionTarget}
 
 export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
 	const selection = shallowRef(new Set<number>())
@@ -18,6 +21,11 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
 	const count = computed(() => selectedTasks.value.length)
 	const hasSelection = computed(() => count.value > 0)
 	const allSelected = computed(() => count.value === orderedIds.value.length)
+
+	const target = computed<TaskSelectionTarget>(() => ({
+		kind: 'ids',
+		taskIds: selectedTasks.value.map(({id}) => id),
+	}))
 
 	function isSelected(id: number) {
 		return selection.value.has(id)
@@ -111,6 +119,7 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
 	}, {flush: 'sync'})
 
 	return {
+		target,
 		selectedTasks,
 		hasSelection,
 		allSelected,

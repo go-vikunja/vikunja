@@ -82,6 +82,13 @@ describe('useTaskSelection', () => {
 		expect(s.isSelected(3)).toBe(false)
 	})
 
+	it('exposes the selected rows as an ids target', () => {
+		const s = setup([1, 2, 3])
+		s.toggle(3)
+		s.toggle(1)
+		expect(s.target.value).toEqual({kind: 'ids', taskIds: [1, 3]})
+	})
+
 	describe('rowListeners', () => {
 		it('toggles on ctrl and meta', () => {
 			const s = setup([1, 2])

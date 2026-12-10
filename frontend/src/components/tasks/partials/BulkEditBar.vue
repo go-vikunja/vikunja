@@ -284,7 +284,7 @@ import {useIsMobile} from '@/composables/useIsMobile'
 import {captureFocus} from '@/composables/useFocusAfterRemoval'
 
 const props = defineProps<{
-	selection: Pick<TaskSelection, 'selectedTasks' | 'allSelected' | 'selectAll' | 'clear'>,
+	selection: Pick<TaskSelection, 'target' | 'selectedTasks' | 'allSelected' | 'selectAll' | 'clear'>,
 	projectId: number,
 }>()
 
@@ -319,7 +319,7 @@ async function apply(values: BulkUpdateTasksInput['values'], labelChanges?: Bulk
 		return false
 	}
 	try {
-		await mutateAsync({taskIds: props.selection.selectedTasks.value.map(({id}) => id), values, labelChanges})
+		await mutateAsync({target: props.selection.target.value, values, labelChanges})
 	} catch {
 		// The mutation shows the error.
 		return false

@@ -18,6 +18,7 @@ import {
 	type Task,
 	type TaskWritable,
 	type BulkTaskLabelChanges,
+	type BulkTaskSelector,
 	type User,
 	type Label,
 	type TaskRelationWritable,
@@ -227,18 +228,22 @@ export function bulkCreateTasksMutationOptions() {
 	})
 }
 
+export type TaskSelectionTarget =
+	| {kind: 'ids', taskIds: number[]}
+	| {kind: 'query', selector: BulkTaskSelector, total: number}
+
 export type BulkUpdateTasksInput = {
-	taskIds: number[]
+	target: TaskSelectionTarget
 	values: TaskWritable & {assignees?: User[]}
 	labelChanges?: BulkTaskLabelChanges
 }
 
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({taskIds, values, labelChanges}: BulkUpdateTasksInput): Promise<Task[]> => {
+		mutationFn: async ({target, values, labelChanges}: BulkUpdateTasksInput): Promise<Task[]> => {
 			const {assignees} = values
 			const body = {
-				task_ids: taskIds,
+				...(target.kind === 'ids' ? {task_ids: target.taskIds} : {selector: target.selector}),
 				fields: Object.keys(values),
 				label_changes: labelChanges,
 				values: {...taskWriteBody(values), ...(assignees && {assignees})},
@@ -249,17 +254,21 @@ export function bulkUpdateTasksMutationOptions() {
 			replaceTaskEverywhere(client, task)
 			reconcileDoneBuckets(client, normalizeTask(task))
 		}),
-		onSettled: async ({taskIds, values, labelChanges}, client) => {
+		onSettled: async ({target, values, labelChanges}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
-			await Promise.all(taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})))
+			// A selector does not name the tasks it touched, so any cached detail may be stale.
+			const detailKeys = target.kind === 'ids'
+				? target.taskIds.map(id => [...taskKeys.details, id])
+				: [taskKeys.details]
+			await Promise.all(detailKeys.map(queryKey => client.invalidateQueries({queryKey})))
 			if (labelChanges?.remove?.length) await client.invalidateQueries({queryKey: labelKeys.all})
 			if ('is_favorite' in values) await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
-		successMessage: (_tasks, {taskIds}) => i18n.global.t(
-			'task.bulkEdit.success',
-			{count: taskIds.length},
-			taskIds.length,
-		),
+		successMessage: (tasks, {target}) => {
+			// A selector matches what exists when the request runs, which can differ from the count shown.
+			const count = target.kind === 'ids' ? target.taskIds.length : tasks.length
+			return i18n.global.t('task.bulkEdit.success', {count}, count)
+		},
 	})
 }
 
