@@ -588,3 +588,60 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 		assert.Less(t, found[inOther.ID], found[textHit.ID])
 	})
 }
+
+func TestTaskSearchPreferProject(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	usr := &user.User{ID: 1}
+
+	other := &Project{
+		Title: "other project",
+	}
+	require.NoError(t, other.Create(s, usr))
+
+	// The other project's tasks get the lower ids, so the default id sort lists them first.
+	inOther := &Task{
+		Title:     "preferable elsewhere",
+		ProjectID: other.ID,
+	}
+	require.NoError(t, inOther.Create(s, usr))
+	doneInPreferred := &Task{
+		Title:     "preferable finished",
+		ProjectID: 1,
+		Done:      true,
+	}
+	require.NoError(t, doneInPreferred.Create(s, usr))
+	inPreferred := &Task{
+		Title:     "preferable here",
+		ProjectID: 1,
+	}
+	require.NoError(t, inPreferred.Create(s, usr))
+
+	t.Run("without a preferred project the id decides", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{}, "preferable")
+		assert.Less(t, found[inOther.ID], found[inPreferred.ID])
+	})
+	t.Run("the preferred project comes first", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{PreferProjectID: 1}, "preferable")
+		assert.Less(t, found[inPreferred.ID], found[inOther.ID])
+	})
+	t.Run("an explicit sort wins over the preferred project", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{
+			PreferProjectID: 1,
+			SortBy:          []string{"done"},
+		}, "preferable")
+		assert.Less(t, found[inPreferred.ID], found[inOther.ID])
+		assert.Less(t, found[inOther.ID], found[doneInPreferred.ID])
+	})
+	t.Run("the preferred project comes first with a bucket filter", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{
+			PreferProjectID: 1,
+			Filter:          "bucket_id != 0",
+		}, "preferable")
+		require.Contains(t, found, inPreferred.ID)
+		require.Contains(t, found, inOther.ID)
+		assert.Less(t, found[inPreferred.ID], found[inOther.ID])
+	})
+}
