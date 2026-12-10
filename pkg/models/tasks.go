@@ -1476,7 +1476,7 @@ func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) er
 
 // landing is the validated bucket a task changing project lands in; nil means the default/done rule in every view.
 //
-//nolint:gocyclo // over the gocyclo threshold; not split yet
+//nolint:gocyclo,gocognit,funlen // over the thresholds; not split yet
 func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView, landing *Bucket) (err error) {
 
 	if t.ProjectID == 0 {
@@ -1646,50 +1646,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 			return err
 		}
 
-		for _, view := range views {
-			bucketID, err := movedTaskBucketID(s, view, t, landing)
-			if err != nil {
-				return err
-			}
-			chosen := landing != nil && landing.ProjectViewID == view.ID
-
-			tb := &TaskBucket{
-				BucketID:      bucketID,
-				TaskID:        t.ID,
-				ProjectViewID: view.ID,
-				ProjectID:     t.ProjectID,
-			}
-			err = updateTaskBucket(s, a, tb)
-			if err != nil {
-				return err
-			}
-
-			var tp *TaskPosition
-			if chosen {
-				// updateTaskBucket may have re-routed the task, e.g. a repeating task off the done bucket.
-				tp, err = positionAtEndOfBucket(s, t, view, tb.BucketID)
-				t.BucketID = tb.BucketID
-			} else {
-				tp, err = calculateNewPositionForTask(s, a, t, view)
-			}
-			if err != nil {
-				return err
-			}
-
-			err = updateTaskPosition(s, a, tp)
-			if err != nil {
-				return err
-			}
-
-			// Landing in the done bucket marks the task done (or reschedules a repeating one) in the stored row; the final write must not undo that.
-			if chosen && !ot.Done && tb.Task != nil && landing.ID == view.DoneBucketID {
-				t.Done = tb.Task.Done
-				t.DoneAt = tb.Task.DoneAt
-				t.DueDate = tb.Task.DueDate
-				t.StartDate = tb.Task.StartDate
-				t.EndDate = tb.Task.EndDate
-				t.Description = tb.Task.Description
-			}
+		err = t.placeMovedTaskInViews(s, a, ot.Done, views, landing)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -1881,6 +1840,56 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	})
 
 	return updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
+}
+
+// placeMovedTaskInViews puts a task which changed project into a bucket of each kanban view of its new project.
+func (t *Task) placeMovedTaskInViews(s *xorm.Session, a web.Auth, wasDone bool, views []*ProjectView, landing *Bucket) error {
+	for _, view := range views {
+		bucketID, err := movedTaskBucketID(s, view, t, landing)
+		if err != nil {
+			return err
+		}
+		chosen := landing != nil && landing.ProjectViewID == view.ID
+
+		tb := &TaskBucket{
+			BucketID:      bucketID,
+			TaskID:        t.ID,
+			ProjectViewID: view.ID,
+			ProjectID:     t.ProjectID,
+		}
+		err = updateTaskBucket(s, a, tb)
+		if err != nil {
+			return err
+		}
+
+		var tp *TaskPosition
+		if chosen {
+			// updateTaskBucket may have re-routed the task, e.g. a repeating task off the done bucket.
+			tp, err = positionAtEndOfBucket(s, t, view, tb.BucketID)
+			t.BucketID = tb.BucketID
+		} else {
+			tp, err = calculateNewPositionForTask(s, a, t, view)
+		}
+		if err != nil {
+			return err
+		}
+
+		err = updateTaskPosition(s, a, tp)
+		if err != nil {
+			return err
+		}
+
+		// Landing in the done bucket marks the task done (or reschedules a repeating one) in the stored row; the final write must not undo that.
+		if chosen && !wasDone && tb.Task != nil && landing.ID == view.DoneBucketID {
+			t.Done = tb.Task.Done
+			t.DoneAt = tb.Task.DoneAt
+			t.DueDate = tb.Task.DueDate
+			t.StartDate = tb.Task.StartDate
+			t.EndDate = tb.Task.EndDate
+			t.Description = tb.Task.Description
+		}
+	}
+	return nil
 }
 
 // movedTaskBucketID picks the bucket a task moved into a project gets in one of its kanban views.
