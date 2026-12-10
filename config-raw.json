@@ -69,6 +69,11 @@
                     "comment": "Set the motd message, available from the /info endpoint"
                 },
                 {
+                    "key": "additionallinkprotocols",
+                    "default_value": [],
+                    "comment": "Additional URL scheme names for the editor in the web frontend served by this instance.\nUse a YAML list such as [codex, vscode], or set VIKUNJA_SERVICE_ADDITIONALLINKPROTOCOLS to a space-separated list such as 'codex vscode'.\nNames start with an ASCII letter and may contain ASCII letters, digits and single hyphens between letters or digits. Quote names that YAML would otherwise read as non-string values.\nThis setting extends the editor's URL security allowlist. Enable only trusted schemes and keep browser scripting and active-content schemes disabled."
+                },
+                {
                     "key": "enablelinksharing",
                     "default_value": "true",
                     "comment": "Enable sharing of project via a link"
