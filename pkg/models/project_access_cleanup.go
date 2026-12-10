@@ -91,16 +91,7 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 	if err != nil {
 		return err
 	}
-	lostByUser := make(map[int64][]int64, len(userIDs))
-	for _, userID := range userIDs {
-		for id := range existing {
-			_, canRead := access[userID][id]
-			_, couldRead := before[userID][id]
-			if !canRead && (before == nil || couldRead) {
-				lostByUser[userID] = append(lostByUser[userID], id)
-			}
-		}
-	}
+	lostByUser := lostProjectAccess(userIDs, existing, before, access)
 
 	if askBeforeAccessLoss {
 		if err := checkAccessLossNeedsConfirmation(s, lostByUser); err != nil {
@@ -109,64 +100,83 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 	}
 
 	for _, userID := range userIDs {
-		lost := lostByUser[userID]
 		userCleanup := cleanup
 		if userID == doerID {
 			userCleanup.KeepWebhooks = false
 		}
-		err := deleteUserDataInProjects(s, userID, slices.Concat(lost, deletedIDs))
-		if err != nil {
-			return err
-		}
-		// Nothing left to keep in deleted projects.
-		err = deleteUserWebhooksAndLinkShares(s, userID, deletedIDs, AccessLossCleanup{RevokeLinkShares: true})
-		if err != nil {
-			return err
-		}
-		err = deleteUserWebhooksAndLinkShares(s, userID, lost, userCleanup)
-		if err != nil {
+		if err := deleteLostUserData(s, userID, lostByUser[userID], deletedIDs, userCleanup); err != nil {
 			return err
 		}
 	}
 
-	if cleanup.KeepWebhooks {
-		for userID, lost := range lostByUser {
-			if userID == doerID || len(lost) == 0 {
-				continue
-			}
-			transferIDs := []int64{}
-			disableIDs := []int64{}
-			for _, projectID := range lost {
-				if access[doerID][projectID] >= PermissionWrite {
-					transferIDs = append(transferIDs, projectID)
-				} else {
-					disableIDs = append(disableIDs, projectID)
-				}
-			}
-			if len(transferIDs) > 0 {
-				_, err := s.In("project_id", transferIDs).
-					And("created_by_id = ?", userID).
-					Cols("created_by_id").
-					NoAutoTime().
-					Update(&Webhook{CreatedByID: doerID})
-				if err != nil {
-					return err
-				}
-			}
-			if len(disableIDs) > 0 {
-				_, err := s.In("project_id", disableIDs).
-					And("created_by_id = ?", userID).
-					Cols("is_disabled").
-					NoAutoTime().
-					Update(&Webhook{IsDisabled: true})
-				if err != nil {
-					return err
-				}
-			}
+	if !cleanup.KeepWebhooks {
+		return nil
+	}
+	for userID, lost := range lostByUser {
+		if userID == doerID {
+			continue
+		}
+		if err := retainLostUserWebhooks(s, userID, doerID, lost, access[doerID]); err != nil {
+			return err
 		}
 	}
-
 	return nil
+}
+
+func lostProjectAccess(userIDs []int64, existing map[int64]*Project, before, after projectPermissions) map[int64][]int64 {
+	lostByUser := make(map[int64][]int64, len(userIDs))
+	for _, userID := range userIDs {
+		for id := range existing {
+			_, canRead := after[userID][id]
+			_, couldRead := before[userID][id]
+			if !canRead && (before == nil || couldRead) {
+				lostByUser[userID] = append(lostByUser[userID], id)
+			}
+		}
+	}
+	return lostByUser
+}
+
+func deleteLostUserData(s *xorm.Session, userID int64, lost, deletedIDs []int64, cleanup AccessLossCleanup) error {
+	if err := deleteUserDataInProjects(s, userID, slices.Concat(lost, deletedIDs)); err != nil {
+		return err
+	}
+	// Nothing left to keep in deleted projects.
+	if err := deleteUserWebhooksAndLinkShares(s, userID, deletedIDs, AccessLossCleanup{RevokeLinkShares: true}); err != nil {
+		return err
+	}
+	return deleteUserWebhooksAndLinkShares(s, userID, lost, cleanup)
+}
+
+func retainLostUserWebhooks(s *xorm.Session, userID, doerID int64, lost []int64, doerAccess map[int64]Permission) error {
+	transferIDs := []int64{}
+	disableIDs := []int64{}
+	for _, projectID := range lost {
+		if doerAccess[projectID] >= PermissionWrite {
+			transferIDs = append(transferIDs, projectID)
+		} else {
+			disableIDs = append(disableIDs, projectID)
+		}
+	}
+	if len(transferIDs) > 0 {
+		_, err := s.In("project_id", transferIDs).
+			And("created_by_id = ?", userID).
+			Cols("created_by_id").
+			NoAutoTime().
+			Update(&Webhook{CreatedByID: doerID})
+		if err != nil {
+			return err
+		}
+	}
+	if len(disableIDs) == 0 {
+		return nil
+	}
+	_, err := s.In("project_id", disableIDs).
+		And("created_by_id = ?", userID).
+		Cols("is_disabled").
+		NoAutoTime().
+		Update(&Webhook{IsDisabled: true})
+	return err
 }
 
 // A user can read the projects present in their map.
