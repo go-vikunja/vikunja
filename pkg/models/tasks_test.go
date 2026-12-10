@@ -1728,7 +1728,10 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 		{
 			name:   "plain number is index and id",
 			search: "12",
-			want:   taskSearchTarget{index: 12, id: 12},
+			want: taskSearchTarget{
+				index: 12,
+				id:    12,
+			},
 		},
 		{
 			name:   "number in text",
