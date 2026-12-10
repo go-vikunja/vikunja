@@ -61,7 +61,6 @@ const TASK_URL_PATH = /\/tasks\/(\d+)(?:[/?#]|$)/
 // Must agree with parseTaskSearchTarget in pkg/models/tasks.go.
 export function isExactTaskSearchHit(task: Pick<Task, 'id' | 'index' | 'identifier'>, query: string): boolean {
 	const trimmed = query.trim()
-	if (trimmed === '') return false
 
 	const urlId = TASK_URL_PATH.exec(trimmed)?.[1]
 	if (urlId !== undefined) {

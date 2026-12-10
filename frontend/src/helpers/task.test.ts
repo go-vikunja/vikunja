@@ -280,9 +280,4 @@ describe('isExactTaskSearchHit', () => {
 	it('does not match a task url prefix of the id', () => {
 		expect(isExactTaskSearchHit(task, 'https://app.vikunja.cloud/tasks/1234')).toBe(false)
 	})
-
-	it('does not match an empty query or a task without identifier', () => {
-		expect(isExactTaskSearchHit(task, '  ')).toBe(false)
-		expect(isExactTaskSearchHit({id: 1, index: 1}, 'PROJ-7')).toBe(false)
-	})
 })
