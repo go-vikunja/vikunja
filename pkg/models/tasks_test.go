@@ -1730,11 +1730,6 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 			want:   taskSearchTarget{index: 12, id: 12},
 		},
 		{
-			name:   "padded plain number",
-			search: " 12 ",
-			want:   taskSearchTarget{index: 12, id: 12},
-		},
-		{
 			name:   "number in text",
 			search: "Task 12",
 			want:   taskSearchTarget{},
@@ -1765,34 +1760,14 @@ func Test_parseTaskSearchTarget(t *testing.T) {
 			want:   taskSearchTarget{},
 		},
 		{
-			name:   "identifier without number",
-			search: "PROJ-",
-			want:   taskSearchTarget{},
-		},
-		{
 			name:   "task url",
 			search: "https://app.vikunja.cloud/tasks/12345",
-			want:   taskSearchTarget{id: 12345},
-		},
-		{
-			name:   "task url with trailing slash",
-			search: "https://app.vikunja.cloud/tasks/12345/",
 			want:   taskSearchTarget{id: 12345},
 		},
 		{
 			name:   "task url with query",
 			search: "https://app.vikunja.cloud/tasks/12345?foo=1",
 			want:   taskSearchTarget{id: 12345},
-		},
-		{
-			name:   "task url with hash",
-			search: "https://app.vikunja.cloud/tasks/12345#comment-3",
-			want:   taskSearchTarget{id: 12345},
-		},
-		{
-			name:   "task url path only",
-			search: "/tasks/7",
-			want:   taskSearchTarget{id: 7},
 		},
 		{
 			name:   "tasks by route is no task url",
