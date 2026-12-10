@@ -210,6 +210,18 @@ describe('task mutations', () => {
 		expect(result.error).toBeInstanceOf(Error)
 	})
 
+	it('sends label edits and task fields in one bulk request', async () => {
+		const client = new QueryClient()
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
+		const labelChanges = {add: [2, 3], remove: [1]}
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({taskIds: [1, 2], values: {priority: 3}, labelChanges})
+		expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
+			task_ids: [1, 2], fields: ['priority'], values: {priority: 3}, label_changes: labelChanges,
+		}})
+	})
+
 	it('refreshes cached tasks and lists after a bulk update', async () => {
 		const client = new QueryClient()
 		const key = taskKeys.list({project: 1})

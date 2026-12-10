@@ -17,6 +17,7 @@ import {
 	taskBucketUpdate,
 	type Task,
 	type TaskWritable,
+	type BulkTaskLabelChanges,
 	type User,
 	type Label,
 	type TaskRelationWritable,
@@ -38,6 +39,7 @@ import {
 	taskQueryKeys,
 } from './taskCache'
 import {getCachedProject, projectKeys} from './projects'
+import {labelKeys} from './labels'
 import {invalidateAfterTrashChange} from './trash'
 import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
@@ -228,15 +230,17 @@ export function bulkCreateTasksMutationOptions() {
 export type BulkUpdateTasksInput = {
 	taskIds: number[]
 	values: TaskWritable & {assignees?: User[]}
+	labelChanges?: BulkTaskLabelChanges
 }
 
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({taskIds, values}: BulkUpdateTasksInput): Promise<Task[]> => {
+		mutationFn: async ({taskIds, values, labelChanges}: BulkUpdateTasksInput): Promise<Task[]> => {
 			const {assignees} = values
 			const body = {
 				task_ids: taskIds,
 				fields: Object.keys(values),
+				label_changes: labelChanges,
 				values: {...taskWriteBody(values), ...(assignees && {assignees})},
 			}
 			return (await tasksBulkUpdate({body})).data.tasks ?? []
@@ -245,9 +249,10 @@ export function bulkUpdateTasksMutationOptions() {
 			replaceTaskEverywhere(client, task)
 			reconcileDoneBuckets(client, normalizeTask(task))
 		}),
-		onSettled: async ({taskIds, values}, client) => {
+		onSettled: async ({taskIds, values, labelChanges}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
 			await Promise.all(taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})))
+			if (labelChanges?.remove?.length) await client.invalidateQueries({queryKey: labelKeys.all})
 			if ('is_favorite' in values) await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
 		successMessage: (_tasks, {taskIds}) => i18n.global.t(

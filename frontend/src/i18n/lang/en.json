@@ -1179,6 +1179,12 @@
       "markUndone": "Mark not done",
       "setPriority": "Set priority",
       "replaceAssignees": "Replace assignees",
+      "labelsTitle": "Labels for {count} task | Labels for {count} tasks",
+      "searchLabels": "Search labels",
+      "labelCount": "{count} of {total}",
+      "labelAll": "All {total}",
+      "labelNone": "None",
+      "apply": "Apply",
       "replaceAssigneesHint": "The selected tasks get exactly these assignees. Anyone currently assigned but not listed here is removed.",
       "success": "{count} task updated. | {count} tasks updated.",
       "rowSelected": "Selected"
