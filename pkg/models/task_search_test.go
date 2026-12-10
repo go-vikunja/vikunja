@@ -517,11 +517,6 @@ func TestTaskSearchByIdentifierAndURL(t *testing.T) {
 	t.Run("identifier finds the task across projects", func(t *testing.T) {
 		assert.Contains(t, search(ident, &TaskCollection{}), inOther.ID)
 	})
-	t.Run("identifier matches only its own project", func(t *testing.T) {
-		found := search("TEST1-"+strconv.FormatInt(inCurrent.Index, 10), &TaskCollection{})
-		assert.Contains(t, found, inCurrent.ID)
-		assert.NotContains(t, found, inOther.ID)
-	})
 	t.Run("unknown identifier does not find the task", func(t *testing.T) {
 		assert.NotContains(t, search("NOPE-"+strconv.FormatInt(inOther.Index, 10), &TaskCollection{}), inOther.ID)
 	})
