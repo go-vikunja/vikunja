@@ -2572,7 +2572,7 @@ export const tasksList = <ThrowOnError extends boolean = true>(options?: Options
 /**
  * Bulk update tasks
  *
- * Applies the fields named in `fields` from `values` to every task in `task_ids`. Send `label_changes` to add or remove labels with or without field edits. The user needs write access to every project the involved tasks belong to; if write is missing on even one, the whole request is rejected and nothing is changed. Returns the updated tasks.
+ * Applies the fields named in `fields` from `values` to many tasks, picked by either `task_ids` or `selector` (exactly one; both is rejected). Send `label_changes` to add or remove labels with or without field edits. A `selector` names a project and one of its views plus the same `filter`, `s`, `filter_include_nulls`, `include_subprojects` and `filter_timezone` the task list of that view takes, and selects every matching task across all pages, including subtasks, at the moment the request runs. The selector's project needs read access, and the view's own filter applies. A selection matching no task is rejected. The user needs write access to every project the selected tasks belong to and to the target project of a move; if write is missing on even one, the whole request is rejected and nothing is changed. Returns the updated tasks.
  */
 export const tasksBulkUpdate = <ThrowOnError extends boolean = true>(options: Options<TasksBulkUpdateData, ThrowOnError>): RequestResult<TasksBulkUpdateResponses, TasksBulkUpdateErrors, ThrowOnError> => (options.client ?? client).put<TasksBulkUpdateResponses, TasksBulkUpdateErrors, ThrowOnError>({
     security: [{
