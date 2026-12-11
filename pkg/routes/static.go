@@ -18,6 +18,7 @@ package routes
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -49,6 +50,7 @@ const (
 	window.SENTRY_DSN = '{{ .SENTRY_DSN }}'
 	window.CUSTOM_LOGO_URL = '{{ .CUSTOM_LOGO_URL }}'
 	window.CUSTOM_LOGO_URL_DARK = '{{ .CUSTOM_LOGO_URL_DARK }}'
+	window.ADDITIONAL_LINK_PROTOCOLS = {{ .ADDITIONAL_LINK_PROTOCOLS }}
 </script>`
 )
 
@@ -95,6 +97,12 @@ func serveIndexFile(c *echo.Context, assetFs http.FileSystem) (err error) {
 		data["SENTRY_DSN"] = config.SentryFrontendDsn.GetString()
 		data["CUSTOM_LOGO_URL"] = config.ServiceCustomLogoURL.GetString()
 		data["CUSTOM_LOGO_URL_DARK"] = config.ServiceCustomLogoURLDark.GetString()
+
+		protocols, err := json.Marshal(config.GetAdditionalLinkProtocols())
+		if err != nil {
+			return err
+		}
+		data["ADDITIONAL_LINK_PROTOCOLS"] = string(protocols)
 
 		err = tmpl.Execute(&tplOutput, data)
 		if err != nil {

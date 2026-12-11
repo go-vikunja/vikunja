@@ -42,6 +42,7 @@ import type {Task as ITask} from '@/client/generated'
 import type {TaskAttachment as IAttachment} from '@/client/generated'
 import {fetchAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
 import {getApiRootUrl} from '@/helpers/apiUrl'
+import {getConfiguredLinkProtocols} from '@/helpers/linkProtocols'
 
 const lowlight = createLowlight(common)
 
@@ -149,7 +150,7 @@ const NonInclusiveLink = Link.extend({
 	},
 })
 
-const additionalLinkProtocols = [
+const defaultAdditionalLinkProtocols = [
 	'ftp',
 	'git',
 	'obsidian',
@@ -157,7 +158,12 @@ const additionalLinkProtocols = [
 	'message',
 ]
 
+export function getAdditionalLinkProtocols(configured: unknown): string[] {
+	return [...new Set([...defaultAdditionalLinkProtocols, ...getConfiguredLinkProtocols(configured)])]
+}
+
 export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
+	const additionalLinkProtocols = getAdditionalLinkProtocols(window.ADDITIONAL_LINK_PROTOCOLS)
 	const {
 		t,
 		isEditing,
@@ -370,11 +376,20 @@ export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
 		NonInclusiveLink.configure({
 			openOnClick: false,
 			markdownLinks: true,
-			validate: (href) => (new RegExp(
-				`^(https?|${additionalLinkProtocols.join('|')}):\\/\\/`,
-				'i',
-			)).test(href),
 			protocols: additionalLinkProtocols,
+			isAllowedUri: (href, {defaultValidate}) => {
+				if (!defaultValidate(href)) {
+					return false
+				}
+				let protocol: string
+				try {
+					protocol = new URL(href).protocol.slice(0, -1)
+				} catch {
+					return true
+				}
+				// TipTap's relative URL fallback can match a digit inside an unknown scheme.
+				return !/[0-9]/.test(protocol) || additionalLinkProtocols.includes(protocol)
+			},
 			HTMLAttributes: LINK_HTML_ATTRIBUTES,
 		}),
 		TaskLink,

@@ -46,6 +46,27 @@ func initConfigFromYAML(t *testing.T, config string) {
 	InitConfig()
 }
 
+func TestAdditionalLinkProtocols(t *testing.T) {
+	const env = "VIKUNJA_SERVICE_ADDITIONALLINKPROTOCOLS"
+	const yaml = "service:\n  additionallinkprotocols: [Codex, true, 123, null, custom-app]\n"
+
+	t.Run("defaults to an empty list", func(t *testing.T) {
+		t.Setenv(env, "")
+		initConfigFromYAML(t, "")
+		assert.Equal(t, []string{}, GetAdditionalLinkProtocols())
+	})
+	t.Run("reads only string values from YAML", func(t *testing.T) {
+		t.Setenv(env, "")
+		initConfigFromYAML(t, yaml)
+		assert.Equal(t, []string{"Codex", "custom-app"}, GetAdditionalLinkProtocols())
+	})
+	t.Run("overrides YAML with space-separated environment values", func(t *testing.T) {
+		t.Setenv(env, "vscode custom-app")
+		initConfigFromYAML(t, yaml)
+		assert.Equal(t, []string{"vscode", "custom-app"}, GetAdditionalLinkProtocols())
+	})
+}
+
 func TestServiceSecret(t *testing.T) {
 	t.Run("service.jwtsecret is migrated to service.secret", func(t *testing.T) {
 		initConfigFromYAML(t, "service:\n  jwtsecret: legacy-secret\n")

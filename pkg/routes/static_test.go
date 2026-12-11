@@ -17,11 +17,15 @@
 package routes
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+	"testing/fstest"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/log"
 
 	"github.com/labstack/echo/v5"
@@ -87,6 +91,49 @@ func TestStaticDoesNotHandleAPIRoutes(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "pong", rec.Body.String())
+}
+
+func TestServeIndexAdditionalLinkProtocols(t *testing.T) {
+	previousConfig := config.ServiceAdditionalLinkProtocols.Get()
+	previousIndex := scriptConfigString
+	t.Cleanup(func() {
+		config.ServiceAdditionalLinkProtocols.Set(previousConfig)
+		scriptConfigString = previousIndex
+	})
+	assets := http.FS(fstest.MapFS{
+		"dist/index.html": &fstest.MapFile{Data: []byte(`<div id="app"></div>`)},
+	})
+	e := echo.New()
+	e.GET("/", func(c *echo.Context) error { return serveIndexFile(c, assets) })
+
+	tests := []struct {
+		name      string
+		protocols []string
+	}{
+		{name: "empty", protocols: []string{}},
+		{name: "configured", protocols: []string{"codex", "vscode"}},
+		{name: "escaped", protocols: []string{"codex", `</script><span data-test="protocol">`, "\u2028"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			scriptConfigString = ""
+			config.ServiceAdditionalLinkProtocols.Set(tt.protocols)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+			require.Equal(t, http.StatusOK, rec.Code)
+
+			body := rec.Body.String()
+			assert.Equal(t, 1, strings.Count(body, "</script>"))
+			assert.NotContains(t, body, "<span")
+			_, assignment, found := strings.Cut(body, "window.ADDITIONAL_LINK_PROTOCOLS = ")
+			require.True(t, found)
+			value, _, found := strings.Cut(assignment, "\n</script>")
+			require.True(t, found)
+			var protocols []string
+			require.NoError(t, json.Unmarshal([]byte(value), &protocols))
+			assert.Equal(t, tt.protocols, protocols)
+		})
+	}
 }
 
 func TestInjectAPIURL(t *testing.T) {
