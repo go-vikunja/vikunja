@@ -17,6 +17,9 @@
 package cron
 
 import (
+	"code.vikunja.io/api/pkg/log"
+
+	"github.com/getsentry/sentry-go"
 	"github.com/robfig/cron/v3"
 )
 
@@ -30,8 +33,21 @@ func Init() {
 
 // Schedule schedules a job as a cron job
 func Schedule(schedule string, f func()) (err error) {
-	_, err = c.AddFunc(schedule, f)
+	_, err = c.AddFunc(schedule, recovered(f))
 	return
+}
+
+// recovered keeps a panicking job from taking the whole process down with it.
+func recovered(f func()) func() {
+	return func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Errorf("[Cron] Job panicked: %v", r)
+				sentry.CurrentHub().Recover(r)
+			}
+		}()
+		f()
+	}
 }
 
 // Stop stops the cron scheduler
