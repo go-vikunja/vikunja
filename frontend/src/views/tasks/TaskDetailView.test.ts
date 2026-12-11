@@ -166,6 +166,9 @@ describe('TaskDetailView mark done and go back', () => {
 
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 		expect(sdk.patchTasksRead.mock.calls[0]![0].body).toContainEqual({op: 'add', path: '/done', value: true})
+		const paths = sdk.patchTasksRead.mock.calls[0]![0].body.map((op: {path: string}) => op.path)
+		expect(paths).not.toContain('/title')
+		expect(paths).not.toContain('/description')
 	})
 
 	it('falls back to the task project when opened directly', async () => {
