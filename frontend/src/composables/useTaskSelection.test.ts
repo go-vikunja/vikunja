@@ -2,15 +2,19 @@ import {effectScope, ref} from 'vue'
 import {describe, expect, it} from 'vitest'
 
 import type {TaskResponse} from '@/client/queries/tasks'
-import {useTaskSelection} from './useTaskSelection'
+import {useTaskSelection, type MatchingTasks} from './useTaskSelection'
+
+const SELECTOR = {project_id: 1, project_view_id: 2, filter: 'done = false'}
 
 const tasksWithIds = (ids: number[]) => ids.map(id => ({id}) as TaskResponse)
 
-function setup(initial: number[]) {
+function setup(initial: number[], initialMatching: MatchingTasks = {selector: SELECTOR, total: undefined}) {
 	const tasks = ref(tasksWithIds(initial))
-	const selection = effectScope().run(() => useTaskSelection(tasks))!
+	const matching = ref(initialMatching)
+	const selection = effectScope().run(() => useTaskSelection(tasks, matching))!
 	return {
 		tasks,
+		matching,
 		...selection,
 		selectedIds: () => selection.selectedTasks.value.map(({id}) => id),
 	}
@@ -80,6 +84,85 @@ describe('useTaskSelection', () => {
 		const s = setup([1, 2])
 		s.toggle(3)
 		expect(s.isSelected(3)).toBe(false)
+	})
+
+	it('exposes the selected rows as an ids target', () => {
+		const s = setup([1, 2, 3])
+		s.toggle(3)
+		s.toggle(1)
+		expect(s.target.value).toEqual({kind: 'ids', taskIds: [1, 3]})
+	})
+
+	describe('query mode', () => {
+		function selectedAllMatching(total = 412) {
+			const s = setup([1, 2, 3], {selector: SELECTOR, total})
+			s.selectAll()
+			s.selectAllMatching()
+			return s
+		}
+
+		it('offers the matching total only once the whole loaded page is selected and more match', () => {
+			const s = setup([1, 2, 3], {selector: SELECTOR, total: 412})
+			expect(s.matchingTotal.value).toBeUndefined()
+			s.toggle(1)
+			expect(s.matchingTotal.value).toBeUndefined()
+			s.selectAll()
+			expect(s.matchingTotal.value).toBe(412)
+			s.matching.value = {selector: SELECTOR, total: 3}
+			expect(s.matchingTotal.value).toBeUndefined()
+			s.matching.value = {selector: SELECTOR, total: undefined}
+			expect(s.matchingTotal.value).toBeUndefined()
+		})
+
+		it('targets the selector with the total and counts the total', () => {
+			const s = selectedAllMatching()
+			expect(s.target.value).toEqual({kind: 'query', selector: SELECTOR, total: 412})
+			expect(s.count.value).toBe(412)
+			expect(s.isSelected(2)).toBe(true)
+			expect(s.matchingTotal.value).toBeUndefined()
+			s.matching.value = {selector: SELECTOR, total: 410}
+			expect(s.target.value).toMatchObject({kind: 'query', total: 410})
+		})
+
+		it('ignores selecting all matching without an offer', () => {
+			const s = setup([1, 2, 3], {selector: SELECTOR, total: 412})
+			s.toggle(1)
+			s.selectAllMatching()
+			expect(s.target.value).toEqual({kind: 'ids', taskIds: [1]})
+		})
+
+		it('falls back to the loaded page minus the toggled row', () => {
+			const s = selectedAllMatching()
+			s.toggle(2)
+			expect(s.target.value).toEqual({kind: 'ids', taskIds: [1, 3]})
+			expect(s.count.value).toBe(2)
+		})
+
+		it('falls back to the loaded page on a shift-click', () => {
+			const s = selectedAllMatching()
+			click(s, 2, {shiftKey: true})
+			expect(s.target.value).toEqual({kind: 'ids', taskIds: [1, 2, 3]})
+		})
+
+		it('keeps the selection when the selector is rebuilt unchanged', () => {
+			const s = selectedAllMatching()
+			s.matching.value = {selector: {...SELECTOR}, total: 412}
+			expect(s.target.value.kind).toBe('query')
+		})
+
+		it('leaves and selects nothing when a selector input changes', () => {
+			const s = selectedAllMatching()
+			s.matching.value = {selector: {...SELECTOR, s: 'invoice'}, total: 40}
+			expect(s.target.value).toEqual({kind: 'ids', taskIds: []})
+			expect(s.hasSelection.value).toBe(false)
+		})
+
+		it('leaves on clear', () => {
+			const s = selectedAllMatching()
+			s.clear()
+			expect(s.target.value).toEqual({kind: 'ids', taskIds: []})
+			expect(s.hasSelection.value).toBe(false)
+		})
 	})
 
 	describe('rowListeners', () => {

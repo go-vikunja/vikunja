@@ -6,27 +6,72 @@ import {
 	type Ref,
 } from 'vue'
 
+import type {BulkTaskSelector} from '@/client/generated'
 import type {TaskResponse} from '@/client/queries/tasks'
+import type {TaskSelectionTarget} from '@/client/queries/taskMutations'
 
-export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
+export type {TaskSelectionTarget}
+
+// What the view's list request currently matches. The total is unknown until counted.
+export type MatchingTasks = {
+	selector: BulkTaskSelector
+	total: number | undefined
+}
+
+export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: Ref<MatchingTasks>) {
 	const selection = shallowRef(new Set<number>())
+	// Set while every task matching the selector is selected, not just the loaded ones.
+	const query = shallowRef<{selector: BulkTaskSelector, total: number} | null>(null)
 	const anchor = ref<number | null>(null)
 	const rangeEnd = ref<number | null>(null)
 
 	const orderedIds = computed(() => orderedTasks.value.map(({id}) => id))
-	const selectedTasks = computed(() => orderedTasks.value.filter(({id}) => selection.value.has(id)))
-	const count = computed(() => selectedTasks.value.length)
+	// In query mode the loaded rows are all selected; the rest is only known to the server.
+	const selectedTasks = computed(() => query.value
+		? orderedTasks.value
+		: orderedTasks.value.filter(({id}) => selection.value.has(id)))
+	const total = computed(() => query.value ? matching?.value.total ?? query.value.total : undefined)
+	const count = computed(() => total.value ?? selectedTasks.value.length)
 	const hasSelection = computed(() => count.value > 0)
-	const allSelected = computed(() => count.value === orderedIds.value.length)
+	const allSelected = computed(() => selectedTasks.value.length === orderedIds.value.length)
+
+	// More tasks match than are loaded, and the loaded ones are all selected.
+	const matchingTotal = computed(() => {
+		const known = matching?.value.total
+		if (query.value || !hasSelection.value || !allSelected.value || known === undefined) {
+			return undefined
+		}
+		return known > orderedIds.value.length ? known : undefined
+	})
+
+	const target = computed<TaskSelectionTarget>(() => query.value
+		? {kind: 'query', selector: query.value.selector, total: total.value ?? query.value.total}
+		: {kind: 'ids', taskIds: selectedTasks.value.map(({id}) => id)})
 
 	function isSelected(id: number) {
-		return selection.value.has(id)
+		return query.value ? orderedIds.value.includes(id) : selection.value.has(id)
+	}
+
+	function selectAllMatching() {
+		if (matching?.value.total === undefined || matchingTotal.value === undefined) {
+			return
+		}
+		query.value = {selector: matching.value.selector, total: matching.value.total}
+	}
+
+	// Leaving falls back to the loaded rows, which is what the user can see.
+	function leaveQuery() {
+		if (query.value) {
+			selection.value = new Set(orderedIds.value)
+			query.value = null
+		}
 	}
 
 	function toggle(id: number) {
 		if (!orderedIds.value.includes(id)) {
 			return
 		}
+		leaveQuery()
 		const next = new Set(selection.value)
 		if (!next.delete(id)) {
 			next.add(id)
@@ -37,6 +82,7 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
 	}
 
 	function selectRange(id: number) {
+		leaveQuery()
 		const ids = orderedIds.value
 		const from = anchor.value === null ? -1 : ids.indexOf(anchor.value)
 		const to = ids.indexOf(id)
@@ -63,6 +109,7 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
 	}
 
 	function clear() {
+		query.value = null
 		selection.value = new Set()
 		anchor.value = null
 		rangeEnd.value = null
@@ -110,10 +157,21 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>) {
 		}
 	}, {flush: 'sync'})
 
+	// Sync so a stale selector is never observable between the change and the flush.
+	watch(() => JSON.stringify(matching?.value.selector), key => {
+		if (query.value && key !== JSON.stringify(query.value.selector)) {
+			clear()
+		}
+	}, {flush: 'sync'})
+
 	return {
+		target,
 		selectedTasks,
+		count,
 		hasSelection,
 		allSelected,
+		matchingTotal,
+		selectAllMatching,
 		isSelected,
 		toggle,
 		selectAll,
