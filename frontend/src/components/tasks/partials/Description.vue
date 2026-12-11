@@ -206,7 +206,6 @@ async function save() {
 
 	try {
 		const updated = await updateTask.mutateAsync({
-			...props.modelValue,
 			id: props.modelValue.id!,
 			description: description.value,
 		})

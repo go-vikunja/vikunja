@@ -65,7 +65,6 @@ type Todo struct {
 	Start       time.Time
 	End         time.Time
 	DueDate     time.Time
-	Duration    time.Duration
 	RepeatAfter int64
 	RepeatMode  models.TaskRepeatMode
 	Alarms      []Alarm
@@ -82,6 +81,14 @@ type TodoDates struct {
 	Completed time.Time
 	Created   time.Time
 	Repeats   bool
+}
+
+// Duration is how a VTODO carries the end: it has no DTEND, and DURATION excludes DUE.
+func (d TodoDates) Duration() time.Duration {
+	if d.Start.IsZero() || !d.Due.IsZero() || !d.End.After(d.Start) {
+		return 0
+	}
+	return d.End.Sub(d.Start)
 }
 
 func TaskDates(t *models.Task) TodoDates {
@@ -120,7 +127,7 @@ func (d TodoDates) Overlaps(start, end time.Time) bool {
 	hasCompleted, hasCreated := !d.Completed.IsZero(), !d.Created.IsZero()
 
 	switch {
-	case hasStart && !hasDue && d.End.After(d.Start):
+	case d.Duration() > 0:
 		return atMost(start, d.End) && (end.After(d.Start) || atMost(d.End, end))
 	case hasStart && hasDue:
 		return (start.Before(d.Due) || atMost(start, d.Start)) && (end.After(d.Start) || atMost(d.Due, end))
@@ -257,14 +264,10 @@ SUMMARY:` + escapeICalText(t.Summary) + getCaldavColor(t.Color))
 		if !dates.Start.IsZero() {
 			b.WriteString(`
 DTSTART:` + makeCalDavTimeFromTimeStamp(dates.Start))
-			if t.Duration != 0 && t.DueDate.Unix() == 0 {
-				b.WriteString(`
-DURATION:PT` + formatDuration(t.Duration))
-			}
 		}
-		if !dates.End.IsZero() {
+		if duration := dates.Duration(); duration > 0 {
 			b.WriteString(`
-DTEND:` + makeCalDavTimeFromTimeStamp(dates.End))
+DURATION:PT` + formatDuration(duration))
 		}
 		if t.Description != "" {
 			// CalDAV clients show plain text, so emit markdown. On the near-impossible

@@ -194,7 +194,7 @@ func TestConverting(t *testing.T) {
 		},
 	}
 
-	hierachie, err := convertMicrosoftTodoData(microsoftTodoData)
+	hierachie, err := convertMicrosoftTodoData(microsoftTodoData, time.UTC)
 	require.NoError(t, err)
 	assert.NotNil(t, hierachie)
 	if diff, equal := messagediff.PrettyDiff(hierachie, expectedHierachie); !equal {
@@ -258,4 +258,45 @@ func TestGetMicrosoftTodoDataItemLimit(t *testing.T) {
 	_, err := getMicrosoftTodoData("token")
 	var limitErr *migration.ErrImportItemLimitExceeded
 	require.ErrorAs(t, err, &limitErr)
+}
+
+func TestDueDateInZone(t *testing.T) {
+	zone := func(name string) *time.Location {
+		loc, err := time.LoadLocation(name)
+		require.NoError(t, err)
+		return loc
+	}
+
+	tests := []struct {
+		name  string
+		user  string
+		setIn string
+		y     int
+		m     time.Month
+		d     int
+	}{
+		{"set at home", "Asia/Hong_Kong", "Asia/Hong_Kong", 2026, 4, 1},
+		{"set while travelling east", "Asia/Hong_Kong", "Australia/Sydney", 2026, 4, 1},
+		{"set while travelling west", "America/Los_Angeles", "Europe/London", 2026, 4, 1},
+		{"home winter date", "America/Los_Angeles", "America/Los_Angeles", 2026, 1, 15},
+		{"home summer date", "America/Los_Angeles", "America/Los_Angeles", 2026, 7, 15},
+		{"UTC-10 not read as UTC+14", "Pacific/Honolulu", "Pacific/Honolulu", 2026, 4, 1},
+		{"UTC+14 not read as UTC-10", "Pacific/Kiritimati", "Pacific/Kiritimati", 2026, 4, 1},
+		{"set in UTC+13 by a UTC+8 user", "Asia/Hong_Kong", "Pacific/Auckland", 2026, 1, 15},
+		{"half-hour offset", "Asia/Kolkata", "Asia/Kolkata", 2026, 4, 1},
+		{"quarter-hour offset", "Asia/Hong_Kong", "Asia/Kathmandu", 2026, 4, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			due := time.Date(tt.y, tt.m, tt.d, 0, 0, 0, 0, zone(tt.setIn)).UTC()
+			want := time.Date(tt.y, tt.m, tt.d, 0, 0, 0, 0, zone(tt.user))
+			got := dueDateInZone(due, zone(tt.user))
+			assert.True(t, got.Equal(want), "got %s, want %s", got, want)
+		})
+	}
+
+	t.Run("non-midnight time stays unchanged", func(t *testing.T) {
+		due := time.Date(2026, 4, 1, 9, 7, 0, 0, time.UTC)
+		assert.True(t, dueDateInZone(due, zone("Asia/Hong_Kong")).Equal(due))
+	})
 }

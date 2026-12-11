@@ -1171,6 +1171,18 @@
 		}
 	},
 	"task": {
+		"bulkEdit": {
+			"label": "Ausgewählte Aufgaben bearbeiten",
+			"selected": "{count} Aufgabe ausgewählt | {count} Aufgaben ausgewählt",
+			"selectAll": "Alle auf dieser Seite auswählen",
+			"markDone": "Als erledigt markieren",
+			"markUndone": "Als nicht erledigt markieren",
+			"setPriority": "Priorität festlegen",
+			"replaceAssignees": "Zugewiesene ersetzen",
+			"replaceAssigneesHint": "Die ausgewählten Aufgaben bekommen genau diese Zugewiesenen. Wer gerade zugewiesen ist, aber hier fehlt, wird entfernt.",
+			"success": "{count} Aufgabe aktualisiert. | {count} Aufgaben aktualisiert.",
+			"rowSelected": "Ausgewählt"
+		},
 		"new": "Aufgabe erstellen",
 		"createSuccess": "Die Aufgabe wurde erfolgreich erstellt.",
 		"bulkCreateUnexpectedResponse": "Der Server gab eine unerwartete Anzahl von erstellten Aufgaben zurück.",
@@ -1555,6 +1567,14 @@
 			"navigateDown": "Nächste Aufgabe hervorheben",
 			"navigateUp": "Vorherige Aufgabe hervorheben",
 			"open": "Markierte Aufgabe öffnen"
+		},
+		"selection": {
+			"title": "Aufgaben auswählen",
+			"toggle": "Aufgabe auswählen oder abwählen",
+			"range": "Alle Aufgaben bis zu dieser auswählen",
+			"toggleFocused": "Hervorgehobene Aufgabe auswählen oder abwählen",
+			"toggleFocusedRow": "Hervorgehobene Tabellenzeile auswählen oder abwählen",
+			"clear": "Auswahl leeren"
 		},
 		"gantt": {
 			"title": "Gantt-Diagramm",

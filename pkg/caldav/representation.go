@@ -21,10 +21,12 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/utils"
 )
 
+// updated has only second precision, so it cannot tell two writes in one second apart (#4536).
 func TaskETag(t *models.Task) string {
-	return `"` + strconv.FormatInt(t.ID, 10) + `-` + strconv.FormatInt(t.Updated.Unix(), 10) + `"`
+	return `"` + strconv.FormatInt(t.ID, 10) + `-` + utils.Sha256Hex(RenderTask(t))[:16] + `"`
 }
 
 // The ctag and sync-token derive from this, so a purge must move it too.

@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
@@ -281,7 +282,103 @@ func getMicrosoftTodoData(token string) (microsoftTodoData []*project, err error
 	return
 }
 
-func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.ProjectWithTasksAndBuckets, err error) {
+// To Do saves a due date as midnight in the device's zone at the time it was set, so
+// the UTC time of day tells that zone's offset and with it the intended day.
+func dueDateInZone(due time.Time, loc *time.Location) time.Time {
+	utc := due.UTC()
+	if utc.Minute()%15 != 0 || utc.Second() != 0 || utc.Nanosecond() != 0 {
+		return due
+	}
+
+	const day = 24 * 60
+	offset := (day - (utc.Hour()*60 + utc.Minute())) % day
+	// UTC+12..+14 and UTC-12..-10 share their midnight UTC hours; assume the one closer to the user.
+	_, userOffset := utc.In(loc).Zone()
+	if offset > 14*60 || (offset >= 12*60 && userOffset/60 < offset-12*60) {
+		offset -= day
+	}
+
+	intended := utc.Add(time.Duration(offset) * time.Minute)
+	return time.Date(intended.Year(), intended.Month(), intended.Day(), 0, 0, 0, 0, loc)
+}
+
+func convertMicrosoftTodoTask(t *task, loc *time.Location) (*models.Task, error) {
+	log.Debugf("[Microsoft Todo Migration] Converting task %s", t.ID)
+
+	var err error
+	task := &models.Task{
+		Title: t.Title,
+		Done:  t.Status == "completed",
+	}
+
+	// Done Status
+	if task.Done {
+		log.Debugf("[Microsoft Todo Migration] Converting done at for task %s", t.ID)
+		task.DoneAt, err = t.CompletedDateTime.toTime()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	// Description
+	if t.Body != nil && t.Body.ContentType == "text" {
+		task.Description = t.Body.Content
+	}
+
+	// Priority
+	switch t.Importance {
+	case "low":
+		task.Priority = 1
+	case "normal":
+		task.Priority = 2
+	case "high":
+		task.Priority = 3
+	default:
+		task.Priority = 0
+	}
+
+	// Reminders
+	if t.ReminderDateTime != nil {
+		log.Debugf("[Microsoft Todo Migration] Converting reminder for task %s", t.ID)
+		reminder, err := t.ReminderDateTime.toTime()
+		if err != nil {
+			return nil, err
+		}
+
+		task.Reminders = []*models.TaskReminder{
+			{Reminder: reminder},
+		}
+	}
+
+	// Due Date
+	if t.DueDateTime != nil {
+		log.Debugf("[Microsoft Todo Migration] Converting due date for task %s", t.ID)
+		dueDate, err := t.DueDateTime.toTime()
+		if err != nil {
+			return nil, err
+		}
+		task.DueDate = dueDateInZone(dueDate, loc)
+	}
+
+	// Repeating
+	if t.Recurrence != nil && t.Recurrence.Pattern != nil {
+		log.Debugf("[Microsoft Todo Migration] Converting recurring pattern for task %s", t.ID)
+		switch t.Recurrence.Pattern.Type {
+		case "daily":
+			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24
+		case "weekly":
+			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 7
+		case "monthly":
+			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 30
+		case "yearly":
+			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 365
+		}
+	}
+
+	return task, nil
+}
+
+func convertMicrosoftTodoData(todoData []*project, loc *time.Location) (vikunjsStructure []*models.ProjectWithTasksAndBuckets, err error) {
 
 	var pseudoParentID int64 = 1
 
@@ -314,76 +411,9 @@ func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.P
 
 		for _, t := range l.Tasks {
 
-			log.Debugf("[Microsoft Todo Migration] Converting task %s", t.ID)
-
-			task := &models.Task{
-				Title: t.Title,
-				Done:  t.Status == "completed",
-			}
-
-			// Done Status
-			if task.Done {
-				log.Debugf("[Microsoft Todo Migration] Converting done at for task %s", t.ID)
-				task.DoneAt, err = t.CompletedDateTime.toTime()
-				if err != nil {
-					return
-				}
-			}
-
-			// Description
-			if t.Body != nil && t.Body.ContentType == "text" {
-				task.Description = t.Body.Content
-			}
-
-			// Priority
-			switch t.Importance {
-			case "low":
-				task.Priority = 1
-			case "normal":
-				task.Priority = 2
-			case "high":
-				task.Priority = 3
-			default:
-				task.Priority = 0
-			}
-
-			// Reminders
-			if t.ReminderDateTime != nil {
-				log.Debugf("[Microsoft Todo Migration] Converting reminder for task %s", t.ID)
-				reminder, err := t.ReminderDateTime.toTime()
-				if err != nil {
-					return nil, err
-				}
-
-				task.Reminders = []*models.TaskReminder{
-					{Reminder: reminder},
-				}
-			}
-
-			// Due Date
-			if t.DueDateTime != nil {
-				log.Debugf("[Microsoft Todo Migration] Converting due date for task %s", t.ID)
-				dueDate, err := t.DueDateTime.toTime()
-				if err != nil {
-					return nil, err
-				}
-
-				task.DueDate = dueDate
-			}
-
-			// Repeating
-			if t.Recurrence != nil && t.Recurrence.Pattern != nil {
-				log.Debugf("[Microsoft Todo Migration] Converting recurring pattern for task %s", t.ID)
-				switch t.Recurrence.Pattern.Type {
-				case "daily":
-					task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24
-				case "weekly":
-					task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 7
-				case "monthly":
-					task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 30
-				case "yearly":
-					task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 365
-				}
+			task, err := convertMicrosoftTodoTask(t, loc)
+			if err != nil {
+				return nil, err
 			}
 
 			project.Tasks = append(project.Tasks, &models.TaskWithComments{Task: *task})
@@ -408,6 +438,21 @@ func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.P
 // @Success 200 {object} models.Message "A message telling you everything was migrated successfully."
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /migration/microsoft-todo/migrate [post]
+// Loaded from the DB because the migration event's user is JSON-decoded and Timezone is json:"-".
+func userLocation(userID int64) (*time.Location, error) {
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := user.GetUserByID(s, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u.Timezone == "" {
+		return config.GetTimeZone(), nil
+	}
+	return time.LoadLocation(u.Timezone)
+}
+
 func (m *Migration) Migrate(user *user.User) (err error) {
 
 	log.Debugf("[Microsoft Todo Migration] Start Microsoft Todo migration for user %d", user.ID)
@@ -431,7 +476,12 @@ func (m *Migration) Migrate(user *user.User) (err error) {
 	log.Debugf("[Microsoft Todo Migration] Got Microsoft Todo data")
 	log.Debugf("[Microsoft Todo Migration] Start converting Microsoft Todo data")
 
-	vikunjaStructure, err := convertMicrosoftTodoData(todoData)
+	loc, err := userLocation(user.ID)
+	if err != nil {
+		return err
+	}
+
+	vikunjaStructure, err := convertMicrosoftTodoData(todoData, loc)
 	if err != nil {
 		log.Debugf("[Microsoft Todo Migration] Error converting Microsoft Todo data: %s", err)
 		return

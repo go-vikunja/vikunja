@@ -166,4 +166,47 @@ func TestSyncExternalTeamsForUser(t *testing.T) {
 		db.AssertExists(t, "team_members", map[string]any{"team_id": 14, "user_id": 10}, false)
 		db.AssertExists(t, "team_members", map[string]any{"team_id": 15, "user_id": 10}, false)
 	})
+	t.Run("updates an existing team and adds the user once", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		u, err := user.GetUserByID(s, 1)
+		require.NoError(t, err)
+
+		teams := []*Team{
+			{ExternalID: "14", Name: "renamed", Description: "new description"},
+			{ExternalID: "14", Name: "renamed", Description: "new description"},
+		}
+		require.NoError(t, SyncExternalTeamsForUser(s, u, teams, "https://some.issuer", "OIDC"))
+		require.NoError(t, SyncExternalTeamsForUser(s, u, teams, "https://some.issuer", "OIDC"))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "teams", map[string]any{
+			"id":          14,
+			"name":        "renamed (OIDC)",
+			"description": "new description",
+		}, false)
+		db.AssertCount(t, "team_members", builder.Eq{"team_id": 14, "user_id": 1}, 1)
+	})
+	t.Run("does not write unchanged teams", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		u, err := user.GetUserByID(s, 10)
+		require.NoError(t, err)
+
+		_, err = s.Exec("UPDATE teams SET name = ?, description = ?, updated = ? WHERE id = ?", "testteam14 (OIDC)", "", "2020-01-01 00:00:00", 14)
+		require.NoError(t, err)
+
+		err = SyncExternalTeamsForUser(s, u, []*Team{{ExternalID: "14", Name: "testteam14"}}, "https://some.issuer", "OIDC")
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "teams", map[string]any{
+			"id":      14,
+			"updated": "2020-01-01 00:00:00",
+		}, false)
+	})
 }

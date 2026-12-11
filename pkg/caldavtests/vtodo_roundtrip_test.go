@@ -363,7 +363,6 @@ func TestVTodoDurationRoundTrip(t *testing.T) {
 	}
 
 	t.Run("DTSTART + DURATION computes end date", func(t *testing.T) {
-		t.Skip("Known limitation: Vikunja does not export DTEND or DURATION for VTODOs")
 		// When DTSTART and DURATION are specified, Vikunja should compute
 		// EndDate = DTSTART + DURATION (pkg/caldav/parsing.go:412-414)
 		vtodo := NewVTodo("rt-duration", "Duration Test").
@@ -373,11 +372,9 @@ func TestVTodoDurationRoundTrip(t *testing.T) {
 		result := putAndGet(t, "rt-duration", vtodo)
 
 		// Vikunja stores DTSTART and EndDate (DTSTART+DURATION)
-		// On export, it may output DTSTART and DTEND, or DTSTART and DURATION
 		body := result.Serialize(&ics.SerializationConfiguration{MaxLength: 75, PropertyMaxLength: 75, NewLine: "\r\n"})
-		hasEnd := strings.Contains(body, "DTEND") || strings.Contains(body, "DURATION")
-		assert.True(t, hasEnd,
-			"Should preserve end time information (via DTEND or DURATION). Got:\n%s", body)
+		assert.Contains(t, body, "DURATION:PT2H0M0S")
+		assert.NotContains(t, body, "DTEND", "RFC 5545 has no DTEND in a VTODO")
 	})
 
 	t.Run("DTSTART + DUE are both preserved", func(t *testing.T) {

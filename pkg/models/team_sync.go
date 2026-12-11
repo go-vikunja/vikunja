@@ -17,6 +17,9 @@
 package models
 
 import (
+	"slices"
+
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/utils"
@@ -79,30 +82,38 @@ func assignOrCreateUserToTeams(s *xorm.Session, u *user.User, teamData []*Team, 
 		return
 	}
 
-	// Check if we have seen these teams before.
-	// Find or create Teams and assign user as teammember.
 	teams, err := getOrCreateTeamsByIssuer(s, teamData, u, issuer, teamNameSuffix)
 	if err != nil {
 		return nil, err
 	}
 
 	for _, team := range teams {
-		tm := &TeamMember{
-			TeamID:   team.ID,
-			UserID:   u.ID,
-			Username: u.Username,
-		}
-		exists, _ := tm.MembershipExists(s)
-		if !exists {
-			err = tm.Create(s, u)
-			if err != nil {
-				log.Errorf("Could not assign user %s to team %s: %v", u.Username, team.Name, err)
-			}
-		}
 		syncedTeamIDs = append(syncedTeamIDs, team.ID)
 	}
 
-	return syncedTeamIDs, err
+	memberOf := []int64{}
+	err = s.
+		Table("team_members").
+		Where("user_id = ?", u.ID).
+		In("team_id", syncedTeamIDs).
+		Cols("team_id").
+		Find(&memberOf)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, team := range teams {
+		if slices.Contains(memberOf, team.ID) {
+			continue
+		}
+		_, err = s.Insert(&TeamMember{TeamID: team.ID, UserID: u.ID})
+		if err != nil {
+			return nil, err
+		}
+		events.DispatchOnCommit(s, &TeamMemberAddedEvent{Team: team, Member: u, Doer: u})
+	}
+
+	return syncedTeamIDs, nil
 }
 
 func removeUserFromTeamsByIDs(s *xorm.Session, u *user.User, teamIDs []int64) (err error) {
@@ -149,47 +160,60 @@ func removeUserFromTeams(s *xorm.Session, u *user.User, teamIDs []int64) error {
 	return cleanupAfterProjectAccessLoss(s, u.ID, projectIDs)
 }
 
-// getOrCreateTeamsByIssuer returns a slice of teams which were generated from the external provider data.
-// If a team did not exist previously it is automatically created.
+// getOrCreateTeamsByIssuer returns a deduplicated slice of teams for the external provider data,
+// creating the ones that don't exist yet.
 func getOrCreateTeamsByIssuer(s *xorm.Session, teamData []*Team, u *user.User, issuer, teamNameSuffix string) (teams []*Team, err error) {
-	teams = []*Team{}
-
+	externalIDs := make([]string, 0, len(teamData))
 	for _, externalTeam := range teamData {
-		t, err := GetTeamByExternalIDAndIssuer(s, externalTeam.ExternalID, issuer)
-		if err != nil && !IsErrExternalTeamDoesNotExist(err) {
-			return nil, err
+		externalIDs = append(externalIDs, externalTeam.ExternalID)
+	}
+
+	existing := []*Team{}
+	err = s.
+		Where("issuer = ?", issuer).
+		In("external_id", externalIDs).
+		Find(&existing)
+	if err != nil {
+		return nil, err
+	}
+	byExternalID := make(map[string]*Team, len(existing))
+	for _, t := range existing {
+		byExternalID[t.ExternalID] = t
+	}
+
+	teams = []*Team{}
+	seen := make(map[int64]bool, len(teamData))
+	for _, externalTeam := range teamData {
+		t, has := byExternalID[externalTeam.ExternalID]
+		if !has {
+			log.Debugf("Team with external ID %s and name %s for issuer %s does not exist. Creating team...", externalTeam.ExternalID, externalTeam.Name, issuer)
+			t, err = createExternalTeam(s, externalTeam, u, issuer, teamNameSuffix)
+			if err != nil {
+				return nil, err
+			}
+			byExternalID[externalTeam.ExternalID] = t
 		}
 
-		if err != nil && IsErrExternalTeamDoesNotExist(err) {
-			log.Debugf("Team with external ID %s and name %s for issuer %s does not exist. Creating team...", externalTeam.ExternalID, externalTeam.Name, externalTeam.Issuer)
-			newTeam, err := createExternalTeam(s, externalTeam, u, issuer, teamNameSuffix)
-			if err != nil {
-				return teams, err
-			}
-			teams = append(teams, newTeam)
+		if seen[t.ID] {
+			continue
+		}
+		seen[t.ID] = true
+		teams = append(teams, t)
+
+		name := getExternalTeamName(externalTeam.Name, teamNameSuffix)
+		if !has || (t.Name == name && t.Description == externalTeam.Description) {
 			continue
 		}
 
-		// Compare the name and update if it changed
-		if t.Name != getExternalTeamName(externalTeam.Name, teamNameSuffix) {
-			t.Name = getExternalTeamName(externalTeam.Name, teamNameSuffix)
-		}
-
-		// Compare the description and update if it changed
-		if t.Description != externalTeam.Description {
-			t.Description = externalTeam.Description
-		}
-
-		err = t.Update(s, u)
+		t.Name = name
+		t.Description = externalTeam.Description
+		_, err = s.ID(t.ID).Cols("name", "description").Update(t)
 		if err != nil {
 			return nil, err
 		}
-
-		log.Debugf("Team with external id %s and name %s for issuer %s already exists.", externalTeam.ExternalID, t.Name, externalTeam.Issuer)
-		teams = append(teams, t)
 	}
 
-	return teams, err
+	return teams, nil
 }
 
 func createExternalTeam(s *xorm.Session, teamData *Team, u *user.User, issuer, teamNameSuffix string) (team *Team, err error) {

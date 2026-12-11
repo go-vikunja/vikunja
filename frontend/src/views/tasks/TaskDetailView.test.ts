@@ -34,6 +34,7 @@ import {mapTaskEverywhere} from '@/client/queries/taskCache'
 import {taskKeys} from '@/client/queries/tasks'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
+import ColorPicker from '@/components/input/ColorPicker.vue'
 import Datepicker from '@/components/input/Datepicker.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import TaskDetailView from './TaskDetailView.vue'
@@ -165,6 +166,9 @@ describe('TaskDetailView mark done and go back', () => {
 
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 		expect(sdk.patchTasksRead.mock.calls[0]![0].body).toContainEqual({op: 'add', path: '/done', value: true})
+		const paths = sdk.patchTasksRead.mock.calls[0]![0].body.map((op: {path: string}) => op.path)
+		expect(paths).not.toContain('/title')
+		expect(paths).not.toContain('/description')
 	})
 
 	it('falls back to the task project when opened directly', async () => {
@@ -304,6 +308,21 @@ describe('TaskDetailView property sidebar', () => {
 
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 		expect(wrapper.findComponent(RelatedTasks).exists()).toBe(true)
+	})
+
+	it('saves the color once it is picked, not while it is dragged', async () => {
+		serve()
+		const wrapper = await mountDetail()
+		const picker = wrapper.findComponent(ColorPicker)
+
+		picker.vm.$emit('update:modelValue', '#000011')
+		picker.vm.$emit('update:modelValue', '#000022')
+		await flushPromises()
+		expect(sdk.patchTasksRead).not.toHaveBeenCalled()
+
+		picker.vm.$emit('change', '#000022')
+		await flushPromises()
+		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 	})
 
 	it('shows every property row to users who can edit the task', async () => {
