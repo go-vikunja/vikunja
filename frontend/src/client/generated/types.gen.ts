@@ -1887,6 +1887,21 @@ export type ProjectDuplicate = {
     parent_project_id?: number;
 };
 
+export type ProjectOwnerTransfer = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project.
+     */
+    owner_id: number;
+    /**
+     * The project with its new owner, populated by the server in the response.
+     */
+    readonly project?: Project;
+};
+
 export type ProjectReadBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -5099,6 +5114,13 @@ export type ProjectDuplicateWritable = {
      * The id of the project under which the duplicate should be created. Omit or 0 to place the copy at the top level; you need write access to the parent.
      */
     parent_project_id?: number;
+};
+
+export type ProjectOwnerTransferWritable = {
+    /**
+     * The numeric ID of the user who should become the project's owner. The user must already have a direct user share on the project.
+     */
+    owner_id: number;
 };
 
 export type ProjectReadBodyWritable = {
@@ -8431,6 +8453,36 @@ export type ProjectsCountResponses = {
 };
 
 export type ProjectsCountResponse = ProjectsCountResponses[keyof ProjectsCountResponses];
+
+export type ProjectsTransferOwnerData = {
+    body: ProjectOwnerTransferWritable;
+    path: {
+        /**
+         * The numeric ID of the project.
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/projects/{id}/owner';
+};
+
+export type ProjectsTransferOwnerErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectsTransferOwnerError = ProjectsTransferOwnerErrors[keyof ProjectsTransferOwnerErrors];
+
+export type ProjectsTransferOwnerResponses = {
+    /**
+     * OK
+     */
+    200: ProjectOwnerTransfer;
+};
+
+export type ProjectsTransferOwnerResponse = ProjectsTransferOwnerResponses[keyof ProjectsTransferOwnerResponses];
 
 export type ProjectsDeletePermanentlyData = {
     body?: never;

@@ -34,27 +34,21 @@ type AdminProjectList struct {
 	OrderBy                []string `xorm:"-" json:"-"`
 }
 
-// ReassignProjectOwner refuses owners scheduled for deletion because DeleteUser cascades to their projects.
 func ReassignProjectOwner(s *xorm.Session, doer *user.User, projectID, newOwnerID int64) (*Project, error) {
 	p, err := GetProjectSimpleByID(s, projectID)
 	if err != nil {
 		return nil, err
 	}
 
-	newOwner, err := user.GetUserByID(s, newOwnerID)
+	newOwner, err := getAssignableProjectOwner(s, newOwnerID)
 	if err != nil {
 		return nil, err
 	}
-	if !newOwner.DeletionScheduledAt.IsZero() {
-		return nil, ErrInvalidData{Message: "new owner is scheduled for deletion"}
-	}
 
 	oldOwnerID := p.OwnerID
-	p.OwnerID = newOwnerID
-	if _, err := s.ID(p.ID).Cols("owner_id").Update(p); err != nil {
+	if err := setProjectOwner(s, p, newOwner); err != nil {
 		return nil, err
 	}
-	p.Owner = newOwner
 
 	if oldOwnerID != newOwnerID {
 		if err := cleanupAfterProjectAccessLoss(s, oldOwnerID, []int64{p.ID}); err != nil {
