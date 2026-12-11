@@ -338,28 +338,78 @@ func getFilterCond(f *taskFilter, includeNulls bool) (cond builder.Cond, err err
 var (
 	taskIndexSearchRegex   = regexp.MustCompile(`#([0-9]+)`)
 	plainNumberSearchRegex = regexp.MustCompile(`^\s*([0-9]+)\s*$`)
+	taskURLSearchRegex     = regexp.MustCompile(`/tasks/([^/?#\s]+)(?:[/?#]|$)`)
+	taskIdentSearchRegex   = regexp.MustCompile(`^\s*(\S+)-([0-9]+)\s*$`)
 )
 
-func getTaskIndexFromSearchString(s string) (index int64) {
-	match := taskIndexSearchRegex.FindStringSubmatch(s)
-	if match == nil {
-		return getTaskIDFromSearchString(s)
+type taskSearchTarget struct {
+	index     int64
+	id        int64
+	projectID int64
+}
+
+func parseTaskSearchTarget(s string) (target taskSearchTarget, identifier string) {
+	ref := taskURLSearchRegex.FindStringSubmatch(s)
+	if ref != nil {
+		if plainNumberSearchRegex.MatchString(ref[1]) {
+			target.id = parseSearchNumber(ref[1])
+			return
+		}
+		s = ref[1]
 	}
 
-	index, _ = strconv.ParseInt(match[1], 10, 64)
+	if match := taskIndexSearchRegex.FindStringSubmatch(s); match != nil {
+		target.index = parseSearchNumber(match[1])
+		return
+	}
+
+	if match := plainNumberSearchRegex.FindStringSubmatch(s); match != nil {
+		target.id = parseSearchNumber(match[1])
+		target.index = target.id
+		return
+	}
+
+	if match := taskIdentSearchRegex.FindStringSubmatch(s); match != nil {
+		identifier = match[1]
+		target.index = parseSearchNumber(match[2])
+		// A typed 2024-12 stays an identifier search; a numeric project id only counts inside a url.
+		if ref != nil && plainNumberSearchRegex.MatchString(identifier) {
+			target.projectID = parseSearchNumber(identifier)
+			identifier = ""
+		}
+	}
 	return
 }
 
-// A plain number may be the index shown in the UI or the id in the task URL, so it
-// matches both. "#12" is only ever an index.
-func getTaskIDFromSearchString(s string) (id int64) {
-	match := plainNumberSearchRegex.FindStringSubmatch(s)
-	if match == nil {
+// Overflow yields 0 so it never matches instead of clamping to MaxInt64.
+func parseSearchNumber(s string) int64 {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
 		return 0
 	}
+	return n
+}
 
-	id, _ = strconv.ParseInt(match[1], 10, 64)
-	return
+func (t taskSearchTarget) cond(alias string) builder.Cond {
+	if t.index <= 0 && t.id <= 0 {
+		return nil
+	}
+
+	if t.projectID > 0 {
+		return builder.And(
+			builder.Eq{alias + ".`index`": t.index},
+			builder.Eq{alias + ".project_id": t.projectID},
+		)
+	}
+
+	var conds []builder.Cond
+	if t.index > 0 {
+		conds = append(conds, builder.Eq{alias + ".`index`": t.index})
+	}
+	if t.id > 0 {
+		conds = append(conds, builder.Eq{alias + ".id": t.id})
+	}
+	return builder.Or(conds...)
 }
 
 func getProjectIDsFromProjects(projects []*Project) (projectIDs []int64, hasFavoritesProject bool) {

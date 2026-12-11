@@ -247,7 +247,7 @@ const showNewRelationForm = ref(false)
 const showCreate = computed(() => Object.keys(relatedTasks.value).length === 0 || showNewRelationForm.value)
 
 const query = ref('')
-const taskQuery = useTasks(() => ({params: {q: query.value, sort_by: ['done']}}), {enabled: () => query.value !== ''})
+const taskQuery = useTasks(() => ({params: {q: query.value, sort_by: ['done'], prefer_project: props.projectId}}), {enabled: () => query.value !== ''})
 const foundTasks = taskQuery.tasks
 function findTasks(value: string) { query.value = value }
 
@@ -268,23 +268,6 @@ const suggestedTasks = computed(() => suggestionQuery.tasks.value
 const isSearching = computed(() => query.value === ''
 	? suggestionQuery.isFetching.value
 	: taskQuery.isFetching.value)
-
-function sortTasksForRelationSearch(tasks: ITask[]) {
-	return [...tasks].sort((a, b) => {
-		if (a.done !== b.done) {
-			return a.done ? 1 : -1
-		}
-
-		const aIsCurrentProject = a.project_id === props.projectId
-		const bIsCurrentProject = b.project_id === props.projectId
-
-		if (aIsCurrentProject === bIsCurrentProject) {
-			return 0
-		}
-
-		return aIsCurrentProject ? -1 : 1
-	})
-}
 
 const mapRelationKindsTitleGetter = computed(() => ({
 	'subtask': (count: number) => t('task.relation.kinds.subtask', count),
@@ -309,7 +292,7 @@ const mappedRelatedTasks = computed(() => Object.entries(relatedTasks.value).map
 ))
 const mappedFoundTasks = computed(() => query.value === ''
 	? suggestedTasks.value
-	: sortTasksForRelationSearch(foundTasks.value.filter(t => t.id !== props.taskId)))
+	: foundTasks.value.filter(t => t.id !== props.taskId))
 
 
 const saved = ref(false)

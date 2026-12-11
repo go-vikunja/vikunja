@@ -21,6 +21,7 @@ type (
 		sortBy        string
 		orderBy       sortOrder // asc or desc
 		projectViewID int64
+		projectID     int64
 	}
 
 	sortOrder string
@@ -55,6 +56,8 @@ const (
 	// Not a task column: sorts by search relevance on ParadeDB. Valid for
 	// sorting only, silently skipped when the database or query cannot score.
 	taskPropertyRelevance string = "relevance"
+	// Not a task column and not accepted in sort_by: set from TaskCollection.PreferProjectID.
+	taskPropertyPreferredProject string = "preferred_project"
 )
 
 const (
@@ -89,6 +92,10 @@ func (sp *sortParam) validate() error {
 	// Deliberately not part of validateTaskFieldForSorting: that list doubles as
 	// the filterable-field list via validateTaskField, and relevance is not filterable.
 	if sp.sortBy == taskPropertyRelevance {
+		return nil
+	}
+
+	if sp.sortBy == taskPropertyPreferredProject && sp.projectID > 0 {
 		return nil
 	}
 

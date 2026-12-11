@@ -484,3 +484,164 @@ func TestTaskSearchShortTokens(t *testing.T) {
 		assert.Contains(t, pos, prefixHit.ID)
 	})
 }
+
+func TestTaskSearchByIdentifierAndURL(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	usr := &user.User{ID: 1}
+
+	other := &Project{
+		Title:      "other project",
+		Identifier: "other",
+	}
+	require.NoError(t, other.Create(s, usr))
+	inOther := &Task{
+		Title:     "lives in another project",
+		ProjectID: other.ID,
+	}
+	require.NoError(t, inOther.Create(s, usr))
+	inCurrent := &Task{
+		Title:     "lives in the current project",
+		ProjectID: 1,
+	}
+	require.NoError(t, inCurrent.Create(s, usr))
+	require.NotEqual(t, inCurrent.ID, inCurrent.Index, "this test needs a task whose id and index differ")
+
+	search := func(query string, tc *TaskCollection) map[int64]int {
+		return searchTaskPositions(t, s, usr, tc, query)
+	}
+	ident := "OTHER-" + strconv.FormatInt(inOther.Index, 10)
+
+	t.Run("unknown identifier does not find the task", func(t *testing.T) {
+		assert.NotContains(t, search("NOPE-"+strconv.FormatInt(inOther.Index, 10), &TaskCollection{}), inOther.ID)
+	})
+	t.Run("inaccessible identifier yields no exact condition", func(t *testing.T) {
+		// Project 2 (TEST2) is owned by user 3 and not shared with user 1.
+		target, err := (&dbTaskSearcher{s: s, a: &user.User{ID: 1}}).searchTarget("TEST2-1")
+		require.NoError(t, err)
+		assert.Nil(t, target.cond("tasks"))
+	})
+	t.Run("task url finds the task by id", func(t *testing.T) {
+		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inOther.ID, 10)
+		assert.Contains(t, search(url, &TaskCollection{}), inOther.ID)
+	})
+	t.Run("task ref url finds the task", func(t *testing.T) {
+		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(other.ID, 10) + "-" + strconv.FormatInt(inOther.Index, 10)
+		assert.Contains(t, search(url, &TaskCollection{}), inOther.ID)
+	})
+	t.Run("task ref url to an inaccessible project finds nothing", func(t *testing.T) {
+		// Task 13 is index 1 in project 2, which is owned by user 3 and not shared with user 1.
+		assert.NotContains(t, search("https://app.vikunja.cloud/tasks/2-1", &TaskCollection{}), int64(13))
+	})
+	t.Run("task url does not match by index", func(t *testing.T) {
+		url := "https://app.vikunja.cloud/tasks/" + strconv.FormatInt(inCurrent.Index, 10)
+		assert.NotContains(t, search(url, &TaskCollection{}), inCurrent.ID)
+	})
+	t.Run("exact hit comes first despite an explicit sort", func(t *testing.T) {
+		textHit := &Task{
+			Title:     "later mention of " + ident,
+			ProjectID: 1,
+		}
+		require.NoError(t, textHit.Create(s, usr))
+		require.Greater(t, textHit.ID, inOther.ID)
+
+		found := search(ident, &TaskCollection{
+			SortBy:  []string{"id"},
+			OrderBy: []string{"desc"},
+		})
+		require.Contains(t, found, inOther.ID)
+		require.Contains(t, found, textHit.ID)
+		assert.Less(t, found[inOther.ID], found[textHit.ID])
+	})
+	t.Run("exact hit comes first with a bucket filter", func(t *testing.T) {
+		textHit := &Task{
+			Title:     "bucketed mention of " + ident,
+			ProjectID: 1,
+		}
+		require.NoError(t, textHit.Create(s, usr))
+
+		found := search(ident, &TaskCollection{
+			Filter:  "bucket_id != 0",
+			SortBy:  []string{"id"},
+			OrderBy: []string{"desc"},
+		})
+		require.Contains(t, found, inOther.ID)
+		require.Contains(t, found, textHit.ID)
+		assert.Less(t, found[inOther.ID], found[textHit.ID])
+	})
+	t.Run("exact id comes first despite an explicit sort", func(t *testing.T) {
+		idText := strconv.FormatInt(inOther.ID, 10)
+		textHit := &Task{
+			Title:     "invoice " + idText,
+			ProjectID: 1,
+		}
+		require.NoError(t, textHit.Create(s, usr))
+
+		found := search(idText, &TaskCollection{
+			SortBy:  []string{"id"},
+			OrderBy: []string{"desc"},
+		})
+		require.Contains(t, found, inOther.ID)
+		require.Contains(t, found, textHit.ID)
+		assert.Less(t, found[inOther.ID], found[textHit.ID])
+	})
+}
+
+func TestTaskSearchPreferProject(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	usr := &user.User{ID: 1}
+
+	other := &Project{
+		Title: "other project",
+	}
+	require.NoError(t, other.Create(s, usr))
+
+	// The other project's tasks get the lower ids, so the default id sort lists them first.
+	inOther := &Task{
+		Title:     "preferable elsewhere",
+		ProjectID: other.ID,
+	}
+	require.NoError(t, inOther.Create(s, usr))
+	doneInPreferred := &Task{
+		Title:     "preferable finished",
+		ProjectID: 1,
+		Done:      true,
+	}
+	require.NoError(t, doneInPreferred.Create(s, usr))
+	inPreferred := &Task{
+		Title:     "preferable here",
+		ProjectID: 1,
+	}
+	require.NoError(t, inPreferred.Create(s, usr))
+
+	t.Run("without a preferred project the id decides", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{}, "preferable")
+		assert.Less(t, found[inOther.ID], found[inPreferred.ID])
+	})
+	t.Run("the preferred project comes first", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{PreferProjectID: 1}, "preferable")
+		assert.Less(t, found[inPreferred.ID], found[inOther.ID])
+	})
+	t.Run("an explicit sort wins over the preferred project", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{
+			PreferProjectID: 1,
+			SortBy:          []string{"done"},
+		}, "preferable")
+		assert.Less(t, found[inPreferred.ID], found[inOther.ID])
+		assert.Less(t, found[inOther.ID], found[doneInPreferred.ID])
+	})
+	t.Run("the preferred project comes first with a bucket filter", func(t *testing.T) {
+		found := searchTaskPositions(t, s, usr, &TaskCollection{
+			PreferProjectID: 1,
+			Filter:          "bucket_id != 0",
+		}, "preferable")
+		require.Contains(t, found, inPreferred.ID)
+		require.Contains(t, found, inOther.ID)
+		assert.Less(t, found[inPreferred.ID], found[inOther.ID])
+	})
+}

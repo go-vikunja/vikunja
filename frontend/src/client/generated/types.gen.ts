@@ -10149,6 +10149,10 @@ export type TasksListData = {
          * How rich-text fields are exchanged. See the API description.
          */
         format?: 'html' | 'markdown';
+        /**
+         * Lists tasks of this project before tasks of other projects wherever the sort_by fields tie. Only reorders, never filters.
+         */
+        prefer_project?: number;
     };
     url: '/tasks';
 };

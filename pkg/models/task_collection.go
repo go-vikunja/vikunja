@@ -43,6 +43,8 @@ type TaskCollection struct {
 	SortBy []string `query:"sort_by" json:"sort_by" doc:"The fields to sort by, for example done or priority. The special value relevance sorts by search relevance (most relevant first, requires s; ignored when the database cannot score the query)."`
 	// The query parameter to order the items by. This can be either asc or desc, with asc being the default.
 	OrderBy []string `query:"order_by" json:"order_by" doc:"The order for each sort_by field, either asc or desc. Defaults to asc."`
+	// No query tag: /api/v1 is frozen, only v2 binds this.
+	PreferProjectID int64 `json:"-"`
 
 	// The filter query to match tasks by. Check out https://vikunja.io/docs/filters for a full explanation.
 	Filter string `query:"filter" json:"filter" doc:"The filter query to match tasks by, e.g. \"done = false && due_date < now+7d\". Combine conditions with && or || (not and/or) and group them with parentheses. Operators: =, !=, >, >=, <, <=, like, in, not in. See https://vikunja.io/docs/filters."`
@@ -152,6 +154,13 @@ func getTaskFilterOptsFromCollection(tf *TaskCollection, projectView *ProjectVie
 			return nil, err
 		}
 		sort = append(sort, param)
+	}
+	if tf.PreferProjectID > 0 {
+		sort = append(sort, &sortParam{
+			sortBy:    taskPropertyPreferredProject,
+			orderBy:   orderAscending,
+			projectID: tf.PreferProjectID,
+		})
 	}
 
 	opts = &taskSearchOptions{

@@ -152,6 +152,11 @@ func getOrderByDBStatement(opts *taskSearchOptions) (orderby string, err error) 
 			continue
 		}
 
+		if param.sortBy == taskPropertyPreferredProject {
+			parts = append(parts, "preferred_project_rank")
+			continue
+		}
+
 		var prefix string
 		switch param.sortBy {
 		case taskPropertyPosition:
@@ -388,7 +393,7 @@ func stripBucketIDFilters(filters []*taskFilter) []*taskFilter {
 // A correlated NOT EXISTS (rather than NOT over LEFT JOINs) keeps SQL three-valued
 // logic from dropping the child: a NULL predicate inside EXISTS yields no row, so
 // the whole thing collapses to a clean FALSE and the child stays a root.
-func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions) (builder.Cond, error) {
+func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions, target taskSearchTarget) (builder.Cond, error) {
 	// The base result set is (projectIDCond OR favoritesCond); mirror both so the
 	// parent is considered "in scope" exactly when it could appear as a result row.
 	scopes := make([]builder.Cond, 0, 2)
@@ -434,7 +439,7 @@ func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions) (bui
 		}
 	}
 
-	if searchCond := buildParentSearchCondition(opts.search); searchCond != nil {
+	if searchCond := buildParentSearchCondition(opts.search, target); searchCond != nil {
 		predicates = append(predicates, searchCond)
 	}
 
@@ -495,18 +500,33 @@ func (d *dbTaskSearcher) fetchAccessibleSubtasks(rootIDs []int64) ([]*Task, erro
 // buildParentSearchCondition mirrors the main query's search onto the parent_tasks
 // alias so an active search decides root membership the same way it decides the
 // result set. No boosts: they only affect scoring, membership is identical without them.
-func buildParentSearchCondition(search string) builder.Cond {
+func buildParentSearchCondition(search string, target taskSearchTarget) builder.Cond {
 	if search == "" {
 		return nil
 	}
 	cond := db.MultiFieldSearchWithTableAlias([]string{"title", "description"}, search, "parent_tasks")
-	if searchIndex := getTaskIndexFromSearchString(search); searchIndex > 0 {
-		cond = builder.Or(cond, builder.Eq{"parent_tasks.`index`": searchIndex})
-	}
-	if searchID := getTaskIDFromSearchString(search); searchID > 0 {
-		cond = builder.Or(cond, builder.Eq{"parent_tasks.id": searchID})
+	if exact := target.cond("parent_tasks"); exact != nil {
+		cond = builder.Or(cond, exact)
 	}
 	return cond
+}
+
+// Resolved to ids up front so the rank SQL embeds only ints.
+func (d *dbTaskSearcher) searchTarget(search string) (taskSearchTarget, error) {
+	target, identifier := parseTaskSearchTarget(search)
+	if identifier == "" {
+		return target, nil
+	}
+
+	project, err := GetProjectSimpleByIdentifier(d.s, d.a, identifier)
+	if IsErrProjectDoesNotExist(err) {
+		return taskSearchTarget{}, nil
+	}
+	if err != nil {
+		return taskSearchTarget{}, err
+	}
+	target.projectID = project.ID
+	return target, nil
 }
 
 // lastUpdated is a top-1, not max(): xorm cannot read an aggregated datetime on every database.
@@ -549,6 +569,7 @@ type taskQuery struct {
 	expandSubtasks         bool
 	rankByRelevance        bool
 	relevanceSortRequested bool
+	exactRank              string
 }
 
 // query is nil when no task can match.
@@ -563,13 +584,17 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		}
 	}
 
+	target, err := d.searchTarget(opts.search)
+	if err != nil {
+		return nil, err
+	}
+
 	// The root condition asks whether a task's parent is part of this result set,
 	// which means re-building the filter against the parent_tasks alias. Compute it
 	// before convertFiltersToDBFilterCond mutates the shared filter field names.
 	var subtaskRootCond builder.Cond
 	if expandSubtasks {
-		var err error
-		subtaskRootCond, err = d.buildSubtaskRootCondition(opts)
+		subtaskRootCond, err = d.buildSubtaskRootCondition(opts, target)
 		if err != nil {
 			return nil, err
 		}
@@ -583,8 +608,7 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	// Then return all tasks for that projects
 	var where builder.Cond
 
-	searchIndex := getTaskIndexFromSearchString(opts.search)
-	searchID := getTaskIDFromSearchString(opts.search)
+	exactCond := target.cond("tasks")
 	if opts.search != "" {
 		// With the fuzzy cast the relevance score is a constant sum, not BM25: each
 		// query word matching a field adds 1.0 (exact/prefix) or 0.5 (one edit away),
@@ -593,12 +617,8 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		// the boost only decides between tasks matching the same number of words.
 		where = db.MultiFieldSearchWithBoosts([]string{"title", "description"}, []float64{1.5, 1}, opts.search, "tasks")
 
-		if searchIndex > 0 {
-			where = builder.Or(where, builder.Eq{"tasks.`index`": searchIndex})
-		}
-
-		if searchID > 0 {
-			where = builder.Or(where, builder.Eq{"tasks.id": searchID})
+		if exactCond != nil {
+			where = builder.Or(where, exactCond)
 		}
 	}
 
@@ -611,14 +631,13 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	// sorts by relevance — order by that score so tasks matching all query words
 	// rank above tasks matching only some.
 	//
-	// Limited to pure-text searches: numeric searches add an `OR index = N` or
+	// Limited to pure-text searches: an exact target adds an `OR index = N` or
 	// `OR id = N` branch, which pdb.score rejects as an unsupported query shape.
 	// pdb.score is also invalid SQL on sqlite/mysql/plain postgres, hence the
 	// ParadeDBAvailable() gate.
 	wantsRelevanceRanking := db.ParadeDBAvailable() &&
 		opts.search != "" &&
-		searchIndex == 0 &&
-		searchID == 0 &&
+		exactCond == nil &&
 		(!opts.userProvidedSort || relevanceSortRequested)
 
 	var projectIDCond builder.Cond
@@ -694,7 +713,18 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		cond = builder.And(cond, subtaskRootCond)
 	}
 
+	var exactRank string
+	if exactCond != nil {
+		// Select() takes no bind args; Postgres DISTINCT needs the ORDER BY term in the select list.
+		boundExact, err := builder.ToBoundSQL(exactCond)
+		if err != nil {
+			return nil, err
+		}
+		exactRank = "CASE WHEN " + boundExact + " THEN 0 ELSE 1 END"
+	}
+
 	return &taskQuery{
+		exactRank:              exactRank,
 		cond:                   cond,
 		joinTaskBuckets:        joinTaskBuckets,
 		expandSubtasks:         expandSubtasks,
@@ -717,6 +747,7 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 	expandSubtasks := q.expandSubtasks
 	rankByRelevance := q.rankByRelevance
 	relevanceSortRequested := q.relevanceSortRequested
+	exactRank := q.exactRank
 	limit, start := getLimitFromPageIndex(opts.page, opts.perPage)
 
 	if rankByRelevance && !relevanceSortRequested {
@@ -750,6 +781,26 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 		selectCols += ", task_positions.position"
 	}
 
+	for _, param := range opts.sortby {
+		if param.sortBy == taskPropertyPreferredProject {
+			preferred, err := builder.ToBoundSQL(builder.Eq{"tasks.project_id": param.projectID})
+			if err != nil {
+				return nil, 0, err
+			}
+			selectCols += ", CASE WHEN " + preferred + " THEN 0 ELSE 1 END AS preferred_project_rank"
+			break
+		}
+	}
+
+	if exactRank != "" {
+		selectCols += ", " + exactRank + " AS exact_rank"
+		if orderby != "" {
+			orderby = "exact_rank, " + orderby
+		} else {
+			orderby = "exact_rank"
+		}
+	}
+
 	query := d.s.Where(cond)
 	switch {
 	case rankByRelevance:
@@ -761,7 +812,7 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 			query = query.Distinct()
 		}
 	case needsDistinct:
-		query = query.Distinct(selectCols)
+		query = query.Select(selectCols).Distinct()
 	default:
 		query = query.Select(selectCols)
 	}

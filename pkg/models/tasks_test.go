@@ -1703,80 +1703,114 @@ func TestTask_ReadOne(t *testing.T) {
 	})
 }
 
-func Test_getTaskIndexFromSearchString(t *testing.T) {
-	type args struct {
-		s string
-	}
+func Test_parseTaskSearchTarget(t *testing.T) {
 	tests := []struct {
-		name      string
-		args      args
-		wantIndex int64
+		name           string
+		search         string
+		want           taskSearchTarget
+		wantIdentifier string
 	}{
 		{
-			name:      "task index in text",
-			args:      args{s: "Task #12"},
-			wantIndex: 12,
+			name:   "task index in text",
+			search: "Task #12",
+			want:   taskSearchTarget{index: 12},
 		},
 		{
-			name:      "no task index",
-			args:      args{s: "Task"},
-			wantIndex: 0,
+			name:   "no target",
+			search: "Task",
+			want:   taskSearchTarget{},
 		},
 		{
-			name:      "not numeric but with prefix",
-			args:      args{s: "Task #aaaaa"},
-			wantIndex: 0,
+			name:   "not numeric but with prefix",
+			search: "Task #aaaaa",
+			want:   taskSearchTarget{},
 		},
 		{
-			name:      "plain number",
-			args:      args{s: "12"},
-			wantIndex: 12,
+			name:   "plain number is index and id",
+			search: "12",
+			want: taskSearchTarget{
+				index: 12,
+				id:    12,
+			},
 		},
 		{
-			name:      "number in text",
-			args:      args{s: "Task 12"},
-			wantIndex: 0,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if gotIndex := getTaskIndexFromSearchString(tt.args.s); gotIndex != tt.wantIndex {
-				t.Errorf("getTaskIndexFromSearchString() = %v, want %v", gotIndex, tt.wantIndex)
-			}
-		})
-	}
-}
-
-func Test_getTaskIDFromSearchString(t *testing.T) {
-	tests := []struct {
-		name   string
-		search string
-		wantID int64
-	}{
-		{
-			name:   "plain number",
-			search: "2620",
-			wantID: 2620,
+			name:   "number in text",
+			search: "Task 12",
+			want:   taskSearchTarget{},
 		},
 		{
 			name:   "index notation is not an id",
 			search: "#2620",
-			wantID: 0,
+			want:   taskSearchTarget{index: 2620},
 		},
 		{
-			name:   "number in text",
-			search: "Task 2620",
-			wantID: 0,
+			name:           "identifier",
+			search:         " proj-12 ",
+			want:           taskSearchTarget{index: 12},
+			wantIdentifier: "proj",
 		},
 		{
-			name:   "no number",
-			search: "Task",
-			wantID: 0,
+			name:           "identifier with a dash",
+			search:         "my-proj-3",
+			want:           taskSearchTarget{index: 3},
+			wantIdentifier: "my-proj",
+		},
+		{
+			name:           "typed number pair is an identifier",
+			search:         "2024-12",
+			want:           taskSearchTarget{index: 12},
+			wantIdentifier: "2024",
+		},
+		{
+			name:   "identifier in text",
+			search: "see PROJ-12",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "task url",
+			search: "https://app.vikunja.cloud/tasks/12345",
+			want:   taskSearchTarget{id: 12345},
+		},
+		{
+			name:   "task url with query",
+			search: "https://app.vikunja.cloud/tasks/12345?foo=1",
+			want:   taskSearchTarget{id: 12345},
+		},
+		{
+			name:           "task url with an identifier ref",
+			search:         "https://app.vikunja.cloud/tasks/my-proj-12",
+			want:           taskSearchTarget{index: 12},
+			wantIdentifier: "my-proj",
+		},
+		{
+			name:   "task url with a project id ref",
+			search: "https://app.vikunja.cloud/tasks/42-12",
+			want: taskSearchTarget{
+				index:     12,
+				projectID: 42,
+			},
+		},
+		{
+			name:   "tasks by route is no task url",
+			search: "https://app.vikunja.cloud/tasks/by/upcoming",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "task url with trailing text is no task url",
+			search: "https://app.vikunja.cloud/tasks/12abc",
+			want:   taskSearchTarget{},
+		},
+		{
+			name:   "number too large",
+			search: "99999999999999999999",
+			want:   taskSearchTarget{},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.wantID, getTaskIDFromSearchString(tt.search))
+			target, identifier := parseTaskSearchTarget(tt.search)
+			assert.Equal(t, tt.want, target)
+			assert.Equal(t, tt.wantIdentifier, identifier)
 		})
 	}
 }
