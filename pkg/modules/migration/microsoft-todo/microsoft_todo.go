@@ -281,57 +281,27 @@ func getMicrosoftTodoData(token string) (microsoftTodoData []*project, err error
 	return
 }
 
-// To Do saves a due date as midnight in the device's timezone when the date was set; Graph returns that instant in UTC.
-func dueDateOffset(utc time.Time) (int, bool) {
-	if utc.Minute() != 0 || utc.Second() != 0 || utc.Nanosecond() != 0 {
-		return 0, false
+// To Do saves a due date as midnight in the device's zone at the time it was set, so
+// the UTC time of day tells that zone's offset and with it the intended day.
+func dueDateInZone(due time.Time, loc *time.Location) time.Time {
+	utc := due.UTC()
+	if utc.Minute()%15 != 0 || utc.Second() != 0 || utc.Nanosecond() != 0 {
+		return due
 	}
-	offset := (24 - utc.Hour()) % 24
-	if offset > 14 {
-		offset -= 24
+
+	const day = 24 * 60
+	offset := (day - (utc.Hour()*60 + utc.Minute())) % day
+	// UTC+12..+14 and UTC-12..-10 share their midnight UTC hours; assume the one closer to the user.
+	_, userOffset := utc.In(loc).Zone()
+	if offset > 14*60 || (offset >= 12*60 && userOffset/60 < offset-12*60) {
+		offset -= day
 	}
-	return offset, true
+
+	intended := utc.Add(time.Duration(offset) * time.Minute)
+	return time.Date(intended.Year(), intended.Month(), intended.Day(), 0, 0, 0, 0, loc)
 }
 
-func homeDueOffset(todoData []*project) (int, bool) {
-	counts := make(map[int]int)
-	for _, p := range todoData {
-		if p == nil {
-			continue
-		}
-		for _, t := range p.Tasks {
-			if t == nil || t.DueDateTime == nil {
-				continue
-			}
-			due, err := t.DueDateTime.toTime()
-			if err != nil {
-				continue
-			}
-			if offset, ok := dueDateOffset(due.UTC()); ok {
-				counts[offset]++
-			}
-		}
-	}
-	if len(counts) == 0 {
-		return 0, false
-	}
-
-	bestOffset, bestCount := 0, -1
-	for offset, count := range counts {
-		if count > bestCount || (count == bestCount && offset < bestOffset) {
-			bestOffset, bestCount = offset, count
-		}
-	}
-	return bestOffset, true
-}
-
-func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.ProjectWithTasksAndBuckets, err error) {
-
-	homeOffset, hasHomeOffset := homeDueOffset(todoData)
-	var homeZone *time.Location
-	if hasHomeOffset {
-		homeZone = time.FixedZone("", homeOffset*60*60)
-	}
+func convertMicrosoftTodoData(todoData []*project, loc *time.Location) (vikunjsStructure []*models.ProjectWithTasksAndBuckets, err error) {
 
 	var pseudoParentID int64 = 1
 
@@ -417,14 +387,7 @@ func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.P
 				if err != nil {
 					return nil, err
 				}
-				if hasHomeOffset {
-					if offset, ok := dueDateOffset(dueDate.UTC()); ok {
-						intended := dueDate.UTC().Add(time.Duration(offset) * time.Hour)
-						dueDate = time.Date(intended.Year(), intended.Month(), intended.Day(), 0, 0, 0, 0, homeZone)
-					}
-				}
-
-				task.DueDate = dueDate
+				task.DueDate = dueDateInZone(dueDate, loc)
 			}
 
 			// Repeating
@@ -487,7 +450,16 @@ func (m *Migration) Migrate(user *user.User) (err error) {
 	log.Debugf("[Microsoft Todo Migration] Got Microsoft Todo data")
 	log.Debugf("[Microsoft Todo Migration] Start converting Microsoft Todo data")
 
-	vikunjaStructure, err := convertMicrosoftTodoData(todoData)
+	tz := user.Timezone
+	if tz == "" {
+		tz = config.GetTimeZone().String()
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return err
+	}
+
+	vikunjaStructure, err := convertMicrosoftTodoData(todoData, loc)
 	if err != nil {
 		log.Debugf("[Microsoft Todo Migration] Error converting Microsoft Todo data: %s", err)
 		return

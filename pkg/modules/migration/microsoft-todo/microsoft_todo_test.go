@@ -194,7 +194,7 @@ func TestConverting(t *testing.T) {
 		},
 	}
 
-	hierachie, err := convertMicrosoftTodoData(microsoftTodoData)
+	hierachie, err := convertMicrosoftTodoData(microsoftTodoData, time.UTC)
 	require.NoError(t, err)
 	assert.NotNil(t, hierachie)
 	if diff, equal := messagediff.PrettyDiff(hierachie, expectedHierachie); !equal {
@@ -260,98 +260,43 @@ func TestGetMicrosoftTodoDataItemLimit(t *testing.T) {
 	require.ErrorAs(t, err, &limitErr)
 }
 
-func TestConvertDueDates(t *testing.T) {
-	t.Run("mixed timezones use home offset for intended day", func(t *testing.T) {
-		hkZone := time.FixedZone("", 8*60*60)
-		reminderTime, err := time.Parse(time.RFC3339, "2026-03-31T13:00:00Z")
+func TestDueDateInZone(t *testing.T) {
+	zone := func(name string) *time.Location {
+		loc, err := time.LoadLocation(name)
 		require.NoError(t, err)
+		return loc
+	}
 
-		data := []*project{
-			{
-				DisplayName: "Home",
-				Tasks: []*task{
-					{
-						Title:  "HK 1",
-						Status: "notStarted",
-						DueDateTime: &dateTimeTimeZone{
-							DateTime: "2026-03-30T16:00:00.0000000",
-							TimeZone: "UTC",
-						},
-					},
-					{
-						Title:  "HK 2",
-						Status: "notStarted",
-						DueDateTime: &dateTimeTimeZone{
-							DateTime: "2026-03-31T16:00:00.0000000",
-							TimeZone: "UTC",
-						},
-					},
-					{
-						Title:  "Sydney",
-						Status: "notStarted",
-						DueDateTime: &dateTimeTimeZone{
-							DateTime: "2026-03-31T13:00:00.0000000",
-							TimeZone: "UTC",
-						},
-						ReminderDateTime: &dateTimeTimeZone{
-							DateTime: "2026-03-31T13:00:00.0000000",
-							TimeZone: "UTC",
-						},
-					},
-				},
-			},
-		}
+	tests := []struct {
+		name  string
+		user  string
+		setIn string
+		y     int
+		m     time.Month
+		d     int
+	}{
+		{"set at home", "Asia/Hong_Kong", "Asia/Hong_Kong", 2026, 4, 1},
+		{"set while travelling east", "Asia/Hong_Kong", "Australia/Sydney", 2026, 4, 1},
+		{"set while travelling west", "America/Los_Angeles", "Europe/London", 2026, 4, 1},
+		{"home winter date", "America/Los_Angeles", "America/Los_Angeles", 2026, 1, 15},
+		{"home summer date", "America/Los_Angeles", "America/Los_Angeles", 2026, 7, 15},
+		{"UTC-10 not read as UTC+14", "Pacific/Honolulu", "Pacific/Honolulu", 2026, 4, 1},
+		{"UTC+14 not read as UTC-10", "Pacific/Kiritimati", "Pacific/Kiritimati", 2026, 4, 1},
+		{"set in UTC+13 by a UTC+8 user", "Asia/Hong_Kong", "Pacific/Auckland", 2026, 1, 15},
+		{"half-hour offset", "Asia/Kolkata", "Asia/Kolkata", 2026, 4, 1},
+		{"quarter-hour offset", "Asia/Hong_Kong", "Asia/Kathmandu", 2026, 4, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			due := time.Date(tt.y, tt.m, tt.d, 0, 0, 0, 0, zone(tt.setIn)).UTC()
+			want := time.Date(tt.y, tt.m, tt.d, 0, 0, 0, 0, zone(tt.user))
+			got := dueDateInZone(due, zone(tt.user))
+			assert.True(t, got.Equal(want), "got %s, want %s", got, want)
+		})
+	}
 
-		got, err := convertMicrosoftTodoData(data)
-		require.NoError(t, err)
-		require.Len(t, got, 2)
-		require.Len(t, got[1].Tasks, 3)
-
-		assert.True(t, got[1].Tasks[0].DueDate.Equal(time.Date(2026, 3, 31, 0, 0, 0, 0, hkZone)))
-		assert.True(t, got[1].Tasks[1].DueDate.Equal(time.Date(2026, 4, 1, 0, 0, 0, 0, hkZone)))
-
-		sydneyTask := got[1].Tasks[2]
-		assert.True(t, sydneyTask.DueDate.Equal(time.Date(2026, 4, 1, 0, 0, 0, 0, hkZone)))
-		require.Len(t, sydneyTask.Reminders, 1)
-		assert.True(t, sydneyTask.Reminders[0].Reminder.Equal(reminderTime))
-	})
-
-	t.Run("single timezone import stays unchanged", func(t *testing.T) {
-		raw1, err := time.Parse(time.RFC3339, "2026-04-01T07:00:00Z")
-		require.NoError(t, err)
-		raw2, err := time.Parse(time.RFC3339, "2026-04-02T07:00:00Z")
-		require.NoError(t, err)
-
-		data := []*project{
-			{
-				DisplayName: "US",
-				Tasks: []*task{
-					{
-						Title:  "Task 1",
-						Status: "notStarted",
-						DueDateTime: &dateTimeTimeZone{
-							DateTime: "2026-04-01T07:00:00.0000000",
-							TimeZone: "UTC",
-						},
-					},
-					{
-						Title:  "Task 2",
-						Status: "notStarted",
-						DueDateTime: &dateTimeTimeZone{
-							DateTime: "2026-04-02T07:00:00.0000000",
-							TimeZone: "UTC",
-						},
-					},
-				},
-			},
-		}
-
-		got, err := convertMicrosoftTodoData(data)
-		require.NoError(t, err)
-		require.Len(t, got, 2)
-		require.Len(t, got[1].Tasks, 2)
-
-		assert.True(t, got[1].Tasks[0].DueDate.Equal(raw1))
-		assert.True(t, got[1].Tasks[1].DueDate.Equal(raw2))
+	t.Run("non-midnight time stays unchanged", func(t *testing.T) {
+		due := time.Date(2026, 4, 1, 9, 7, 0, 0, time.UTC)
+		assert.True(t, dueDateInZone(due, zone("Asia/Hong_Kong")).Equal(due))
 	})
 }
