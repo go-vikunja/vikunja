@@ -117,7 +117,7 @@ func TestGETAndHEADTask(t *testing.T) {
 
 	assert.Equal(t, "text/calendar; component=vcalendar", get.Header().Get("Content-Type"))
 	etag := get.Header().Get("ETag")
-	assert.Regexp(t, `^"40-\d+"$`, etag)
+	assert.Regexp(t, `^"40-[0-9a-f]{16}"$`, etag)
 	assertLastModified(t, get)
 	assert.Equal(t, `BEGIN:VCALENDAR
 VERSION:2.0
@@ -352,6 +352,56 @@ func TestPUTUpdatePreconditions(t *testing.T) {
 				assertSummary(t, e, path, "Original")
 			}
 		})
+	}
+}
+
+// Stores updated at a fixed instant, as a write landing in that second would.
+func pinUpdated(t *testing.T, uid string, at time.Time) {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.Where("uid = ?", uid).Cols("updated").NoAutoTime().Update(&models.Task{Updated: at})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+}
+
+// #4536
+func TestPUTStaleIfMatchWithinTheSameSecond(t *testing.T) {
+	e := setupTestEnv(t)
+	const uid = "etag-same-second"
+	const path = "/dav/projects/36/" + uid + ".ics"
+	sameSecond := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+
+	require.Equal(t, http.StatusCreated, caldavPUT(t, e, path, NewVTodo(uid, "Original").Build()).Code)
+	pinUpdated(t, uid, sameSecond)
+	staleETag := caldavGET(t, e, path).Header().Get("ETag")
+	require.NotEmpty(t, staleETag)
+
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, path, NewVTodo(uid, "Edited by A").Build()).Code)
+	pinUpdated(t, uid, sameSecond)
+	assert.NotEqual(t, staleETag, caldavGET(t, e, path).Header().Get("ETag"))
+
+	rec := caldavPUTWith(t, e, path, NewVTodo(uid, "Edited by B").Build(), map[string]string{"If-Match": staleETag})
+
+	assert.Equal(t, http.StatusPreconditionFailed, rec.Code, "Body:\n%s", rec.Body.String())
+	assertSummary(t, e, path, "Edited by A")
+}
+
+// A client keeps the ETag a PUT answers with for its next If-Match.
+func TestPUTAnswersTheStoredETag(t *testing.T) {
+	e := setupTestEnv(t)
+	const uid = "put-etag"
+	const path = "/dav/projects/36/" + uid + ".ics"
+
+	for _, body := range []string{
+		NewVTodo(uid, "Created").Build(),
+		NewVTodo(uid, "Updated").Description("Some description").Categories("etag-label").Build(),
+	} {
+		rec := caldavPUT(t, e, path, body)
+		require.Less(t, rec.Code, 300, "Body:\n%s", rec.Body.String())
+		etag := rec.Header().Get("ETag")
+		require.NotEmpty(t, etag)
+		assert.Equal(t, etag, caldavGET(t, e, path).Header().Get("ETag"))
 	}
 }
 
