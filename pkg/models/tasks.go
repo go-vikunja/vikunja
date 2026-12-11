@@ -1118,6 +1118,46 @@ func unwrapBulkCreateError(err error) error {
 	return err
 }
 
+// getBucketInProject loads a bucket and its view, answering ErrBucketDoesNotExist for a bucket of another project so foreign buckets aren't disclosed.
+func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *ProjectView, error) {
+	bucket, err := getBucketByID(s, bucketID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	view, err := GetProjectViewByID(s, bucket.ProjectViewID)
+	if err != nil {
+		// Deleted views leave orphaned buckets behind; reporting the missing view would disclose they exist.
+		if IsErrProjectViewDoesNotExist(err) {
+			return nil, nil, ErrBucketDoesNotExist{BucketID: bucketID}
+		}
+		return nil, nil, err
+	}
+	if view.ProjectID != projectID {
+		return nil, nil, ErrBucketDoesNotExist{BucketID: bucketID}
+	}
+	return bucket, view, nil
+}
+
+// checkBatchBucketLimit checks the limit for members all entering the bucket, none of them stored in it yet.
+// On overflow it returns the index of the first member which no longer fits, with ErrBucketLimitExceeded naming it.
+func checkBatchBucketLimit(s *xorm.Session, a web.Auth, bucket *Bucket, view *ProjectView, members []*Task) (overflowing int, err error) {
+	if len(members) == 0 {
+		return 0, nil
+	}
+	existing, err := checkBucketLimit(s, a, members[0], bucket, view, int64(len(members))-1)
+	if err != nil {
+		var limitErr ErrBucketLimitExceeded
+		if errors.As(err, &limitErr) {
+			// Name the first member which no longer fits, not the batch's first one.
+			overflowing = max(min(int(bucket.Limit-existing), len(members)-1), 0)
+			limitErr.TaskID = members[overflowing].ID
+			return overflowing, limitErr
+		}
+	}
+	return 0, err
+}
+
 // resolveProvidedBuckets maps task id → explicitly requested bucket, checking each bucket's limit once with the batch's own members added since their rows are inserted later.
 func resolveProvidedBuckets(s *xorm.Session, a web.Auth, projectID int64, tasks []*Task) (map[int64]*Bucket, error) {
 	bucketOrder := make([]int64, 0, len(tasks))
@@ -1135,31 +1175,20 @@ func resolveProvidedBuckets(s *xorm.Session, a web.Auth, projectID int64, tasks 
 
 	buckets := make(map[int64]*Bucket, len(bucketOrder))
 	for _, bucketID := range bucketOrder {
-		bucket, err := getBucketByID(s, bucketID)
+		bucket, view, err := getBucketInProject(s, bucketID, projectID)
 		if err != nil {
 			return nil, err
-		}
-
-		view, err := GetProjectViewByID(s, bucket.ProjectViewID)
-		if err != nil {
-			// Deleted views leave orphaned buckets behind; reporting the missing view would disclose they exist.
-			if IsErrProjectViewDoesNotExist(err) {
-				return nil, ErrBucketDoesNotExist{BucketID: bucketID}
-			}
-			return nil, err
-		}
-		if view.ProjectID != projectID {
-			return nil, ErrBucketDoesNotExist{BucketID: bucketID}
 		}
 
 		members := batches[bucketID]
-		existing, err := checkBucketLimit(s, a, tasks[members[0]], bucket, view, int64(len(members))-1)
+		memberTasks := make([]*Task, 0, len(members))
+		for _, i := range members {
+			memberTasks = append(memberTasks, tasks[i])
+		}
+		overflowing, err := checkBatchBucketLimit(s, a, bucket, view, memberTasks)
 		if err != nil {
 			var limitErr ErrBucketLimitExceeded
 			if errors.As(err, &limitErr) {
-				// Name the first member which no longer fits, not the batch's first one.
-				overflowing := max(min(int(bucket.Limit-existing), len(members)-1), 0)
-				limitErr.TaskID = tasks[members[overflowing]].ID
 				return nil, ErrInvalidTaskInBulkCreation{Index: members[overflowing], Err: limitErr}
 			}
 			return nil, err
@@ -1445,8 +1474,10 @@ func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) er
 	return nil
 }
 
-//nolint:gocyclo // over the gocyclo threshold; not split yet
-func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView) (err error) {
+// landing is the validated bucket a task changing project lands in; nil means the default/done rule in every view.
+//
+//nolint:gocyclo,gocognit,funlen // over the thresholds; not split yet
+func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView, landing *Bucket) (err error) {
 
 	if t.ProjectID == 0 {
 		t.ProjectID = ot.ProjectID
@@ -1615,35 +1646,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 			return err
 		}
 
-		for _, view := range views {
-			var bucketID = view.DoneBucketID
-			if bucketID == 0 || !t.Done {
-				bucketID, err = getDefaultBucketID(s, view)
-				if err != nil {
-					return err
-				}
-			}
-
-			tb := &TaskBucket{
-				BucketID:      bucketID,
-				TaskID:        t.ID,
-				ProjectViewID: view.ID,
-				ProjectID:     t.ProjectID,
-			}
-			err = updateTaskBucket(s, a, tb)
-			if err != nil {
-				return err
-			}
-
-			tp, err := calculateNewPositionForTask(s, a, t, view)
-			if err != nil {
-				return err
-			}
-
-			err = updateTaskPosition(s, a, tp)
-			if err != nil {
-				return err
-			}
+		err = t.placeMovedTaskInViews(s, a, ot.Done, views, landing)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -1837,6 +1842,130 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	return updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
 }
 
+// placeMovedTaskInViews puts a task which changed project into a bucket of each kanban view of its new project.
+func (t *Task) placeMovedTaskInViews(s *xorm.Session, a web.Auth, wasDone bool, views []*ProjectView, landing *Bucket) error {
+	for _, view := range views {
+		bucketID, err := movedTaskBucketID(s, view, t, landing)
+		if err != nil {
+			return err
+		}
+		chosen := landing != nil && landing.ProjectViewID == view.ID
+
+		tb := &TaskBucket{
+			BucketID:      bucketID,
+			TaskID:        t.ID,
+			ProjectViewID: view.ID,
+			ProjectID:     t.ProjectID,
+		}
+		err = updateTaskBucket(s, a, tb)
+		if err != nil {
+			return err
+		}
+
+		var tp *TaskPosition
+		if chosen {
+			// updateTaskBucket may have re-routed the task, e.g. a repeating task off the done bucket.
+			tp, err = positionAtEndOfBucket(s, t, view, tb.BucketID)
+			t.BucketID = tb.BucketID
+		} else {
+			tp, err = calculateNewPositionForTask(s, a, t, view)
+		}
+		if err != nil {
+			return err
+		}
+
+		err = updateTaskPosition(s, a, tp)
+		if err != nil {
+			return err
+		}
+
+		// Landing in the done bucket marks the task done (or reschedules a repeating one) in the stored row; the final write must not undo that.
+		if chosen && !wasDone && tb.Task != nil && landing.ID == view.DoneBucketID {
+			t.Done = tb.Task.Done
+			t.DoneAt = tb.Task.DoneAt
+			t.DueDate = tb.Task.DueDate
+			t.StartDate = tb.Task.StartDate
+			t.EndDate = tb.Task.EndDate
+			t.Description = tb.Task.Description
+		}
+	}
+	return nil
+}
+
+// movedTaskBucketID picks the bucket a task moved into a project gets in one of its kanban views.
+func movedTaskBucketID(s *xorm.Session, view *ProjectView, t *Task, landing *Bucket) (int64, error) {
+	if t.Done && view.DoneBucketID != 0 {
+		return view.DoneBucketID, nil
+	}
+	if landing != nil && landing.ProjectViewID == view.ID {
+		return landing.ID, nil
+	}
+	return getDefaultBucketID(s, view)
+}
+
+// positionAtEndOfBucket places the task below everything else in the bucket; the default placement puts it on top of the view.
+func positionAtEndOfBucket(s *xorm.Session, t *Task, view *ProjectView, bucketID int64) (*TaskPosition, error) {
+	var highest float64
+	_, err := s.Table("task_positions").
+		Join("INNER", "task_buckets", "task_buckets.task_id = task_positions.task_id AND task_buckets.project_view_id = task_positions.project_view_id").
+		Where("task_positions.project_view_id = ? AND task_buckets.bucket_id = ? AND task_positions.task_id != ?", view.ID, bucketID, t.ID).
+		Select("COALESCE(MAX(task_positions.position), 0)").
+		Get(&highest)
+	if err != nil {
+		return nil, err
+	}
+
+	return &TaskPosition{
+		TaskID:        t.ID,
+		ProjectViewID: view.ID,
+		Position:      calculateDefaultPosition(1, 0) + highest,
+	}, nil
+}
+
+// resolveLandingBucket validates the bucket named for tasks changing project, once for the whole request, and checks its limit before anything is written.
+func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []string, ids []int64, existing map[int64]Task) (*Bucket, error) {
+	if values.BucketID == 0 || values.ProjectID == 0 || !slices.Contains(fields, "bucket_id") || !slices.Contains(fields, "project_id") {
+		return nil, nil
+	}
+
+	moving := make([]Task, 0, len(ids))
+	for _, id := range ids {
+		if existing[id].ProjectID != values.ProjectID {
+			moving = append(moving, existing[id])
+		}
+	}
+	if len(moving) == 0 {
+		return nil, nil
+	}
+
+	bucket, view, err := getBucketInProject(s, values.BucketID, values.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if view.ViewKind != ProjectViewKindKanban || view.BucketConfigurationMode != BucketConfigurationModeManual {
+		return nil, ErrBucketNotInManualKanbanView{BucketID: bucket.ID, ProjectViewID: view.ID}
+	}
+
+	doneNamed := slices.Contains(fields, "done")
+	entering := make([]*Task, 0, len(moving))
+	for i := range moving {
+		task := moving[i]
+		if doneNamed {
+			task.Done = values.Done
+		}
+		diverted := task.Done && view.DoneBucketID != 0 && view.DoneBucketID != bucket.ID
+		// A repeating task never stays in the done bucket.
+		rerouted := !task.Done && task.isRepeating() && view.DoneBucketID == bucket.ID
+		if !diverted && !rerouted {
+			entering = append(entering, &task)
+		}
+	}
+	if _, err := checkBatchBucketLimit(s, a, bucket, view, entering); err != nil {
+		return nil, err
+	}
+	return bucket, nil
+}
+
 // updateTasks updates multiple tasks with the same payload.
 // If fields is nil, it updates the default set of columns.
 func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []string, labelChanges *BulkTaskLabelChanges) (tasks []*Task, err error) {
@@ -1856,6 +1985,11 @@ func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []str
 		return nil, err
 	}
 
+	landing, err := resolveLandingBucket(s, a, t, fields, ids, existing)
+	if err != nil {
+		return nil, err
+	}
+
 	if labelChanges != nil {
 		changed, err := labelChanges.apply(s, a, ids)
 		if err != nil {
@@ -1869,7 +2003,7 @@ func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []str
 	for _, id := range ids {
 		nt := clone.Clone(t)
 		nt.ID = id
-		if err := nt.updateSingleTaskInViews(s, a, fields, existing[id], views); err != nil {
+		if err := nt.updateSingleTaskInViews(s, a, fields, existing[id], views, landing); err != nil {
 			return []*Task{}, err
 		}
 		tasks = append(tasks, nt)

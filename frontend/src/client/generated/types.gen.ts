@@ -499,7 +499,7 @@ export type BulkTask = {
      */
     readonly $schema?: string;
     /**
-     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update. When project_id is named, naming bucket_id as well chooses the bucket tasks land in (see values).
      */
     fields?: Array<string> | null;
     /**
@@ -511,7 +511,7 @@ export type BulkTask = {
      */
     readonly tasks?: Array<Task> | null;
     /**
-     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task.
+     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task. For a move, a non-zero bucket_id names the bucket of a kanban view with manual buckets in the target project where the moved tasks land, at the end; other kanban views of the target use their default bucket. Done tasks go to the view's done bucket, and choosing the done bucket marks open tasks done. Tasks already in the target project are not affected by bucket_id.
      */
     values?: Task;
 };
@@ -575,7 +575,7 @@ export type BulkTaskUpdate = {
      */
     readonly $schema?: string;
     /**
-     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update. When project_id is named, naming bucket_id as well chooses the bucket tasks land in (see values).
      */
     fields?: Array<string> | null;
     /**
@@ -595,7 +595,7 @@ export type BulkTaskUpdate = {
      */
     readonly tasks?: Array<Task> | null;
     /**
-     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task.
+     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task. For a move, a non-zero bucket_id names the bucket of a kanban view with manual buckets in the target project where the moved tasks land, at the end; other kanban views of the target use their default bucket. Done tasks go to the view's done bucket, and choosing the done bucket marks open tasks done. Tasks already in the target project are not affected by bucket_id.
      */
     values?: Task;
 };
@@ -4470,7 +4470,7 @@ export type BulkAssigneesWritable = {
 
 export type BulkTaskWritable = {
     /**
-     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update. When project_id is named, naming bucket_id as well chooses the bucket tasks land in (see values).
      */
     fields?: Array<string> | null;
     /**
@@ -4478,7 +4478,7 @@ export type BulkTaskWritable = {
      */
     task_ids?: Array<number> | null;
     /**
-     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task.
+     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task. For a move, a non-zero bucket_id names the bucket of a kanban view with manual buckets in the target project where the moved tasks land, at the end; other kanban views of the target use their default bucket. Done tasks go to the view's done bucket, and choosing the done bucket marks open tasks done. Tasks already in the target project are not affected by bucket_id.
      */
     values?: TaskWritable;
 };
@@ -4492,7 +4492,7 @@ export type BulkTaskCreationWritable = {
 
 export type BulkTaskUpdateWritable = {
     /**
-     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update.
+     * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update. When project_id is named, naming bucket_id as well chooses the bucket tasks land in (see values).
      */
     fields?: Array<string> | null;
     /**
@@ -4508,7 +4508,7 @@ export type BulkTaskUpdateWritable = {
      */
     task_ids?: Array<number> | null;
     /**
-     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task.
+     * The task carrying the values to set. Only the fields named in fields are read from it and applied to every task. For a move, a non-zero bucket_id names the bucket of a kanban view with manual buckets in the target project where the moved tasks land, at the end; other kanban views of the target use their default bucket. Done tasks go to the view's done bucket, and choosing the done bucket marks open tasks done. Tasks already in the target project are not affected by bucket_id.
      */
     values?: TaskWritable;
 };
