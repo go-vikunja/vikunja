@@ -628,7 +628,8 @@ func WipeEverything() error {
 func NewSession() *xorm.Session {
 	s, err := beginSession(x)
 	if err != nil {
-		log.Fatalf("Failed to begin database transaction: %s", err)
+		// Panic, not exit: the HTTP, event and cron recoverers fail only the current unit of work.
+		panic(fmt.Errorf("failed to begin database transaction: %w", err))
 	}
 	return s
 }
