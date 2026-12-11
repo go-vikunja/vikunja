@@ -1,13 +1,16 @@
 import type {APIRequestContext, Page} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
 import {LabelFactory} from '../../factories/labels'
+import {BucketFactory} from '../../factories/bucket'
 import {LabelTaskFactory} from '../../factories/label_task'
+import {ProjectFactory} from '../../factories/project'
+import {ProjectViewFactory} from '../../factories/project_view'
 import {TaskFactory} from '../../factories/task'
 import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
 import {workerApiRootUrl} from '../../support/apiUrl'
 import {serverPageSize} from '../../support/pagination'
-import {createProjects} from './prepareProjects'
+import {createDefaultViews, createProjects} from './prepareProjects'
 
 const TITLES = ['Alpha task', 'Bravo task', 'Charlie task', 'Delta task']
 
@@ -319,8 +322,9 @@ test.describe('Bulk edit', () => {
 		await bar.getByRole('button', {name: 'Move', exact: true}).click()
 		await page.getByRole('combobox', {name: /project/i}).pressSequentially('Project 3')
 
-		const bulk = waitForBulk(page)
 		await page.getByRole('option', {name: /Project 3/}).click()
+		const bulk = waitForBulk(page)
+		await page.locator('.popup.is-open').getByRole('button', {name: 'Move', exact: true}).click()
 		expect((await bulk).ok()).toBe(true)
 
 		await expect(page.locator('.project-table tbody tr')).toHaveCount(2)
@@ -353,8 +357,9 @@ test.describe('Bulk edit', () => {
 		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
 		await bar.getByRole('button', {name: 'Move', exact: true}).click()
 		await page.getByRole('combobox', {name: /project/i}).pressSequentially('Project 3')
-		const bulk = waitForBulk(page)
 		await page.getByRole('option', {name: /Project 3/}).click()
+		const bulk = waitForBulk(page)
+		await page.locator('.popup.is-open').getByRole('button', {name: 'Move', exact: true}).click()
 		await requestReceived
 
 		await tableRow(page, TITLES[2]).click({modifiers: ['ControlOrMeta'], position: edge})
@@ -427,11 +432,151 @@ test.describe('Bulk edit', () => {
 		await bar.getByRole('button', {name: 'Move', exact: true}).click()
 		await page.getByRole('combobox', {name: /project/i}).pressSequentially('Project 3')
 		await page.getByRole('option', {name: /Project 3/}).click()
+		await page.locator('.popup.is-open').getByRole('button', {name: 'Move', exact: true}).click()
 
 		await expect(page.locator('.global-notification .vue-notification.error')).toContainText('Forbidden')
 		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
 		await expect(tableRow(page, TITLES[0])).toBeVisible()
 		await expect(tableRow(page, TITLES[1])).toBeVisible()
+	})
+
+	// Project 2 has two manual kanban views, project 3 only a list and a kanban view without manual buckets.
+	async function seedMoveTargets() {
+		await ProjectFactory.create(3, {title: (i: number) => ['Source', 'Board', 'Plain'][i - 1]})
+		await createDefaultViews(1, 1)
+		await TaskFactory.create(TITLES.length, {
+			id: '{increment}',
+			project_id: 1,
+			title: (i: number) => TITLES[i - 1],
+		}, false)
+		await BucketFactory.create(3, {
+			id: (i: number) => i,
+			title: (i: number) => ['Backlog', 'Review', 'Sprint todo'][i - 1],
+			project_view_id: (i: number) => [5, 5, 6][i - 1],
+		}, false)
+		await ProjectViewFactory.create(2, {
+			id: (i: number) => 4 + i,
+			project_id: 2,
+			title: (i: number) => ['Board', 'Sprint'][i - 1],
+			view_kind: 3,
+			bucket_configuration_mode: 1,
+			default_bucket_id: (i: number) => [1, 3][i - 1],
+		}, false)
+		await ProjectViewFactory.create(2, {
+			id: (i: number) => 6 + i,
+			project_id: 3,
+			title: (i: number) => ['List', 'Kanban'][i - 1],
+			view_kind: (i: number) => [0, 3][i - 1],
+			bucket_configuration_mode: 0,
+		}, false)
+	}
+
+	async function openMovePicker(page: Page, target: string) {
+		await page.goto('/projects/1/3')
+		await expect(page.locator('.project-table tbody tr')).toHaveCount(TITLES.length)
+		await tableRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: edge})
+		await tableRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: edge})
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Move', exact: true}).click()
+		await page.getByRole('combobox', {name: /project/i}).pressSequentially(target)
+		await page.getByRole('option', {name: new RegExp(target)}).click()
+		return {bar, popup: page.locator('.popup.is-open')}
+	}
+
+	async function bucketTaskIds(apiContext: APIRequestContext, userToken: string, project: number, view: number) {
+		const response = await apiContext.get(
+			`${workerApiRootUrl()}/api/v2/projects/${project}/views/${view}/buckets/tasks`,
+			{headers: {Authorization: `Bearer ${userToken}`}},
+		)
+		expect(response.ok()).toBe(true)
+		const {items} = await response.json()
+		return Object.fromEntries(items.map((bucket: {id: number, tasks?: {id: number}[] | null}) =>
+			[bucket.id, (bucket.tasks ?? []).map(task => task.id).sort()]))
+	}
+
+	test('Table: moving into a chosen bucket stores the bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await seedMoveTargets()
+		const {bar, popup} = await openMovePicker(page, 'Board')
+
+		const select = popup.getByLabel('Bucket')
+		await expect(select).toBeFocused()
+		await expect(select).toHaveValue('')
+		await expect(select.locator('optgroup')).toHaveCount(2)
+		await expect(select.locator('optgroup[label="Board"] option')).toHaveText(['Backlog', 'Review'])
+		await expect(select.locator('optgroup[label="Sprint"] option')).toHaveText(['Sprint todo'])
+		await select.selectOption({label: 'Review'})
+
+		const bulk = waitForBulk(page)
+		await popup.getByRole('button', {name: 'Move', exact: true}).click()
+		expect((await bulk).ok()).toBe(true)
+		await expect(bar).toHaveCount(0)
+
+		expect((await fetchTask(apiContext, userToken, 1)).project_id).toBe(2)
+		expect(await bucketTaskIds(apiContext, userToken, 2, 5)).toMatchObject({1: [], 2: [1, 2]})
+		// The other kanban view of the target takes its default bucket.
+		expect(await bucketTaskIds(apiContext, userToken, 2, 6)).toMatchObject({3: [1, 2]})
+	})
+
+	test('Table: a rejected bucket move keeps the picker open', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await seedMoveTargets()
+		const {popup} = await openMovePicker(page, 'Board')
+		await page.route('**/api/v2/tasks/bulk', route => route.fulfill({
+			status: 412,
+			contentType: 'application/json',
+			body: JSON.stringify({title: 'Precondition Failed', status: 412, detail: 'Bucket limit exceeded'}),
+		}), {times: 1})
+
+		await popup.getByLabel('Bucket').selectOption({label: 'Review'})
+		await popup.getByRole('button', {name: 'Move', exact: true}).click()
+		await expect(page.locator('.global-notification .vue-notification.error')).toContainText('Bucket limit exceeded')
+		await expect(popup.getByLabel('Bucket')).toHaveValue('2')
+
+		const bulk = waitForBulk(page)
+		await popup.getByRole('button', {name: 'Move', exact: true}).click()
+		expect((await bulk).ok()).toBe(true)
+		expect(await bucketTaskIds(apiContext, userToken, 2, 5)).toMatchObject({2: [1, 2]})
+	})
+
+	test('Table: leaving Default bucket selected stores the default bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await seedMoveTargets()
+		const {popup} = await openMovePicker(page, 'Board')
+
+		const bulk = waitForBulk(page)
+		await popup.getByRole('button', {name: 'Move', exact: true}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		expect(await bucketTaskIds(apiContext, userToken, 2, 5)).toMatchObject({1: [1, 2], 2: []})
+		expect(await bucketTaskIds(apiContext, userToken, 2, 6)).toMatchObject({3: [1, 2]})
+	})
+
+	test('Table: a target without manual buckets moves at once', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await seedMoveTargets()
+		const bulk = waitForBulk(page)
+		const {bar, popup} = await openMovePicker(page, 'Plain')
+		expect((await bulk).ok()).toBe(true)
+
+		await expect(popup).toHaveCount(0)
+		await expect(bar).toHaveCount(0)
+		expect((await fetchTask(apiContext, userToken, 1)).project_id).toBe(3)
+		expect((await fetchTask(apiContext, userToken, 3)).project_id).toBe(1)
+	})
+
+	test('Mobile: the bucket step works in the sheet', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await seedMoveTargets()
+		await page.setViewportSize({width: 390, height: 844})
+		await page.goto('/projects/1/1')
+		for (const title of TITLES.slice(0, 2)) {
+			await listRow(page, title).click({modifiers: ['ControlOrMeta'], position: {x: 250, y: 10}})
+		}
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await bar.getByRole('button', {name: 'Move', exact: true}).click()
+		const sheet = page.getByRole('dialog', {name: 'Move'})
+		await sheet.getByRole('combobox', {name: /project/i}).pressSequentially('Board')
+		await sheet.getByRole('option', {name: /Board/}).click()
+		await sheet.getByLabel('Bucket').selectOption({label: 'Review'})
+		await sheet.getByRole('button', {name: 'Move', exact: true}).click()
+		await expect(bar).toHaveCount(0)
+		expect(await bucketTaskIds(apiContext, userToken, 2, 5)).toMatchObject({2: [1, 2]})
 	})
 
 	test('Table: Esc closes an open popup first, then clears the selection', async ({authenticatedPage: page}) => {

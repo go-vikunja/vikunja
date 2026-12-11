@@ -255,6 +255,29 @@ describe('task mutations', () => {
 		expect(body).not.toHaveProperty('task_ids')
 	})
 
+	it('sends project_id and bucket_id for a move into a chosen bucket', async () => {
+		const client = new QueryClient()
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({target: {kind: 'ids', taskIds: [1, 2]}, values: {project_id: 9, bucket_id: 33}})
+		const {body} = sdk.tasksBulkUpdate.mock.calls[0][0]
+		expect(body.fields).toEqual(['project_id', 'bucket_id'])
+		expect(body.values).toEqual({project_id: 9, bucket_id: 33})
+	})
+
+	it('sends no bucket_id for a move to the default bucket', async () => {
+		const client = new QueryClient()
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({target: {kind: 'ids', taskIds: [1, 2]}, values: {project_id: 9}})
+		const {body} = sdk.tasksBulkUpdate.mock.calls[0][0]
+		expect(body.fields).toEqual(['project_id'])
+		expect(body.values).toEqual({project_id: 9})
+		expect(body.values).not.toHaveProperty('bucket_id')
+	})
+
 	it('reports and caches what the server updated for a query target, not the total', async () => {
 		const client = new QueryClient()
 		const key = taskKeys.list({project: 1})

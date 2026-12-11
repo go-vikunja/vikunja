@@ -1191,7 +1191,9 @@
       "apply": "Apply",
       "replaceAssigneesHint": "The selected tasks get exactly these assignees. Anyone currently assigned but not listed here is removed.",
       "success": "{count} task updated. | {count} tasks updated.",
-      "rowSelected": "Selected"
+      "rowSelected": "Selected",
+      "bucket": "Bucket",
+      "chooseAnotherProject": "Choose another project"
     },
     "new": "Create a task",
     "createSuccess": "The task was successfully created.",
