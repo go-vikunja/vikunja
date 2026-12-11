@@ -160,7 +160,6 @@ async function save(element: HTMLElement) {
 	try {
 		saving.value = true
 		const newTask = await updateTask.mutateAsync({
-			...props.task,
 			id: props.task.id!,
 			title,
 		})
