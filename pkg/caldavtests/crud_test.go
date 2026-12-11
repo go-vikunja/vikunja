@@ -674,7 +674,6 @@ func TestPUTReplacesTheRepresentation(t *testing.T) {
 	assert.Empty(t, after.HexColor)
 	assert.True(t, after.DueDate.IsZero(), "due date %s", after.DueDate)
 	assert.True(t, after.StartDate.IsZero(), "start date %s", after.StartDate)
-	assert.True(t, after.EndDate.IsZero(), "end date %s", after.EndDate)
 	assert.Empty(t, after.Reminders)
 	assert.Empty(t, after.Labels)
 	assert.Empty(t, after.RelatedTasks[models.RelationKindParenttask])
@@ -682,7 +681,8 @@ func TestPUTReplacesTheRepresentation(t *testing.T) {
 	// CHILD lines mirror the children's PARENT lines, which clients often send alone.
 	require.Len(t, after.RelatedTasks[models.RelationKindSubtask], 1)
 	assert.Equal(t, int64(42), after.RelatedTasks[models.RelationKindSubtask][0].ID)
-	// Never rendered, so never the body's to clear.
+	// Never rendered, so never the body's to clear. The end has a DUE beside it, which excludes DURATION.
+	assert.True(t, after.EndDate.Equal(before.EndDate), "end date %s", after.EndDate)
 	assert.InDelta(t, 0.5, after.PercentDone, 0.0001)
 	assert.Equal(t, int64(86400), after.RepeatAfter)
 	require.Len(t, after.Assignees, 1)
@@ -954,6 +954,39 @@ func TestPUTKeepsDTENDWhenTheBodyIsSentAgain(t *testing.T) {
 
 	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, path, body).Code)
 	assert.True(t, storedTask(t, "put-dtend").EndDate.Equal(end), "end date %s", storedTask(t, "put-dtend").EndDate)
+}
+
+// DUE excludes DURATION and a VTODO has no DTEND, so the export cannot carry this end.
+func TestPUTKeepsAnEndTheExportCannotCarry(t *testing.T) {
+	e := setupTestEnv(t)
+	const path = "/dav/projects/36/put-unrendered-end.ics"
+	end := time.Date(2023, 3, 1, 17, 0, 0, 0, time.UTC)
+	require.Equal(t, http.StatusCreated, caldavPUT(t, e, path, NewVTodo("put-unrendered-end", "With an end").
+		Due(time.Date(2023, 3, 4, 15, 0, 0, 0, time.UTC)).
+		DtStart(time.Date(2023, 3, 1, 9, 0, 0, 0, time.UTC)).
+		ExtraProp("DTEND:20230301T170000Z").
+		Build()).Code)
+
+	exported := caldavGET(t, e, path).Body.String()
+	assert.NotContains(t, exported, "DTEND")
+	assert.NotContains(t, exported, "DURATION")
+
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, path, exported).Code)
+	assert.True(t, storedTask(t, "put-unrendered-end").EndDate.Equal(end), "end date %s", storedTask(t, "put-unrendered-end").EndDate)
+}
+
+func TestPUTClearsAnEndExportedAsDuration(t *testing.T) {
+	e := setupTestEnv(t)
+	const path = "/dav/projects/36/put-duration-end.ics"
+	start := time.Date(2023, 3, 1, 9, 0, 0, 0, time.UTC)
+	require.Equal(t, http.StatusCreated, caldavPUT(t, e, path, NewVTodo("put-duration-end", "With a duration").
+		DtStart(start).
+		Duration("PT8H").
+		Build()).Code)
+	assert.Contains(t, caldavGET(t, e, path).Body.String(), "DURATION:PT8H0M0S")
+
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, path, NewVTodo("put-duration-end", "With a duration").DtStart(start).Build()).Code)
+	assert.True(t, storedTask(t, "put-duration-end").EndDate.IsZero(), "end date %s", storedTask(t, "put-duration-end").EndDate)
 }
 
 func TestPUTCompletesARepeatingTask(t *testing.T) {

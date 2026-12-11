@@ -527,6 +527,94 @@ LAST-MODIFIED:00010101T000000Z
 END:VTODO
 END:VCALENDAR`,
 		},
+		{
+			name: "end without due is written as DURATION, never DTEND",
+			args: args{
+				config: &Config{Name: "test", ProdID: "RandomProdID which is not random"},
+				todos: []*Todo{
+					{
+						Summary:   "With an end",
+						UID:       "end-uid",
+						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+						Start:     time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+						End:       time.Date(2026, 1, 1, 11, 30, 0, 0, time.UTC),
+					},
+				},
+			},
+			wantCaldavtasks: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:end-uid
+DTSTAMP:20181201T011204Z
+SUMMARY:With an end
+DTSTART:20260101T090000Z
+DURATION:PT2H30M0S
+STATUS:NEEDS-ACTION
+LAST-MODIFIED:00010101T000000Z
+END:VTODO
+END:VCALENDAR`,
+		},
+		{
+			name: "end with due writes neither DTEND nor DURATION",
+			args: args{
+				config: &Config{Name: "test", ProdID: "RandomProdID which is not random"},
+				todos: []*Todo{
+					{
+						Summary:   "With an end and a due date",
+						UID:       "end-due-uid",
+						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+						Start:     time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+						End:       time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+						DueDate:   time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+					},
+				},
+			},
+			wantCaldavtasks: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:end-due-uid
+DTSTAMP:20181201T011204Z
+SUMMARY:With an end and a due date
+DTSTART:20260101T090000Z
+STATUS:NEEDS-ACTION
+DUE:20260101T090000Z
+LAST-MODIFIED:00010101T000000Z
+END:VTODO
+END:VCALENDAR`,
+		},
+		{
+			name: "end without start writes neither DTEND nor DURATION",
+			args: args{
+				config: &Config{Name: "test", ProdID: "RandomProdID which is not random"},
+				todos: []*Todo{
+					{
+						Summary:   "End only",
+						UID:       "end-only-uid",
+						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+						End:       time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+					},
+				},
+			},
+			wantCaldavtasks: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:end-only-uid
+DTSTAMP:20181201T011204Z
+SUMMARY:End only
+STATUS:NEEDS-ACTION
+LAST-MODIFIED:00010101T000000Z
+END:VTODO
+END:VCALENDAR`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
