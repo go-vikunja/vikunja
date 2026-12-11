@@ -18,7 +18,7 @@ test('saves a configured protocol in a task description', async ({authenticatedP
 	const editor = description.locator('.ProseMirror')
 	await editor.click()
 	await editor.press('ControlOrMeta+a')
-	await description.locator('.editor-toolbar__button').filter({hasText: 'Link'}).click()
+	await description.locator('.editor-bubble__wrapper').getByRole('button', {name: 'Link', exact: true}).click()
 	const input = page.getByPlaceholder('URL', {exact: true})
 	await input.fill(href)
 	await input.press('Enter')
