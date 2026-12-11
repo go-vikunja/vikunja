@@ -144,28 +144,17 @@ func addMoreInfoToTeams(s *xorm.Session, teams []*Team) (err error) {
 	// Put the teams in a map to make assigning more info to it more efficient
 	teamMap := make(map[int64]*Team, len(teams))
 	var teamIDs []int64
-	var ownerIDs []int64
 	for _, team := range teams {
 		teamMap[team.ID] = team
 		teamIDs = append(teamIDs, team.ID)
-		ownerIDs = append(ownerIDs, team.CreatedByID)
 	}
 
-	// Get all owners and team members
 	users := []*TeamUser{}
 	err = s.
-		Select("*").
-		Table("users").
-		Join("LEFT", "team_members", "team_members.user_id = users.id").
-		Join("LEFT", "teams", "team_members.team_id = teams.id").
-		Or(
-			builder.In("team_id", teamIDs),
-			builder.And(
-				builder.In("users.id", ownerIDs),
-				builder.Expr("teams.created_by_id = users.id"),
-				builder.In("teams.id", teamIDs),
-			),
-		).
+		Select("users.*, team_members.admin, team_members.team_id").
+		Table("team_members").
+		Join("INNER", "users", "users.id = team_members.user_id").
+		In("team_members.team_id", teamIDs).
 		Find(&users)
 	if err != nil {
 		return
