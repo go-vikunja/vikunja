@@ -49,3 +49,11 @@ export function periodToSeconds(period: number, unit: PeriodUnit): number {
 
 	return 0
 }
+
+/**
+ * Whether a task can store a repeat of this length (e.g. not every few months or years).
+ */
+export function isStorableRepeat({amount, type}: {amount: number, type: PeriodUnit}): boolean {
+	if (!Number.isInteger(amount) || amount < 1) return false
+	return type === 'months' ? amount === 1 : periodToSeconds(amount, type) > 0
+}
