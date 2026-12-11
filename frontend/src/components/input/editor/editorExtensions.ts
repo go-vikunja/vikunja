@@ -42,6 +42,7 @@ import type {Task as ITask} from '@/client/generated'
 import type {TaskAttachment as IAttachment} from '@/client/generated'
 import {fetchAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
 import {getApiRootUrl} from '@/helpers/apiUrl'
+import {getConfiguredLinkProtocols} from '@/helpers/linkProtocols'
 
 const lowlight = createLowlight(common)
 
@@ -158,21 +159,7 @@ const defaultAdditionalLinkProtocols = [
 ]
 
 export function getAdditionalLinkProtocols(configured: unknown): string[] {
-	const protocols = new Set(defaultAdditionalLinkProtocols)
-	if (!Array.isArray(configured)) {
-		return [...protocols]
-	}
-
-	for (const candidate of configured) {
-		// Linkify rejects repeated or trailing hyphens when TipTap registers a scheme.
-		if (typeof candidate !== 'string' || candidate.trim() !== candidate || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/i.test(candidate)) {
-			continue
-		}
-
-		protocols.add(candidate.toLowerCase())
-	}
-
-	return [...protocols]
+	return [...new Set([...defaultAdditionalLinkProtocols, ...getConfiguredLinkProtocols(configured)])]
 }
 
 export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
