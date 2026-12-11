@@ -204,7 +204,6 @@ func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectT
 }
 
 func taskTodo(t *models.Task) *Todo {
-	duration := t.EndDate.Sub(t.StartDate)
 	var categories []string
 	for _, label := range t.Labels {
 		categories = append(categories, label.Title)
@@ -243,7 +242,6 @@ func taskTodo(t *models.Task) *Todo {
 		Created:     t.Created,
 		Updated:     t.Updated,
 		DueDate:     t.DueDate,
-		Duration:    duration,
 		RepeatAfter: t.RepeatAfter,
 		RepeatMode:  t.RepeatMode,
 		Alarms:      alarms,
