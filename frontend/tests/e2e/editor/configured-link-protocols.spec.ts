@@ -2,7 +2,7 @@ import {test, expect} from '../../support/fixtures'
 import {ProjectFactory} from '../../factories/project'
 import {TaskFactory} from '../../factories/task'
 
-test('saves a configured protocol in a task description', async ({authenticatedPage: page, apiContext, userToken}) => {
+test('saves a configured protocol in a task description', async ({authenticatedPage: page}) => {
 	// The E2E harness serves the frontend separately from the API. Supply the
 	// setting that the server embeds when it serves the frontend itself.
 	await page.addInitScript(() => {
@@ -24,12 +24,15 @@ test('saves a configured protocol in a task description', async ({authenticatedP
 	await input.press('Enter')
 	await expect(editor.getByRole('link', {name: 'Open thread'})).toHaveAttribute('href', href)
 
-	await description.getByRole('button', {name: 'Save', exact: true}).click()
+	const [response] = await Promise.all([
+		page.waitForResponse(response =>
+			new URL(response.url()).pathname.endsWith(`/tasks/${task.id}`) && response.request().method() === 'PATCH',
+		),
+		description.getByRole('button', {name: 'Save', exact: true}).click(),
+	])
+	expect(response.ok()).toBeTruthy()
+	expect((await response.json()).description).toContain(`href="${href}"`)
 	await expect(editor).toHaveAttribute('contenteditable', 'false')
 	await page.reload()
 	await expect(editor.getByRole('link', {name: 'Open thread'})).toHaveAttribute('href', href)
-
-	const response = await apiContext.get(`tasks/${task.id}`, {headers: {Authorization: `Bearer ${userToken}`}})
-	expect(response.ok()).toBeTruthy()
-	expect((await response.json()).description).toContain(`href="${href}"`)
 })
