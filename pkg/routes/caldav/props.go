@@ -339,6 +339,7 @@ type contentLength struct{ r *taskResource }
 func (v contentLength) writeValue(w *xmlWriter) { w.text(strconv.Itoa(len(v.r.content()))) }
 
 func (r *taskResource) dav() davResource {
+	etag := textValue(caldavpkg.TaskETag(r.task))
 	return davResource{
 		href: r.href,
 		props: []propDef{
@@ -352,8 +353,8 @@ func (r *taskResource) dav() davResource {
 					return ownerPrincipal(r.owner)
 				},
 			},
-			fixed(propGetETag, textValue(caldavpkg.TaskETag(r.task))),
-			fixed(propGetCTag, textValue(caldavpkg.TaskETag(r.task))),
+			fixed(propGetETag, etag),
+			fixed(propGetCTag, etag),
 			{
 				name: propGetLastModified,
 				resolve: func(propContext) (propValue, bool) {
