@@ -34,6 +34,7 @@ import {mapTaskEverywhere} from '@/client/queries/taskCache'
 import {taskKeys} from '@/client/queries/tasks'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
+import ColorPicker from '@/components/input/ColorPicker.vue'
 import Datepicker from '@/components/input/Datepicker.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import TaskDetailView from './TaskDetailView.vue'
@@ -304,6 +305,21 @@ describe('TaskDetailView property sidebar', () => {
 
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 		expect(wrapper.findComponent(RelatedTasks).exists()).toBe(true)
+	})
+
+	it('saves the color once it is picked, not while it is dragged', async () => {
+		serve()
+		const wrapper = await mountDetail()
+		const picker = wrapper.findComponent(ColorPicker)
+
+		picker.vm.$emit('update:modelValue', '#000011')
+		picker.vm.$emit('update:modelValue', '#000022')
+		await flushPromises()
+		expect(sdk.patchTasksRead).not.toHaveBeenCalled()
+
+		picker.vm.$emit('change', '#000022')
+		await flushPromises()
+		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 	})
 
 	it('shows every property row to users who can edit the task', async () => {
