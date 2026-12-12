@@ -174,7 +174,9 @@ func GetSavedFilterSimpleByID(s *xorm.Session, id int64) (sf *SavedFilter, err e
 // @Failure 403 {object} web.HTTPError "The user does not have access to that saved filter."
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /filters/{id} [get]
-func (sf *SavedFilter) ReadOne(s *xorm.Session, _ web.Auth) error {
+func (sf *SavedFilter) ReadOne(s *xorm.Session, a web.Auth) error {
+	// The favorite flag is the owner's; users the filter is shared with cannot set their own.
+	sf.IsFavorite = sf.IsFavorite && sf.OwnerID == a.GetID()
 	// s already contains almost the full saved filter from the permissions check, we only need to add the user
 	u, err := user.GetUserByID(s, sf.OwnerID)
 	sf.Owner = u

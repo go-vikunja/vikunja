@@ -413,8 +413,9 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 		sf.Filters.SortBy = sortby
 		sf.Filters.OrderBy = orderby
 
+		// The owner's timezone, as the filter's kanban buckets are assigned in it, also for the users it is shared with.
 		if sf.Filters.FilterTimezone == "" {
-			u, err := user.GetUserByID(s, a.GetID())
+			u, err := user.GetUserByID(s, sf.OwnerID)
 			if err != nil {
 				return nil, 0, 0, err
 			}

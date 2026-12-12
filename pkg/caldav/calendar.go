@@ -210,9 +210,9 @@ func (c *savedFilterCalendar) TasksUpdated(s *xorm.Session, a web.Auth) (time.Ti
 	return (&models.TaskCollection{ProjectID: c.project.ID}).TasksLastUpdated(s, a)
 }
 
-// Only its owner can read it.
-func (c *savedFilterCalendar) Owner(_ *xorm.Session, a web.Auth) (*user.User, error) {
-	return user.GetFromAuth(a)
+// It stays its owner's for the users it is shared with.
+func (c *savedFilterCalendar) Owner(s *xorm.Session, a web.Auth) (*user.User, error) {
+	return (&projectCalendar{project: c.project}).Owner(s, a)
 }
 
 // Deletions are recorded per project; a task leaving the filter leaves no trace.
