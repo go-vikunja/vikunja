@@ -2286,7 +2286,7 @@ export type SavedFilterReadBody = {
      */
     is_favorite?: boolean;
     /**
-     * The maximum permission the requesting user has on this saved filter (0=read, 1=read/write, 2=admin). Filters are owner-only, so this is always 2 for a successful read.
+     * The maximum permission the requesting user has on this saved filter (0=read, 1=read/write, 2=admin). 2 for its owner, 0 for a user it is shared with.
      */
     readonly max_permission?: number;
     /**
@@ -2301,6 +2301,25 @@ export type SavedFilterReadBody = {
      * A timestamp when this filter was last updated. You cannot change this value.
      */
     readonly updated?: string;
+};
+
+export type SavedFilterUser = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * A timestamp when this relation was created. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * The unique, numeric id of this saved filter <-> user relation.
+     */
+    readonly id?: number;
+    /**
+     * The username of the user to share the filter with.
+     */
+    username?: string;
 };
 
 export type Session = {
@@ -5291,6 +5310,13 @@ export type SavedFilterReadBodyWritable = {
     title?: string;
 };
 
+export type SavedFilterUserWritable = {
+    /**
+     * The username of the user to share the filter with.
+     */
+    username?: string;
+};
+
 export type TaskWritable = {
     /**
      * The users assigned to this task. On write, users are matched by id and replace the current assignees.
@@ -6939,6 +6965,101 @@ export type FiltersUpdateResponses = {
 };
 
 export type FiltersUpdateResponse = FiltersUpdateResponses[keyof FiltersUpdateResponses];
+
+export type FilterUsersListData = {
+    body?: never;
+    path: {
+        filter: number;
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Search query; filters the list to items matching this string.
+         */
+        q?: string;
+    };
+    url: '/filters/{filter}/users';
+};
+
+export type FilterUsersListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type FilterUsersListError = FilterUsersListErrors[keyof FilterUsersListErrors];
+
+export type FilterUsersListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedUser;
+};
+
+export type FilterUsersListResponse = FilterUsersListResponses[keyof FilterUsersListResponses];
+
+export type FilterUsersCreateData = {
+    body: SavedFilterUserWritable;
+    path: {
+        filter: number;
+    };
+    query?: never;
+    url: '/filters/{filter}/users';
+};
+
+export type FilterUsersCreateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type FilterUsersCreateError = FilterUsersCreateErrors[keyof FilterUsersCreateErrors];
+
+export type FilterUsersCreateResponses = {
+    /**
+     * Created
+     */
+    201: SavedFilterUser;
+};
+
+export type FilterUsersCreateResponse = FilterUsersCreateResponses[keyof FilterUsersCreateResponses];
+
+export type FilterUsersDeleteData = {
+    body?: never;
+    path: {
+        filter: number;
+        user: string;
+    };
+    query?: never;
+    url: '/filters/{filter}/users/{user}';
+};
+
+export type FilterUsersDeleteErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type FilterUsersDeleteError = FilterUsersDeleteErrors[keyof FilterUsersDeleteErrors];
+
+export type FilterUsersDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type FilterUsersDeleteResponse = FilterUsersDeleteResponses[keyof FilterUsersDeleteResponses];
 
 export type HealthData = {
     body?: never;
