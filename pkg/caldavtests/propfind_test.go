@@ -19,9 +19,12 @@ package caldavtests
 import (
 	"encoding/xml"
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
 
 	ics "github.com/arran4/golang-ical"
@@ -544,6 +547,30 @@ func TestPropfindOwnerOfPseudoCalendars(t *testing.T) {
 				assert.Equal(t, "/dav/principals/user1/", r.Propstats[200][davName("owner")].canonical(), r.Href)
 			}
 		})
+	}
+}
+
+// A saved filter shared with another user stays its owner's calendar.
+func TestPropfindOwnerOfASharedSavedFilter(t *testing.T) {
+	e := setupTestEnv(t)
+	// user1 cannot read project 36, user15 can: the members are user15's tasks.
+	filter := savedFilter(t, &testuser1, "project_id = 36")
+	projectID, err := strconv.ParseInt(strings.TrimPrefix(filter, "/dav/projects/"), 10, 64)
+	require.NoError(t, err)
+	s := db.NewSession()
+	share := &models.SavedFilterUser{FilterID: models.GetSavedFilterIDFromProjectID(projectID), Username: testuser15.Username}
+	require.NoError(t, share.Create(s, &testuser1))
+	require.NoError(t, s.Commit())
+	s.Close()
+
+	rec := caldavPROPFIND(t, e, filter, "1", `<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:"><D:prop><D:owner/></D:prop></D:propfind>`)
+
+	require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+	responses := parseDAVResponses(t, rec)
+	require.Greater(t, len(responses), 1, "the calendar and its members")
+	for _, r := range responses {
+		assert.Equal(t, "/dav/principals/user1/", r.Propstats[200][davName("owner")].canonical(), r.Href)
 	}
 }
 

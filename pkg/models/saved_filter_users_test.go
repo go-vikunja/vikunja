@@ -17,6 +17,9 @@
 package models
 
 import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -689,6 +692,27 @@ func TestSavedFilter_SharedFavorite(t *testing.T) {
 		require.NotNil(t, filterProject.MaxPermission)
 		assert.Equal(t, PermissionAdmin, *filterProject.MaxPermission)
 	})
+	t.Run("reading the filter shows the favorite flag only to the owner", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.Where("id = ?", 1).Cols("is_favorite").Update(&SavedFilter{IsFavorite: true})
+		require.NoError(t, err)
+		shareFilter1WithUser2(t, s)
+
+		for _, tc := range []struct {
+			a        *user.User
+			favorite bool
+		}{{owner, true}, {user2, false}} {
+			sf := &SavedFilter{ID: 1}
+			can, _, err := sf.CanRead(s, tc.a)
+			require.NoError(t, err)
+			require.True(t, can)
+			require.NoError(t, sf.ReadOne(s, tc.a))
+			assert.Equal(t, tc.favorite, sf.IsFavorite, "user %d", tc.a.ID)
+		}
+	})
 	t.Run("user the filter is shared with may not mark it favorite", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -730,4 +754,79 @@ func TestSavedFilter_SharedLinkShare(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrSavedFilterNotAvailableForLinkShare(err))
 	})
+}
+
+func TestSavedFilter_SharedExport(t *testing.T) {
+	exportedFilterIDs := func(t *testing.T, s *xorm.Session, u *user.User) []int64 {
+		t.Helper()
+		buf := &bytes.Buffer{}
+		zw := zip.NewWriter(buf)
+		require.NoError(t, exportSavedFilters(s, u, zw))
+		require.NoError(t, zw.Close())
+		zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+		require.NoError(t, err)
+		f, err := zr.Open("filters.json")
+		require.NoError(t, err)
+		defer f.Close()
+		filters := []*SavedFilter{}
+		require.NoError(t, json.NewDecoder(f).Decode(&filters))
+		ids := []int64{}
+		for _, sf := range filters {
+			ids = append(ids, sf.ID)
+		}
+		return ids
+	}
+
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	shareFilter1WithUser2(t, s)
+
+	// An import makes every exported filter the importer's own; a shared one is not theirs.
+	assert.Contains(t, exportedFilterIDs(t, s, &user.User{ID: 1}), int64(1))
+	assert.NotContains(t, exportedFilterIDs(t, s, &user.User{ID: 2}), int64(1))
+}
+
+func TestSavedFilter_SharedTimezone(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	owner := &user.User{ID: 1}
+	user2 := &user.User{ID: 2}
+	// Midnight in New York is 05:00 UTC, so task 5 (due 2018-12-01 03:58 UTC) matches there
+	// and not in Berlin. The filter has no timezone of its own.
+	for id, tz := range map[int64]string{1: "America/New_York", 2: "Europe/Berlin"} {
+		_, err := s.Table("users").Where("id = ?", id).Update(map[string]interface{}{"timezone": tz})
+		require.NoError(t, err)
+	}
+	_, err := s.Insert(&ProjectUser{ProjectID: 1, UserID: 2, Permission: PermissionRead})
+	require.NoError(t, err)
+
+	sf := &SavedFilter{
+		Title:   "due before december",
+		Filters: &TaskCollection{Filter: "due_date < '2018-12-01 00:00'"},
+	}
+	require.NoError(t, sf.Create(s, owner))
+	require.NoError(t, filterUser(sf.ID, "user2").Create(s, owner))
+	view := &ProjectView{}
+	exists, err := s.
+		Where("project_id = ? AND view_kind = ?", getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindList).
+		Get(view)
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	// The filter's kanban buckets are assigned in its owner's timezone; the list must agree.
+	for _, a := range []*user.User{owner, user2} {
+		tc := &TaskCollection{ProjectID: getProjectIDFromSavedFilterID(sf.ID), ProjectViewID: view.ID}
+		result, _, _, err := tc.ReadAll(s, a, "", 0, 0)
+		require.NoError(t, err)
+		tasks, is := result.([]*Task)
+		require.True(t, is, "%T", result)
+		ids := []int64{}
+		for _, task := range tasks {
+			ids = append(ids, task.ID)
+		}
+		assert.Contains(t, ids, int64(5), "user %d", a.ID)
+	}
 }
