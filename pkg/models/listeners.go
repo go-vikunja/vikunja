@@ -67,6 +67,9 @@ func RegisterListeners() {
 		RegisterEventForWebhook(&TaskCommentDeletedEvent{})
 		RegisterEventForWebhook(&TaskAttachmentCreatedEvent{})
 		RegisterEventForWebhook(&TaskAttachmentDeletedEvent{})
+		RegisterEventForWebhook(&TaskReferenceCreatedEvent{})
+		RegisterEventForWebhook(&TaskReferenceUpdatedEvent{})
+		RegisterEventForWebhook(&TaskReferenceDeletedEvent{})
 		RegisterEventForWebhook(&TaskRelationCreatedEvent{})
 		RegisterEventForWebhook(&TaskRelationDeletedEvent{})
 		RegisterEventForWebhook(&ProjectUpdatedEvent{})
@@ -252,6 +255,30 @@ func registerEventsForAuditLogging() {
 			Actor:    auditActorFromUser(e.Doer),
 			Target:   audit.TaskTarget(e.Task.ID),
 			Metadata: map[string]any{"attachment_id": e.Attachment.ID},
+		}
+	})
+	audit.RegisterEventForAudit(func(e *TaskReferenceCreatedEvent) *audit.Entry {
+		return &audit.Entry{
+			Action:   audit.ActionTaskReferenceCreated,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.TaskTarget(e.Task.ID),
+			Metadata: map[string]any{"reference_id": e.Reference.ID},
+		}
+	})
+	audit.RegisterEventForAudit(func(e *TaskReferenceUpdatedEvent) *audit.Entry {
+		return &audit.Entry{
+			Action:   audit.ActionTaskReferenceUpdated,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.TaskTarget(e.Task.ID),
+			Metadata: map[string]any{"reference_id": e.Reference.ID},
+		}
+	})
+	audit.RegisterEventForAudit(func(e *TaskReferenceDeletedEvent) *audit.Entry {
+		return &audit.Entry{
+			Action:   audit.ActionTaskReferenceDeleted,
+			Actor:    auditActorFromUser(e.Doer),
+			Target:   audit.TaskTarget(e.Task.ID),
+			Metadata: map[string]any{"reference_id": e.Reference.ID},
 		}
 	})
 	audit.RegisterEventForAudit(func(e *TaskRelationCreatedEvent) *audit.Entry {

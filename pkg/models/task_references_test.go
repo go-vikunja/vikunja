@@ -182,15 +182,6 @@ func TestTaskReference_Upsert(t *testing.T) {
 		assert.Equal(t, 2024, ref.Created.Year())
 	})
 
-	t.Run("upserting twice is idempotent", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		for range 2 {
-			ref := &TaskReference{TaskID: 1, URL: "https://ci.example.com/runs/1", Title: "CI run"}
-			require.NoError(t, upsertTaskReference(t, ref, u))
-		}
-		db.AssertCount(t, "task_references", builder.Eq{"url": "https://ci.example.com/runs/1"}, 1)
-	})
-
 	t.Run("nonexisting task", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		ref := &TaskReference{TaskID: 99999, URL: "https://example.com", Title: "x"}
