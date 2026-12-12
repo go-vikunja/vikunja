@@ -194,3 +194,32 @@ func TestMCP_Catalog_EveryExposedOperationIsReachable(t *testing.T) {
 	}
 	assert.ElementsMatch(t, mcp.ExposedToolNames(), reachable)
 }
+
+func TestMCP_Catalog_FilterUsersRoundTrip(t *testing.T) {
+	c := newAllScopesMCPClient(t)
+	res := c.callTool("do_action", map[string]any{
+		"action": "filter_users_create",
+		"arguments": map[string]any{
+			"filter":   1,
+			"username": "user2",
+		},
+	})
+	require.NotContains(t, res, "isError", toolResultText(t, res))
+
+	var env map[string]any
+	toolResultJSON(t, c.callTool("do_action", map[string]any{
+		"action":    "filter_users_list",
+		"arguments": map[string]any{"filter": 1},
+	}), &env)
+	require.Len(t, env["items"], 1)
+	assert.Equal(t, "user2", env["items"].([]any)[0].(map[string]any)["username"])
+
+	res = c.callTool("do_action", map[string]any{
+		"action": "filter_users_delete",
+		"arguments": map[string]any{
+			"filter": 1,
+			"user":   "user2",
+		},
+	})
+	require.NotContains(t, res, "isError", toolResultText(t, res))
+}
