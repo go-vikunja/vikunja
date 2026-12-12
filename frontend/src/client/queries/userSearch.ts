@@ -35,3 +35,16 @@ export function searchUsers(query: string) {
 export function searchProjectUsers(projectId: number, query: string) {
 	return queryClient.fetchQuery(projectUserSearchQuery(projectId, query))
 }
+
+/** The project directory already filters employee numbers by caller visibility. */
+export async function findProjectEmployeeNumber(projectId: number, userId: number) {
+	try {
+		const users = await queryClient.fetchQuery({
+			...projectUserSearchQuery(projectId, ''),
+			staleTime: 60_000,
+		})
+		return users.find(user => user.id === userId)?.employee_number?.trim()
+	} catch {
+		return undefined
+	}
+}

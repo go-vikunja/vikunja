@@ -17,6 +17,9 @@
 package models
 
 import (
+	"strings"
+	"unicode/utf8"
+
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
@@ -69,6 +72,48 @@ func SetUserAdminFlag(s *xorm.Session, doer *user.User, id int64, isAdmin bool) 
 	} else {
 		events.DispatchOnCommit(s, &AdminUserAdminRevokedEvent{User: target, Doer: doer})
 	}
+	return target, nil
+}
+
+func normalizeEmployeeNumber(number string) (*string, error) {
+	number = strings.ToUpper(strings.TrimSpace(number))
+	if number == "" {
+		return nil, nil
+	}
+	if utf8.RuneCountInString(number) > 64 || strings.ContainsRune(number, ',') {
+		return nil, ErrInvalidData{Message: "employee number must be at most 64 characters and cannot contain commas"}
+	}
+	return &number, nil
+}
+
+func employeeNumberWriteError(err error) error {
+	if db.IsUniqueConstraintError(err, "employee_number") {
+		return ErrInvalidData{Message: "employee number is already in use"}
+	}
+	return err
+}
+
+// SetUserEmployeeNumberAsAdmin updates a directory identifier without allowing
+// self-service writes. Empty input clears it so the number can be reused.
+func SetUserEmployeeNumberAsAdmin(s *xorm.Session, doer *user.User, id int64, number string) (*user.User, error) {
+	value, err := normalizeEmployeeNumber(number)
+	if err != nil {
+		return nil, err
+	}
+
+	target, err := loadAdminTargetUser(s, id)
+	if err != nil {
+		return nil, err
+	}
+	if target.IsBot() {
+		return nil, ErrInvalidData{Message: "employee numbers cannot be set for bot accounts"}
+	}
+
+	if _, err := s.Table(&user.User{}).ID(id).Update(map[string]any{"employee_number": value}); err != nil {
+		return nil, employeeNumberWriteError(err)
+	}
+	target.EmployeeNumber = value
+	events.DispatchOnCommit(s, &AdminUserEmployeeNumberChangedEvent{User: target, Doer: doer})
 	return target, nil
 }
 
@@ -208,15 +253,26 @@ func DeleteUserAsAdmin(s *xorm.Session, doer *user.User, id int64, mode string) 
 
 // ListUsersAsAdmin queues an audit event because results include email addresses.
 func ListUsersAsAdmin(s *xorm.Session, doer *user.User, search string, page, perPage int) ([]*user.User, int64, error) {
+	return listUsersAsAdmin(s, doer, search, page, perPage, false)
+}
+
+func ListDirectoryUsersAsAdmin(s *xorm.Session, doer *user.User, search string, page, perPage int) ([]*user.User, int64, error) {
+	return listUsersAsAdmin(s, doer, strings.TrimSpace(search), page, perPage, true)
+}
+
+func listUsersAsAdmin(s *xorm.Session, doer *user.User, search string, page, perPage int, directory bool) ([]*user.User, int64, error) {
 	events.DispatchOnCommit(s, &AdminUsersListedEvent{Doer: doer})
 
 	query := s.Limit(perPage, (page-1)*perPage)
 	if search != "" {
-		query = query.Where(builder.Or(
-			db.ILIKE("username", search),
-			db.ILIKE("email", search),
-		))
-		order, args := db.SearchRelevanceOrder(search, "username", "email")
+		fields := []string{"username", "email"}
+		if directory {
+			fields = append(fields, "name", "employee_number")
+			query = query.Where(db.SearchTerms(search, fields...))
+		} else {
+			query = query.Where(builder.Or(db.ILIKE("username", search), db.ILIKE("email", search)))
+		}
+		order, args := db.SearchRelevanceOrder(search, fields...)
 		query = query.OrderBy(order, args...)
 	}
 	query = query.OrderBy("id ASC")

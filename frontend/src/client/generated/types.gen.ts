@@ -41,6 +41,106 @@ export type ApiToken = {
     readonly token?: string;
 };
 
+export type AdminUsersSetEmployeeNumberRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Employee number. Send an empty string to clear it.
+     */
+    employee_number?: string;
+};
+
+export type AdminCreateDirectoryUserBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    email?: string;
+    /**
+     * Optional employee number, stored uppercase; commas are not allowed.
+     */
+    employee_number?: string;
+    /**
+     * Mark the new user as an instance admin.
+     */
+    is_admin?: boolean;
+    /**
+     * IETF BCP 47 language code; must exist in Vikunja.
+     */
+    language?: string;
+    /**
+     * The full name of the new user. Optional.
+     */
+    name?: string;
+    password?: string;
+    /**
+     * Activate the new user immediately, skipping email confirmation.
+     */
+    skip_email_confirm?: boolean;
+    username?: string;
+};
+
+export type AdminDirectoryUser = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Resolved auth provider name (e.g. 'LDAP' or an OIDC provider), empty for local accounts.
+     */
+    readonly auth_provider?: string;
+    /**
+     * The id of the owning (human) user. Set by the server on creation; a non-zero value means this user is a bot.
+     */
+    readonly bot_owner_id?: number;
+    /**
+     * A timestamp when this user was created. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * The user's email address. Always empty for bot users.
+     */
+    email?: string;
+    /**
+     * Unique employee number, if assigned.
+     */
+    readonly employee_number?: string;
+    /**
+     * The unique, numeric id of this user.
+     */
+    readonly id?: number;
+    /**
+     * Whether the user is an instance admin.
+     */
+    readonly is_admin?: boolean;
+    /**
+     * Authentication issuer; empty or 'local' for local accounts.
+     */
+    readonly issuer?: string;
+    /**
+     * The full name of the user.
+     */
+    name?: string;
+    /**
+     * Account status (0=active, 1=email-confirmation required, 2=disabled, 3=locked).
+     */
+    readonly status?: number;
+    /**
+     * External subject identifier, for non-local accounts.
+     */
+    readonly subject?: string;
+    /**
+     * A timestamp when this user was last updated. You cannot change this value.
+     */
+    readonly updated?: string;
+    /**
+     * The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix.
+     */
+    username?: string;
+};
+
 export type AdminIsAdminPatchBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -83,61 +183,6 @@ export type AdminStatusPatchBody = {
      * New account status (0=active, 1=email-confirmation required, 2=disabled, 3=locked). Omitting it leaves the current value unchanged.
      */
     status?: number | null;
-};
-
-export type AdminUser = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    /**
-     * Resolved auth provider name (e.g. 'LDAP' or an OIDC provider), empty for local accounts.
-     */
-    readonly auth_provider?: string;
-    /**
-     * The id of the owning (human) user. Set by the server on creation; a non-zero value means this user is a bot.
-     */
-    readonly bot_owner_id?: number;
-    /**
-     * A timestamp when this user was created. You cannot change this value.
-     */
-    readonly created?: string;
-    /**
-     * The user's email address. Always empty for bot users.
-     */
-    email?: string;
-    /**
-     * The unique, numeric id of this user.
-     */
-    readonly id?: number;
-    /**
-     * Whether the user is an instance admin.
-     */
-    readonly is_admin?: boolean;
-    /**
-     * Authentication issuer; empty or 'local' for local accounts.
-     */
-    readonly issuer?: string;
-    /**
-     * The full name of the user.
-     */
-    name?: string;
-    /**
-     * Account status (0=active, 1=email-confirmation required, 2=disabled, 3=locked).
-     */
-    readonly status?: number;
-    /**
-     * External subject identifier, for non-local accounts.
-     */
-    readonly subject?: string;
-    /**
-     * A timestamp when this user was last updated. You cannot change this value.
-     */
-    readonly updated?: string;
-    /**
-     * The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix.
-     */
-    username?: string;
 };
 
 export type AttachmentUploadError = {
@@ -510,57 +555,15 @@ export type CreateInviteLinkBody = {
     team_ids?: Array<number> | null;
 };
 
-export type CreateUserBody = {
+export type DailyWorklogPeopleBodyBody = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
-    email?: string;
     /**
-     * Mark the new user as an instance admin.
+     * Distinct authors of matching readable worklogs.
      */
-    is_admin?: boolean;
-    /**
-     * IETF BCP 47 language code; must exist in Vikunja.
-     */
-    language?: string;
-    /**
-     * The full name of the new user. Optional.
-     */
-    name?: string;
-    password?: string;
-    /**
-     * Activate the new user immediately, skipping email confirmation.
-     */
-    skip_email_confirm?: boolean;
-    username?: string;
-};
-
-export type DailyWorklogDay = {
-    /**
-     * Minutes logged by this person on this date.
-     */
-    minutes?: number;
-    /**
-     * Project containing these hours.
-     */
-    project_id?: number;
-    /**
-     * Project name.
-     */
-    project_title?: string;
-    /**
-     * Person's user id.
-     */
-    user_id?: number;
-    /**
-     * Person's username.
-     */
-    username?: string;
-    /**
-     * Calendar date in YYYY-MM-DD format.
-     */
-    work_date?: string;
+    items?: Array<WorklogPerson> | null;
 };
 
 export type DailyWorklogSummary = {
@@ -571,7 +574,7 @@ export type DailyWorklogSummary = {
     /**
      * Daily totals, grouped by person and calendar date.
      */
-    days?: Array<DailyWorklogDay> | null;
+    days?: Array<WorklogDay> | null;
     /**
      * Number of source worklog records.
      */
@@ -1186,6 +1189,25 @@ export type OpenIdAuthInfo = {
     providers?: Array<Provider> | null;
 };
 
+export type OrganizationTask = {
+    done?: boolean;
+    due_date?: string;
+    end_date?: string;
+    id?: number;
+    priority?: number;
+    project_id?: number;
+    project_name?: string;
+    start_date?: string;
+    title?: string;
+};
+
+export type OrganizationTeam = {
+    id?: number;
+    members?: number;
+    name?: string;
+    projects?: number;
+};
+
 export type Overview = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1229,12 +1251,12 @@ export type PaginatedApiToken = {
     total_pages?: number;
 };
 
-export type PaginatedAdminUser = {
+export type PaginatedAdminDirectoryUser = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
-    items?: Array<AdminUser> | null;
+    items?: Array<AdminDirectoryUser> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -1331,6 +1353,30 @@ export type PaginatedLinkSharing = {
      */
     readonly $schema?: string;
     items?: Array<LinkSharing> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedOrganizationTask = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<OrganizationTask> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedOrganizationTeam = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<OrganizationTeam> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -1481,6 +1527,18 @@ export type PaginatedUserInviteLink = {
     total_pages?: number;
 };
 
+export type PaginatedUserSearchResult = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<UserSearchResult> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedUserWithPermission = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1511,6 +1569,18 @@ export type PaginatedWorklog = {
      */
     readonly $schema?: string;
     items?: Array<Worklog> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedWorklogRevision = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<WorklogRevision> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -1583,6 +1653,14 @@ export type Project = {
      */
     description?: string;
     /**
+     * Optional final project deadline.
+     */
+    due_date?: string | null;
+    /**
+     * Optional planned project end date.
+     */
+    end_date?: string | null;
+    /**
      * The hex color of this project, without the leading #.
      */
     hex_color?: string;
@@ -1619,6 +1697,10 @@ export type Project = {
      */
     position?: number;
     /**
+     * Optional planned project start date.
+     */
+    start_date?: string | null;
+    /**
      * The requesting user's subscription status for this project. Read-only here; use the subscription endpoints to change it. Only returned when retrieving a single project.
      */
     readonly subscription?: Subscription;
@@ -1626,6 +1708,10 @@ export type Project = {
      * The title of the project. You'll see this in the overview.
      */
     title?: string;
+    /**
+     * Set to true to update or clear the project planning dates.
+     */
+    update_planning_dates?: boolean;
     /**
      * A timestamp when this project was last updated. You cannot change this value.
      */
@@ -1677,6 +1763,14 @@ export type ProjectReadBody = {
      */
     description?: string;
     /**
+     * Optional final project deadline.
+     */
+    due_date?: string | null;
+    /**
+     * Optional planned project end date.
+     */
+    end_date?: string | null;
+    /**
      * The hex color of this project, without the leading #.
      */
     hex_color?: string;
@@ -1713,6 +1807,10 @@ export type ProjectReadBody = {
      */
     position?: number;
     /**
+     * Optional planned project start date.
+     */
+    start_date?: string | null;
+    /**
      * The requesting user's subscription status for this project. Read-only here; use the subscription endpoints to change it. Only returned when retrieving a single project.
      */
     readonly subscription?: Subscription;
@@ -1721,6 +1819,10 @@ export type ProjectReadBody = {
      */
     title?: string;
     /**
+     * Set to true to update or clear the project planning dates.
+     */
+    update_planning_dates?: boolean;
+    /**
      * A timestamp when this project was last updated. You cannot change this value.
      */
     readonly updated?: string;
@@ -1728,6 +1830,79 @@ export type ProjectReadBody = {
      * The views configured for this project. Managed through the project view endpoints.
      */
     readonly views?: Array<ProjectView> | null;
+};
+
+export type ProjectTaskDirectoryOverview = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Inclusive start of the upcoming window.
+     */
+    as_of?: string;
+    /**
+     * Exclusive end of the upcoming window.
+     */
+    due_before?: string;
+    /**
+     * Task counts for accessible projects with tasks; absent accessible projects have zero tasks.
+     */
+    items?: Array<ProjectTaskOverviewRow> | null;
+};
+
+export type ProjectTaskOverview = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Inclusive start of the upcoming window.
+     */
+    as_of?: string;
+    /**
+     * Completed tasks.
+     */
+    done?: number;
+    /**
+     * Exclusive end of the upcoming window.
+     */
+    due_before?: string;
+    /**
+     * Incomplete tasks due within the next seven days.
+     */
+    due_soon?: number;
+    /**
+     * Incomplete tasks with a past due date.
+     */
+    overdue?: number;
+    /**
+     * All tasks in the project.
+     */
+    total?: number;
+};
+
+export type ProjectTaskOverviewRow = {
+    /**
+     * Completed tasks.
+     */
+    done?: number;
+    /**
+     * Incomplete tasks due within the next seven days.
+     */
+    due_soon?: number;
+    /**
+     * Incomplete tasks with a past due date.
+     */
+    overdue?: number;
+    /**
+     * ID of the project the counts describe.
+     */
+    project_id?: number;
+    /**
+     * All tasks in the project.
+     */
+    total?: number;
 };
 
 export type ProjectUser = {
@@ -1880,6 +2055,32 @@ export type ProjectViewReadBody = {
      * The kind of this view. One of list, gantt, table or kanban.
      */
     view_kind?: 'list' | 'gantt' | 'table' | 'kanban';
+};
+
+export type ProjectWorklogBudget = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Planned minutes for this project only. Zero means no budget.
+     */
+    budget_minutes?: number;
+    /**
+     * Lifetime minutes on the project's worklogs the caller can read, excluding child project totals.
+     */
+    readonly logged_minutes?: number;
+};
+
+export type ProjectsUpdateWorklogBudgetRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Planned minutes; zero clears the budget.
+     */
+    budget_minutes: number;
 };
 
 export type Provider = {
@@ -3393,6 +3594,41 @@ export type UserInviteLink = {
     uses?: number;
 };
 
+export type UserSearchResult = {
+    /**
+     * The id of the owning (human) user. Set by the server on creation; a non-zero value means this user is a bot.
+     */
+    readonly bot_owner_id?: number;
+    /**
+     * A timestamp when this user was created. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * The user's email address. Always empty for bot users.
+     */
+    email?: string;
+    /**
+     * Employee number, when visible to the caller.
+     */
+    employee_number?: string;
+    /**
+     * The unique, numeric id of this user.
+     */
+    readonly id?: number;
+    /**
+     * The full name of the user.
+     */
+    name?: string;
+    /**
+     * A timestamp when this user was last updated. You cannot change this value.
+     */
+    readonly updated?: string;
+    /**
+     * The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix.
+     */
+    username?: string;
+};
+
 export type UserWithPermission = {
     /**
      * The id of the owning (human) user. Set by the server on creation; a non-zero value means this user is a bot.
@@ -3609,6 +3845,10 @@ export type Worklog = {
      */
     readonly $schema?: string;
     /**
+     * Whether the requesting user may edit this record.
+     */
+    readonly can_edit?: boolean;
+    /**
      * Optional note of what was done, up to 2000 Unicode characters.
      */
     comment?: string;
@@ -3633,7 +3873,7 @@ export type Worklog = {
      */
     readonly project_title?: string;
     /**
-     * Required task id in this project; every new worklog must be attached to a real task.
+     * Required task id in this project. Cannot be changed after creation.
      */
     task_id?: number;
     /**
@@ -3652,6 +3892,95 @@ export type Worklog = {
      * Work day, stored as midnight UTC. Clients should send a UTC midnight timestamp for the selected calendar day.
      */
     work_date?: string;
+};
+
+export type WorklogDay = {
+    /**
+     * Minutes logged by this person on this date.
+     */
+    minutes?: number;
+    /**
+     * Project containing these hours.
+     */
+    project_id?: number;
+    /**
+     * Project name, if readable.
+     */
+    project_title?: string;
+    /**
+     * Person's user id.
+     */
+    user_id?: number;
+    /**
+     * Person's username.
+     */
+    username?: string;
+    /**
+     * Calendar date in YYYY-MM-DD format.
+     */
+    work_date?: string;
+};
+
+export type WorklogPerson = {
+    /**
+     * Person's display name.
+     */
+    name?: string;
+    /**
+     * Person's user id.
+     */
+    user_id?: number;
+    /**
+     * Person's username.
+     */
+    username?: string;
+};
+
+export type WorklogRevision = {
+    /**
+     * Note after the edit.
+     */
+    comment?: string;
+    /**
+     * When the edit was saved.
+     */
+    created?: string;
+    /**
+     * The user who made the edit.
+     */
+    editor_id?: number;
+    /**
+     * The editor's current username, if available.
+     */
+    editor_username?: string;
+    /**
+     * Unique worklog revision id.
+     */
+    id?: number;
+    /**
+     * Minutes after the edit.
+     */
+    minutes?: number;
+    /**
+     * Note before the edit.
+     */
+    previous_comment?: string;
+    /**
+     * Minutes before the edit.
+     */
+    previous_minutes?: number;
+    /**
+     * Work date before the edit.
+     */
+    previous_work_date?: string;
+    /**
+     * Work date after the edit.
+     */
+    work_date?: string;
+    /**
+     * The record this revision belongs to.
+     */
+    worklog_id?: number;
 };
 
 export type ApiTokenWritable = {
@@ -3673,6 +4002,54 @@ export type ApiTokenWritable = {
      * A human-readable name for this token.
      */
     title?: string;
+};
+
+export type AdminUsersSetEmployeeNumberRequestWritable = {
+    /**
+     * Employee number. Send an empty string to clear it.
+     */
+    employee_number?: string;
+};
+
+export type AdminCreateDirectoryUserBodyWritable = {
+    email?: string;
+    /**
+     * Optional employee number, stored uppercase; commas are not allowed.
+     */
+    employee_number?: string;
+    /**
+     * Mark the new user as an instance admin.
+     */
+    is_admin?: boolean;
+    /**
+     * IETF BCP 47 language code; must exist in Vikunja.
+     */
+    language?: string;
+    /**
+     * The full name of the new user. Optional.
+     */
+    name?: string;
+    password?: string;
+    /**
+     * Activate the new user immediately, skipping email confirmation.
+     */
+    skip_email_confirm?: boolean;
+    username?: string;
+};
+
+export type AdminDirectoryUserWritable = {
+    /**
+     * The user's email address. Always empty for bot users.
+     */
+    email?: string;
+    /**
+     * The full name of the user.
+     */
+    name?: string;
+    /**
+     * The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix.
+     */
+    username?: string;
 };
 
 export type AdminIsAdminPatchBodyWritable = {
@@ -3701,21 +4078,6 @@ export type AdminStatusPatchBodyWritable = {
      * New account status (0=active, 1=email-confirmation required, 2=disabled, 3=locked). Omitting it leaves the current value unchanged.
      */
     status?: number | null;
-};
-
-export type AdminUserWritable = {
-    /**
-     * The user's email address. Always empty for bot users.
-     */
-    email?: string;
-    /**
-     * The full name of the user.
-     */
-    name?: string;
-    /**
-     * The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix.
-     */
-    username?: string;
 };
 
 export type AttachmentUploadResultWritable = {
@@ -3904,33 +4266,18 @@ export type CreateInviteLinkBodyWritable = {
     team_ids?: Array<number> | null;
 };
 
-export type CreateUserBodyWritable = {
-    email?: string;
+export type DailyWorklogPeopleBodyBodyWritable = {
     /**
-     * Mark the new user as an instance admin.
+     * Distinct authors of matching readable worklogs.
      */
-    is_admin?: boolean;
-    /**
-     * IETF BCP 47 language code; must exist in Vikunja.
-     */
-    language?: string;
-    /**
-     * The full name of the new user. Optional.
-     */
-    name?: string;
-    password?: string;
-    /**
-     * Activate the new user immediately, skipping email confirmation.
-     */
-    skip_email_confirm?: boolean;
-    username?: string;
+    items?: Array<WorklogPerson> | null;
 };
 
 export type DailyWorklogSummaryWritable = {
     /**
      * Daily totals, grouped by person and calendar date.
      */
-    days?: Array<DailyWorklogDay> | null;
+    days?: Array<WorklogDay> | null;
     /**
      * Number of source worklog records.
      */
@@ -4170,8 +4517,8 @@ export type PaginatedApiTokenWritable = {
     total_pages?: number;
 };
 
-export type PaginatedAdminUserWritable = {
-    items?: Array<AdminUserWritable> | null;
+export type PaginatedAdminDirectoryUserWritable = {
+    items?: Array<AdminDirectoryUserWritable> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -4236,6 +4583,22 @@ export type PaginatedLabelWithTaskIdWritable = {
 
 export type PaginatedLinkSharingWritable = {
     items?: Array<LinkSharingWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedOrganizationTaskWritable = {
+    items?: Array<OrganizationTask> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedOrganizationTeamWritable = {
+    items?: Array<OrganizationTeam> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -4338,6 +4701,14 @@ export type PaginatedUserInviteLinkWritable = {
     total_pages?: number;
 };
 
+export type PaginatedUserSearchResultWritable = {
+    items?: Array<UserSearchResultWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedUserWithPermissionWritable = {
     items?: Array<UserWithPermissionWritable> | null;
     page?: number;
@@ -4356,6 +4727,14 @@ export type PaginatedWebhookWritable = {
 
 export type PaginatedWorklogWritable = {
     items?: Array<WorklogWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedWorklogRevisionWritable = {
+    items?: Array<WorklogRevision> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -4388,6 +4767,14 @@ export type ProjectWritable = {
      */
     description?: string;
     /**
+     * Optional final project deadline.
+     */
+    due_date?: string | null;
+    /**
+     * Optional planned project end date.
+     */
+    end_date?: string | null;
+    /**
      * The hex color of this project, without the leading #.
      */
     hex_color?: string;
@@ -4412,9 +4799,17 @@ export type ProjectWritable = {
      */
     position?: number;
     /**
+     * Optional planned project start date.
+     */
+    start_date?: string | null;
+    /**
      * The title of the project. You'll see this in the overview.
      */
     title?: string;
+    /**
+     * Set to true to update or clear the project planning dates.
+     */
+    update_planning_dates?: boolean;
 };
 
 export type ProjectDuplicateWritable = {
@@ -4434,6 +4829,14 @@ export type ProjectReadBodyWritable = {
      */
     description?: string;
     /**
+     * Optional final project deadline.
+     */
+    due_date?: string | null;
+    /**
+     * Optional planned project end date.
+     */
+    end_date?: string | null;
+    /**
      * The hex color of this project, without the leading #.
      */
     hex_color?: string;
@@ -4458,9 +4861,59 @@ export type ProjectReadBodyWritable = {
      */
     position?: number;
     /**
+     * Optional planned project start date.
+     */
+    start_date?: string | null;
+    /**
      * The title of the project. You'll see this in the overview.
      */
     title?: string;
+    /**
+     * Set to true to update or clear the project planning dates.
+     */
+    update_planning_dates?: boolean;
+};
+
+export type ProjectTaskDirectoryOverviewWritable = {
+    /**
+     * Inclusive start of the upcoming window.
+     */
+    as_of?: string;
+    /**
+     * Exclusive end of the upcoming window.
+     */
+    due_before?: string;
+    /**
+     * Task counts for accessible projects with tasks; absent accessible projects have zero tasks.
+     */
+    items?: Array<ProjectTaskOverviewRow> | null;
+};
+
+export type ProjectTaskOverviewWritable = {
+    /**
+     * Inclusive start of the upcoming window.
+     */
+    as_of?: string;
+    /**
+     * Completed tasks.
+     */
+    done?: number;
+    /**
+     * Exclusive end of the upcoming window.
+     */
+    due_before?: string;
+    /**
+     * Incomplete tasks due within the next seven days.
+     */
+    due_soon?: number;
+    /**
+     * Incomplete tasks with a past due date.
+     */
+    overdue?: number;
+    /**
+     * All tasks in the project.
+     */
+    total?: number;
 };
 
 export type ProjectUserWritable = {
@@ -4542,6 +4995,20 @@ export type ProjectViewReadBodyWritable = {
      * The kind of this view. One of list, gantt, table or kanban.
      */
     view_kind?: 'list' | 'gantt' | 'table' | 'kanban';
+};
+
+export type ProjectWorklogBudgetWritable = {
+    /**
+     * Planned minutes for this project only. Zero means no budget.
+     */
+    budget_minutes?: number;
+};
+
+export type ProjectsUpdateWorklogBudgetRequestWritable = {
+    /**
+     * Planned minutes; zero clears the budget.
+     */
+    budget_minutes: number;
 };
 
 export type PublicInviteLinkWritable = {
@@ -5096,6 +5563,25 @@ export type UserInviteLinkWritable = {
     uses?: number;
 };
 
+export type UserSearchResultWritable = {
+    /**
+     * The user's email address. Always empty for bot users.
+     */
+    email?: string;
+    /**
+     * Employee number, when visible to the caller.
+     */
+    employee_number?: string;
+    /**
+     * The full name of the user.
+     */
+    name?: string;
+    /**
+     * The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix.
+     */
+    username?: string;
+};
+
 export type UserWithPermissionWritable = {
     /**
      * The user's email address. Always empty for bot users.
@@ -5266,7 +5752,7 @@ export type WorklogWritable = {
      */
     project_id?: number;
     /**
-     * Required task id in this project; every new worklog must be attached to a real task.
+     * Required task id in this project. Cannot be changed after creation.
      */
     task_id?: number;
     /**
@@ -5367,6 +5853,93 @@ export type AdminInviteLinksDeleteResponses = {
 };
 
 export type AdminInviteLinksDeleteResponse = AdminInviteLinksDeleteResponses[keyof AdminInviteLinksDeleteResponses];
+
+export type AdminOrganizationTasksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        team_id?: number;
+        project_id?: number;
+        assignee_id?: number;
+        /**
+         * Filter tasks by project owner, independent of task assignment.
+         */
+        owner_id?: number;
+        /**
+         * Optional completed status filter.
+         */
+        done?: 'true' | 'false';
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Search query; filters the list to items matching this string.
+         */
+        q?: string;
+    };
+    url: '/admin/organization/tasks';
+};
+
+export type AdminOrganizationTasksErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type AdminOrganizationTasksError = AdminOrganizationTasksErrors[keyof AdminOrganizationTasksErrors];
+
+export type AdminOrganizationTasksResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedOrganizationTask;
+};
+
+export type AdminOrganizationTasksResponse = AdminOrganizationTasksResponses[keyof AdminOrganizationTasksResponses];
+
+export type AdminOrganizationTeamsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Search query; filters the list to items matching this string.
+         */
+        q?: string;
+    };
+    url: '/admin/organization/teams';
+};
+
+export type AdminOrganizationTeamsErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type AdminOrganizationTeamsError = AdminOrganizationTeamsErrors[keyof AdminOrganizationTeamsErrors];
+
+export type AdminOrganizationTeamsResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedOrganizationTeam;
+};
+
+export type AdminOrganizationTeamsResponse = AdminOrganizationTeamsResponses[keyof AdminOrganizationTeamsResponses];
 
 export type AdminOverviewData = {
     body?: never;
@@ -5548,13 +6121,13 @@ export type AdminUsersListResponses = {
     /**
      * OK
      */
-    200: PaginatedAdminUser;
+    200: PaginatedAdminDirectoryUser;
 };
 
 export type AdminUsersListResponse = AdminUsersListResponses[keyof AdminUsersListResponses];
 
 export type AdminUsersCreateData = {
-    body: CreateUserBodyWritable;
+    body: AdminCreateDirectoryUserBodyWritable;
     path?: never;
     query?: never;
     url: '/admin/users';
@@ -5573,7 +6146,7 @@ export type AdminUsersCreateResponses = {
     /**
      * Created
      */
-    201: AdminUser;
+    201: AdminDirectoryUser;
 };
 
 export type AdminUsersCreateResponse = AdminUsersCreateResponses[keyof AdminUsersCreateResponses];
@@ -5638,10 +6211,40 @@ export type AdminUsersPatchAdminResponses = {
     /**
      * OK
      */
-    200: AdminUser;
+    200: AdminDirectoryUser;
 };
 
 export type AdminUsersPatchAdminResponse = AdminUsersPatchAdminResponses[keyof AdminUsersPatchAdminResponses];
+
+export type AdminUsersSetEmployeeNumberData = {
+    body: AdminUsersSetEmployeeNumberRequestWritable;
+    path: {
+        /**
+         * The numeric ID of the user.
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/admin/users/{id}/employee-number';
+};
+
+export type AdminUsersSetEmployeeNumberErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type AdminUsersSetEmployeeNumberError = AdminUsersSetEmployeeNumberErrors[keyof AdminUsersSetEmployeeNumberErrors];
+
+export type AdminUsersSetEmployeeNumberResponses = {
+    /**
+     * OK
+     */
+    200: AdminDirectoryUser;
+};
+
+export type AdminUsersSetEmployeeNumberResponse = AdminUsersSetEmployeeNumberResponses[keyof AdminUsersSetEmployeeNumberResponses];
 
 export type AdminUsersSetPasswordData = {
     body: AdminSetPasswordBodyWritable;
@@ -5668,7 +6271,7 @@ export type AdminUsersSetPasswordResponses = {
     /**
      * OK
      */
-    200: AdminUser;
+    200: AdminDirectoryUser;
 };
 
 export type AdminUsersSetPasswordResponse = AdminUsersSetPasswordResponses[keyof AdminUsersSetPasswordResponses];
@@ -5728,7 +6331,7 @@ export type AdminUsersPatchStatusResponses = {
     /**
      * OK
      */
-    200: AdminUser;
+    200: AdminDirectoryUser;
 };
 
 export type AdminUsersPatchStatusResponse = AdminUsersPatchStatusResponses[keyof AdminUsersPatchStatusResponses];
@@ -7252,6 +7855,31 @@ export type ProjectsCreateResponses = {
 
 export type ProjectsCreateResponse = ProjectsCreateResponses[keyof ProjectsCreateResponses];
 
+export type ProjectsTaskOverviewsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/projects/task-overviews';
+};
+
+export type ProjectsTaskOverviewsErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectsTaskOverviewsError = ProjectsTaskOverviewsErrors[keyof ProjectsTaskOverviewsErrors];
+
+export type ProjectsTaskOverviewsResponses = {
+    /**
+     * OK
+     */
+    200: ProjectTaskDirectoryOverview;
+};
+
+export type ProjectsTaskOverviewsResponse = ProjectsTaskOverviewsResponses[keyof ProjectsTaskOverviewsResponses];
+
 export type ProjectsDeleteData = {
     body?: never;
     path: {
@@ -7369,6 +7997,87 @@ export type ProjectsUpdateResponses = {
 };
 
 export type ProjectsUpdateResponse = ProjectsUpdateResponses[keyof ProjectsUpdateResponses];
+
+export type ProjectsReadWorklogBudgetData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/projects/{id}/worklog-budget';
+};
+
+export type ProjectsReadWorklogBudgetErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectsReadWorklogBudgetError = ProjectsReadWorklogBudgetErrors[keyof ProjectsReadWorklogBudgetErrors];
+
+export type ProjectsReadWorklogBudgetResponses = {
+    /**
+     * OK
+     */
+    200: ProjectWorklogBudget;
+};
+
+export type ProjectsReadWorklogBudgetResponse = ProjectsReadWorklogBudgetResponses[keyof ProjectsReadWorklogBudgetResponses];
+
+export type PatchProjectsReadWorklogBudgetData = {
+    body: Array<JsonPatchOp> | null;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/projects/{id}/worklog-budget';
+};
+
+export type PatchProjectsReadWorklogBudgetErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PatchProjectsReadWorklogBudgetError = PatchProjectsReadWorklogBudgetErrors[keyof PatchProjectsReadWorklogBudgetErrors];
+
+export type PatchProjectsReadWorklogBudgetResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PatchProjectsReadWorklogBudgetResponse = PatchProjectsReadWorklogBudgetResponses[keyof PatchProjectsReadWorklogBudgetResponses];
+
+export type ProjectsUpdateWorklogBudgetData = {
+    body: ProjectsUpdateWorklogBudgetRequestWritable;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/projects/{id}/worklog-budget';
+};
+
+export type ProjectsUpdateWorklogBudgetErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectsUpdateWorklogBudgetError = ProjectsUpdateWorklogBudgetErrors[keyof ProjectsUpdateWorklogBudgetErrors];
+
+export type ProjectsUpdateWorklogBudgetResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ProjectsUpdateWorklogBudgetResponse = ProjectsUpdateWorklogBudgetResponses[keyof ProjectsUpdateWorklogBudgetResponses];
 
 export type ProjectTimeEntriesListData = {
     body?: never;
@@ -7942,6 +8651,36 @@ export type TasksReadByIndexResponses = {
 
 export type TasksReadByIndexResponse = TasksReadByIndexResponses[keyof TasksReadByIndexResponses];
 
+export type ProjectTasksOverviewData = {
+    body?: never;
+    path: {
+        /**
+         * The numeric id of a real project.
+         */
+        project: number;
+    };
+    query?: never;
+    url: '/projects/{project}/tasks/overview';
+};
+
+export type ProjectTasksOverviewErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectTasksOverviewError = ProjectTasksOverviewErrors[keyof ProjectTasksOverviewErrors];
+
+export type ProjectTasksOverviewResponses = {
+    /**
+     * OK
+     */
+    200: ProjectTaskOverview;
+};
+
+export type ProjectTasksOverviewResponse = ProjectTasksOverviewResponses[keyof ProjectTasksOverviewResponses];
+
 export type ProjectTeamsListData = {
     body?: never;
     path: {
@@ -8139,7 +8878,7 @@ export type ProjectsUsersSearchData = {
     };
     query?: {
         /**
-         * Search query matched against username and name.
+         * Search query matched against username, name, email or employee number.
          */
         q?: string;
     };
@@ -8159,7 +8898,7 @@ export type ProjectsUsersSearchResponses = {
     /**
      * OK
      */
-    200: PaginatedUser;
+    200: PaginatedUserSearchResult;
 };
 
 export type ProjectsUsersSearchResponse = ProjectsUsersSearchResponses[keyof ProjectsUsersSearchResponses];
@@ -12030,7 +12769,7 @@ export type UsersSearchData = {
     path?: never;
     query?: {
         /**
-         * Search query matched against username, name or full email.
+         * Search query matched against username, name, employee number or full email.
          */
         q?: string;
     };
@@ -12050,7 +12789,7 @@ export type UsersSearchResponses = {
     /**
      * OK
      */
-    200: PaginatedUser;
+    200: PaginatedUserSearchResult;
 };
 
 export type UsersSearchResponse = UsersSearchResponses[keyof UsersSearchResponses];
@@ -12157,11 +12896,11 @@ export type WorklogsExportData = {
          */
         project_id: number;
         /**
-         * Filter by person. Zero means everyone for project admins, or self for other members.
+         * Filter by person; zero includes everyone on readable tasks.
          */
         user_id?: number;
         /**
-         * Optional task id to filter this project's worklogs; zero includes every task.
+         * Optional task id. A task-scoped report follows a task across project moves.
          */
         task_id?: number;
         /**
@@ -12203,11 +12942,11 @@ export type WorklogsExportSummaryData = {
          */
         project_id: number;
         /**
-         * Filter by person. Zero means everyone for project admins, or self for other members.
+         * Filter by person; zero includes everyone on readable tasks.
          */
         user_id?: number;
         /**
-         * Optional task id to filter this project's worklogs; zero includes every task.
+         * Optional task id. A task-scoped report follows a task across project moves.
          */
         task_id?: number;
         /**
@@ -12240,6 +12979,144 @@ export type WorklogsExportSummaryResponses = {
 
 export type WorklogsExportSummaryResponse = WorklogsExportSummaryResponses[keyof WorklogsExportSummaryResponses];
 
+export type WorklogsExportWeeklyData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Project id or zero for all accessible projects.
+         */
+        project_id: number;
+        /**
+         * Filter by person; zero includes everyone on readable tasks.
+         */
+        user_id?: number;
+        /**
+         * Optional task id. A task-scoped report follows a task across project moves.
+         */
+        task_id?: number;
+        /**
+         * First included calendar day, YYYY-MM-DD.
+         */
+        from_date: string;
+        /**
+         * Last included calendar day, YYYY-MM-DD.
+         */
+        to_date: string;
+    };
+    url: '/worklogs/export-weekly';
+};
+
+export type WorklogsExportWeeklyErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type WorklogsExportWeeklyError = WorklogsExportWeeklyErrors[keyof WorklogsExportWeeklyErrors];
+
+export type WorklogsExportWeeklyResponses = {
+    /**
+     * Excel weekly work report.
+     */
+    200: Blob | File;
+};
+
+export type WorklogsExportWeeklyResponse = WorklogsExportWeeklyResponses[keyof WorklogsExportWeeklyResponses];
+
+export type WorklogsExportXlsxData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Project id or zero for all accessible projects.
+         */
+        project_id: number;
+        /**
+         * Filter by person; zero includes everyone on readable tasks.
+         */
+        user_id?: number;
+        /**
+         * Optional task id. A task-scoped report follows a task across project moves.
+         */
+        task_id?: number;
+        /**
+         * First included calendar day, YYYY-MM-DD.
+         */
+        from_date: string;
+        /**
+         * Last included calendar day, YYYY-MM-DD.
+         */
+        to_date: string;
+    };
+    url: '/worklogs/export-xlsx';
+};
+
+export type WorklogsExportXlsxErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type WorklogsExportXlsxError = WorklogsExportXlsxErrors[keyof WorklogsExportXlsxErrors];
+
+export type WorklogsExportXlsxResponses = {
+    /**
+     * Excel timesheet workbook.
+     */
+    200: Blob | File;
+};
+
+export type WorklogsExportXlsxResponse = WorklogsExportXlsxResponses[keyof WorklogsExportXlsxResponses];
+
+export type WorklogsPeopleData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Project id or zero for all accessible projects.
+         */
+        project_id: number;
+        /**
+         * Filter by person; zero includes everyone on readable tasks.
+         */
+        user_id?: number;
+        /**
+         * Optional task id. A task-scoped report follows a task across project moves.
+         */
+        task_id?: number;
+        /**
+         * First included calendar day, YYYY-MM-DD.
+         */
+        from_date: string;
+        /**
+         * Last included calendar day, YYYY-MM-DD.
+         */
+        to_date: string;
+    };
+    url: '/worklogs/people';
+};
+
+export type WorklogsPeopleErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type WorklogsPeopleError = WorklogsPeopleErrors[keyof WorklogsPeopleErrors];
+
+export type WorklogsPeopleResponses = {
+    /**
+     * OK
+     */
+    200: DailyWorklogPeopleBodyBody;
+};
+
+export type WorklogsPeopleResponse = WorklogsPeopleResponses[keyof WorklogsPeopleResponses];
+
 export type WorklogsSummaryData = {
     body?: never;
     path?: never;
@@ -12249,11 +13126,11 @@ export type WorklogsSummaryData = {
          */
         project_id: number;
         /**
-         * Filter by person. Zero means everyone for project admins, or self for other members.
+         * Filter by person; zero includes everyone on readable tasks.
          */
         user_id?: number;
         /**
-         * Optional task id to filter this project's worklogs; zero includes every task.
+         * Optional task id. A task-scoped report follows a task across project moves.
          */
         task_id?: number;
         /**
@@ -12339,6 +13216,46 @@ export type WorklogsUpdateResponses = {
 };
 
 export type WorklogsUpdateResponse = WorklogsUpdateResponses[keyof WorklogsUpdateResponses];
+
+export type WorklogsHistoryData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Search query; filters the list to items matching this string.
+         */
+        q?: string;
+    };
+    url: '/worklogs/{id}/history';
+};
+
+export type WorklogsHistoryErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type WorklogsHistoryError = WorklogsHistoryErrors[keyof WorklogsHistoryErrors];
+
+export type WorklogsHistoryResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedWorklogRevision;
+};
+
+export type WorklogsHistoryResponse = WorklogsHistoryResponses[keyof WorklogsHistoryResponses];
 
 export type ReactionsListData = {
     body?: never;

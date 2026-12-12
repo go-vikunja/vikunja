@@ -364,6 +364,13 @@ func registerEventsForAuditLogging() {
 			Target: audit.UserTarget(e.User.ID),
 		}
 	})
+	audit.RegisterEventForAudit(func(e *AdminUserEmployeeNumberChangedEvent) *audit.Entry {
+		return &audit.Entry{
+			Action: audit.ActionAdminUserEmployeeNumberChanged,
+			Actor:  auditActorFromUser(e.Doer),
+			Target: audit.UserTarget(e.User.ID),
+		}
+	})
 	audit.RegisterEventForAudit(func(e *AdminUserStatusChangedEvent) *audit.Entry {
 		return &audit.Entry{
 			Action: audit.ActionAdminUserStatusChanged,

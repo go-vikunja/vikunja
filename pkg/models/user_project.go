@@ -29,6 +29,15 @@ import (
 // with access to it. canRead is false (with no error) when the caller lacks
 // read access, so each handler can map that to its own forbidden response.
 func SearchUsersForProject(s *xorm.Session, project *Project, a web.Auth, currentUser *user.User, search string) (users []*user.User, canRead bool, err error) {
+	return searchUsersForProject(s, project, a, currentUser, search, false)
+}
+
+// SearchDirectoryUsersForProject includes employee numbers in the v2 search only.
+func SearchDirectoryUsersForProject(s *xorm.Session, project *Project, a web.Auth, currentUser *user.User, search string) ([]*user.User, bool, error) {
+	return searchUsersForProject(s, project, a, currentUser, search, true)
+}
+
+func searchUsersForProject(s *xorm.Session, project *Project, a web.Auth, currentUser *user.User, search string, includeEmployeeNumber bool) (users []*user.User, canRead bool, err error) {
 	canRead, _, err = project.CanRead(s, a)
 	if err != nil {
 		return nil, false, err
@@ -36,7 +45,7 @@ func SearchUsersForProject(s *xorm.Session, project *Project, a web.Auth, curren
 	if !canRead {
 		return nil, false, nil
 	}
-	users, err = ListUsersFromProject(s, project, currentUser, search)
+	users, err = listUsersFromProject(s, project, currentUser, search, includeEmployeeNumber)
 	if err != nil {
 		return nil, true, err
 	}
@@ -196,6 +205,10 @@ func getProjectAccessForTasks(s *xorm.Session, tasks []*Task) (accessByProject m
 
 // ListUsersFromProject returns a list with all users who have access to a project, regardless of the method which gave them access
 func ListUsersFromProject(s *xorm.Session, l *Project, currentUser *user.User, search string) (users []*user.User, err error) {
+	return listUsersFromProject(s, l, currentUser, search, false)
+}
+
+func listUsersFromProject(s *xorm.Session, l *Project, currentUser *user.User, search string, includeEmployeeNumber bool) (users []*user.User, err error) {
 	isAdmin, err := (&Project{ID: l.ID}).IsAdmin(s, currentUser)
 	if err != nil {
 		return nil, err
@@ -222,6 +235,7 @@ func ListUsersFromProject(s *xorm.Session, l *Project, currentUser *user.User, s
 		AdditionalCond:              builder.In("id", uids),
 		ReturnAllIfNoSearchProvided: true,
 		MatchFuzzily:                true,
+		IncludeEmployeeNumber:       includeEmployeeNumber,
 	})
 	return
 }

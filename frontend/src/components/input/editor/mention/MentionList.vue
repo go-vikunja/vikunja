@@ -15,10 +15,10 @@
 				/>
 				<div class="mention-info">
 					<p class="mention-name">
-						{{ item.label }}
+						{{ item.displayLabel ?? item.label }}
 					</p>
 					<p
-						v-if="item.label !== item.username"
+						v-if="(item.displayLabel ?? item.label) !== item.username"
 						class="mention-username"
 					>
 						@{{ item.username }}
@@ -45,6 +45,7 @@ import UserAvatar from '@/components/misc/UserAvatar.vue'
 interface MentionItem extends MentionNodeAttrs {
 	id: string
 	label: string
+	displayLabel?: string
 	username: string
 }
 
@@ -114,7 +115,7 @@ export default {
 			const item = this.items[index]
 
 			if (item) {
-				this.command(item)
+				this.command({id: item.id, label: item.label, username: item.username})
 			}
 		},
 	},

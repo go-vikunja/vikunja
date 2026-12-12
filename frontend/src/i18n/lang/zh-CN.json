@@ -3,6 +3,17 @@
 		"title": "未找到数据",
 		"text": "您请求的页面不存在。"
 	},
+	"worklogReport": {
+		"title": "我的本周工时",
+		"daily": "本周逐日工时",
+		"date": "日期",
+		"logged": "已登记工时",
+		"noRecord": "无记录",
+		"noNote": "未填工作说明",
+		"fillNote": "回任务补说明",
+		"self": "我",
+		"hint": "显示周一至今天。「无记录」不等于漏报，周末和请假也不会被标为漏报。"
+	},
 	"home": {
 		"welcomeNight": "晚上好，{username}！",
 		"welcomeMorning": "早上好， {username}！",
@@ -14,7 +25,34 @@
 		"project": {
 			"importText": "将您的项目和任务从其他服务导入 开天眼项目管理：",
 			"import": "将您的数据导入到 开天眼项目管理"
-		}
+		},
+		"welcomeDayBack": "继续工作吧，{username}",
+		"welcomeDayFocus": "专注一下吧，{username}",
+		"welcomeDayGood": "下午好，{username}",
+		"welcomeDayKeepGoing": "继续加油，{username}",
+		"welcomeDayWhatsNext": "{username}，接下来做什么？",
+		"welcomeEveningOneMore": "{username}，再做一件？",
+		"welcomeEveningReturns": "{username}，你又回来了",
+		"welcomeEveningStill": "{username}，还在忙吗？",
+		"welcomeEveningWind": "放慢节奏吧，{username}",
+		"welcomeEveningWrap": "{username}，该收尾了",
+		"welcomeFridayPush": "{username}，周五再冲一把",
+		"welcomeMondayFresh": "{username}，新的一周开始了",
+		"welcomeMorningBack": "欢迎回来，{username}",
+		"welcomeMorningCoffee": "{username}，喝杯咖啡，开始处理任务吧",
+		"welcomeMorningFresh": "{username}，今天是新的开始",
+		"welcomeMorningHey": "{username}，准备好了吗？",
+		"welcomeMorningRise": "{username}，开始安排今天吧",
+		"welcomeNightBurning": "{username}，还在熬夜吗？",
+		"welcomeNightLate": "{username}，时间不早了",
+		"welcomeNightMoonlit": "{username}，夜间规划时间",
+		"welcomeNightOwl": "你好，夜猫子 {username}",
+		"welcomeNightQuiet": "{username}，安静的夜晚",
+		"welcomeSaturday": "{username}，周末愉快",
+		"welcomeSundaySession": "{username}，周日也来安排一下",
+		"welcomeThursday": "{username}，快到周末了",
+		"welcomeTuesday": "周二愉快，{username}",
+		"welcomeWednesdayMid": "{username}，一周已过半"
 	},
 	"demo": {
 		"title": "此实例处于演示模式。不要将其用于真实数据！",
@@ -25,7 +63,8 @@
 		"loading": "开天眼项目管理 正在加载…",
 		"errorOccured": "发生错误：",
 		"checkApiUrl": "请检查 api 网址是否正确。",
-		"noApiUrlConfigured": "未配置 API URL。请在下框中设置："
+		"noApiUrlConfigured": "未配置 API URL。请在下框中设置：",
+		"rateLimited": "请求过多。请稍等片刻后刷新页面。"
 	},
 	"offline": {
 		"title": "当前为离线状态。",
@@ -66,7 +105,22 @@
 			"alreadyHaveAnAccount": "已有账户？",
 			"remember": "保持登录状态",
 			"registrationDisabled": "已关闭注册。",
-			"passwordResetTokenMissing": "缺少密码重置令牌。"
+			"passwordResetTokenMissing": "缺少密码重置令牌。",
+			"desktopCustomServer": "自定义服务器网址",
+			"desktopCustomServerDescription": "输入项目管理服务器的网址以开始使用。",
+			"desktopOAuthError": "身份验证失败：{error}",
+			"desktopTryDemo": "试用演示版",
+			"desktopWaitingForAuth": "正在等待身份验证…",
+			"inviteInvalid": "此邀请链接无效或已过期。",
+			"inviteLoadFailed": "无法加载此邀请，请重试。",
+			"inviteTeams": "你将加入：{teams}",
+			"oauthMissingParams": "缺少必要的 OAuth 参数：{params}",
+			"oauthRedirectedToApp": "已跳转到应用，现在可以关闭此标签页。",
+			"openIdTotpRequired": "你的账号需要双重验证。请输入动态验证码后重新登录。",
+			"openIdTotpSubmit": "继续",
+			"passwordPlaceholder": "账号已创建！请先查收邮件并点击确认链接，再登录。",
+			"registrationConfirmEmail": "注册时出错。请检查填写的内容并重试。",
+			"registrationFailed": "请选择未来的到期日期。"
 		},
 		"settings": {
 			"title": "设置",
@@ -95,14 +149,47 @@
 				"defaultView": "默认视图",
 				"timezone": "时区",
 				"overdueTasksRemindersTime": "逾期任务提醒邮件时间",
-				"filterUsedOnOverview": "概述页面上使用已保存过滤器"
+				"filterUsedOnOverview": "概述页面上使用已保存过滤器",
+				"allowIconChanges": "在特定时间显示特别标志",
+				"alwaysShowBucketTaskCount": "始终显示看板分组中的任务数量",
+				"dateDisplay": "日期显示格式",
+				"dateDisplayOptions": {
+					"dd-mm-yyyy": "日-月-年",
+					"dd/mm/yyyy": "日/月/年",
+					"mm-dd-yyyy": "月-日-年",
+					"mm/dd/yyyy": "月/日/年",
+					"relative": "相对时间（如 3 天前）",
+					"yyyy-mm-dd": "年-月-日",
+					"yyyy/mm/dd": "年/月/日"
+				},
+				"defaultDueTime": "默认截止时间",
+				"defaultDueTimeDescription": "设置截止日期但未指定时刻时使用，包括日期选择器和快捷添加。",
+				"defaultTaskRelationType": "默认任务关系类型",
+				"externalUserNameChange": "你的姓名由登录提供方（{provider}）管理，请到该服务中修改。",
+				"minimumPriority": "最低显示优先级",
+				"quickAddDefaultReminders": "快捷添加的默认提醒",
+				"quickAddDefaultRemindersDescription": "通过快捷添加创建任务且设置了截止日期时，自动添加这些提醒。",
+				"quickAddDefaultRemindersHint": "添加一个或多个基于任务截止日期的提醒；留空则不设置。",
+				"showLastViewed": "在概览中显示最近查看的项目",
+				"timeFormat": "时间格式",
+				"timeFormatOptions": {
+					"12h": "12 小时制（上午／下午）",
+					"24h": "24 小时制（时:分）"
+				},
+				"timeTrackingDefaultStart": "工时快捷填充的默认开始时间",
+				"weekStartFriday": "星期五",
+				"weekStartSaturday": "星期六",
+				"weekStartThursday": "星期四",
+				"weekStartTuesday": "星期二",
+				"weekStartWednesday": "星期三"
 			},
 			"sections": {
 				"personalInformation": "个人信息",
 				"taskAndNotifications": "项目和任务",
 				"privacy": "隐私",
 				"localization": "本地化",
-				"appearance": "外观与行为"
+				"appearance": "外观与行为",
+				"desktop": "桌面应用"
 			},
 			"totp": {
 				"title": "两步验证",
@@ -115,12 +202,24 @@
 				"setupSuccess": "您已成功启用两步验证！",
 				"enterPassword": "请输入密码",
 				"disable": "禁用两步验证",
-				"disableSuccess": "两步验证已禁用。"
+				"disableSuccess": "两步验证已禁用。",
+				"confirmNotice": "启用双重验证后，所有会话都会退出，你需要重新登录。",
+				"confirmSuccess": "双重验证已启用！"
 			},
 			"caldav": {
 				"title": "CalDAV",
 				"more": "更多关于 开天眼项目管理 的 CalDAV 信息",
-				"tokens": "CalDAV Tokens"
+				"tokens": "CalDAV 令牌",
+				"apiTokenHint": "也可使用具有 CalDAV 权限的 API 令牌。请在 {link} 中创建。",
+				"createToken": "创建 CalDAV 令牌",
+				"deleteSuccess": "CalDAV 令牌已删除。",
+				"howTo": "可通过 CalDAV 客户端在不同设备上查看和管理任务。在客户端中填入此网址：",
+				"mustUseToken": "使用第三方客户端时，需要创建 CalDAV 令牌，并将令牌填入客户端的密码栏。",
+				"tokenCreated": "你的新令牌：{token}",
+				"tokensHowTo": "CalDAV 验证可使用普通账号密码或专用 CalDAV 令牌。",
+				"urlLabel": "CalDAV 网址",
+				"usernameIs": "你的 CalDAV 用户名是：{0}",
+				"wontSeeItAgain": "请妥善记录或保存，之后无法再次查看。"
 			},
 			"avatar": {
 				"title": "头像",
@@ -173,7 +272,116 @@
 					"titlePlaceholder": "输入一个你以后能够识别的标题",
 					"expiresAt": "过期于",
 					"permissions": "权限"
+				},
+				"expiryInvalid": "完整权限",
+				"presets": {
+					"fullAccess": "项目管理",
+					"projects": "只读",
+					"readOnly": "任务管理",
+					"tasks": "快捷预设",
+					"title": "背景亮度"
 				}
+			},
+			"backgroundBrightness": {
+				"title": "机器人"
+			},
+			"bots": {
+				"badge": "创建机器人",
+				"create": "创建机器人",
+				"createSuccess": "机器人“{username}”已创建。",
+				"delete": {
+					"header": "删除此机器人账号",
+					"text1": "确定删除机器人账号“{username}”吗？",
+					"text2": "此操作不可撤销。此机器人的所有 API 令牌都将被撤销。"
+				},
+				"description": "机器人账号只能通过 API 使用，由你管理。可将其加入项目、指派任务，并用 API 令牌验证身份。机器人不能通过页面登录。",
+				"enable": "启用",
+				"namePlaceholder": "我的助手",
+				"title": "机器人账号",
+				"tokensInactive": "已停用的机器人无法使用 API 令牌。启用后才能创建或使用令牌。"
+			},
+			"desktop": {
+				"quickEntryShortcut": "快速录入快捷键",
+				"shortcutRecorderClear": "清除快捷键",
+				"shortcutRecorderPlaceholder": "点击设置快捷键",
+				"shortcutRecorderRecording": "请按下组合键…"
+			},
+			"feeds": {
+				"apiTokenHint": "使用具有 {scope} 权限的 API 令牌进行身份验证。请在 {link} 中创建。",
+				"howTo": "可在支持 Atom 的阅读器中订阅项目管理系统通知，请使用以下网址：",
+				"title": "Atom 订阅",
+				"tokenTitle": "Atom 订阅",
+				"usernameIs": "订阅用户名：{0}"
+			},
+			"mcp": {
+				"chooseClient": "选择客户端",
+				"client": "你使用哪个客户端？",
+				"clientHelp": "{client} 配置指南",
+				"clients": {
+					"chatgpt": {
+						"unavailable": "ChatGPT 需要通过 OAuth 连接本系统。MCP 暂不支持 OAuth，因此此令牌无法用于 ChatGPT。"
+					},
+					"claudeCode": {
+						"command": "在终端运行此命令：{value}",
+						"verify": "启动 Claude Code 会话并运行 /mcp，检查连接是否成功。"
+					},
+					"claudeDesktop": {
+						"auth": "将身份验证设为“无需登录”。",
+						"beta": "请求头功能目前只对部分组织开放测试。如果看不到此项，你的账号暂无法连接本系统。",
+						"header": "在“请求头”中选择 authorization，粘贴完整值（含 Bearer 和空格），然后添加连接器：{value}",
+						"open": "打开“自定义 → 连接器 → 添加自定义连接器”。团队版或企业版须由所有者在“组织设置 → 连接器”中添加。",
+						"url": "将连接器命名为“项目管理”，输入此网址：{value}"
+					},
+					"codex": {
+						"command": "添加 MCP 服务器：{value}",
+						"config": "也可以设置环境变量后，把以下内容添加到 ~/.codex/config.toml：{value}",
+						"environment": "在终端环境中设置令牌：{value}",
+						"note": "从设置了 VIKUNJA_MCP_TOKEN 的终端启动 Codex。每次打开新终端时重新设置，或将其安全地保存到终端环境中。"
+					},
+					"mistral": {
+						"open": "在左侧栏打开“上下文 → 连接器 → 添加连接器 → 添加自定义连接器”。",
+						"token": "选择 HTTP Bearer 验证，然后粘贴此令牌：{value}",
+						"url": "将连接器命名为“项目管理”，输入此网址并点击连接：{value}"
+					},
+					"other": {
+						"header": "在每个请求中携带此 Authorization 标头：{value}",
+						"title": "其他",
+						"url": "使用支持流式传输的 HTTP 连接此端点：{value}"
+					}
+				},
+				"created": "你的 MCP 令牌已就绪。请在下方选择客户端以建立连接。",
+				"endpoint": "MCP 端点",
+				"intro": "通过模型上下文协议（MCP），让 AI 助手访问你的任务、项目和标签。",
+				"manageTokens": "管理所有 API 令牌",
+				"more": "了解项目管理系统的 MCP 功能",
+				"tokens": "MCP 令牌",
+				"typedPreset": "结构化工具：读写"
+			},
+			"sessions": {
+				"current": "当前会话",
+				"delete": {
+					"header": "撤销会话",
+					"text": "确定撤销此会话吗？该设备将退出登录。会话完全失效最多需要 10 分钟。"
+				},
+				"deleteSuccess": "已撤销会话，完全失效最多需要 10 分钟。",
+				"description": "下方列出当前登录你账号的设备。撤销会话可让对应设备退出登录，完全生效最多需要 10 分钟。",
+				"deviceInfo": "设备",
+				"ipAddress": "IP 地址",
+				"lastActive": "最后活跃时间",
+				"noOtherSessions": "没有其他会话。",
+				"title": "登录会话"
+			},
+			"updateEmailCancel": "取消更改",
+			"updateEmailCancelSuccess": "邮箱更改已取消。",
+			"updateEmailConfirmed": "新邮箱地址已确认。",
+			"updateEmailPending": "正在等待确认新邮箱 {email}。点击确认邮件中的链接之前，原邮箱仍然有效。",
+			"updateEmailPendingSuccess": "已向新邮箱发送确认链接，确认前原邮箱仍然有效。",
+			"updateEmailResend": "重新发送确认邮件",
+			"updateEmailResendSuccess": "已重新发送确认链接。",
+			"updateEmailSuccess": "邮箱地址已更新。",
+			"webhooks": {
+				"description": "为提醒或逾期事件配置 Webhook 网址以接收 POST 请求。这里的 Webhook 会收到所有项目的事件。",
+				"title": "Webhook 通知"
 			}
 		},
 		"deletion": {
@@ -204,6 +412,43 @@
 		}
 	},
 	"project": {
+		"taskOverview": {
+			"title": "任务进度",
+			"total": "全部任务",
+			"done": "已完成",
+			"overdue": "已逾期",
+			"dueSoon": "7 天内到期",
+			"empty": "该分组暂无任务。",
+			"failed": "无法加载任务进度。",
+			"tasksFailed": "无法加载任务。"
+		},
+		"worklogBudget": {
+			"title": "项目工时预算",
+			"hint": "已登记工时只统计你有权查看、归属于本项目的记录；包含所有日期，不含子项目。",
+			"budget": "预算工时",
+			"logged": "已登记工时",
+			"remaining": "剩余工时",
+			"over": "超支工时",
+			"unset": "未设置",
+			"hours": "{hours} 小时",
+			"input": "预算（小时）",
+			"inputHint": "留空可清除预算，输入值四舍五入到分钟。",
+			"save": "保存工时预算",
+			"saved": "工时预算已保存。",
+			"failed": "无法加载工时预算或已登记工时。",
+			"retry": "重试",
+			"saveFailed": "工时预算未保存，请确认项目编辑权限后重试。",
+			"invalid": "请输入 1 分钟至 100 万小时之间的数值，或留空。"
+		},
+		"planning": {
+			"info": "项目信息",
+			"title": "项目时间安排",
+			"start": "预计开始",
+			"end": "预计结束",
+			"due": "截止时间",
+			"endBeforeStart": "预计结束时间不能早于开始时间。",
+			"dueBeforeStart": "截止时间不能早于开始时间。"
+		},
 		"archivedMessage": "该项目已存档。 无法为其创建新任务或编辑任务。",
 		"archived": "已归档",
 		"showArchived": "显示已归档",
@@ -239,7 +484,7 @@
 			"titlePlaceholder": "项目标题",
 			"addTitleRequired": "请指定一个标题。",
 			"createdSuccess": "已成功创建此项目。",
-			"addProjectRequired": "请指定列表或在设置中设置默认列表。"
+			"addProjectRequired": "请选择一个项目，或在设置中指定默认项目。"
 		},
 		"archive": {
 			"title": "存档 \"{project}\"",
@@ -257,7 +502,12 @@
 			"poweredByUnsplash": "由 Unsplash 提供技术支持",
 			"loadMore": "加载更多照片",
 			"success": "背景图设置成功",
-			"removeSuccess": "已移除背景"
+			"removeSuccess": "已移除背景",
+			"noPermission": "需要对此项目有写入权限才能更换背景。",
+			"retry": "重试",
+			"searchError": "无法从 Unsplash 加载背景图片。",
+			"setBackground": "设为项目背景",
+			"setBackgroundBy": "将 {author} 的照片设为项目背景"
 		},
 		"delete": {
 			"title": "删除\"{project}\"",
@@ -273,7 +523,8 @@
 			"title": "复制此项目",
 			"label": "复制",
 			"text": "选择一个已存在的命名空间以容纳该列表的副本",
-			"success": "项目已成功复制."
+			"success": "项目已成功复制.",
+			"shares": "同时复制共享权限（用户、团队和共享链接）"
 		},
 		"edit": {
 			"header": "编辑此项目",
@@ -319,7 +570,12 @@
 				"removeText": "确定要将 {sharable} 从 {type} 中删除吗？此操作无法撤销。",
 				"removeSuccess": "已成功将 {sharable} 从 {type} 中移除",
 				"addedSuccess": "{type} 已成功添加。",
-				"updatedSuccess": "{type} 已成功添加。"
+				"updatedSuccess": "{type} 已成功添加。",
+				"permissionFor": "{sharable} 的权限",
+				"remove": "移除此{type}",
+				"removeCleanupText": "因此失去此项目或其子项目访问权限的人也将失去：",
+				"search": "搜索要共享此项目的{type}",
+				"sharable": "项目"
 			},
 			"permission": {
 				"title": "权限",
@@ -330,6 +586,18 @@
 			"attributes": {
 				"link": "链接",
 				"delete": "删除"
+			},
+			"accessCleanup": {
+				"others": {
+					"assignments": "他们的任务指派",
+					"subscriptions": "他们订阅的任务和项目",
+					"webhooks": "他们创建的 Webhook"
+				},
+				"self": {
+					"assignments": "你的任务指派",
+					"subscriptions": "你订阅的任务和项目",
+					"webhooks": "你创建的 Webhook"
+				}
 			}
 		},
 		"first": {
@@ -341,10 +609,13 @@
 			"addPlaceholder": "添加任务…",
 			"empty": "此项目目前为空。",
 			"newTaskCta": "新建任务。",
-			"editTask": "编辑任务"
+			"editTask": "编辑任务",
+			"sort": "排序"
 		},
 		"gantt": {
 			"title": "甘特图",
+			"useProjectDates": "按项目起止时间",
+			"resetFilters": "重置筛选",
 			"size": "时间粒度",
 			"default": "默认",
 			"month": "月",
@@ -352,36 +623,60 @@
 			"hour": "时",
 			"chartLabel": "项目甘特图",
 			"scheduledDates": "预定日期",
-			"estimatedDates": "估计日期"
+			"estimatedDates": "估计日期",
+			"collapseGroup": "收起分组：{task}",
+			"dayLabel": "日期：{date}，{weekday}",
+			"dayLabelToday": "今天：{date}，{weekday}",
+			"daysRow": "日期行",
+			"expandGroup": "展开分组：{task}",
+			"monthLabel": "月份：{month}",
+			"monthsRow": "月份行",
+			"partialDatesEnd": "仅有结束日期（未设置开始日期）",
+			"partialDatesStart": "仅有开始日期（未设置结束日期）",
+			"resizeEndDate": "调整任务 {task} 的结束日期",
+			"resizeStartDate": "调整任务 {task} 的开始日期",
+			"taskAriaLabel": "任务：{task}",
+			"taskAriaLabelById": "任务 {id}",
+			"taskBarLabel": "任务：{task}。从 {startDate} 到 {endDate}。{dateType}。点击编辑，拖动移动。",
+			"taskBarsForRow": "第 {rowId} 行的任务条",
+			"timelineHeader": "显示月份和日期的时间轴表头",
+			"toggleRelationArrows": "显示或隐藏关系箭头"
 		},
 		"table": {
 			"title": "表格",
-			"columns": "列"
+			"columns": "列",
+			"sortBy": "按{column}排序"
 		},
 		"kanban": {
+			"seededColumns": {
+				"todo": "待办",
+				"doing": "进行中",
+				"done": "已完成"
+			},
 			"title": "看板",
 			"limit": "限制: {limit}",
-			"doneBucket": "已完成的桶数",
-			"doneBucketHint": "移入此存储桶的所有任务将自动标记为已完成。",
+			"doneBucket": "完成列",
+			"doneBucketHint": "任务移入此列后会自动标记为已完成。",
 			"doneBucketHintExtended": "所有移入已完成存储桶的任务都将自动标记为已完成。 从其他位置标记为已完成的任务也将被移动。",
 			"doneBucketSavedSuccess": "已完成存储桶已保存成功。",
-			"defaultBucket": "默认桶",
+			"defaultBucket": "默认列",
 			"defaultBucketHint": "当创建任务时没有指定一个桶，它们将被添加到此桶中。",
 			"defaultBucketSavedSuccess": "默认存储桶已成功保存。",
 			"deleteLast": "无法删除最后一个存储桶。",
 			"addTaskPlaceholder": "输入新任务标题…",
 			"addTask": "添加任务",
 			"addAnotherTask": "添加另一个任务",
-			"addBucket": "创建一个新的存储桶。",
-			"addBucketPlaceholder": "输入新的存储桶标题…",
-			"deleteHeaderBucket": "删除存储桶",
+			"addBucket": "添加一列",
+			"addBucketPlaceholder": "输入新列名称…",
+			"deleteHeaderBucket": "删除列",
 			"deleteBucketText1": "您确定要删除此存储桶吗？",
 			"deleteBucketText2": "这不会删除任何任务，而是将其移动到默认存储桶中。",
 			"deleteBucketSuccess": "存储桶已删除。",
 			"bucketTitleSavedSuccess": "存储桶标题已保存。",
 			"bucketLimitSavedSuccess": "存储桶限制已保存。",
 			"collapse": "折叠此存储桶",
-			"bucketLimitReached": "您已经达到数量上限，请删除任务或者提高上限然后再添加任务。"
+			"bucketLimitReached": "您已经达到数量上限，请删除任务或者提高上限然后再添加任务。",
+			"bucketOptions": "分组设置"
 		},
 		"pseudo": {
 			"favorites": {
@@ -400,7 +695,11 @@
 			"create": "创建 Webhook",
 			"secret": "密钥",
 			"secretHint": "如果提供了 webhook 目标 URL 的所有请求都将使用 HMAC签名。",
-			"secretDocs": "查看文档了解如何使用秘密的更多详情。"
+			"secretDocs": "查看文档了解如何使用秘密的更多详情。",
+			"basicauthlink": "使用基本身份验证？",
+			"basicauthpassword": "基本身份验证密码",
+			"basicauthuser": "基本身份验证用户名",
+			"eventsHint": "选择此 Webhook 要接收通知的所有事件（仅限当前项目）。"
 		},
 		"views": {
 			"header": "编辑视图",
@@ -418,8 +717,11 @@
 			"deleteText": "您确定要删除此视图吗？它将不再可能使用它来查看此项目中的任务。 此操作不会删除任何任务。此操作不能撤销！",
 			"deleteSuccess": "视图删除成功。",
 			"onlyAdminsCanEdit": "只有项目管理员才能编辑视图。",
-			"updateSuccess": "视图更新成功。"
-		}
+			"updateSuccess": "视图更新成功。",
+			"edit": "编辑此视图"
+		},
+		"favoriteDescription": "此项目包含所有已收藏的任务。",
+		"myOpenTasksFilterTitle": "我未完成的任务"
 	},
 	"filters": {
 		"title": "筛选器",
@@ -469,7 +771,8 @@
 					"project": "任务属于的项目 (仅适用于保存的过滤器，不适用于项目级别)",
 					"reminders": "作为日期字段的任务提醒将返回所有任务，并且至少有一个与查询匹配的提醒",
 					"created": "任务创建的时间和日期",
-					"updated": "任务最后更改的时间和日期"
+					"updated": "任务最后更改的时间和日期",
+					"createdBy": "创建任务的用户（按用户名匹配）"
 				},
 				"operators": {
 					"intro": "可用的过滤操作员包括：",
@@ -479,7 +782,9 @@
 					"greaterThanOrEqual": "大于或等于",
 					"lessThan": "小于",
 					"lessThanOrEqual": "小于或等于",
-					"like": "匹配模式 (使用通配符%)"
+					"like": "匹配模式 (使用通配符%)",
+					"in": "匹配逗号分隔列表中的任意值",
+					"notIn": "匹配不在逗号分隔列表中的值"
 				},
 				"logicalOperators": {
 					"intro": "若要合并多个条件，您可以使用以下逻辑运算符：",
@@ -493,9 +798,11 @@
 					"dueDatePast": "匹配任务与过去到期日期",
 					"undoneHighPriority": "匹配取消优先级别3或更高的任务",
 					"assigneesIn": "匹配分配给\"user1\" 或 \"user2\" 的任务",
-					"priorityOneOrTwoPastDue": "匹配优先级别1或2以及过去到期的任务"
+					"priorityOneOrTwoPastDue": "匹配优先级别1或2以及过去到期的任务",
+					"createdByEqual": "匹配由“user1”创建的任务"
 				}
-			}
+			},
+			"label": "筛选表达式"
 		}
 	},
 	"migrate": {
@@ -512,7 +819,52 @@
 		"importUpload": "请点击下面的按钮选择一个文件，将 {name} 的数据导入到 开天眼项目管理",
 		"upload": "点击上传文件",
 		"migrationStartedWillReciveEmail": "开天眼项目管理 现在将从 {service} 导入您的列表/项目、任务、注释、提醒和文件。 由于这需要一段时间，完成后我们会向您发送一封电子邮件。 您现在可以关闭此窗口。",
-		"migrationInProgress": "迁移正在进行中。请等待完成。"
+		"migrationInProgress": "迁移正在进行中。请等待完成。",
+		"credentials": {
+			"apiKey": "API 密钥",
+			"apiKeyRequired": "请输入 API 密钥。",
+			"authMethod": "登录方式",
+			"authPassword": "用户名和密码",
+			"description": "请输入 {name} 实例地址并选择登录方式。系统会导入你有权访问的项目和看板；登录凭据仅供本次导入使用，不会保存。",
+			"start": "开始导入",
+			"url": "{name} 网址"
+		},
+		"csv": {
+			"columnMappingDescription": "将 CSV 中的列对应到任务字段。系统已尝试自动匹配，修改设置时下方预览也会更新。",
+			"dateFormat": "日期格式",
+			"delimiter": "分隔符",
+			"delimiters": {
+				"comma": "逗号（,）",
+				"pipe": "竖线（|）",
+				"semicolon": "分号（;）",
+				"tab": "制表符"
+			},
+			"description": "从 CSV 文件导入任务，可自定义列映射。",
+			"example": "例如",
+			"ignore": "忽略",
+			"import": "导入任务",
+			"mapColumns": "映射列",
+			"parsingOptions": "解析选项",
+			"preview": "预览",
+			"previewDescription": "将导入 {count} 条任务，预览显示前 5 条。",
+			"selectFile": "选择 CSV 文件",
+			"skipRows": "跳过行数",
+			"untitled": "未命名任务",
+			"uploadDescription": "请选择 CSV 文件。第一行应包含列标题。"
+		},
+		"failure": {
+			"credentials": "无法验证 {service} 的登录凭据，请重新连接。",
+			"interrupted": "从 {service} 导入的任务尚未完成就被中断，请重试。",
+			"queue": "无法将 {service} 的导入请求加入队列，请重试。",
+			"reported": "从 {service} 导入失败。我们已收到错误通知并正在处理。",
+			"upload": "无法保存上传的文件，请重新上传。"
+		},
+		"migrationFailed": "从 {service} 导入失败：{reason}",
+		"migrationFinished": "已完成从 {service} 的导入。导入内容现在可在项目中查看。",
+		"planka": {
+			"apiKeyHelp": "请让 Planka 管理员为你的账号创建 API 密钥。复制浏览器中的令牌无效。",
+			"passwordHelp": "仅适用于已在浏览器登录过的 Planka 本地账号。单点登录账号须使用 API 密钥。"
+		}
 	},
 	"label": {
 		"title": "标签",
@@ -552,9 +904,16 @@
 		"upcoming": "即将开始",
 		"settings": "设置",
 		"imprint": "版权信息",
-		"privacy": "隐私政策"
+		"privacy": "隐私政策",
+		"closeSidebar": "关闭侧边栏",
+		"home": "项目管理首页",
+		"main": "主导航",
+		"savedFilters": "已保存的筛选",
+		"toggleChildProjects": "展开或收起子项目"
 	},
 	"misc": {
+		"employeeNumber": "工号",
+		"searchPeople": "搜索姓名、拼音、工号或用户名…",
 		"loading": "载入中...",
 		"save": "保存",
 		"delete": "删除",
@@ -583,7 +942,24 @@
 		"created": "创建于",
 		"createdBy": "由 {0} 创建",
 		"actions": "行为",
-		"cannotBeUndone": "此操作无法撤消！"
+		"cannotBeUndone": "此操作无法撤消！",
+		"avatarOfUser": "{user} 的头像",
+		"closeBanner": "关闭横幅",
+		"closeDialog": "关闭对话框",
+		"closeQuickActions": "关闭快捷操作",
+		"dateRange": "日期范围",
+		"imageLoadFailed": "图片加载失败",
+		"imagePreview": "图片预览",
+		"notSet": "未设置",
+		"pdfPreview": "PDF 预览",
+		"resetZoom": "重置缩放",
+		"skipToContent": "跳至主要内容",
+		"sortBy": "排序方式",
+		"user": "用户",
+		"videoLoadFailed": "浏览器无法播放此视频。",
+		"videoPreview": "视频预览",
+		"zoomIn": "放大",
+		"zoomOut": "缩小"
 	},
 	"input": {
 		"resetColor": "重置颜色",
@@ -594,7 +970,25 @@
 			"thisWeekend": "本周末",
 			"laterThisWeek": "本周稍后",
 			"nextWeek": "下周",
-			"chooseDate": "选择日期"
+			"chooseDate": "选择日期",
+			"clear": "清除",
+			"endOfMonth": "本月底",
+			"inAMonth": "一个月后",
+			"month": "月份",
+			"nextMonth": "下个月",
+			"nextWeekend": "下个周末",
+			"noDate": "未设置日期",
+			"previousMonth": "上个月",
+			"quickSelect": "快速选择",
+			"time": {
+				"hourDown": "提前一小时",
+				"hourUp": "推迟一小时",
+				"hours": "小时",
+				"minuteDown": "提前五分钟",
+				"minuteUp": "推迟五分钟",
+				"minutes": "分钟"
+			},
+			"year": "年份"
 		},
 		"editor": {
 			"edit": "编辑",
@@ -645,11 +1039,22 @@
 				"toggleHeaderCell": "切换头部单元格",
 				"mergeOrSplit": "合并或拆分",
 				"fixTables": "修复表格"
-			}
+			},
+			"altText": "替代文本",
+			"altTextPlaceholder": "描述此图片",
+			"emoji": {
+				"empty": "未找到表情"
+			},
+			"label": "富文本编辑器",
+			"toolbarLabel": "文字格式",
+			"urlPlaceholder": "网址"
 		},
 		"multiselect": {
 			"createPlaceholder": "新建",
-			"selectPlaceholder": "点击或按 Enter 选择"
+			"selectPlaceholder": "点击或按 Enter 选择",
+			"clear": "清除选择",
+			"moreResultsHint": "仅显示 {total} 个结果中的前 {shown} 个，请缩小搜索范围。",
+			"removeItem": "移除此项"
 		},
 		"datepickerRange": {
 			"to": "到",
@@ -669,7 +1074,8 @@
 				"next30Days": "未来 30 天",
 				"lastMonth": "上个月",
 				"thisYear": "今年",
-				"restOfThisYear": "本年度剩余时间"
+				"restOfThisYear": "本年度剩余时间",
+				"tomorrow": "明天"
 			},
 			"values": {
 				"now": "现在",
@@ -696,7 +1102,7 @@
 		"datemathHelp": {
 			"canuse": "你可以使用 Date Math 来筛选相对日期。",
 			"learnhow": "查看它如何工作",
-			"title": "Date Math",
+			"title": "日期运算",
 			"intro": "指定应用过滤器时 开天眼项目管理 即时解析的相对日期。",
 			"expression": "每个 Date Math 表达式以锚点日期开头，可以是 {0}，也可以是以 {1} 结尾的日期文本。 这个锚点日期后可以跟一个或多个数学表达式。",
 			"similar": "这些表达式类似于 {0} 和 {1} 提供的表达式。",
@@ -723,7 +1129,8 @@
 				"in30Days": "30 天内",
 				"datePlusMonth": "{0} 加一个月于当日 00:00"
 			}
-		}
+		},
+		"projectColor": "项目颜色"
 	},
 	"task": {
 		"new": "新建任务",
@@ -736,11 +1143,15 @@
 		"checklistAllDone": "一共 {total} 项任务",
 		"show": {
 			"titleCurrent": "当前任务",
+			"urgentTasks": "紧急任务",
 			"noDates": "显示没有日期的任务",
 			"overdue": "显示过期任务",
 			"fromuntil": "从 {from} 到 {until} 的任务",
 			"select": "选择一个日期范围",
-			"noTasks": "没有待办事项 —— 祝你一天好心情！"
+			"noTasks": "没有待办事项 —— 祝你一天好心情！",
+			"clearLabelFilter": "清除标签筛选",
+			"filterByLabel": "正在按标签 {label} 筛选",
+			"savedFilterIgnored": "按标签查看任务时，首页保存的筛选条件不生效。"
 		},
 		"detail": {
 			"chooseDueDate": "点击设定截止日期",
@@ -781,8 +1192,38 @@
 				"color": "设置颜色",
 				"delete": "删除",
 				"favorite": "添加至收藏",
-				"unfavorite": "从收藏中移除"
-			}
+				"unfavorite": "从收藏中移除",
+				"duplicate": "复制",
+				"timeTracking": "计时",
+				"worklogs": {
+					"allPeople": "所有人员",
+					"history": {
+						"date": "工作日期：{before} → {after}",
+						"duration": "时长（分钟）：{before} → {after}",
+						"editedBy": "{user} · {date}",
+						"empty": "此工时记录尚未修改过。",
+						"loadError": "无法加载修改历史。",
+						"note": "备注：{before} → {after}",
+						"title": "修改历史"
+					},
+					"loadError": "无法加载工时记录。",
+					"visibility": "你可以查看有权访问的任务中所有人的工时记录。"
+				}
+			},
+			"bucketChangedSuccess": "已更改任务分组。",
+			"bucketSelectLabel": "看板分组：{bucket}",
+			"closeTaskDetail": "关闭任务详情",
+			"duplicateSuccess": "任务已复制。",
+			"markAsDone": "将“{task}”标为已完成",
+			"noBucket": "未分组",
+			"removeAssignee": "取消 {user} 的任务指派",
+			"removeDueDate": "移除截止日期",
+			"removeEndDate": "移除结束日期",
+			"removeRepeat": "取消重复",
+			"removeStartDate": "移除开始日期",
+			"scrollToBottom": "滚动到底部",
+			"title": "任务详情",
+			"titleRequired": "任务标题不能为空。"
 		},
 		"attributes": {
 			"assignees": "受理人",
@@ -803,7 +1244,10 @@
 			"startDate": "开始日期",
 			"title": "标题",
 			"updated": "已更新",
-			"doneAt": "完成于"
+			"doneAt": "完成于",
+			"attachment": "{count} 个附件 | {count} 个附件",
+			"comment": "{count} 条评论 | {count} 条评论",
+			"project": "项目"
 		},
 		"subscription": {
 			"subscribedProject": "你当前订阅了此项目，并将收到更改通知。",
@@ -815,7 +1259,9 @@
 			"subscribeSuccessProject": "你现在订阅了此项目",
 			"unsubscribeSuccessProject": "您已取消订阅此项目",
 			"subscribeSuccessTask": "你现在订阅了此任务",
-			"unsubscribeSuccessTask": "你现在已取消订阅此任务"
+			"unsubscribeSuccessTask": "你现在已取消订阅此任务",
+			"subscribedProjectThroughParentProject": "你通过父项目订阅了此项目。在此取消订阅后，将不再收到此项目及其内容的通知。",
+			"subscribedTaskThroughProject": "你通过所属项目订阅了此任务。在此取消订阅只会停止此任务的通知。"
 		},
 		"attachment": {
 			"title": "附件",
@@ -830,7 +1276,11 @@
 			"setAsCover": "制作封面",
 			"unsetAsCover": "移除封面",
 			"successfullyChangedCoverImage": "封面图片已成功更改。",
-			"usedAsCover": "封面图片"
+			"usedAsCover": "封面图片",
+			"audioError": "无法播放此音频文件。",
+			"deleteSuccess": "附件已删除。",
+			"play": "播放",
+			"playFile": "播放 {file}"
 		},
 		"comment": {
 			"title": "评论",
@@ -843,7 +1293,12 @@
 			"deleteText1": "确实要删除此评论吗?",
 			"deleteSuccess": "评论已删除。",
 			"addedSuccess": "评论已添加。",
-			"permalink": "复制此评论的永久链接"
+			"permalink": "复制此评论的永久链接",
+			"deletedComment": "已删除的评论",
+			"jumpToOriginal": "跳转到原评论",
+			"reply": "回复",
+			"sortNewestFirst": "最新优先",
+			"sortOldestFirst": "最早优先"
 		},
 		"mention": {
 			"noUsersFound": "未找到用户"
@@ -858,7 +1313,7 @@
 			"placeholder": "输入描述，点击'/'获取更多选项…"
 		},
 		"assignee": {
-			"placeholder": "分配给用户...",
+			"placeholder": "搜索姓名、拼音、工号或用户名…",
 			"selectPlaceholder": "分配给用户",
 			"assignSuccess": "已成功分配用户。",
 			"unassignSuccess": "已成功取消分配用户。"
@@ -873,7 +1328,10 @@
 				"header": "删除此标签",
 				"text1": "确定要删除此标签吗？",
 				"text2": "这将从所有任务中删除它，无法恢复。"
-			}
+			},
+			"createFailed": "以下标签未能创建，也未添加到任务：{labels}",
+			"linkShareCannotCreate": "共享链接不能创建新标签，只能使用此项目已有的标签。",
+			"removeLabel": "移除标签 {label}"
 		},
 		"priority": {
 			"unset": "取消设置",
@@ -917,7 +1375,10 @@
 			"onStartDate": "开始日期",
 			"onEndDate": "结束日期",
 			"custom": "自定义",
-			"dateAndTime": "日期与时间"
+			"dateAndTime": "日期与时间",
+			"periodDirection": "提前或延后",
+			"periodRelativeTo": "参照时间",
+			"periodUnit": "时间单位"
 		},
 		"repeat": {
 			"everyDay": "每天",
@@ -955,8 +1416,15 @@
 			"dateNth": "将使用当月的第 {day} 天",
 			"dateTime": "将日期格式与 “{time}”（或 {timePM}）组合以设置时间。",
 			"repeats": "重复的任务",
-			"repeatsDescription": "将任务设置为间隔重复，只需在任务文本中添加 “{suffix}” 即可。 内容必须是数字，并且可以省略使用类型（参见示例）。"
-		}
+			"repeatsDescription": "将任务设置为间隔重复，只需在任务文本中添加 “{suffix}” 即可。 内容必须是数字，并且可以省略使用类型（参见示例）。",
+			"englishExamples": "以下是可直接输入的英文语法示例。",
+			"dateWeekday": "输入星期几，使用最近一个对应的日期",
+			"quickEntryHint": "可用快捷前缀设置日期、标签等。详情请查看项目管理主页面任务输入框的提示。"
+		},
+		"bulkCreateUnexpectedResponse": "服务器返回的已创建任务数量不正确。",
+		"movedToProject": "任务已移至 {project}。",
+		"readOnlyCheckbox": "你只有此任务的查看权限，不能将其标为已完成。",
+		"removeReminder": "移除此提醒"
 	},
 	"team": {
 		"title": "团队",
@@ -981,19 +1449,22 @@
 				"header": "删除此团队",
 				"text1": "确定要删除此团队及其所有成员吗？",
 				"text2": "所有团队成员都将无法访问共享给该团队的项目。并且无法撤消！",
-				"success": "团队已删除。"
+				"success": "团队已删除。",
+				"cleanupText": "对团队成员将失去访问权限的项目，还会删除以下内容："
 			},
 			"deleteUser": {
 				"header": "从团队中删除用户",
 				"text1": "确定要将此成员移出团队吗？",
 				"text2": "所有团队成员都将失去所有项目的访问权限，并且无法撤销!",
-				"success": "此用户已成功从团队中删除。"
+				"success": "此用户已成功从团队中删除。",
+				"cleanupText": "对此用户将失去访问权限的项目，还会删除以下内容："
 			},
 			"leave": {
 				"title": "离开团队",
 				"text1": "您确定要离开这个团队吗？",
 				"text2": "您将无法访问该团队拥有的所有项目。 如果你改变主意，你需要一个团队管理员来再次添加你。",
-				"success": "您已经成功离开了团队。"
+				"success": "您已经成功离开了团队。",
+				"cleanupText": "对你将失去访问权限的项目，还会删除以下内容："
 			}
 		},
 		"attributes": {
@@ -1033,7 +1504,11 @@
 			"priority": "更改此任务的优先级",
 			"favorite": "将此任务标记为收藏/取消收藏",
 			"openProject": "打开该任务的项目",
-			"save": "保存当前任务"
+			"save": "保存当前任务",
+			"copyIdentifier": "复制任务编号",
+			"copyIdentifierAndTitle": "复制任务编号和标题",
+			"copyIdentifierTitleAndUrl": "复制任务编号、标题和链接",
+			"copyUrl": "复制任务链接"
 		},
 		"project": {
 			"title": "项目视图",
@@ -1057,7 +1532,13 @@
 			"open": "打开高亮的任务"
 		},
 		"gantt": {
-			"title": "甘特图"
+			"title": "甘特图",
+			"expandTaskLeft": "提前任务开始日期",
+			"expandTaskRight": "推迟任务结束日期",
+			"moveTaskLeft": "将任务提前",
+			"moveTaskRight": "将任务推迟",
+			"shrinkTaskLeft": "推迟开始日期以缩短任务",
+			"shrinkTaskRight": "提前结束日期以缩短任务"
 		}
 	},
 	"update": {
@@ -1096,7 +1577,13 @@
 		"none": "没有任何通知。 祝你今天过得愉快！",
 		"explainer": "当订阅的项目或任务发生操作时，通知会出现在这里。",
 		"markAllRead": "将所有通知标为已读",
-		"markAllReadSuccess": "成功标记所有通知为已读。"
+		"markAllReadSuccess": "成功标记所有通知为已读。",
+		"clearAll": "清空通知",
+		"clearAllSuccess": "已清空全部通知。",
+		"loadMore": "加载更早的通知",
+		"read": "已读",
+		"subscribeFeed": "通过 Atom 订阅通知",
+		"unread": "未读"
 	},
 	"quickActions": {
 		"commands": "命令",
@@ -1115,7 +1602,17 @@
 			"newTask": "新建任务",
 			"newProject": "新项目",
 			"newTeam": "新建团队"
-		}
+		},
+		"notLoggedIn": "请先在项目管理系统主窗口中登录。",
+		"resultTypes": {
+			"command": "命令",
+			"label": "标签",
+			"project": "项目",
+			"task": "任务",
+			"team": "团队"
+		},
+		"results": "没有结果 | {count} 个结果 | {count} 个结果",
+		"title": "搜索与快捷操作"
 	},
 	"reaction": {
 		"reactedWith": "{user} {value} 反应",
@@ -1205,13 +1702,42 @@
 		"14001": "提供的 api 令牌无效。",
 		"error": "错误",
 		"success": "成功",
-		"0001": "不允许这样操作"
+		"0001": "不允许这样操作",
+		"1024": "字段 {field} 的 {type} 类型声明数据无效。",
+		"1025": "时区“{timezone}”无效，请从列表中选择有效时区。",
+		"1035": "没有待确认的邮箱变更。",
+		"1036": "请等待一分钟后再请求确认邮件。",
+		"1038": "OIDC 提供方的自定义权限范围格式错误。请检查对应权限范围的数据配置，尤其是 oidcID。",
+		"1039": "此动态验证码已使用，请等待下一个验证码。",
+		"1040": "登录失败次数过多，账号已锁定。重置密码即可解锁。",
+		"14002": "组 {group} 的权限 {permission} 无效。",
+		"14005": "已在从该服务导入数据，请等待当前导入完成。",
+		"14009": "此压缩包不包含项目管理系统的数据文件，请上传从本系统导出的文件。",
+		"14010": "无法解析文件，请确认它是有效的导出文件。",
+		"14011": "该文件不是有效的 ZIP 压缩包。",
+		"14012": "此文件不包含任何数据。",
+		"14013": "该导出文件来自过旧的版本。请用较新版本重新导出。",
+		"14016": "无法解析导入配置，请确认它是有效的 JSON 对象。",
+		"14201": "Planka 拒绝了登录凭据。请检查网址和 API 密钥，或用户名与密码。",
+		"14202": "Planka 账号需要额外的登录步骤（双重验证或接受条款）。请先在浏览器登录一次，或改用 API 密钥。",
+		"14203": "请输入 Planka 网址，以及 API 密钥或用户名与密码。",
+		"14204": "无法访问该网址的 Planka API，请检查网址并确认本系统可以连接。",
+		"2003": "时区“{timezone}”无效。",
+		"2005": "此邀请链接无效或已过期。",
+		"2006": "此邀请链接不存在。",
+		"2007": "邀请链接不能关联由外部管理的团队。",
+		"3016": "父项目已归档，请先取消归档。",
+		"3017": "请选择你有写入权限的项目作为默认项目。",
+		"4023": "不能创建形成循环的任务关系。",
+		"4034": "文件不存在。",
+		"4035": "上传的文件超过允许的大小上限。"
 	},
 	"about": {
 		"title": "关于",
 		"version": "版本：{version}",
 		"frontendVersion": "前端版本: {version}",
-		"apiVersion": "API 版本: {version}"
+		"apiVersion": "API 版本: {version}",
+		"proActive": "专业版已启用"
 	},
 	"time": {
 		"units": {
@@ -1221,6 +1747,149 @@
 			"days": "天|天",
 			"weeks": "周|周",
 			"years": "年|年"
+		},
+		"justNow": "刚刚"
+	},
+	"admin": {
+		"inviteLinks": {
+			"copied": "链接已复制",
+			"copy": "复制链接",
+			"create": "创建邀请链接",
+			"createdBy": "创建者",
+			"creatorDeleted": "已删除的用户",
+			"delete": "删除邀请链接",
+			"deleteConfirm": "删除“{name}”？此链接将无法用于注册，已有账号不受影响。",
+			"deleted": "邀请链接已删除。",
+			"empty": "尚无邀请链接。创建链接以邀请人员加入。",
+			"expiresAt": "到期时间",
+			"futureExpiry": "请选择未来的时间。",
+			"maxUses": "最多使用次数",
+			"name": "链接名称",
+			"neverExpires": "永不过期",
+			"shownOnce": "此链接只显示一次，请在关闭窗口前复制。",
+			"skipEmailConfirm": "跳过邮箱验证",
+			"teams": "加入的团队",
+			"title": "邀请链接",
+			"unlimited": "不限次数",
+			"url": "邀请链接",
+			"uses": "已使用次数"
+		},
+		"labels": {
+			"tasks": "任务",
+			"users": "用户"
+		},
+		"overview": {
+			"license": "许可证",
+			"licenseExpiresIn": "{days} 天后",
+			"licenseFeatures": "功能",
+			"licenseInstance": "实例 ID",
+			"licenseLastCheckFailed": "上次检查失败",
+			"licenseLastVerified": "上次验证时间",
+			"licenseManage": "管理",
+			"licenseNever": "从未",
+			"licenseValidUntil": "有效期至",
+			"linkSharesShort": "链接",
+			"shares": "共享",
+			"teamSharesShort": "团队",
+			"userSharesShort": "用户",
+			"version": "版本"
+		},
+		"projects": {
+			"filterByOwner": "按所有者筛选",
+			"hideDefaultProjects": "隐藏默认项目",
+			"newOwnerLabel": "新所有者",
+			"ownerLabel": "所有者",
+			"reassignOwner": "更换所有者",
+			"reassignTitle": "更换“{title}”的所有者",
+			"reassignedSuccess": "已更换项目所有者。",
+			"searchPlaceholder": "搜索项目…"
+		},
+		"searchUsersPlaceholder": "按姓名、拼音、工号、用户名或邮箱搜索…",
+		"title": "管理后台",
+		"users": {
+			"addUser": "添加用户",
+			"confirmDeleteIntro": "如何删除用户 {username}？",
+			"confirmDeleteTitle": "删除用户？",
+			"createSubmit": "创建用户",
+			"createTitle": "创建用户",
+			"createdSuccess": "用户 {username} 已创建。",
+			"deleteModeNow": "立即删除",
+			"deleteModeNowHelp": "立即删除该用户及其全部数据，此操作不可撤销。",
+			"deleteModeScheduled": "安排删除",
+			"deleteModeScheduledHelp": "向用户发送确认邮件，由用户按自助注销流程安排删除。",
+			"deleteScheduledSuccess": "用户 {username} 将收到安排删除的确认邮件。",
+			"deletedSuccess": "用户 {username} 已删除。",
+			"details": "详情",
+			"detailsTitle": "用户：{username}",
+			"isAdminLabel": "管理员",
+			"issuer": "颁发方",
+			"issuerLocal": "本地",
+			"issuerUrl": "颁发方网址",
+			"nameLabel": "姓名",
+			"newPasswordLabel": "新密码",
+			"saveButton": "保存更改",
+			"sendResetEmail": "发送密码重置邮件",
+			"sendResetEmailSuccess": "已向 {username} 发送密码重置邮件。",
+			"setPassword": "设置密码",
+			"setPasswordSuccess": "已更新 {username} 的密码。",
+			"skipEmailConfirm": "跳过邮箱验证",
+			"status": "状态",
+			"statusActive": "正常",
+			"statusDisabled": "已停用",
+			"statusEmailConfirmation": "需要验证邮箱",
+			"statusLocked": "账号已锁定",
+			"subject": "主题标识",
+			"updatedSuccess": "用户 {username} 已更新。"
 		}
+	},
+	"sorting": {
+		"apply": "应用排序",
+		"description": "选择任务列表的排序方式。选择手动排序后，可拖动任务调整顺序。",
+		"manually": "手动排序",
+		"options": {
+			"createdAsc": "创建时间（最早优先）",
+			"createdDesc": "创建时间（最新优先）",
+			"dueDateAsc": "截止日期（最早优先）",
+			"dueDateDesc": "截止日期（最晚优先）",
+			"endDateAsc": "结束日期（最早优先）",
+			"endDateDesc": "结束日期（最晚优先）",
+			"percentDoneAsc": "完成度（最低优先）",
+			"percentDoneDesc": "完成度（最高优先）",
+			"priorityAsc": "优先级（最低优先）",
+			"priorityDesc": "优先级（最高优先）",
+			"startDateAsc": "开始日期（最早优先）",
+			"startDateDesc": "开始日期（最晚优先）",
+			"titleAsc": "标题（升序）",
+			"titleDesc": "标题（降序）",
+			"updatedAsc": "更新时间（最早优先）",
+			"updatedDesc": "更新时间（最新优先）"
+		}
+	},
+	"timeTracking": {
+		"browse": {
+			"selectRange": "选择日期范围",
+			"userSearch": "搜索用户…"
+		},
+		"editEntry": "编辑记录",
+		"form": {
+			"commentPlaceholder": "你做了哪些工作？",
+			"save": "保存记录",
+			"smartFill": "按上一条记录填充",
+			"startTimer": "开始计时",
+			"task": "任务",
+			"taskSearch": "搜索任务…",
+			"update": "更新记录"
+		},
+		"list": {
+			"duration": "时长",
+			"emptyFiltered": "当前筛选条件下没有计时记录。",
+			"emptyTask": "此任务还没有计时记录。",
+			"pageTotal": "本页合计",
+			"time": "时间",
+			"total": "合计"
+		},
+		"logTime": "记录工时",
+		"stop": "停止计时",
+		"title": "工时记录"
 	}
 }

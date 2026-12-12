@@ -36,12 +36,26 @@ type adminOverviewBody struct {
 	Body *models.Overview
 }
 
+type adminDirectoryUser struct {
+	shared.AdminUser
+	EmployeeNumber *string `json:"employee_number,omitempty" readOnly:"true" doc:"Unique employee number, if assigned."`
+}
+
+func newAdminDirectoryUser(u *user.User, providers []*openid.Provider) *adminDirectoryUser {
+	return &adminDirectoryUser{AdminUser: *shared.NewAdminUser(u, providers), EmployeeNumber: u.EmployeeNumber}
+}
+
 type adminUserBody struct {
-	Body *shared.AdminUser
+	Body *adminDirectoryUser
 }
 
 type adminUserListBody struct {
-	Body Paginated[*shared.AdminUser]
+	Body Paginated[*adminDirectoryUser]
+}
+
+type adminCreateDirectoryUserBody struct {
+	models.CreateUserBody
+	EmployeeNumber string `json:"employee_number,omitempty" maxLength:"64" doc:"Optional employee number, stored uppercase; commas are not allowed."`
 }
 
 // adminIsAdminPatchBody uses a pointer so an omitted is_admin leaves the flag unchanged
@@ -86,7 +100,7 @@ func RegisterAdminUserRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "admin-users-list",
 		Summary:     "List users (admin)",
-		Description: "Returns every user on the instance, paginated, with q matched against username and email. Exposes fields hidden from the normal user API (is_admin, status, auth provider). Each call is recorded in the audit log, since the response contains every user's email address. Restricted to authenticated instance admins in this self-hosted fork; non-admin callers get a 404.",
+		Description: "Returns every user on the instance, paginated, with q matched against username, name, email and employee number. Exposes fields hidden from the normal user API (is_admin, status, auth provider). Each call is recorded in the audit log, since the response contains every user's email address. Restricted to authenticated instance admins in this self-hosted fork; non-admin callers get a 404.",
 		Method:      http.MethodGet,
 		Path:        "/admin/users",
 		Tags:        tags,
@@ -118,6 +132,15 @@ func RegisterAdminUserRoutes(api huma.API) {
 		Path:        "/admin/users/{id}/status",
 		Tags:        tags,
 	}, adminUsersPatchStatus)
+
+	Register(api, huma.Operation{
+		OperationID: "admin-users-set-employee-number",
+		Summary:     "Set a user's employee number (admin)",
+		Description: "Assigns a unique employee number or clears it when the value is empty. Restricted to authenticated instance admins.",
+		Method:      http.MethodPut,
+		Path:        "/admin/users/{id}/employee-number",
+		Tags:        tags,
+	}, adminUsersSetEmployeeNumber)
 
 	Register(api, huma.Operation{
 		OperationID: "admin-users-set-password",
@@ -170,7 +193,7 @@ func adminUsersList(ctx context.Context, in *ListParams) (*adminUserListBody, er
 	s := db.NewSession()
 	defer s.Close()
 
-	users, total, err := models.ListUsersAsAdmin(s, doer, in.Q, in.Page, in.PerPage)
+	users, total, err := models.ListDirectoryUsersAsAdmin(s, doer, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
@@ -186,14 +209,14 @@ func adminUsersList(ctx context.Context, in *ListParams) (*adminUserListBody, er
 	if err != nil {
 		return nil, translateDomainError(err)
 	}
-	out := make([]*shared.AdminUser, 0, len(users))
+	out := make([]*adminDirectoryUser, 0, len(users))
 	for _, u := range users {
-		out = append(out, shared.NewAdminUser(u, providers)) //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
+		out = append(out, newAdminDirectoryUser(u, providers)) //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
 	}
 	return &adminUserListBody{Body: NewPaginated(out, total, in.Page, in.PerPage)}, nil
 }
 
-func adminUsersCreate(ctx context.Context, in *struct{ Body models.CreateUserBody }) (*adminUserBody, error) {
+func adminUsersCreate(ctx context.Context, in *struct{ Body adminCreateDirectoryUserBody }) (*adminUserBody, error) {
 	doer, err := adminDoerFromCtx(ctx)
 	if err != nil {
 		return nil, err
@@ -202,7 +225,7 @@ func adminUsersCreate(ctx context.Context, in *struct{ Body models.CreateUserBod
 	s := db.NewSession()
 	defer s.Close()
 
-	newUser, err := models.CreateUserAsAdmin(s, doer, &in.Body)
+	newUser, err := models.CreateDirectoryUserAsAdmin(s, doer, &in.Body.CreateUserBody, in.Body.EmployeeNumber)
 	if err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
@@ -216,7 +239,7 @@ func adminUsersCreate(ctx context.Context, in *struct{ Body models.CreateUserBod
 	if err != nil {
 		return nil, translateDomainError(err)
 	}
-	return &adminUserBody{Body: shared.NewAdminUser(newUser, providers)}, nil //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
+	return &adminUserBody{Body: newAdminDirectoryUser(newUser, providers)}, nil //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
 }
 
 func adminUsersPatchAdmin(ctx context.Context, in *struct {
@@ -244,6 +267,17 @@ func adminUsersPatchStatus(ctx context.Context, in *struct {
 	}
 	return adminCommitUser(ctx, func(s *xorm.Session, doer *user.User) (*user.User, error) { //nolint:contextcheck // see adminCommitUser.
 		return models.SetUserStatusAsAdmin(s, doer, in.ID, newStatus)
+	})
+}
+
+func adminUsersSetEmployeeNumber(ctx context.Context, in *struct {
+	ID   int64 `path:"id" doc:"The numeric ID of the user."`
+	Body struct {
+		EmployeeNumber string `json:"employee_number" maxLength:"64" doc:"Employee number. Send an empty string to clear it."`
+	}
+}) (*adminUserBody, error) {
+	return adminCommitUser(ctx, func(s *xorm.Session, doer *user.User) (*user.User, error) { //nolint:contextcheck // see adminCommitUser.
+		return models.SetUserEmployeeNumberAsAdmin(s, doer, in.ID, in.Body.EmployeeNumber)
 	})
 }
 
@@ -348,5 +382,5 @@ func adminCommitUser(ctx context.Context, action func(s *xorm.Session, doer *use
 	if err != nil {
 		return nil, translateDomainError(err)
 	}
-	return &adminUserBody{Body: shared.NewAdminUser(target, providers)}, nil //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
+	return &adminUserBody{Body: newAdminDirectoryUser(target, providers)}, nil //nolint:contextcheck // OIDC provider init deliberately uses a background context — provider lifetime exceeds the request
 }

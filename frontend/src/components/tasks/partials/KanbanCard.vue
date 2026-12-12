@@ -107,16 +107,16 @@
 					:task="task"
 					class="project-task-icon"
 				/>
-				<AssigneeList
-					v-if="task.assignees.length > 0"
-					:assignees="task.assignees"
-					:avatar-size="24"
-				/>
 				<ChecklistSummary
 					:task="task"
 					class="checklist"
 				/>
 			</div>
+			<AssigneeList
+				:assignees="task.assignees"
+				:project-id="task.project_id"
+				class="kanban-card__assignees"
+			/>
 		</div>
 	</div>
 </template>
@@ -322,19 +322,6 @@ $task-background: var(--white);
 			padding-inline-start: 0;
 		}
 
-		.assignees {
-			display: flex;
-
-			.user {
-				display: inline;
-				margin: 0;
-
-				img {
-					margin: 0;
-				}
-			}
-		}
-
 		.priority-label {
 			font-size: .75rem;
 			padding: 0 .5rem 0 .25rem;
@@ -345,6 +332,10 @@ $task-background: var(--white);
 				margin-block-start: 0;
 			}
 		}
+	}
+
+	.kanban-card__assignees {
+		margin-block-start: .25rem;
 	}
 
 	.footer .icon,

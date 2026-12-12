@@ -76,6 +76,7 @@ func GetTables() []interface{} {
 		&OAuthCode{},
 		&TimeEntry{},
 		&Worklog{},
+		&WorklogRevision{},
 		&ChangeHistory{},
 		&UserInviteLink{},
 		&UserInviteLinkTeam{},

@@ -93,6 +93,7 @@
 							<AssigneeList
 								v-else
 								:assignees="task.assignees ?? []"
+								:project-id="task.project_id"
 								class="mbs-2"
 							/>
 						</div>
@@ -344,7 +345,7 @@
 
 					<!-- Bug status is shared with the Bug list, not a separate task state. -->
 					<div v-if="isBugTask" class="details bug-status-field">
-						<label for="bug-detail-status">Bug 状态</label>
+						<label for="bug-detail-status">缺陷状态</label>
 						<select id="bug-detail-status" :value="issueStatus(task)" :disabled="!canWrite || changingBugStatus" @change="changeBugStatus">
 							<option v-for="(label, status) in ISSUE_STATUS_LABELS" :key="status" :value="status">{{ label }}</option>
 						</select>

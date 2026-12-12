@@ -8,7 +8,7 @@
 			:key="`project_${item.id}_${index}`"
 			class="project-grid-item"
 		>
-			<ProjectCard :project="item" />
+			<ProjectCard :project="item" :progress="progress?.get(item.id)" :risk="risks?.get(item.id)" />
 		</li>
 	</ul>
 </template>
@@ -18,9 +18,13 @@ import {computed} from 'vue'
 import type {ProjectResponse} from '@/client/queries/projects'
 
 import ProjectCard from './ProjectCard.vue'
+import type {ProjectProgressCounts} from '@/client/queries/tasks'
+import type {ProjectRisk} from '@/helpers/projectDirectoryRisk'
 
 const props = withDefaults(defineProps<{
 	projects: ProjectResponse[],
+	progress?: ReadonlyMap<number, ProjectProgressCounts>,
+	risks?: ReadonlyMap<number, ProjectRisk>,
 	showArchived?: boolean,
 	itemLimit?: boolean,
 	showEvenNumberOfProjects?: boolean,

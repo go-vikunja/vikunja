@@ -50,12 +50,11 @@
 				</figure>
 				<div class="media-content">
 					<div class="comment-info">
-						<UserAvatar
+						<UserNameTag
+							v-if="c.author"
 							:user="c.author"
-							:size="20"
-							class="image is-avatar d-print-none"
+							:project-id="projectId"
 						/>
-						<strong>{{ getDisplayName(c.author) }}</strong>
 						<span
 							v-tooltip="formatDateLong(c.created)"
 							class="has-text-grey"
@@ -160,7 +159,11 @@
 					</figcaption>
 				</figure>
 				<div class="media-content">
-					<p class="composer-label"><Icon :icon="['far', 'comments']" /> 编写新评论</p>
+					<p class="composer-label">
+						<Icon :icon="['far', 'comments']" />
+						编写新评论
+						<span v-if="authStore.userDisplayName">· {{ authStore.userDisplayName }}</span>
+					</p>
 					<div class="form">
 						<CustomTransition name="fade">
 							<span
@@ -254,6 +257,7 @@ import CustomTransition from '@/components/misc/CustomTransition.vue'
 import Editor from '@/components/input/AsyncEditor'
 import PaginationEmit from '@/components/misc/PaginationEmit.vue'
 import UserAvatar from '@/components/misc/UserAvatar.vue'
+import UserNameTag from '@/components/misc/UserNameTag.vue'
 
 import {useQuery} from '@tanstack/vue-query'
 import {

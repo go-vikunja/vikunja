@@ -555,6 +555,26 @@ describe('project drafts and cache mutations', () => {
 		expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
 	})
 
+	it('sends planning dates only on an explicit schedule edit and keeps null clears', async () => {
+		const project = serverProject({start_date: '2026-12-15T08:00:00Z'})
+		sdk.projectsUpdate.mockResolvedValue({data: project})
+
+		await updateProject(project)
+		expect(sdk.projectsUpdate.mock.lastCall?.[0].body).not.toHaveProperty('start_date')
+
+		await updateProject({
+			...project,
+			end_date: null,
+			update_planning_dates: true,
+		})
+		expect(sdk.projectsUpdate.mock.lastCall?.[0].body).toMatchObject({
+			update_planning_dates: true,
+			start_date: project.start_date,
+			end_date: null,
+			due_date: null,
+		})
+	})
+
 	it('preserves list-only permission and views when the update response is sparse', async () => {
 		const views = [{id: 12, project_id: 1, title: 'List', view_kind: 'list'}] as const
 		const cached = serverProject({id: 1, title: 'Before', max_permission: 2, views: [...views]})

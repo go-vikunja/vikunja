@@ -146,7 +146,7 @@ import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
 import {getHistory} from '@/modules/projectHistory'
 import {parseTaskText, PREFIXES, PrefixMode} from '@/modules/quickAddMagic'
-import {success} from '@/message'
+import {error, success} from '@/message'
 
 import type {Task as ITask, Label} from '@/client/generated'
 import type {TaskFilterParams} from '@/client/queries/tasks'
@@ -622,30 +622,50 @@ async function doCmd() {
 		return
 	}
 
-	if (!isQuickAddMode) {
+	const command = selectedCmd.value
+	if (!isQuickAddMode && command.type !== COMMAND_TYPE.NEW_TASK) {
 		closeQuickActions()
 	}
-	await selectedCmd.value.action()
+	await command.action()
 }
 
+let creatingQuickTask = false
+
 async function newTask() {
+	if (creatingQuickTask) {
+		return
+	}
+	const openAfterCreate = openTaskAfterCreate
 	let projectId = authStore.settings.default_project_id
 	if (currentProject.value?.id && currentProject.value.id > 0) {
 		projectId = currentProject.value.id
 	}
+	creatingQuickTask = true
 	const task = await createNewTask({
 		title: query.value,
 		project_id: projectId,
+	}).catch(e => {
+		if (e instanceof Error && e.message === 'NO_PROJECT') {
+			error({message: t('project.create.addProjectRequired')})
+			return
+		}
+		throw e
+	}).finally(() => {
+		creatingQuickTask = false
 	})
+	if (!task) {
+		openTaskAfterCreate = false
+		return
+	}
 	success({message: t('task.createSuccess')})
 
 	if (isQuickAddMode) {
 		const channel = new BroadcastChannel('vikunja-task-updates')
-		const type = openTaskAfterCreate ? 'task-created-open' : 'task-created'
+		const type = openAfterCreate ? 'task-created-open' : 'task-created'
 		channel.postMessage({type, taskId: task.id})
 		channel.close()
 
-		if (openTaskAfterCreate) {
+		if (openAfterCreate) {
 			window.quickEntry?.showMainWindow()
 		}
 
@@ -654,6 +674,7 @@ async function newTask() {
 		return
 	}
 
+	closeQuickActions()
 	await router.push({name: 'task.detail', params: {id: task.id}})
 }
 

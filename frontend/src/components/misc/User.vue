@@ -31,11 +31,11 @@ import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import UserAvatar from '@/components/misc/UserAvatar.vue'
-import {getDisplayName} from '@/helpers/user'
-import type {User as IUser} from '@/client/generated'
+import {getDirectoryDisplayName} from '@/helpers/user'
+import type {UserSearchResult as IUser} from '@/client/generated'
 
 const props = withDefaults(defineProps<{
-	user: Pick<IUser, 'name' | 'username' | 'bot_owner_id'> & {botOwnerId?: number},
+	user: Pick<IUser, 'name' | 'username' | 'bot_owner_id' | 'employee_number'> & {botOwnerId?: number},
 	showUsername?: boolean,
 	avatarSize?: number,
 	isInline?: boolean,
@@ -47,7 +47,7 @@ const props = withDefaults(defineProps<{
 
 const {t} = useI18n({useScope: 'global'})
 
-const displayName = computed(() => getDisplayName(props.user))
+const displayName = computed(() => getDirectoryDisplayName(props.user))
 const isBot = computed(() => (props.user.bot_owner_id ?? props.user.botOwnerId ?? 0) > 0)
 </script>
 

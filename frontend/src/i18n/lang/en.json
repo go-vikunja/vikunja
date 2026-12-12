@@ -1,4 +1,15 @@
 {
+  "worklogReport": {
+    "title": "My worklogs this week",
+    "daily": "My week by day",
+    "date": "Date",
+    "logged": "Hours logged",
+    "noRecord": "No records",
+    "noNote": "No work note",
+    "fillNote": "Add note in task",
+    "self": "Me",
+    "hint": "Shows Monday through today. No records does not mean a timesheet is missing, including weekends or days off."
+  },
   "home": {
     "welcomeNight": "Good Night {username}!",
     "welcomeNightOwl": "Hello, night owl {username}",
@@ -401,6 +412,43 @@
     }
   },
   "project": {
+    "taskOverview": {
+      "title": "Task overview",
+      "total": "All tasks",
+      "done": "Completed",
+      "overdue": "Overdue",
+      "dueSoon": "Due in 7 days",
+      "empty": "No tasks in this group.",
+      "failed": "Could not load the task overview.",
+      "tasksFailed": "Could not load tasks."
+    },
+    "worklogBudget": {
+      "title": "Project time budget",
+      "hint": "Only this project's worklogs you can view count toward logged hours. Includes all dates, not child projects.",
+      "budget": "Budget",
+      "logged": "Logged",
+      "remaining": "Remaining",
+      "over": "Over budget",
+      "unset": "Not set",
+      "hours": "{hours} h",
+      "input": "Budget (hours)",
+      "inputHint": "Leave blank to clear. Rounded to the nearest minute.",
+      "save": "Save time budget",
+      "saved": "Budget saved.",
+      "failed": "Could not load the budget or logged hours.",
+      "retry": "Try again",
+      "saveFailed": "Could not save the budget. Check project edit access and retry.",
+      "invalid": "Enter a number between 1 minute and 1,000,000 hours, or leave blank."
+    },
+    "planning": {
+      "info": "Project Info",
+      "title": "Schedule",
+      "start": "Planned Start",
+      "end": "Planned End",
+      "due": "Deadline",
+      "endBeforeStart": "The planned end cannot be before the planned start.",
+      "dueBeforeStart": "The deadline cannot be before the planned start."
+    },
     "archivedMessage": "This project is archived. It is not possible to create new or edit tasks for it.",
     "archived": "Archived",
     "showArchived": "Show Archived",
@@ -568,6 +616,8 @@
     },
     "gantt": {
       "title": "Gantt",
+      "useProjectDates": "Use project dates",
+      "resetFilters": "Reset filters",
       "size": "Size",
       "default": "Default",
       "month": "Month",
@@ -600,6 +650,11 @@
       "sortBy": "Sort by {column}"
     },
     "kanban": {
+      "seededColumns": {
+        "todo": "To-Do",
+        "doing": "Doing",
+        "done": "Done"
+      },
       "title": "Kanban",
       "limit": "Limit: {limit}",
       "doneBucket": "Done bucket",
@@ -880,6 +935,8 @@
     "savedFilters": "Saved filters"
   },
   "misc": {
+    "employeeNumber": "Employee number",
+    "searchPeople": "Search by name, pinyin, employee number or username…",
     "loading": "Loading…",
     "save": "Save",
     "delete": "Delete",
@@ -1113,6 +1170,7 @@
     "checklistAllDone": "{total} tasks",
     "show": {
       "titleCurrent": "Current Tasks",
+      "urgentTasks": "Urgent tasks",
       "noDates": "Show tasks without date",
       "overdue": "Show overdue tasks",
       "fromuntil": "Tasks from {from} until {until}",
@@ -1170,6 +1228,20 @@
         "repeatAfter": "Set Repeating Interval",
         "percentDone": "Set Progress",
         "attachments": "Add Attachments",
+        "worklogs": {
+          "loadError": "Could not load the worklogs.",
+          "visibility": "You can see everyone’s worklogs on tasks you have permission to view.",
+          "allPeople": "All people",
+          "history": {
+            "title": "Edit history",
+            "empty": "This worklog has not been edited.",
+            "loadError": "Could not load the edit history.",
+            "editedBy": "{user} · {date}",
+            "date": "Work date: {before} → {after}",
+            "duration": "Minutes: {before} → {after}",
+            "note": "Note: {before} → {after}"
+          }
+        },
         "timeTracking": "Track time",
         "relatedTasks": "Add Relation",
         "moveProject": "Move",
@@ -1268,7 +1340,7 @@
       "placeholder": "Enter a description, hit '/' for more options…"
     },
     "assignee": {
-      "placeholder": "Type to assign a user…",
+      "placeholder": "Search by name, pinyin, employee number or username…",
       "selectPlaceholder": "Assign this user",
       "assignSuccess": "The user has been assigned successfully.",
       "unassignSuccess": "The user has been unassigned successfully."
@@ -1368,6 +1440,7 @@
       "project4": "For example: {prefix}\"Project with spaces\".",
       "dateAndTime": "Date and time",
       "date": "Any date will be used as the due date of the new task. You can use dates in any of these formats:",
+      "englishExamples": "Enter the English examples below as written.",
       "dateWeekday": "any weekday, will use the next date with that day",
       "dateCurrentYear": "will use the current year",
       "dateNth": "will use the {day}th of the current month",
@@ -1749,7 +1822,7 @@
       "licenseInstance": "Instance ID",
       "licenseManage": "Manage"
     },
-    "searchUsersPlaceholder": "Search by username or email…",
+    "searchUsersPlaceholder": "Search by name, employee number, username or email…",
     "users": {
       "status": "Status",
       "details": "Details",

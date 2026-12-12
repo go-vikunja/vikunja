@@ -1,5 +1,5 @@
 import {queryOptions, type QueryKey} from '@tanstack/vue-query'
-import {projectTasksList, projectViewTasksList, tasksList, tasksRead} from '@/client/generated'
+import {projectsTaskOverviews, projectTasksList, projectTasksOverview, projectViewTasksList, tasksList, tasksRead} from '@/client/generated'
 import type {
 	Label,
 	PaginatedTask,
@@ -141,6 +141,8 @@ const taskKeyRoot = ['tasks'] as const
 export const taskKeys = {
 	all: taskKeyRoot,
 	details: [...taskKeyRoot, 'detail'] as const,
+	overviews: [...taskKeyRoot, 'overview'] as const,
+	overview: (project: number) => [...taskKeys.overviews, project] as const,
 	detail: (id: number, expand: TaskExpansion = []) => [...taskKeys.details, id, expand] as const,
 	lists: [...taskKeyRoot, 'list'] as const,
 	allLists: [...taskKeyRoot, 'all'] as const,
@@ -168,6 +170,54 @@ async function fetchTaskList(
 	if (project === null) return (await tasksList({query, signal})).data
 	if (view) return (await projectViewTasksList({path: {project, view}, query, signal})).data
 	return (await projectTasksList({path: {project}, query, signal})).data
+}
+
+export type ProjectProgressCounts = {
+	total: number
+	done: number
+	overdue: number
+	dueSoon: number
+}
+
+export const emptyProjectProgress: ProjectProgressCounts = {total: 0, done: 0, overdue: 0, dueSoon: 0}
+
+function normalizeProjectProgress(data: {total?: number, done?: number, overdue?: number, due_soon?: number}): ProjectProgressCounts {
+	return {
+		total: data.total ?? 0, done: data.done ?? 0,
+		overdue: data.overdue ?? 0, dueSoon: data.due_soon ?? 0,
+	}
+}
+
+export function projectDirectoryProgressQuery() {
+	return queryOptions({
+		queryKey: [...taskKeys.overviews, 'directory'] as const,
+		queryFn: async ({signal}) => {
+			const {data} = await projectsTaskOverviews({signal})
+			const counts = new Map<number, ProjectProgressCounts>()
+			for (const item of data.items ?? []) {
+				if (item.project_id) counts.set(item.project_id, normalizeProjectProgress(item))
+			}
+			return {counts, asOf: data.as_of ?? '', dueBefore: data.due_before ?? ''}
+		},
+		refetchInterval: 60_000,
+	})
+}
+
+export function projectTaskOverviewQuery(project: number) {
+	return queryOptions({
+		queryKey: taskKeys.overview(project),
+		queryFn: async ({signal}) => {
+			const {data} = await projectTasksOverview({path: {project}, signal})
+			return {
+				...normalizeProjectProgress(data),
+				asOf: data.as_of ?? '',
+				dueBefore: data.due_before ?? '',
+			}
+		},
+		enabled: project > 0,
+		// The date buckets change even without any edits.
+		refetchInterval: 60_000,
+	})
 }
 
 export function taskQuery(id: number, expand: TaskExpansion = []) {

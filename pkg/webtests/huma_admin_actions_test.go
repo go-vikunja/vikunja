@@ -617,3 +617,38 @@ func TestHumaAdminReassignProjectOwner(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, res.Code)
 	})
 }
+
+func TestHumaAdminEmployeeNumber(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	admin := promoteToAdmin(t, 1)
+	const user2path = "/api/v2/admin/users/2/employee-number"
+	const user3path = "/api/v2/admin/users/3/employee-number"
+	set := func(path, value string) int {
+		res := adminReq(t, e, http.MethodPut, path, admin, `{"employee_number":"`+value+`"}`)
+		return res.Code
+	}
+
+	res := humaRequest(t, e, http.MethodPut, user2path, `{"employee_number":"STAFF-002"}`, humaTokenFor(t, &testuser2), "")
+	assert.Equal(t, http.StatusNotFound, res.Code)
+
+	events.ClearDispatchedEvents()
+	res = adminReq(t, e, http.MethodPut, user2path, admin, `{"employee_number":" staff-002 "}`)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	assert.Contains(t, res.Body.String(), `"employee_number":"STAFF-002"`)
+	assert.Equal(t, 1, events.CountDispatchedEvents((&models.AdminUserEmployeeNumberChangedEvent{}).Name()))
+
+	res = adminReq(t, e, http.MethodGet, "/api/v2/admin/users?q=staff-002", admin, "")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	assert.Contains(t, res.Body.String(), `"username":"user2"`)
+	assert.Contains(t, res.Body.String(), `"total":1`)
+
+	assert.Equal(t, http.StatusBadRequest, set(user3path, "staff-002"), "duplicate employee number")
+	assert.Equal(t, http.StatusOK, set(user2path, ""), "clear employee number")
+	assert.Equal(t, http.StatusOK, set(user3path, "staff-002"), "the cleared number can be reassigned")
+
+	res = adminReq(t, e, http.MethodPost, "/api/v2/admin/users", admin,
+		`{"username":"staffNew","email":"staffnew@example.com","name":"王伟","password":"strongpassword123","employee_number":" STAFF-004 ","skip_email_confirm":true}`)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	assert.Contains(t, res.Body.String(), `"employee_number":"STAFF-004"`)
+}

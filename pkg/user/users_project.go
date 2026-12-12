@@ -32,6 +32,7 @@ type ProjectUserOpts struct {
 	AdditionalCond              builder.Cond
 	ReturnAllIfNoSearchProvided bool
 	MatchFuzzily                bool
+	IncludeEmployeeNumber       bool
 }
 
 // SearchUsers performs the global user search shared by both API versions:
@@ -55,7 +56,11 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 	}
 
 	// Prevent searching for placeholders
-	search = strings.ReplaceAll(search, "%", "")
+	if opts.IncludeEmployeeNumber {
+		search = strings.TrimSpace(search)
+	} else {
+		search = strings.ReplaceAll(search, "%", "")
+	}
 
 	if (search == "" || strings.ReplaceAll(search, " ", "") == "") && !opts.ReturnAllIfNoSearchProvided {
 		return
@@ -63,27 +68,64 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 
 	conds := []builder.Cond{}
 
-	// Subquery: find user IDs that share an external team with the current user
-	externalTeamMemberIDs := builder.Select("tm2.user_id").
-		From("team_members tm1").
-		Join("INNER", "team_members tm2", "tm1.team_id = tm2.team_id").
-		Join("INNER", "teams t", "t.id = tm1.team_id").
-		Where(builder.And(
-			builder.Eq{"tm1.user_id": currentUser.ID},
-			builder.Neq{"t.external_id": ""},
-			builder.Neq{"tm2.user_id": currentUser.ID},
-		))
+	// v2 directory searches treat SQL wildcard characters literally.
+	contains := db.ILIKE
+	if opts.IncludeEmployeeNumber {
+		contains = func(field, term string) builder.Cond {
+			return db.SearchTerms(term, field)
+		}
+	}
 
 	queryParts := strings.Split(search, ",")
+	if opts.IncludeEmployeeNumber && search != "" {
+		queryParts = queryParts[:0]
+		for _, part := range strings.Split(search, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				queryParts = append(queryParts, part)
+			}
+		}
+		if len(queryParts) == 0 {
+			return nil, nil
+		}
+	}
+
+	teamOnly := config.ServiceEnableOpenIDTeamUserOnlySearch.GetBool()
+	teamMemberCond := directoryTeamMembers(currentUser.ID)
+	nameVisible := builder.Or(
+		builder.Eq{"discoverable_by_name": true},
+		builder.In("id", externalTeamMemberIDs(currentUser.ID)),
+	)
+	if opts.IncludeEmployeeNumber {
+		// The supplemental lookup sees only names whose existing textual
+		// equivalents are searchable. It never uses the full-email exception.
+		var nameScope builder.Cond = nameVisible
+		if opts.MatchFuzzily {
+			nameScope = opts.AdditionalCond
+		}
+		if teamOnly {
+			nameScope = builder.And(nameScope, teamMemberCond)
+		}
+		match, err := directoryPinyinMatch(s, queryParts, nameScope)
+		if err != nil {
+			return nil, err
+		}
+		if match != nil {
+			conds = append(conds, match)
+		}
+	}
 
 	if search != "" {
 		for _, queryPart := range queryParts {
 
 			if opts.MatchFuzzily {
+				if opts.IncludeEmployeeNumber {
+					conds = append(conds, db.SearchTerms(queryPart, "name", "username", "email", "employee_number"))
+					continue
+				}
 				conds = append(conds,
-					db.ILIKE("name", queryPart),
-					db.ILIKE("username", queryPart),
-					db.ILIKE("email", queryPart),
+					contains("name", queryPart),
+					contains("username", queryPart),
+					contains("email", queryPart),
 				)
 				continue
 			}
@@ -96,17 +138,32 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 				usernameCond = builder.Expr("username = ? COLLATE NOCASE", queryPart)
 			}
 
+			if opts.IncludeEmployeeNumber {
+				usernameCond = contains("username", queryPart)
+				if len([]rune(queryPart)) < 2 {
+					usernameCond = builder.Expr("LOWER(username) = LOWER(?)", queryPart)
+				}
+				conds = append(conds, builder.And(
+					contains("employee_number", queryPart),
+					builder.Or(
+						builder.Eq{"discoverable_by_name": true},
+						builder.Eq{"id": currentUser.ID},
+						builder.In("id", externalTeamMemberIDs(currentUser.ID)),
+					),
+				))
+			}
+
 			conds = append(conds,
 				usernameCond,
 				builder.And(
-					db.ILIKE("name", queryPart),
+					contains("name", queryPart),
 					builder.Eq{"discoverable_by_name": true},
 				),
 				// External team bypass: match by name or email without discoverability check
 				builder.And(
-					builder.In("id", externalTeamMemberIDs),
+					builder.In("id", externalTeamMemberIDs(currentUser.ID)),
 					builder.Or(
-						db.ILIKE("name", queryPart),
+						contains("name", queryPart),
 						builder.Eq{"email": queryPart},
 					),
 				),
@@ -132,16 +189,7 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 		)
 	}
 
-	if config.ServiceEnableOpenIDTeamUserOnlySearch.GetBool() {
-		teamMemberCond := builder.In("id", builder.Select("user_id").
-			From("team_members").
-			Where(builder.In("team_id",
-				builder.Select("team_id").
-					From("team_members").
-					Where(builder.Eq{"team_members.user_id": currentUser.ID}),
-			)),
-		)
-
+	if teamOnly {
 		if !opts.MatchFuzzily {
 			cond = builder.And(
 				cond,
@@ -177,15 +225,15 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 		for _, queryPart := range queryParts {
 			if opts.MatchFuzzily {
 				botSearchConds = append(botSearchConds,
-					db.ILIKE("name", queryPart),
-					db.ILIKE("username", queryPart),
+					contains("name", queryPart),
+					contains("username", queryPart),
 				)
 				continue
 			}
 
 			botSearchConds = append(botSearchConds,
-				db.ILIKE("username", queryPart),
-				db.ILIKE("name", queryPart),
+				contains("username", queryPart),
+				contains("name", queryPart),
 			)
 		}
 		ownBotCond = builder.And(
@@ -194,13 +242,20 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 		)
 	}
 
-	err = s.
-		Where(builder.Or(
-			builder.And(cond, notSomeoneElsesBot),
-			ownBotCond,
-		)).
-		OrderBy("id").
-		Find(&users)
+	query := s.Where(builder.Or(
+		builder.And(cond, notSomeoneElsesBot),
+		ownBotCond,
+	))
+	if opts.IncludeEmployeeNumber && len(queryParts) == 1 && search != "" {
+		// Global ranking must not reveal hidden names or employee numbers.
+		fields := []string{"username"}
+		if opts.MatchFuzzily {
+			fields = append(fields, "name", "employee_number")
+		}
+		order, args := db.SearchRelevanceOrder(queryParts[0], fields...)
+		query = query.OrderBy(order, args...)
+	}
+	err = query.OrderBy("id").Find(&users)
 
 outer:
 	for _, u := range users {
@@ -212,6 +267,67 @@ outer:
 		u.Email = ""
 	}
 	return
+}
+
+// SearchDirectoryUsers searches the v2 directory without exposing employee
+// numbers for users who are not discoverable even when found by username/email.
+func SearchDirectoryUsers(s *xorm.Session, search string, currentUser *User) ([]*User, error) {
+	users, err := ListUsers(s, search, currentUser, &ProjectUserOpts{IncludeEmployeeNumber: true})
+	if err != nil {
+		return nil, err
+	}
+
+	var privateIDs []int64
+	for _, match := range users {
+		match.Email = ""
+		if match.EmployeeNumber != nil && !match.DiscoverableByName && match.ID != currentUser.ID {
+			privateIDs = append(privateIDs, match.ID)
+		}
+	}
+	if len(privateIDs) == 0 {
+		return users, nil
+	}
+
+	var visibleIDs []int64
+	if err := s.Table("users").Cols("id").Where(builder.And(
+		builder.In("id", privateIDs),
+		builder.In("id", externalTeamMemberIDs(currentUser.ID)),
+	)).Find(&visibleIDs); err != nil {
+		return nil, err
+	}
+	visible := make(map[int64]bool, len(visibleIDs))
+	for _, id := range visibleIDs {
+		visible[id] = true
+	}
+	for _, match := range users {
+		if !match.DiscoverableByName && match.ID != currentUser.ID && !visible[match.ID] {
+			match.EmployeeNumber = nil
+		}
+	}
+	return users, nil
+}
+
+func directoryTeamMembers(currentUserID int64) builder.Cond {
+	return builder.In("id", builder.Select("user_id").
+		From("team_members").
+		Where(builder.In("team_id", builder.Select("team_id").
+			From("team_members").
+			Where(builder.Eq{"team_members.user_id": currentUserID}),
+		)),
+	)
+}
+
+func externalTeamMemberIDs(currentUserID int64) *builder.Builder {
+	return builder.Select("tm2.user_id").
+		From("team_members tm1").
+		Join("INNER", "team_members tm2", "tm1.team_id = tm2.team_id").
+		Join("INNER", "teams t", "t.id = tm1.team_id").
+		Where(builder.And(
+			builder.Eq{"tm1.user_id": currentUserID},
+			builder.Neq{"t.external_id": ""},
+			builder.Neq{"tm2.user_id": currentUserID},
+		))
+
 }
 
 // ListAllUsers returns all users

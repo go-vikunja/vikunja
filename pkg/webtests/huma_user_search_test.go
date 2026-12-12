@@ -19,7 +19,11 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"testing"
+
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -86,4 +90,91 @@ func usersFromSearch(t *testing.T, body []byte) (usernames, emails []string) {
 		emails = append(emails, it.Email)
 	}
 	return usernames, emails
+}
+
+// Exercise stored directory data through the actual v2 handlers, including
+// same-name employees, username lookups and project visibility.
+func TestHumaEmployeeDirectorySearch(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	s := db.NewSession()
+	defer s.Close()
+	for _, entry := range []struct {
+		id           int64
+		number       string
+		discoverable bool
+	}{
+		{1, "STAFF_001", true},
+		{2, "STAFF_002", true},
+		{3, "PRIVATE-003", false},
+	} {
+		_, err = s.ID(entry.id).Cols("name", "employee_number", "discoverable_by_name").Update(&user.User{
+			Name: "王伟", EmployeeNumber: &entry.number, DiscoverableByName: entry.discoverable,
+		})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Commit())
+	token := humaTokenFor(t, &testuser1)
+
+	type entry struct {
+		Name           string `json:"name"`
+		EmployeeNumber string `json:"employee_number"`
+		Email          string `json:"email"`
+	}
+	search := func(path, q string) []entry {
+		t.Helper()
+		rec := humaRequest(t, e, http.MethodGet, path+"?q="+url.QueryEscape(q), "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var body struct {
+			Items []entry `json:"items"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		return body.Items
+	}
+	const global = "/api/v2/users"
+	const project = "/api/v2/projects/1/users/search"
+	assert.ElementsMatch(t, []entry{{"王伟", "STAFF_001", ""}, {"王伟", "STAFF_002", ""}}, search(global, "王"))
+	assert.Equal(t, []entry{{"王伟", "STAFF_002", ""}}, search(global, " staff_002 "))
+	assert.Empty(t, search(global, "PRIVATE-003"))
+	assert.Equal(t, []entry{{"王伟", "", ""}}, search(global, "user3"))
+	assert.Empty(t, search(global, "STAFF%01"), "LIKE wildcard must be literal")
+	assert.ElementsMatch(t, []entry{{"王伟", "STAFF_001", ""}, {"王伟", "STAFF_002", ""}}, search(global, " 伟　王 "))
+	assert.Equal(t, []entry{{"王伟", "STAFF_002", ""}}, search(global, "002 staff"))
+	assert.Empty(t, search(global, "003 PRIVATE"), "tokenizing must not expose a hidden employee number")
+	assert.Empty(t, search(global, "王 unrelated"), "all terms must match")
+	assert.Equal(t, []entry{{"王伟", "STAFF_001", ""}}, search(project, "STAFF_001"))
+	assert.Equal(t, []entry{{"王伟", "STAFF_001", ""}}, search(project, "王 staff 001"))
+	assert.Empty(t, search(project, "PRIVATE-003"), "user3 has no access to this project")
+}
+
+func TestHumaPinyinDirectorySearch(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	s := db.NewSession()
+	defer s.Close()
+	for _, entry := range []user.User{
+		{ID: 1, Name: "王小明", DiscoverableByName: true},
+		{ID: 2, Name: "王小曼", DiscoverableByName: true},
+		{ID: 3, Name: "王小麦", DiscoverableByName: false},
+	} {
+		_, err := s.ID(entry.ID).Cols("name", "discoverable_by_name").Update(&entry)
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Commit())
+	token := humaTokenFor(t, &testuser1)
+	search := func(path, q string) []string {
+		t.Helper()
+		rec := humaRequest(t, e, http.MethodGet, path+"?q="+url.QueryEscape(q), "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		names, _ := usersFromSearch(t, rec.Body.Bytes())
+		return names
+	}
+	const global = "/api/v2/users"
+	const project = "/api/v2/projects/1/users/search"
+	assert.Equal(t, []string{"user1"}, search(global, "Wang Xiao Ming"))
+	assert.Equal(t, []string{"user1"}, search(global, "xiaoming"))
+	assert.ElementsMatch(t, []string{"user1", "user2"}, search(global, "WXM"))
+	assert.Equal(t, []string{"user1"}, search(project, "wxm"))
+	assert.Empty(t, search(global, "wangxiaomai"), "pinyin must not reveal hidden names")
+	assert.NotContains(t, search(global, "w"), "user1", "single letters must not enumerate Chinese names")
 }

@@ -126,7 +126,15 @@
 					</div>
 					<dl class="workspace-preview-fields">
 						<dt>状态</dt><dd><span class="workspace-preview-status" :class="{'is-done': previewTask.done}">{{ previewTask.done ? '已完成' : '待处理' }}</span></dd>
-						<dt>负责人</dt><dd>{{ (previewTask.assignees ?? []).map(a => a.name || a.username).join('、') || '尚未指派' }}</dd>
+						<dt>负责人</dt>
+						<dd>
+							<AssigneeList
+								v-if="previewTask.assignees?.length"
+								:assignees="previewTask.assignees"
+								:project-id="previewTask.project_id"
+							/>
+							<span v-else>尚未指派</span>
+						</dd>
 						<dt>截止日期</dt><dd>{{ previewTask.due_date ? previewDateText(previewTask.due_date) : '未设置' }}</dd>
 						<dt>优先级</dt><dd>{{ previewPriorityText(previewTask.priority) }}</dd>
 						<dt>标签</dt><dd>
@@ -136,6 +144,7 @@
 						<dt>附件</dt><dd>{{ previewTask.attachments?.length ?? 0 }} 个</dd>
 						<dt>完成进度</dt><dd><progress class="workspace-preview-progress" :value="Math.round((previewTask.percent_done ?? 0) * 100)" max="100">{{ Math.round((previewTask.percent_done ?? 0) * 100) }}%</progress></dd>
 					</dl>
+					<TaskPreviewEdits v-if="canEditPreview" :key="previewTask.id" :task="previewTask" />
 					<section v-if="previewPlainDescription" class="workspace-preview-description"><h3>描述摘录</h3><p>{{ previewPlainDescription }}</p></section>
 					<p class="workspace-preview-note">评论、附件、工时和历史记录请在完整任务详情中查看与编辑。</p>
 					<div class="workspace-preview-footer">
@@ -149,6 +158,7 @@
 
 
 <script setup lang="ts">
+import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 import {useUpdateTaskPositionMutation} from '@/client/queries/taskMutations'
 import {ref, computed, nextTick, onMounted, onBeforeUnmount, watch, toRef} from 'vue'
 import {draggableFor} from '@/components/base/Draggable'
@@ -157,12 +167,15 @@ import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import ButtonLink from '@/components/misc/ButtonLink.vue'
 import AddTask from '@/components/tasks/AddTask.vue'
 import SingleTaskInProject from '@/components/tasks/partials/SingleTaskInProject.vue'
+import TaskPreviewEdits from '@/components/tasks/partials/TaskPreviewEdits.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import Nothing from '@/components/misc/Nothing.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import SortPopup from '@/components/project/partials/SortPopup.vue'
 
 import {useTaskList} from '@/composables/useTaskList'
+import {useTask} from '@/composables/useTask'
+import {useProjects} from '@/composables/useProjects'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
@@ -195,8 +208,10 @@ const previewPanel = ref<HTMLElement | null>(null)
 let previewTrigger: HTMLElement | null = null
 
 function closeQuickPreview() {
+	const trigger = previewTrigger
+	previewTrigger = null
 	previewTaskId.value = null
-	nextTick(() => previewTrigger?.focus())
+	void nextTick(() => trigger?.focus())
 }
 
 function previewDateText(value: string | null | undefined): string {
@@ -212,7 +227,8 @@ function previewPriorityText(priority: number | null | undefined): string {
 function trapQuickPreviewFocus(event: KeyboardEvent) {
 	const panel = previewPanel.value
 	if (!panel) return
-	const elements = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+	const elements = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'))
+		.filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0)
 	if (!elements.length) {
 		event.preventDefault()
 		panel.focus()
@@ -263,7 +279,16 @@ const tasks = computed({
 	get: () => dragTasks.value ?? allTasks.value.filter(task => shouldShowTaskInListView(task, allTasks.value)),
 	set: value => { dragTasks.value = value },
 })
-const previewTask = computed(() => tasks.value.find(task => task.id === previewTaskId.value) ?? null)
+const previewRead = useTask(() => previewTaskId.value ?? 0)
+const previewTask = computed(() => previewRead.task.value
+	?? tasks.value.find(task => task.id === previewTaskId.value) ?? null)
+const previewProjects = useProjects()
+const canEditPreview = computed(() => {
+	const task = previewRead.task.value
+	if (!task || previewRead.isError.value || (task.max_permission ?? 0) <= Permissions.READ) return false
+	const taskProject = previewProjects.projects[task.project_id]
+	return !taskProject || !previewProjects.getAncestors(taskProject).some(ancestor => ancestor.is_archived)
+})
 const previewPlainDescription = computed(() =>
 	(previewTask.value?.description ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 320),
 )

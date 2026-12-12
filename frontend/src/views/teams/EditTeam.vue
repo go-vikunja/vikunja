@@ -28,19 +28,24 @@
 						<Multiselect
 							v-model="newMember"
 							:loading="usersLoading"
-							:placeholder="'搜索用户名或姓名（支持部分匹配）'"
+							:placeholder="$t('misc.searchPeople')"
 							:search-results="foundUsers"
 							label="username"
 							@search="findUser"
 						>
 							<template #searchResult="{option: user}">
 								<div class="team-user-search-result">
-								<User :avatar-size="24" :user="user" class="m-0" />
-								<div class="team-user-search-identity">
-									<span class="team-user-display">{{ user.name?.trim() || user.username }}</span>
-									<small v-if="user.name?.trim()">@{{ user.username }}</small>
+									<User
+										:avatar-size="24"
+										:user="user"
+										:show-username="false"
+										class="m-0"
+									/>
+									<div class="team-user-search-identity">
+										<span class="team-user-display">{{ getDirectoryDisplayName(user) }}</span>
+										<small v-if="user.name?.trim()">@{{ user.username }}</small>
+									</div>
 								</div>
-							</div>
 							</template>
 						</Multiselect>
 					</div>
@@ -198,7 +203,7 @@ import Multiselect from '@/components/input/Multiselect.vue'
 import User from '@/components/misc/User.vue'
 import ProjectAccessCleanupList from '@/components/sharing/ProjectAccessCleanupList.vue'
 import EditTeamForm from '@/components/teams/EditTeamForm.vue'
-import {getDisplayName} from '@/helpers/user'
+import {getDirectoryDisplayName, getDisplayName} from '@/helpers/user'
 import {useUpdateTeamMutation, useDeleteTeamMutation, useAddTeamMemberMutation, useRemoveTeamMemberMutation, useLeaveTeamMutation, useToggleTeamMemberAdminMutation} from '@/client/queries/teams'
 import {useTeam} from '@/composables/useTeams'
 import {useUserSearch} from '@/composables/useUserSearch'

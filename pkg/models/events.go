@@ -498,6 +498,16 @@ func (e *SessionsRevokedEvent) Name() string {
 	return "user.sessions.revoked"
 }
 
+// AdminUserEmployeeNumberChangedEvent records the actor and target, not the number itself.
+type AdminUserEmployeeNumberChangedEvent struct {
+	User *user.User `json:"user"`
+	Doer *user.User `json:"doer"`
+}
+
+func (e *AdminUserEmployeeNumberChangedEvent) Name() string {
+	return "admin.user.employee_number.changed"
+}
+
 // AdminUserStatusChangedEvent represents a user's account status being changed by an admin
 type AdminUserStatusChangedEvent struct {
 	User      *user.User  `json:"user"`

@@ -8,3 +8,7 @@ export const PRIORITIES = {
 } as const
 
 export type Priority = typeof PRIORITIES[keyof typeof PRIORITIES]
+
+export function isUrgentPriority(priority: number): boolean {
+	return priority >= PRIORITIES.URGENT
+}

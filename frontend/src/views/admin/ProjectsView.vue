@@ -194,7 +194,7 @@
 import {ref, computed, watch} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
 import {useDebounceFn} from '@vueuse/core'
-import type {AdminUser, Project} from '@/client/generated'
+import type {AdminDirectoryUser, Project} from '@/client/generated'
 import {adminProjectsQuery, adminUserSearchQuery, useReassignAdminProjectMutation} from '@/client/queries/admin'
 import Card from '@/components/misc/Card.vue'
 import Modal from '@/components/misc/Modal.vue'
@@ -215,7 +215,7 @@ type SortField = 'id' | 'title' | 'owner' | 'created' | 'updated'
 const currentPage = ref(1)
 const searchTerm = ref('')
 const search = ref('')
-const ownerFilter = ref<AdminUser | null>(null)
+const ownerFilter = ref<AdminDirectoryUser | null>(null)
 const excludeDefaultProjects = ref(false)
 const sortBy = ref<TableSortState<SortField>>({id: 'desc'})
 const {data, isPending: loading, isFetching: reloading} = useQuery(computed(() => {
@@ -234,13 +234,14 @@ type AdminProject = Project & {id: number}
 const projects = computed(() => (data.value?.items ?? []).filter((p): p is AdminProject => p.id !== undefined))
 const totalPages = computed(() => data.value?.total_pages ?? 1)
 const reassignTarget = ref<AdminProject | null>(null)
-const selectedUser = ref<AdminUser | null>(null)
+const selectedUser = ref<AdminDirectoryUser | null>(null)
 const userSearch = ref('')
+const ownerQuery = computed(() => userSearch.value.trim())
 const {data: searchData, isFetching: userSearchLoading} = useQuery(computed(() => ({
-	...adminUserSearchQuery(userSearch.value),
-	enabled: userSearch.value.length >= 2,
+	...adminUserSearchQuery(ownerQuery.value),
+	enabled: ownerQuery.value !== '',
 })))
-const userResults = computed(() => userSearch.value.length >= 2 ? searchData.value?.items ?? [] : [])
+const userResults = computed(() => ownerQuery.value !== '' ? searchData.value?.items ?? [] : [])
 const reassignMutation = useReassignAdminProjectMutation()
 const {isPending: reassigning} = reassignMutation
 const showReassigning = useDelayedLoading(reassigning)

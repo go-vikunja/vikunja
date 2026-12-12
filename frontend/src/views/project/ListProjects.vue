@@ -2,7 +2,7 @@
 	<section v-cy="'projects-list'" class="project-directory loader-container" :class="{'is-loading': loading}">
 		<header class="directory-header">
 			<div class="directory-intro">
-				<p class="directory-eyebrow">{{ $t('project.projects') }} / WORKSPACE</p>
+				<p class="directory-eyebrow">{{ $t('project.projects') }} / 工作区</p>
 				<h1>{{ $t('project.projects') }}</h1>
 				<p class="directory-description">{{ $t('project.directory.subtitle') }}</p>
 			</div>
@@ -25,16 +25,33 @@
 			</div>
 			<label class="directory-search">
 				<Icon icon="search" />
-				<input v-model.trim="searchText" type="search" aria-label="搜索当前项目列表" placeholder="搜索项目名称…" />
+				<input v-model.trim="searchText" type="search" aria-label="搜索当前项目列表" placeholder="搜索项目名称、编号或关键词…" />
 			</label>
+			<div v-if="status !== 'archived'" class="directory-risk-actions">
+				<XButton
+					variant="secondary" :disabled="!progress.isSuccess.value" :aria-pressed="riskOnly"
+					@click="toggleRiskOption('attention', riskOnly)"
+				>只看风险项目</XButton>
+				<XButton
+					variant="secondary" :disabled="!progress.isSuccess.value" :aria-pressed="riskSort"
+					@click="toggleRiskOption('risk_sort', riskSort)"
+				>按风险排序</XButton>
+			</div>
 			<p class="directory-view-hint">{{ status === 'archived' ? $t('project.directory.archiveHint') : $t('project.directory.openHint') }}</p>
 		</div>
+		<p v-if="progress.isError.value" class="directory-view-hint" role="status">
+			项目进度暂不可用。<XButton variant="tertiary" @click="progress.refetch()">重试</XButton>
+		</p>
+		<p v-else-if="(riskOnly || riskSort) && progress.isPending.value" class="directory-view-hint" role="status">正在加载项目风险…</p>
 		<div v-if="projects.length === 0 && !loading" class="directory-empty">
 			<Icon :icon="status === 'archived' ? 'archive' : 'layer-group'" />
-			<h2>{{ status === 'archived' ? $t('project.directory.emptyArchived') : $t('project.directory.empty') }}</h2>
-			<p>{{ status === 'archived' ? $t('project.directory.emptyArchivedHint') : $t('project.directory.emptyHint') }}</p>
+			<template v-if="searchText || riskOnly"><h2>没有匹配项目</h2><p>请调整搜索词或风险筛选。</p></template>
+			<template v-else>
+				<h2>{{ status === 'archived' ? $t('project.directory.emptyArchived') : $t('project.directory.empty') }}</h2>
+				<p>{{ status === 'archived' ? $t('project.directory.emptyArchivedHint') : $t('project.directory.emptyHint') }}</p>
+			</template>
 		</div>
-		<ProjectCardGrid v-else :projects="projects" show-archived />
+		<ProjectCardGrid v-else :projects="projects" :progress="cardProgress" :risks="risks" show-archived />
 	</section>
 </template>
 
@@ -46,6 +63,10 @@ import {useTitle} from '@/composables/useTitle'
 import {useProjects} from '@/composables/useProjects'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useI18n} from 'vue-i18n'
+import {useQuery} from '@tanstack/vue-query'
+import {emptyProjectProgress, projectDirectoryProgressQuery, type ProjectProgressCounts} from '@/client/queries/tasks'
+import {rankProjectsForSearch} from '@/helpers/projectSearch'
+import {compareProjectDirectoryRisk, projectDirectoryRisk, type ProjectRisk} from '@/helpers/projectDirectoryRisk'
 
 const {t} = useI18n()
 useTitle(() => t('project.title'))
@@ -61,17 +82,41 @@ type ProjectStatus = 'active' | 'archived' | 'all'
 const status = computed<ProjectStatus>(() =>
 	route.query.status === 'archived' || route.query.status === 'all' ? route.query.status : 'active',
 )
+const progress = useQuery(projectDirectoryProgressQuery())
+const riskOnly = computed(() => status.value !== 'archived' && route.query.attention === '1')
+const riskSort = computed(() => status.value !== 'archived' && route.query.risk_sort === '1')
+const cardProgress = computed<ReadonlyMap<number, ProjectProgressCounts> | undefined>(() => {
+	const data = progress.data.value
+	return data ? new Map(allProjects.value.map(project => [project.id, data.counts.get(project.id) ?? emptyProjectProgress])) : undefined
+})
+const risks = computed<ReadonlyMap<number, ProjectRisk>>(() => {
+	const data = progress.data.value
+	return data ? new Map(allProjects.value.map(project => [
+		project.id, projectDirectoryRisk(project, data.counts.get(project.id) ?? emptyProjectProgress, data.asOf, data.dueBefore),
+	])) : new Map()
+})
 const projects = computed(() => {
 	const source = status.value === 'archived'
 		? archivedProjects.value
 		: status.value === 'all' ? allProjects.value : activeProjects.value
-	const term = searchText.value.toLocaleLowerCase()
-	return term ? source.filter(project => project.title.toLocaleLowerCase().includes(term)) : source
+	let matched = rankProjectsForSearch(source, searchText.value)
+	if (!progress.isSuccess.value) return matched
+	if (riskOnly.value) matched = matched.filter(project => (risks.value.get(project.id)?.level ?? 0) > 0)
+	if (riskSort.value) matched.sort((a, b) => {
+		const aRisk = risks.value.get(a.id)
+		const bRisk = risks.value.get(b.id)
+		return aRisk && bRisk ? compareProjectDirectoryRisk(aRisk, bRisk) : 0
+	})
+	return matched
 })
 function setStatus(next: ProjectStatus) {
 	if (next === status.value) return
 	void router.replace({name: 'projects.index', query: {...route.query, status: next === 'active' ? undefined : next}})
 }
+function toggleRiskOption(key: 'attention' | 'risk_sort', current: boolean) {
+	void router.replace({name: 'projects.index', query: {...route.query, [key]: current ? undefined : '1'}})
+}
+
 </script>
 
 <style lang="scss" scoped>
@@ -110,6 +155,7 @@ function setStatus(next: ProjectStatus) {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 1rem;
 	padding: .8rem;
 	margin-block-end: 1.4rem;
@@ -118,6 +164,8 @@ function setStatus(next: ProjectStatus) {
 	border-radius: 14px;
 	box-shadow: 0 3px 14px rgba(15,23,42,.035);
 }
+.directory-risk-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.directory-risk-actions :deep([aria-pressed="true"]) { border-color: var(--primary); background: var(--grey-50); }
 .directory-tabs {
 	display: flex;
 	flex-wrap: wrap;

@@ -27,8 +27,20 @@
 			<p v-if="textOnlyDescription" class="project-card-description">{{ textOnlyDescription }}</p>
 			<span class="project-card-enter">进入项目 <span aria-hidden="true">→</span></span>
 		</div>
+		<div v-if="progress" :id="progressId" class="project-card-progress">
+			<p v-if="project.due_date">
+				截止：<time :datetime="project.due_date">{{ formatDateShort(project.due_date) }}</time>
+			</p>
+			<p v-if="progress">
+				完成 {{ progress.done }}/{{ progress.total }}
+				<span v-if="progress.total">（{{ Math.round(100 * progress.done / progress.total) }}%）</span>
+			</p>
+			<p v-if="progress">逾期 {{ progress.overdue }} · 7 天内到期 {{ progress.dueSoon }}</p>
+			<strong v-if="risk?.level" :class="{'is-overdue': risk.level === 2}">{{ risk.level === 2 ? '逾期风险' : '即将到期' }}</strong>
+		</div>
 		<BaseButton
 			class="project-button"
+			:aria-describedby="progress ? progressId : undefined"
 			:aria-label="getProjectTitle(project)"
 			:title="textOnlyDescription"
 			:to="{
@@ -49,7 +61,7 @@
 </template>
 
 <script lang="ts" setup>
-import {computed} from 'vue'
+import {computed, useId} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
 import {projectTeamSharesQuery} from '@/client/queries/projectShares'
 import {usePatchProjectFavoriteMutation, type ProjectResponse} from '@/client/queries/projects'
@@ -58,10 +70,16 @@ import BaseButton from '@/components/base/BaseButton.vue'
 
 import {useProjectBackground} from '@/composables/useProjectBackground'
 import {getProjectTitle} from '@/helpers/getProjectTitle'
+import {formatDateShort} from '@/helpers/time/formatDate'
+import type {ProjectProgressCounts} from '@/client/queries/tasks'
+import type {ProjectRisk} from '@/helpers/projectDirectoryRisk'
 
 const props = defineProps<{
 	project: ProjectResponse,
+	progress?: ProjectProgressCounts,
+	risk?: ProjectRisk,
 }>()
+const progressId = useId()
 
 const teamShares = useQuery(computed(() => ({
 	...projectTeamSharesQuery(props.project.id),
@@ -112,6 +130,21 @@ const textOnlyDescription = computed(() => {
 .project-card-description {margin:0;color:var(--text-light);font-size:.79rem;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
 .has-background .project-card-heading {justify-content:flex-end;text-shadow:0 1px 7px rgba(0,0,0,.65);}
 .has-background .project-title,.has-background .project-card-kicker,.has-background .project-card-description {color:#fff;}
+.project-card-progress {
+	position:relative;
+	z-index:1;
+	display:grid;
+	gap:.2rem;
+	padding:.4rem .55rem;
+	margin-block-start:.55rem;
+	background:var(--grey-50);
+	border-radius:.45rem;
+	color:var(--text);
+	font-size:.77rem;
+	p {margin:0;}
+	strong {color:var(--text-strong);}
+	.is-overdue {color:var(--danger);}
+}
 .project-button {z-index:2;}
 .favorite {position:absolute!important;z-index:4;top:.7rem;right:.7rem;background:var(--white);border-radius:8px;width:2rem;height:2rem;display:flex;align-items:center;justify-content:center;color:var(--text-light);}
 .favorite:hover,.favorite.is-favorite {color:var(--warning);}

@@ -111,7 +111,7 @@
 						@search="findUsers"
 					>
 						<template #searchResult="{option}">
-							{{ option.username }}
+							{{ getDirectoryDisplayName(option) }}
 						</template>
 					</Multiselect>
 				</div>
@@ -122,6 +122,7 @@
 
 <script setup lang="ts">
 import {ref, computed, watch, nextTick, onMounted} from 'vue'
+import {getDirectoryDisplayName} from '@/helpers/user'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 

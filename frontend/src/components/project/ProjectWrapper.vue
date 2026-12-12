@@ -19,10 +19,23 @@
 			<div class="workspace-project-identity">
 				<span class="workspace-project-symbol" aria-hidden="true"><Icon icon="layer-group" /></span>
 				<div class="workspace-project-copy">
-					<h1>{{ getProjectTitle(currentProject) }}</h1>
-					<p>{{ views.length }} 个视图 · 任务、Bug 和进度统一管理 <span v-if="currentProject.is_archived">· 已归档</span></p>
+					<div class="workspace-project-title-row">
+						<h1>{{ getProjectTitle(currentProject) }}</h1>
+						<BaseButton :to="{name: 'project.info', params: {projectId: currentProject.id}}">
+							<Icon icon="circle-info" />
+							{{ $t('project.planning.info') }}
+						</BaseButton>
+					</div>
+					<p>{{ views.length }} 个视图 · 任务、缺陷和进度统一管理 <span v-if="currentProject.is_archived">· 已归档</span></p>
+					<dl v-if="projectSchedule.length" class="workspace-project-schedule">
+						<div v-for="{label, date} in projectSchedule" :key="label">
+							<dt>{{ $t(label) }}</dt>
+							<dd><time :datetime="date">{{ formatDate(date, 'lll') }}</time></dd>
+						</div>
+					</dl>
 				</div>
 			</div>
+			<ProjectTaskOverview :key="currentProject.id" :project-id="currentProject.id" />
 		</header>
 
 		<div
@@ -84,7 +97,7 @@
 			<div v-if="projectId > 0" class="project-bug-links">
 				<RouterLink :to="{name: 'issues.index', query: {project_id: projectId}}" class="project-bug-link">
 					<Icon icon="bug" />
-					Bug
+					缺陷
 				</RouterLink>
 				<RouterLink
 					v-if="!currentProject.is_archived && (currentProject.max_permission ?? 0) > 1"
@@ -92,7 +105,7 @@
 					class="project-bug-link project-bug-create"
 				>
 					<Icon icon="plus" />
-					报告 Bug
+					报告缺陷
 				</RouterLink>
 			</div>
 			<slot name="header" />
@@ -118,12 +131,14 @@ import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
+import ProjectTaskOverview from '@/components/project/partials/ProjectTaskOverview.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
 import Icon from '@/components/misc/Icon'
 import Message from '@/components/misc/Message.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 
 import {getProjectTitle} from '@/helpers/getProjectTitle'
+import {formatDate} from '@/helpers/time/formatDate'
 import {useTitle} from '@/composables/useTitle'
 
 import {useViewFiltersStore} from '@/stores/viewFilters'
@@ -167,6 +182,12 @@ useResizeObserver(switchViewContainerRef, () => {
 })
 
 const currentProject = computed(() => queriedProject.value ?? normalizeProject({id: 0}))
+const projectSchedule = computed(() => [
+	{label: 'project.planning.start', date: currentProject.value.start_date},
+	{label: 'project.planning.end', date: currentProject.value.end_date},
+	{label: 'project.planning.due', date: currentProject.value.due_date},
+].filter((entry): entry is {label: string, date: string} => Boolean(entry.date)))
+
 useTitle(() => currentProject.value?.id ? getProjectTitle(currentProject.value) : '')
 
 const views = computed(() => currentProject.value.views)
@@ -237,6 +258,35 @@ function getViewRoute(view: ProjectView) {
 	border-radius: 9px; color: var(--primary);
 }
 .workspace-project-copy { min-inline-size: 0; }
+.workspace-project-title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .4rem .75rem;
+}
+
+.workspace-project-schedule {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .25rem 1rem;
+	margin-block-start: .4rem;
+	font-size: .78rem;
+
+	div {
+		display: flex;
+		flex-wrap: wrap;
+		gap: .35rem;
+	}
+
+	dt {
+		color: var(--text-light);
+	}
+
+	dd {
+		margin: 0;
+	}
+}
+
 .workspace-project-copy h1 {
 	margin: 0; color: var(--text-strong); font-size: clamp(1.15rem, 1.8vw, 1.5rem);
 	font-weight: 700; line-height: 1.3; overflow-wrap: anywhere;

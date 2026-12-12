@@ -62,7 +62,7 @@
 										@blur="saveBucketTitle(bucket.id, ($event.target as HTMLElement).textContent as string)"
 										@click="focusBucketTitle"
 									>
-										{{ bucket.title }}
+										{{ kanbanBucketTitle(bucket, view, t) }}
 									</h2>
 									<span
 										v-if="bucket.limit > 0 || alwaysShowBucketTaskCount"
@@ -306,6 +306,7 @@ import {useQuery, useQueryClient} from '@tanstack/vue-query'
 import {useRouter} from 'vue-router'
 import {useRouteQuery} from '@vueuse/router'
 import {useI18n} from 'vue-i18n'
+import {kanbanBucketTitle} from '@/helpers/kanbanBucketTitle'
 import {draggableFor} from '@/components/base/Draggable'
 import type {SortableEvent} from 'sortablejs'
 
@@ -687,16 +688,12 @@ async function focusBucketTitle(e: Event) {
 async function saveBucketTitle(bucketId: number, bucketTitle: string) {
 	
 	const bucket = getBucketById(bucketId)
-	if (bucket?.title === bucketTitle) {
-		bucketTitleEditable.value = false
-		return
-	}
-	
+	bucketTitleEditable.value = false
+	if (!bucket || kanbanBucketTitle(bucket, view.value, t) === bucketTitle.trim()) return
 	await updateBucket({
 		id: bucketId,
-		title: bucketTitle,
+		title: bucketTitle.trim(),
 	}, saveBucketTitleMutation)
-	bucketTitleEditable.value = false
 }
 
 function updateBuckets(value: BucketResponse[]) {

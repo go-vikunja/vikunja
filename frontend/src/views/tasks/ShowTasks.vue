@@ -71,7 +71,7 @@
 				{{ $t('task.show.overdue') }}
 			</FancyCheckbox>
 		</p>
-		<template v-if="!loading && (!tasks || tasks.length === 0) && showNothingToDo">
+		<template v-if="!loading && !hasTasks && showNothingToDo">
 			<h3 class="has-text-centered mbs-6">
 				{{ $t('task.show.noTasks') }}
 			</h3>
@@ -85,19 +85,41 @@
 			:has-content="false"
 			:loading="loading"
 		>
-			<ul class="p-2 tasks">
-				<li
-					v-for="task in tasks"
-					:key="task.id"
+			<div
+				v-for="group in taskGroups"
+				:key="group.kind"
+				:class="{'urgent-task-group': group.kind === 'urgent'}"
+			>
+				<h3
+					v-if="group.kind === 'urgent'"
+					:id="urgentHeadingId"
+					class="urgent-task-heading"
 				>
-					<SingleTaskInProject
-						:show-project="true"
-						:the-task="task"
-						:can-mark-as-done="(projectList.projects[task.project_id]?.max_permission ?? 0) > PERMISSIONS.READ"
-						@taskUpdated="updateTasks"
+					<Icon
+						icon="exclamation-circle"
+						aria-hidden="true"
 					/>
-				</li>
-			</ul>
+					{{ $t('task.show.urgentTasks') }}
+					<span class="urgent-task-count">{{ group.tasks.length }}</span>
+				</h3>
+				<ul
+					class="tasks"
+					:aria-labelledby="group.kind === 'urgent' ? urgentHeadingId : undefined"
+				>
+					<li
+						v-for="task in group.tasks"
+						:key="task.id"
+					>
+						<SingleTaskInProject
+							:show-project="true"
+							:the-task="task"
+							:show-priority="group.kind === 'urgent'"
+							:can-mark-as-done="(projectList.projects[task.project_id]?.max_permission ?? 0) > PERMISSIONS.READ"
+							@taskUpdated="updateTasks"
+						/>
+					</li>
+				</ul>
+			</div>
 		</Card>
 		<div
 			v-else
@@ -108,7 +130,8 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, watch, watchEffect} from 'vue'
+import {computed, ref, useId, watch, watchEffect} from 'vue'
+import {useQuery} from '@tanstack/vue-query'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 
@@ -126,10 +149,10 @@ import {DATE_RANGES} from '@/components/date/dateRanges'
 import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
 import {useLabels} from '@/composables/useLabels'
-import type {TaskFilterParams} from '@/client/queries/tasks'
+import {allTasksQuery, type TaskFilterParams, type TaskScope} from '@/client/queries/tasks'
 import {useTasks} from '@/composables/useTasks'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
-import type {TaskScope} from '@/client/queries/tasks'
+import {isUrgentPriority, PRIORITIES} from '@/constants/priorities'
 import {PERMISSIONS} from '@/constants/permissions'
 
 const props = withDefaults(defineProps<{
@@ -166,8 +189,32 @@ const taskQuery = useTasks(
 	() => taskScope.value ?? {},
 	{enabled: () => authStore.authenticated && taskScope.value !== null},
 )
-const tasks = taskQuery.tasks
-const showNothingToDo = ref<boolean>(false)
+const urgentHeadingId = useId()
+const hasMoreTasks = computed(() => taskQuery.totalPages.value > 1)
+const urgentQuery = useQuery(computed(() => {
+	const scope = taskScope.value
+	const params = scope?.params
+	return {
+		...allTasksQuery({
+			...scope,
+			params: {...params, filter: [params?.filter, 'priority >= ' + PRIORITIES.URGENT].filter(Boolean).join(' && ')},
+		}),
+		// A complete first page already contains every urgent task; only search
+		// beyond it when the existing overview query was capped.
+		enabled: authStore.authenticated && scope !== null && hasMoreTasks.value,
+	}
+}))
+const taskGroups = computed(() => {
+	const tasks = taskQuery.tasks.value
+	const urgentSource = hasMoreTasks.value ? urgentQuery.data.value ?? tasks : tasks
+	// The API can include null priority when "show tasks without date" is on.
+	const urgent = urgentSource.filter(task => !task.done && isUrgentPriority(task.priority))
+	return [
+		{kind: 'urgent', tasks: urgent},
+		{kind: 'standard', tasks: tasks.filter(task => !isUrgentPriority(task.priority))},
+	].filter(group => group.tasks.length > 0)
+})
+const showNothingToDo = ref(false)
 
 
 setTimeout(() => showNothingToDo.value = true, 100)
@@ -205,9 +252,9 @@ const pageTitle = computed(() => {
 			until: formatDate(props.dateTo, 'LL'),
 		})
 })
-const hasTasks = computed(() => tasks.value && tasks.value.length > 0)
+const hasTasks = computed(() => taskGroups.value.length > 0)
 const userAuthenticated = computed(() => authStore.authenticated)
-const loading = taskQuery.isFetching
+const loading = computed(() => taskQuery.isFetching.value || urgentQuery.isFetching.value)
 const showLoading = useDelayedLoading(loading)
 const filterIdUsedOnOverview = computed(() => authStore.settings?.frontend_settings?.filter_id_used_on_overview)
 
@@ -310,7 +357,12 @@ async function loadPendingTasks(from: Date|string|undefined, to: Date|string|und
 
 watch(taskQuery.data, data => { if (data) emit('tasksLoaded', true) })
 
-function updateTasks() { return taskQuery.refetch() }
+function updateTasks() {
+	return Promise.all([
+		taskQuery.refetch(),
+		...(hasMoreTasks.value ? [urgentQuery.refetch()] : []),
+	])
+}
 
 // Keep sidebar setting changes from reloading tasks.
 watch(
@@ -333,14 +385,53 @@ watchEffect(() => setTitle(pageTitle.value))
 <style lang="scss" scoped>
 /* Match the project list's Microsoft To Do-inspired density in task overview. */
 .title {font-size: clamp(1.25rem, 2vw, 1.6rem); font-weight: 550; letter-spacing: -.02em;}
-.tasks {list-style: none; padding: .5rem .7rem .85rem !important; margin: 0;}
-.tasks > li {list-style: none; margin: 0;}
 .show-tasks-options {padding: .65rem .85rem; background: var(--white); border: 1px solid var(--card-border-color); border-radius: 9px; margin-block: .6rem 1rem;}
 :deep(.single-task) {max-inline-size: 100%;}
 
 .tasks {
 	list-style: none;
+	padding: .5rem .7rem .85rem;
 	margin: 0;
+
+	> li {
+		list-style: none;
+		margin: 0;
+	}
+}
+
+.urgent-task-group {
+	margin: .7rem;
+	border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--card-border-color));
+	border-inline-start: .25rem solid var(--danger);
+	border-radius: $radius;
+	background-color: color-mix(in srgb, var(--danger) 6%, var(--white));
+
+	.tasks {
+		padding-block-start: 0;
+	}
+
+	:deep(.task .tasktext .task-link) {
+		font-weight: 700;
+	}
+}
+
+.urgent-task-heading {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	margin: 0;
+	padding: .65rem .7rem .5rem;
+	color: var(--danger-text);
+	font-size: .95rem;
+	font-weight: 750;
+}
+
+.urgent-task-count {
+	border: 1px solid currentcolor;
+	border-radius: 999px;
+	padding-inline: .45em;
+	font-size: .75em;
+	font-variant-numeric: tabular-nums;
 }
 
 .show-tasks-options {

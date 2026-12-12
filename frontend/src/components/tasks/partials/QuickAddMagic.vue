@@ -67,6 +67,7 @@
 					<h3>{{ $t('task.quickAddMagic.dateAndTime') }}</h3>
 					<p>
 						{{ $t('task.quickAddMagic.date') }}
+						{{ $t('task.quickAddMagic.englishExamples') }}
 					</p>
 					<ul>
 						<!-- Not localized because these only work in english -->

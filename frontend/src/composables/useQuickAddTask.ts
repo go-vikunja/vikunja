@@ -100,9 +100,12 @@ export function useQuickAddTask() {
 		const matches = magicOnly ? [] : await Promise.all(parsed.assignees.map(async match => {
 			const users = await searchProjectUsers(project_id, match)
 			const query = match.toLowerCase()
-			const user = users.find(user => [user.username, user.name, user.email].some(value => users.length === 1
+			const exactAccount = users.find(user => user.username?.toLowerCase() === query)
+				?? users.find(user => user.employee_number?.toLowerCase() === query)
+			const nameMatches = users.filter(user => [user.name, user.email, user.username].some(value => users.length === 1
 				? value?.toLowerCase().includes(query)
 				: value?.toLowerCase() === query))
+			const user = exactAccount ?? (nameMatches.length === 1 ? nameMatches[0] : undefined)
 			return user ? {...user, match} : undefined
 		}))
 		assertClientRequestContext(context)

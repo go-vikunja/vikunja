@@ -56,7 +56,8 @@
 					<PriorityLabel
 						:priority="task.priority ?? 0"
 						:done="task.done"
-						class="pis-2 mie-1"
+						:show-all="showPriority"
+						class="mie-1"
 					/>
 
 					<TaskGlanceTooltip :task="task">
@@ -74,14 +75,6 @@
 					v-if="(task.labels?.length ?? 0) > 0"
 					class="labels mis-2 mie-1"
 					:labels="task.labels ?? []"
-				/>
-
-				<AssigneeList
-					v-if="(task.assignees?.length ?? 0) > 0"
-					:assignees="task.assignees ?? []"
-					:avatar-size="25"
-					class="mis-1"
-					:inline="true"
 				/>
 
 				<Popup
@@ -143,6 +136,13 @@
 				</span>
 
 				<ChecklistSummary :task="task" />
+
+				<AssigneeList
+					v-if="(task.assignees?.length ?? 0) > 0"
+					:assignees="task.assignees ?? []"
+					:project-id="task.project_id"
+					class="task-assignees"
+				/>
 			</div>
 
 			<ProgressBar
@@ -242,12 +242,14 @@ const props = withDefaults(defineProps<{
 	theTask: ITask,
 	isArchived?: boolean,
 	showProject?: boolean,
+	showPriority?: boolean,
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
 	allTasks?: ITask[],
 }>(), {
 	isArchived: false,
 	showProject: false,
+	showPriority: false,
 	disabled: false,
 	canMarkAsDone: true,
 	allTasks: () => [],
@@ -402,6 +404,10 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
+.task-assignees {
+	flex: 0 0 100%;
+}
+
 
 .task {
 	display: flex;

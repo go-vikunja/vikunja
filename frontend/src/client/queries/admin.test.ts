@@ -10,10 +10,12 @@ import {
 } from './admin'
 import {accountKeys, currentUserQuery} from './account'
 import {PICKER_PAGE_SIZE} from './pagination'
+import {userSearchKeys} from './userSearch'
 const sdk = vi.hoisted(() => ({
 	adminUsersList: vi.fn(),
 	adminUsersPatchAdmin: vi.fn(),
 	adminUsersPatchStatus: vi.fn(),
+	adminUsersSetEmployeeNumber: vi.fn(),
 	adminUsersDelete: vi.fn(),
 	adminTeamsList: vi.fn(),
 	userShow: vi.fn(),
@@ -194,4 +196,20 @@ it('does not refetch the acting admin account when another user is updated', asy
 	})).rejects.toThrow('status rejected')
 	expect(sdk.userShow).toHaveBeenCalledTimes(1)
 	unsubscribe()
+})
+
+it('clears an employee number with an explicit empty value and refreshes member pickers', async () => {
+	const client = new QueryClient()
+	const globalKey = userSearchKeys.global('EMP-001')
+	const projectKey = userSearchKeys.project(1, 'EMP-001')
+	client.setQueryData(globalKey, [{id: 2, employee_number: 'EMP-001'}])
+	client.setQueryData(projectKey, [{id: 2, employee_number: 'EMP-001'}])
+	sdk.adminUsersSetEmployeeNumber.mockResolvedValue({data: {id: 2}})
+	await client.getMutationCache().build(client, updateAdminUserMutationOptions())
+		.execute({id: 2, employee_number: ''})
+	expect(sdk.adminUsersSetEmployeeNumber).toHaveBeenCalledExactlyOnceWith({
+		path: {id: 2}, body: {employee_number: ''},
+	})
+	expect(client.getQueryState(globalKey)?.isInvalidated).toBe(true)
+	expect(client.getQueryState(projectKey)?.isInvalidated).toBe(true)
 })

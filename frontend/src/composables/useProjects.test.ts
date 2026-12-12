@@ -125,7 +125,23 @@ describe('useProjects', () => {
 		expect(projectList.searchProject('archived', true).map(project => project.id)).toEqual([4])
 		expect(projectList.searchProject('')).toEqual([])
 		expect(projectList.searchSavedFilter('nest').map(project => project.id)).toEqual([-2])
-		expect(projectList.searchProjectAndFilter('nest').map(project => project.id)).toEqual([2, -2])
+		expect(projectList.searchProjectAndFilter('nest').map(project => project.id)).toEqual([-2, 2])
+	})
+
+	it('finds projects by identifier or unordered keywords and ranks name matches first', () => {
+		const projectList = projectListWith({
+			projects: [
+				normalizeProject({id: 1, title: 'Planning', description: '工艺 产线'}),
+				normalizeProject({id: 2, title: '产线改造与工艺优化', identifier: 'LINE_2026'}),
+				normalizeProject({id: 3, title: '工艺'}),
+				normalizeProject({id: 4, title: '产线', identifier: 'LINE_2026_ARCHIVED', is_archived: true}),
+			],
+		})
+
+		expect(projectList.searchProject('  工艺　产线  ').map(project => project.id)).toEqual([2, 1])
+		expect(projectList.searchProject('  line_2026 ').map(project => project.id)).toEqual([2])
+		expect(projectList.searchProject('工艺').map(project => project.id)).toEqual([3, 2, 1])
+		expect(projectList.searchProject('missing 产线')).toEqual([])
 	})
 
 	it('combines favorite pseudo, project, and saved-filter projectList items', () => {

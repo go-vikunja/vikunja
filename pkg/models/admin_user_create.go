@@ -42,15 +42,26 @@ type CreateUserBody struct {
 // public-registration toggle. It commits s and returns the persisted user reloaded
 // so the status reflects what was actually stored.
 func CreateUserAsAdmin(s *xorm.Session, doer *user.User, body *CreateUserBody) (*user.User, error) {
-	newUser, err := RegisterUser(s, &user.User{
-		Username: body.Username,
-		Password: body.Password,
-		Email:    body.Email,
-		Name:     body.Name,
-		Language: body.Language,
-	}, user.CreateUserOptions{SkipEmailConfirm: body.SkipEmailConfirm})
+	return CreateDirectoryUserAsAdmin(s, doer, body, "")
+}
+
+// CreateDirectoryUserAsAdmin is the v2 variant, which also accepts an employee number.
+func CreateDirectoryUserAsAdmin(s *xorm.Session, doer *user.User, body *CreateUserBody, employeeNumber string) (*user.User, error) {
+	number, err := normalizeEmployeeNumber(employeeNumber)
 	if err != nil {
 		return nil, err
+	}
+
+	newUser, err := RegisterUser(s, &user.User{
+		Username:       body.Username,
+		Password:       body.Password,
+		Email:          body.Email,
+		Name:           body.Name,
+		Language:       body.Language,
+		EmployeeNumber: number,
+	}, user.CreateUserOptions{SkipEmailConfirm: body.SkipEmailConfirm})
+	if err != nil {
+		return nil, employeeNumberWriteError(err)
 	}
 
 	if body.IsAdmin {

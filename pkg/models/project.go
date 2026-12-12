@@ -46,13 +46,16 @@ type Project struct {
 	Description string `xorm:"longtext null" json:"description" doc:"The description of the project."`
 	// Project-level planning dates are independent of task scheduling dates.
 	StartDate *time.Time `xorm:"datetime null" json:"start_date" doc:"Optional planned project start date."`
-	EndDate *time.Time `xorm:"datetime null" json:"end_date" doc:"Optional planned project end date."`
-	DueDate *time.Time `xorm:"datetime null" json:"due_date" doc:"Optional final project deadline."`
+	EndDate   *time.Time `xorm:"datetime null" json:"end_date" doc:"Optional planned project end date."`
+	DueDate   *time.Time `xorm:"datetime null" json:"due_date" doc:"Optional final project deadline."`
 	// Explicitly signal a planning-date edit so ordinary project updates preserve dates.
 	UpdatePlanningDates bool `xorm:"-" json:"update_planning_dates,omitempty" doc:"Set to true to update or clear the project planning dates."`
 
+	// Managed independently of regular project edits; zero means no budget.
+	WorklogBudgetMinutes int64 `xorm:"bigint not null default 0" json:"-"`
+
 	// The unique project short identifier. Used to build task identifiers.
-	Identifier string `xorm:"varchar(10) null" json:"identifier" valid:"runelength(0|10)" minLength:"0" maxLength:"10" doc:"The unique project short identifier. Used to build task identifiers (e.g. PROJ-123)."`
+	Identifier string `xorm:"varchar(64) null" json:"identifier" valid:"runelength(0|64)" minLength:"0" maxLength:"64" doc:"The unique project short identifier. Used to build task identifiers (e.g. PROJ-123)."`
 	// The hex color of this project
 	HexColor string `xorm:"varchar(6) null" json:"hex_color" valid:"hexcolor" maxLength:"7" doc:"The hex color of this project, without the leading #."`
 
@@ -629,19 +632,23 @@ type projectOptions struct {
 
 // Matches a comma-separated id list, or title/description/identifier when not numeric.
 func projectSearchCond(search string) builder.Cond {
-	ids := []int64{}
-	for _, val := range strings.Split(search, ",") {
-		v, err := strconv.ParseInt(val, 10, 64)
+	parts := strings.Split(search, ",")
+	ids := make([]int64, 0, len(parts))
+	for _, val := range parts {
+		v, err := strconv.ParseInt(strings.TrimSpace(val), 10, 64)
 		if err != nil {
-			log.Debugf("Project search string part '%s' is not a number: %s", val, err)
-			continue
+			break
 		}
 		ids = append(ids, v)
 	}
-	if len(ids) > 0 {
+	if len(ids) == len(parts) {
 		return builder.In("id", ids)
 	}
-	return db.MultiFieldSearch([]string{"title", "description", "identifier"}, search)
+	fields := []string{"title", "description", "identifier"}
+	if db.ParadeDBAvailable() && len(strings.Fields(search)) == 1 {
+		return builder.Or(db.SearchTerms(search, fields...), db.MultiFieldSearch(fields, strings.TrimSpace(search)))
+	}
+	return db.SearchTerms(search, fields...)
 }
 
 func getAllProjectsForUser(s *xorm.Session, userID int64, opts *projectOptions) (projects []*Project, totalCount int64, err error) {
@@ -989,7 +996,23 @@ func checkProjectBeforeUpdateOrDelete(s *xorm.Session, project *Project) (err er
 	return nil
 }
 
+func (p *Project) validatePlanningDates() error {
+	if p.StartDate == nil {
+		return nil
+	}
+	if p.EndDate != nil && p.EndDate.Before(*p.StartDate) {
+		return ErrInvalidData{Message: "The planned end cannot be before the planned start."}
+	}
+	if p.DueDate != nil && p.DueDate.Before(*p.StartDate) {
+		return ErrInvalidData{Message: "The deadline cannot be before the planned start."}
+	}
+	return nil
+}
+
 func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBacklogBucket bool, createDefaultViews bool) (err error) {
+	if err := project.validatePlanningDates(); err != nil {
+		return err
+	}
 	err = project.CheckIsArchived(s)
 	if err != nil {
 		return err
@@ -1077,34 +1100,10 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 	return nil
 }
 
-// CreateNewProjectForUser creates a new inbox project for a user. To prevent import cycles, we can't do that
-// directly in the user.Create function.
-func CreateNewProjectForUser(s *xorm.Session, u *user.User) (err error) {
-	p := &Project{
-		Title: "Inbox",
-	}
-	err = p.Create(s, u)
-	if err != nil {
-		return err
-	}
-
-	if u.DefaultProjectID != 0 {
-		return err
-	}
-
-	u.DefaultProjectID = p.ID
-	_, err = s.ID(u.ID).Cols("default_project_id").Update(u)
-	return err
-}
-
-// RegisterUser creates a user plus their default inbox project; shared by /register and the admin create-user route.
+// RegisterUser creates a user and their default saved filters; shared by /register and the admin create-user route.
 func RegisterUser(s *xorm.Session, u *user.User, options ...user.CreateUserOptions) (*user.User, error) {
 	newUser, err := user.CreateUser(s, u, options...)
 	if err != nil {
-		return nil, err
-	}
-
-	if err := CreateNewProjectForUser(s, newUser); err != nil {
 		return nil, err
 	}
 
@@ -1197,6 +1196,12 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 		return
 	}
 
+	if project.UpdatePlanningDates {
+		if err := project.validatePlanningDates(); err != nil {
+			return err
+		}
+	}
+
 	storedProject, err := GetProjectSimpleByID(s, project.ID)
 	if err != nil {
 		return err
@@ -1247,8 +1252,10 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 		colsToUpdate = append(colsToUpdate, "description")
 	}
 
+	nullableColumns := []string{"parent_project_id"}
 	if project.UpdatePlanningDates {
 		colsToUpdate = append(colsToUpdate, "start_date", "end_date", "due_date")
+		nullableColumns = append(nullableColumns, "start_date", "end_date", "due_date")
 	}
 
 	if updateProjectBackground {
@@ -1276,7 +1283,7 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 	_, err = s.
 		ID(project.ID).
 		Cols(colsToUpdate...).
-		Nullable("parent_project_id").
+		Nullable(nullableColumns...).
 		Update(project)
 	if err != nil {
 		return err
@@ -1317,8 +1324,12 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 	// normalization must be represented by their actual DB result.
 	current := &Project{}
 	exists, historyErr := s.ID(project.ID).Get(current)
-	if historyErr != nil { return historyErr }
-	if !exists { return fmt.Errorf("project disappeared before history was written: %d", project.ID) }
+	if historyErr != nil {
+		return historyErr
+	}
+	if !exists {
+		return fmt.Errorf("project disappeared before history was written: %d", project.ID)
+	}
 	if err := saveHistoryChanges(s, "project", project.ID, auth, projectHistoryDiff(&beforeHistory, current)); err != nil {
 		return err
 	}

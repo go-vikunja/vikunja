@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -624,4 +625,94 @@ func TestHumaProject_NullMaxPermissionRoundTrips(t *testing.T) {
 	rec := humaRequest(t, e, http.MethodPut, fmt.Sprintf("/api/v2/projects/%d", createdProject.ID),
 		created.Body.String(), token, "")
 	require.Equal(t, http.StatusOK, rec.Code, "PUT of the create body (with max_permission:null) must succeed, got: %s", rec.Body.String())
+}
+
+func TestHumaProjectKeywordSearch(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	s := db.NewSession()
+	defer s.Close()
+	for _, id := range []int64{1, 2} {
+		_, err = s.ID(id).Cols("title", "identifier").Update(&models.Project{
+			Title: "产线改造与工艺优化", Identifier: fmt.Sprintf("LINE_%d", id),
+		})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Commit())
+	token := humaTokenFor(t, &testuser1)
+
+	for _, q := range []string{"  工艺　产线 ", "工艺 line", "LINE_1", "1"} {
+		rec := humaRequest(t, e, http.MethodGet, "/api/v2/projects?q="+url.QueryEscape(q), "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var response struct {
+			Items []models.Project `json:"items"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+		var ids []int64
+		for _, p := range response.Items {
+			if p.ID > 0 {
+				ids = append(ids, p.ID)
+			}
+		}
+		assert.Equal(t, []int64{1}, ids, "query %q must not expose private project 2", q)
+	}
+}
+
+func TestHumaProjectIdentifierLength(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+	identifier := strings.Repeat("x", 64)
+	res := humaRequest(t, e, http.MethodPut, "/api/v2/projects/1",
+		`{"title":"Test1","identifier":"`+identifier+`"}`, token, "")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+
+	res = humaRequest(t, e, http.MethodGet, "/api/v2/projects/1", "", token, "")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	assert.Contains(t, res.Body.String(), `"identifier":"`+strings.ToUpper(identifier)+`"`)
+
+	res = humaRequest(t, e, http.MethodPut, "/api/v2/projects/1",
+		`{"title":"Test1","identifier":"`+identifier+`x"}`, token, "")
+	assert.Equal(t, http.StatusUnprocessableEntity, res.Code, res.Body.String())
+}
+
+func TestHumaProjectPlanningDates(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+	const path = "/api/v2/projects/1"
+	call := func(method, path, body string, status int) models.Project {
+		t.Helper()
+		rec := humaRequest(t, e, method, path, body, token, "")
+		require.Equal(t, status, rec.Code, rec.Body.String())
+		var project models.Project
+		if status < 300 {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &project))
+		}
+		return project
+	}
+
+	const dates = `"start_date":"2026-12-15T08:00:00Z","end_date":"2026-12-20T08:00:00Z","due_date":"2026-12-22T08:00:00Z"`
+	call(http.MethodPut, path, `{"title":"Schedule","update_planning_dates":true,`+dates+`}`, http.StatusOK)
+	planned := call(http.MethodGet, path, "", http.StatusOK)
+	require.NotNil(t, planned.StartDate)
+	require.NotNil(t, planned.EndDate)
+	require.NotNil(t, planned.DueDate)
+	assert.Equal(t, "2026-12-15T08:00:00Z", planned.StartDate.UTC().Format("2006-01-02T15:04:05Z"))
+	assert.Equal(t, "2026-12-20T08:00:00Z", planned.EndDate.UTC().Format("2006-01-02T15:04:05Z"))
+	assert.Equal(t, "2026-12-22T08:00:00Z", planned.DueDate.UTC().Format("2006-01-02T15:04:05Z"))
+
+	call(http.MethodPut, path, `{"title":"Schedule","update_planning_dates":true,"start_date":"2026-12-15T08:00:00Z","end_date":"2026-12-14T08:00:00Z"}`, http.StatusBadRequest)
+	call(http.MethodPost, "/api/v2/projects", `{"title":"Invalid schedule","start_date":"2026-12-15T08:00:00Z","due_date":"2026-12-14T08:00:00Z"}`, http.StatusBadRequest)
+
+	renamed := call(http.MethodPut, path, `{"title":"Renamed schedule"}`, http.StatusOK)
+	assert.Equal(t, planned.StartDate, renamed.StartDate)
+	assert.Equal(t, planned.EndDate, renamed.EndDate)
+	assert.Equal(t, planned.DueDate, renamed.DueDate)
+
+	call(http.MethodPut, path, `{"title":"Renamed schedule","update_planning_dates":true,"start_date":null,"end_date":null,"due_date":null}`, http.StatusOK)
+	cleared := call(http.MethodGet, path, "", http.StatusOK)
+	assert.Nil(t, cleared.StartDate)
+	assert.Nil(t, cleared.EndDate)
+	assert.Nil(t, cleared.DueDate)
 }

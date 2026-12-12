@@ -1,18 +1,16 @@
 <script setup lang="ts" generic="T extends IUser">
 import type {User as IUser} from '@/client/generated'
 import BaseButton from '@/components/base/BaseButton.vue'
-import User from '@/components/misc/User.vue'
+import UserNameTag from '@/components/misc/UserNameTag.vue'
+import {getDisplayName} from '@/helpers/user'
 
 withDefaults(defineProps<{
 	assignees: T[],
 	disabled?: boolean,
-	avatarSize?: number,
-	inline?: boolean,
+	projectId?: number,
 	/** add this boolean prop to enable removal of assignees */
 	canRemove?: boolean,
 }>(), {
-	avatarSize: 30,
-	inline: false,
 	canRemove: false,
 })
 
@@ -23,26 +21,22 @@ defineEmits<{
 
 <template>
 	<div
+		v-if="assignees.length > 0"
 		class="assignees-list"
-		:class="{'is-inline': inline}"
 	>
 		<span
 			v-for="user in assignees"
 			:key="user.id"
 			class="assignee"
 		>
-			<User
-				:key="'user'+user.id"
-				:avatar-size="avatarSize"
-				:show-username="true"
+			<UserNameTag
+				:project-id="projectId"
 				:user="user"
-				:class="{'m-2': canRemove && !disabled}"
 			/>
 			<BaseButton
 				v-if="canRemove && !disabled"
-				:key="'delete'+user.id"
 				class="remove-assignee"
-				:aria-label="$t('task.detail.removeAssignee', {user: user.name || user.username})"
+				:aria-label="$t('task.detail.removeAssignee', {user: getDisplayName(user)})"
 				@click="$emit('remove', user)"
 			>
 				<Icon icon="times" />
@@ -54,65 +48,32 @@ defineEmits<{
 <style scoped lang="scss">
 .assignees-list {
 	display: flex;
-
-	&:hover .assignee:not(:first-child) {
-		margin-inline-start: -0.5rem;
-	}
-
-	// Hide usernames on desktop, show on mobile
-	:deep(.user .username) {
-		@media screen and (min-width: $tablet) {
-			display: none;
-		}
-
-	}
-
-	:deep(.user) {
-		display: flex;
-		align-content: center;
-  		align-items: center;
-  		gap: .5rem;
-	}
-
-	:deep(.user > .username) {
-		font-size: .75rem;
-	}
-
-	&.is-inline {
-		:deep(.user) {
-			display: inline;
-			text-wrap: nowrap;
-		}
-	}
+	flex-wrap: wrap;
+	min-inline-size: 0;
+	gap: .25rem .4rem;
 }
 
 .assignee {
-	position: relative;
-	transition: all $transition;
+	display: inline-flex;
+	align-items: center;
+	gap: .25rem;
+	min-inline-size: 0;
+	max-inline-size: 100%;
 
-	&:not(:first-child) {
-		margin-inline-start: -1rem;
-	}
-
-	:deep(.user img) {
-		border: 2px solid var(--white);
-		margin-inline-end: 0;
-	}
 }
 
 .remove-assignee {
-	position: absolute;
-	inset-block-start: 4px;
-	inset-inline-start: 2px;
+	flex: 0 0 auto;
+	display: inline-grid;
+	place-items: center;
 	color: var(--danger);
-	background: var(--white);
-	display: block;
-	border-radius: 100%;
 	font-size: .75rem;
-	inline-size: 18px;
-	block-size: 18px;
-	// Only needs to beat the overlapping sibling avatars, so keep it low enough
-	// for popups like the bucket dropdown (z-index 20) to paint above it.
-	z-index: 1;
+	inline-size: 24px;
+	block-size: 24px;
+	border-radius: $radius;
+
+	&:hover {
+		background: var(--grey-100);
+	}
 }
 </style>

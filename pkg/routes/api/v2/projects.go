@@ -20,7 +20,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web/handler"
 
@@ -45,6 +47,34 @@ func RegisterProjectRoutes(api huma.API) {
 		Path:        "/projects",
 		Tags:        tags,
 	}, projectsList)
+
+	Register(api, huma.Operation{
+		OperationID: "projects-task-overviews",
+		Summary:     "List project task progress",
+		Description: "Returns grouped task counts for projects in the caller's project directory, without traversing each card separately. Projects without tasks are omitted.",
+		Method:      http.MethodGet,
+		Path:        "/projects/task-overviews",
+		Tags:        tags,
+	}, projectsTaskOverviews)
+
+	Register(api, huma.Operation{
+		OperationID: "projects-read-worklog-budget",
+		Summary:     "Read the project worklog budget",
+		Description: "Reports the budget and the total minutes the caller can read on worklogs attributed to this project. Child project totals are not included.",
+		Method:      http.MethodGet,
+		Path:        "/projects/{id}/worklog-budget",
+		Tags:        tags,
+	}, projectsReadWorklogBudget)
+
+	Register(api, huma.Operation{
+		OperationID:   "projects-update-worklog-budget",
+		Summary:       "Set or clear the project worklog budget",
+		Description:   "Requires project write access and an unarchived project. Send zero to clear the budget. Other project fields are unchanged.",
+		Method:        http.MethodPut,
+		Path:          "/projects/{id}/worklog-budget",
+		DefaultStatus: http.StatusNoContent,
+		Tags:          tags,
+	}, projectsUpdateWorklogBudget)
 
 	Register(api, huma.Operation{
 		OperationID: "projects-read",
@@ -118,6 +148,61 @@ func projectsList(ctx context.Context, in *struct {
 // list route), so the embed just reuses it rather than declaring a sibling.
 type projectReadBody struct {
 	models.Project
+}
+
+type projectsTaskOverviewsBody struct {
+	Body models.ProjectTaskDirectoryOverview
+}
+
+func projectsTaskOverviews(ctx context.Context, _ *struct{}) (*projectsTaskOverviewsBody, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := db.NewSession()
+	defer s.Close()
+	out, err := models.ReadProjectTaskDirectoryOverview(s, a, time.Now())
+	if err != nil {
+		return nil, translateDomainError(err)
+	}
+	return &projectsTaskOverviewsBody{Body: out}, nil
+}
+
+func projectsReadWorklogBudget(ctx context.Context, in *struct {
+	ID int64 `path:"id" minimum:"1"`
+}) (*singleBody[models.ProjectWorklogBudget], error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := db.NewSession()
+	defer s.Close()
+	budget, err := models.ReadProjectWorklogBudget(s, a, in.ID)
+	if err != nil {
+		return nil, translateDomainError(err)
+	}
+	return &singleBody[models.ProjectWorklogBudget]{Body: &budget}, nil
+}
+
+func projectsUpdateWorklogBudget(ctx context.Context, in *struct {
+	ID   int64 `path:"id" minimum:"1"`
+	Body struct {
+		BudgetMinutes int64 `json:"budget_minutes" required:"true" minimum:"0" maximum:"60000000" doc:"Planned minutes; zero clears the budget."`
+	}
+}) (*emptyBody, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := db.NewSession()
+	defer s.Close()
+	if err := models.UpdateProjectWorklogBudget(s, a, in.ID, in.Body.BudgetMinutes); err != nil {
+		return nil, translateDomainError(err)
+	}
+	if err := s.Commit(); err != nil {
+		return nil, err
+	}
+	return &emptyBody{}, nil
 }
 
 func projectsRead(ctx context.Context, in *struct {

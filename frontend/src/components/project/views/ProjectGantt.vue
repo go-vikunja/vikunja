@@ -8,38 +8,31 @@
 		<template #default>
 			<Card :has-content="false">
 				<div class="gantt-options">
-					<FormField
-						id="range"
-						:label="$t('misc.dateRange')"
-					>
-						<template #default="{ id }">
-							<DateRangeInput
-								:id="id"
-								v-model="dateRange"
-								:placeholder="$t('misc.dateRange')"
-							/>
-						</template>
-					</FormField>
-					<XButton v-if="hasProjectRange" variant="secondary" @click="applyProjectDateRange">
-						按项目起止时间
-					</XButton>
-					<div
-						v-if="!hasDefaultFilters"
-						class="field"
-					>
-						<span
-							class="label"
-							aria-hidden="true"
-						>Reset</span>
-						<div class="control">
-							<XButton @click="setDefaultFilters">
-								Reset
-							</XButton>
-						</div>
+					<div class="gantt-options__range">
+						<FormField
+							id="range"
+							:label="$t('misc.dateRange')"
+						>
+							<template #default="{ id }">
+								<DateRangeInput
+									:id="id"
+									v-model="dateRange"
+									:placeholder="$t('misc.dateRange')"
+								/>
+							</template>
+						</FormField>
+					</div>
+					<div v-if="hasProjectRange || !hasDefaultFilters" class="gantt-options__actions">
+						<XButton v-if="hasProjectRange" variant="secondary" @click="applyProjectDateRange">
+							{{ $t('project.gantt.useProjectDates') }}
+						</XButton>
+						<XButton v-if="!hasDefaultFilters" @click="setDefaultFilters">
+							{{ $t('project.gantt.resetFilters') }}
+						</XButton>
 					</div>
 					<FancyCheckbox
 						v-model="filters.showTasksWithoutDates"
-						is-block
+						class="gantt-options__without-dates"
 					>
 						{{ $t('task.show.noDates') }}
 					</FancyCheckbox>
@@ -175,12 +168,49 @@ const dateRange = computed({
 
 .gantt-options {
 	display: flex;
-	justify-content: space-between;
-	align-items: center;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: .75rem;
 	margin-block-end: 1rem;
+}
 
-	@media screen and (max-width: $tablet) {
-		flex-direction: column;
+.gantt-options__range {
+	flex: 1 1 20rem;
+	min-inline-size: 0;
+	max-inline-size: 32rem;
+
+	:deep(.field) {
+		margin-block-end: 0;
+	}
+
+	:deep(.label) {
+		font-size: .9rem;
+	}
+}
+
+.gantt-options__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+}
+
+.gantt-options__without-dates {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 2.5rem;
+	padding-block-start: 0;
+}
+
+@media screen and (max-width: $tablet) {
+	.gantt-options {
+		align-items: flex-start;
+		gap: .6rem;
+	}
+
+	.gantt-options__range {
+		flex-basis: 100%;
+		max-inline-size: none;
 	}
 }
 
@@ -193,41 +223,7 @@ const dateRange = computed({
 	}
 }
 
-.field {
-	margin-block-end: 0;
-	inline-size: 33%;
-
-	&:not(:last-child) {
-		padding-inline-end: .5rem;
-	}
-
-	@media screen and (max-width: $tablet) {
-		inline-size: 100%;
-		max-inline-size: 100%;
-		margin-block-start: .5rem;
-		padding-inline-end: 0 !important;
-	}
-
-	&, .input {
-		font-size: .8rem;
-	}
-
-	.select,
-	.select select {
-		block-size: auto;
-		inline-size: 100%;
-		font-size: .8rem;
-	}
-
-	.label {
-		font-size: .9rem;
-	}
-}
-
 .gantt-view-help{color:var(--text-light);font-size:.78rem;margin:.15rem 0 .75rem;}
 .gantt-chart-container{max-inline-size:100%;min-inline-size:0;}
 .gantt-chart-container :deep(.card){border:1px solid var(--card-border-color);border-radius:9px;box-shadow:none;background:var(--white);}
-.gantt-options{gap:.75rem;flex-wrap:wrap;justify-content:flex-start;}
-.gantt-options :deep(.field){margin-block-end:0;}
-@media screen and (max-width:$tablet){.gantt-options{align-items:stretch;gap:.6rem;}.gantt-options>*{max-inline-size:100%;}}
 </style>

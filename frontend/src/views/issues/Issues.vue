@@ -2,16 +2,16 @@
 	<section class="issue-center">
 		<header class="issue-header">
 			<div>
-				<p class="issue-overline">QUALITY / BUG TRACKING</p>
-				<h1>Bug 管理</h1>
+				<p class="issue-overline">质量与缺陷跟踪</p>
+				<h1>缺陷管理</h1>
 				<p>统一登记、分派、复现与验证项目缺陷；评论、附件、工时和操作历史与对应项目关联。</p>
 			</div>
 			<XButton :disabled="!writableProjects.length" icon="plus" @click="showCreate = !showCreate">
-				{{ showCreate ? '收起登记表' : '报告 Bug' }}
+				{{ showCreate ? '收起登记表' : '报告缺陷' }}
 			</XButton>
 		</header>
 
-		<Card v-if="showCreate" title="报告 Bug">
+		<Card v-if="showCreate" title="报告缺陷">
 			<form class="issue-form" @submit.prevent="createIssue">
 				<div class="issue-fields">
 					<label>归属项目
@@ -48,16 +48,16 @@
 					<label>实际结果<textarea v-model="actual" rows="2" /></label>
 				</div>
 			</template>
-			<p class="issue-help">提交后可在 Bug 详情继续添加负责人、附件、评论和工时。</p>
+			<p class="issue-help">提交后可在缺陷详情继续添加负责人、附件、评论和工时。</p>
 			<p v-if="createError" class="issue-error" role="alert">{{ createError }}</p>
 			<div class="issue-actions">
-				<XButton type="submit" :disabled="creating || !createProjectId || !title" :loading="creating">提交 Bug</XButton>
+				<XButton type="submit" :disabled="creating || !createProjectId || !title" :loading="creating">提交缺陷</XButton>
 				<XButton type="button" variant="secondary" @click="showCreate = false">取消</XButton>
 			</div>
 			</form>
 		</Card>
 
-		<Card title="Issues · Bug 列表">
+		<Card title="缺陷列表">
 			<div class="issue-filter-bar">
 				<label>项目
 					<select v-model.number="projectId">
@@ -72,25 +72,25 @@
 					</select>
 				</label>
 				<label>搜索
-					<input v-model.trim="searchText" type="search" placeholder="标题或Bug编号" />
+					<input v-model.trim="searchText" type="search" placeholder="标题或缺陷编号" />
 				</label>
 			</div>
 			<div class="issue-results-toolbar">
-				<span aria-live="polite">当前显示 <strong>{{ shownIssues.length }}</strong> / {{ allIssues.length }} 个 Bug</span>
+				<span aria-live="polite">当前显示 <strong>{{ shownIssues.length }}</strong> / {{ allIssues.length }} 个缺陷</span>
 				<button type="button" class="issue-reset-filters" @click="resetIssueFilters">清除筛选</button>
 			</div>
 			<div class="issue-metrics">
-				<div><strong>{{ allIssues.length }}</strong><span>Bug 总数</span></div>
+				<div><strong>{{ allIssues.length }}</strong><span>缺陷总数</span></div>
 				<div><strong>{{ allIssues.filter(t => issueStatus(t) === 'working').length }}</strong><span>处理中</span></div>
 				<div><strong>{{ allIssues.filter(t => !t.done).length }}</strong><span>未完成</span></div>
 				<div><strong>{{ allIssues.filter(t => t.done).length }}</strong><span>已完成</span></div>
 			</div>
-			<p v-if="issuesQuery.isPending.value" class="issue-help">正在读取Bug…</p>
-			<p v-else-if="issuesQuery.isError.value" class="issue-error">Bug 查询失败：{{ getErrorText(issuesQuery.error.value) }}</p>
-			<p v-else-if="!shownIssues.length" class="issue-empty">当前条件没有 Bug，可以点击「报告 Bug」登记。</p>
+			<p v-if="issuesQuery.isPending.value" class="issue-help">正在读取缺陷…</p>
+			<p v-else-if="issuesQuery.isError.value" class="issue-error">缺陷查询失败：{{ getErrorText(issuesQuery.error.value) }}</p>
+			<p v-else-if="!shownIssues.length" class="issue-empty">当前条件没有缺陷，可以点击「报告缺陷」登记。</p>
 			<div v-else class="issue-table-wrap">
 				<table class="issue-table">
-					<thead><tr><th>Bug 编号 / 标题</th><th>项目</th><th>优先级</th><th>负责人</th><th>状态</th></tr></thead>
+					<thead><tr><th>缺陷编号 / 标题</th><th>项目</th><th>优先级</th><th>负责人</th><th>状态</th></tr></thead>
 					<tbody>
 						<tr v-for="item in shownIssues" :key="item.id">
 							<td>
@@ -100,9 +100,16 @@
 							<td>{{ projectName(item.project_id) }}</td>
 							
 							<td>{{ priorityName(item.priority) }}</td>
-							<td>{{ item.assignees.map(a => a.name || a.username).join('、') || '待分派' }}</td>
 							<td>
-								<select :value="issueStatus(item)" :aria-label="'修改 Bug #' + item.id + ' 状态'" :disabled="changingId === item.id" @change="setIssueStatus(item, $event)">
+								<AssigneeList
+									v-if="item.assignees.length"
+									:assignees="item.assignees"
+									:project-id="item.project_id"
+								/>
+								<span v-else>待分派</span>
+							</td>
+							<td>
+								<select :value="issueStatus(item)" :aria-label="'修改缺陷 #' + item.id + ' 状态'" :disabled="changingId === item.id" @change="setIssueStatus(item, $event)">
 									<option v-for="(label, value) in ISSUE_STATUS_LABELS" :key="value" :value="value">{{ label }}</option>
 								</select>
 							</td>
@@ -111,12 +118,13 @@
 				</table>
 			</div>
 			<p v-if="statusError" class="issue-error" role="alert">{{ statusError }}</p>
-			<p class="issue-help">Bug 使用项目已有权限。修改状态需要任务编辑权限，详情继续复用任务评论、附件与历史。</p>
+			<p class="issue-help">缺陷使用项目已有权限。修改状态需要任务编辑权限，详情继续复用任务评论、附件与历史。</p>
 		</Card>
 	</section>
 </template>
 
 <script setup lang="ts">
+import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 import {computed, ref, watch} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
 import {useRoute, useRouter} from 'vue-router'

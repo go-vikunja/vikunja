@@ -37,6 +37,31 @@ func ILIKE(column, search string) builder.Cond {
 	return &builder.Like{column, "%" + search + "%"}
 }
 
+// ContainsFold matches literal text, including SQL LIKE metacharacters.
+func ContainsFold(column, search string) builder.Cond {
+	pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(search)) + "%"
+	return builder.Expr("LOWER("+column+") LIKE ? ESCAPE '!'", pattern)
+}
+
+// SearchTerms matches every whitespace-separated term in at least one of the
+// supplied fields. Pass only fields the caller is allowed to search together.
+func SearchTerms(search string, fields ...string) builder.Cond {
+	terms := strings.Fields(search)
+	// Bound the number of predicates for very long free-text queries.
+	if len(terms) > 8 {
+		terms = []string{strings.TrimSpace(search)}
+	}
+	all := make([]builder.Cond, 0, len(terms))
+	for _, term := range terms {
+		anyField := make([]builder.Cond, 0, len(fields))
+		for _, field := range fields {
+			anyField = append(anyField, ContainsFold(field, term))
+		}
+		all = append(all, builder.Or(anyField...))
+	}
+	return builder.And(all...)
+}
+
 // SearchRelevanceOrder returns an ORDER BY expression and its args ranking rows
 // whose columns equal search first, then rows where one starts with it.
 func SearchRelevanceOrder(search string, columns ...string) (string, []any) {

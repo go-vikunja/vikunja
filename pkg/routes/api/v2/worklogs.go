@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -22,9 +21,11 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
+	"code.vikunja.io/api/pkg/web/handler"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"xorm.io/xorm"
 )
 
 // Worklogs are original, date-based manual records. No licensed feature flag,
@@ -33,30 +34,31 @@ type dailyWorklogListBody struct {
 	Body Paginated[*models.Worklog]
 }
 
-type dailyWorklogSummary struct {
-	Days         []dailyWorklogDay `json:"days" doc:"Daily totals, grouped by person and calendar date."`
-	TotalMinutes int               `json:"total_minutes" doc:"Total time in minutes across the filtered records."`
-	RecordCount  int               `json:"record_count" doc:"Number of source worklog records."`
+type dailyWorklogRevisionListBody struct {
+	Body Paginated[*models.WorklogRevision]
 }
 
-type dailyWorklogDay struct {
-	WorkDate string `json:"work_date" doc:"Calendar date in YYYY-MM-DD format."`
-	ProjectID int64 `json:"project_id" doc:"Project containing these hours."`
-	ProjectTitle string `json:"project_title" doc:"Project name."`
-	UserID   int64  `json:"user_id" doc:"Person's user id."`
-	Username string `json:"username" doc:"Person's username."`
-	Minutes  int    `json:"minutes" doc:"Minutes logged by this person on this date."`
+type dailyWorklogSummary struct {
+	Days         []models.WorklogDay `json:"days" doc:"Daily totals, grouped by person and calendar date."`
+	TotalMinutes int                 `json:"total_minutes" doc:"Total time in minutes across the filtered records."`
+	RecordCount  int                 `json:"record_count" doc:"Number of source worklog records."`
 }
 
 type dailyWorklogSummaryBody struct {
 	Body dailyWorklogSummary
 }
 
+type dailyWorklogPeopleBody struct {
+	Body struct {
+		Items []models.WorklogPerson `json:"items" doc:"Distinct authors of matching readable worklogs."`
+	}
+}
+
 // Huma only binds query parameters declared directly on an operation input.
 type dailyWorklogFilterInput struct {
 	ProjectID int64  `query:"project_id" required:"true" minimum:"0" doc:"Project id or zero for all accessible projects."`
-	UserID    int64  `query:"user_id" doc:"Filter by person. Zero means everyone for project admins, or self for other members."`
-	TaskID    int64  `query:"task_id" minimum:"0" doc:"Optional task id to filter this project's worklogs; zero includes every task."`
+	UserID    int64  `query:"user_id" doc:"Filter by person; zero includes everyone on readable tasks."`
+	TaskID    int64  `query:"task_id" minimum:"0" doc:"Optional task id. A task-scoped report follows a task across project moves."`
 	FromDate  string `query:"from_date" required:"true" doc:"First included calendar day, YYYY-MM-DD."`
 	ToDate    string `query:"to_date" required:"true" doc:"Last included calendar day, YYYY-MM-DD."`
 }
@@ -65,39 +67,52 @@ func RegisterDailyWorklogRoutes(api huma.API) {
 	tags := []string{"worklogs"}
 	Register(api, huma.Operation{
 		OperationID: "worklogs-list",
-		Summary: "List manual daily worklogs",
-		Description: "List entries for one project and inclusive date range. Members see their own records; project admins may request any person's or everyone's records.",
-		Method: http.MethodGet, Path: "/worklogs", Tags: tags,
+		Summary:     "List manual daily worklogs",
+		Description: "Lists all authors’ records on tasks the caller can read, in the inclusive date range. Project reports retain historical project attribution.",
+		Method:      http.MethodGet, Path: "/worklogs", Tags: tags,
 	}, dailyWorklogsList)
 	Register(api, huma.Operation{
 		OperationID: "worklogs-create",
-		Summary: "Log minutes of work on a calendar date",
+		Summary:     "Log minutes of work on a calendar date",
 		Description: "Creates a dated manual work record under a required task in the project. Authenticated user is always the author; one record can cover up to 24 hours.",
-		Method: http.MethodPost, Path: "/worklogs", Tags: tags,
+		Method:      http.MethodPost, Path: "/worklogs", Tags: tags,
 	}, dailyWorklogsCreate)
 	Register(api, huma.Operation{
 		OperationID: "worklogs-update",
-		Summary: "Edit your worklog",
-		Description: "Only the original author may edit the date, minutes, task and note. Historical project and author cannot change.",
-		Method: http.MethodPut, Path: "/worklogs/{id}", Tags: tags,
+		Summary:     "Edit a worklog",
+		Description: "Only the author or an instance admin may edit the date, minutes and note. The task, historical project and author cannot change. Changes are recorded in the worklog history.",
+		Method:      http.MethodPut, Path: "/worklogs/{id}", Tags: tags,
 	}, dailyWorklogsUpdate)
 	Register(api, huma.Operation{
+		OperationID: "worklogs-history",
+		Summary:     "List worklog edits",
+		Description: "Returns the editor, time, and previous and new values, newest first. Requires read access to the linked task.",
+		Method:      http.MethodGet, Path: "/worklogs/{id}/history", Tags: tags,
+	}, dailyWorklogsHistory)
+	Register(api, huma.Operation{
 		OperationID: "worklogs-delete",
-		Summary: "Delete your worklog",
+		Summary:     "Delete your worklog",
 		Description: "Only the original author can remove a dated work record.",
-		Method: http.MethodDelete, Path: "/worklogs/{id}", Tags: tags,
+		Method:      http.MethodDelete, Path: "/worklogs/{id}", Tags: tags,
 	}, dailyWorklogsDelete)
 	Register(api, huma.Operation{
 		OperationID: "worklogs-summary",
-		Summary: "Summarize daily effort by person",
-		Description: "Groups matching records by person and calendar day. Project admins can see the whole project, members only their own rows.",
-		Method: http.MethodGet, Path: "/worklogs/summary", Tags: tags,
+		Summary:     "Summarize daily effort by person",
+		Description: "Groups readable task worklogs by person, historical project and calendar day.",
+		Method:      http.MethodGet, Path: "/worklogs/summary", Tags: tags,
 	}, dailyWorklogsSummary)
 	Register(api, huma.Operation{
+		OperationID: "worklogs-people",
+		Summary:     "List people who logged work in the report scope",
+		Description: "Returns distinct authors of worklogs on readable tasks, using the same project, task and date filters as the report.",
+		Method:      http.MethodGet, Path: "/worklogs/people", Tags: tags,
+	}, dailyWorklogsPeople)
+
+	Register(api, huma.Operation{
 		OperationID: "worklogs-export-summary",
-		Summary: "Export daily effort totals by person",
-		Description: "Downloads a CSV of each person's daily minutes and hours for the filtered project and date range; only project admins can export another person's data.",
-		Method: http.MethodGet, Path: "/worklogs/export-summary", Tags: tags,
+		Summary:     "Export daily effort totals by person",
+		Description: "Downloads a CSV of each person's daily minutes and hours for the filtered project and date range. Uses the same task read permissions as the list.",
+		Method:      http.MethodGet, Path: "/worklogs/export-summary", Tags: tags,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "Daily summary in UTF-8 CSV.",
 				Content: map[string]*huma.MediaType{
@@ -108,9 +123,9 @@ func RegisterDailyWorklogRoutes(api huma.API) {
 	}, dailyWorklogsExportSummary)
 	Register(api, huma.Operation{
 		OperationID: "worklogs-export",
-		Summary: "Export daily worklogs to UTF-8 CSV",
+		Summary:     "Export daily worklogs to UTF-8 CSV",
 		Description: "Downloads full matching detail rows, not just the current page. Uses the same project and user permission rules as the list and summary.",
-		Method: http.MethodGet, Path: "/worklogs/export", Tags: tags,
+		Method:      http.MethodGet, Path: "/worklogs/export", Tags: tags,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "UTF-8 CSV attachment.",
 				Content: map[string]*huma.MediaType{
@@ -119,14 +134,41 @@ func RegisterDailyWorklogRoutes(api huma.API) {
 			},
 		},
 	}, dailyWorklogsExport)
+	Register(api, huma.Operation{
+		OperationID: "worklogs-export-xlsx",
+		Summary:     "Export an Excel timesheet",
+		Description: "Exports readable worklogs with a project directory and one daily timesheet per person and calendar month. Date and project filters are preserved.",
+		Method:      http.MethodGet, Path: "/worklogs/export-xlsx", Tags: tags,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Excel timesheet workbook.", Content: map[string]*huma.MediaType{
+				worklogXLSXContentType: {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}},
+			}},
+		},
+	}, dailyWorklogsExportXLSX)
+	Register(api, huma.Operation{
+		OperationID: "worklogs-export-weekly",
+		Summary:     "Export weekly work reports",
+		Description: "Includes a weekly per-person totals sheet and readable worklog details with their notes. Weeks start on Monday and are clipped to the selected dates.",
+		Method:      http.MethodGet, Path: "/worklogs/export-weekly", Tags: tags,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Excel weekly work report.", Content: map[string]*huma.MediaType{
+				worklogXLSXContentType: {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}},
+			}},
+		},
+	}, dailyWorklogsExportWeekly)
 }
 
 func init() { AddRouteRegistrar(RegisterDailyWorklogRoutes) }
 
 func dailyWorklogError(err error) error {
-	if err == nil { return nil }
+	if err == nil {
+		return nil
+	}
 	if errors.Is(err, models.ErrWorklogInvalid) {
-		return huma.Error400BadRequest("Invalid worklog, project, person or calendar date")
+		return huma.Error400BadRequest("Invalid worklog fields, task assignment or date range")
+	}
+	if errors.Is(err, models.ErrWorklogNotFound) {
+		return huma.Error404NotFound("Worklog not found")
 	}
 	var forbidden models.ErrGenericForbidden
 	if errors.As(err, &forbidden) {
@@ -137,7 +179,9 @@ func dailyWorklogError(err error) error {
 
 func dailyWorklogDates(from, to string) (time.Time, time.Time, error) {
 	start, err := time.Parse("2006-01-02", from)
-	if err != nil { return time.Time{}, time.Time{}, models.ErrWorklogInvalid }
+	if err != nil {
+		return time.Time{}, time.Time{}, models.ErrWorklogInvalid
+	}
 	end, err := time.Parse("2006-01-02", to)
 	if err != nil || end.Before(start) || end.After(start.AddDate(10, 0, 0)) {
 		return time.Time{}, time.Time{}, models.ErrWorklogInvalid
@@ -145,97 +189,38 @@ func dailyWorklogDates(from, to string) (time.Time, time.Time, error) {
 	return start, end.AddDate(0, 0, 1), nil
 }
 
-// Project ID discovery for all-project reports never returns raw entries or
-// project IDs to the caller. Every selected project's rows are read only after
-// WorklogScope authorizes the request and restricts user visibility.
 func dailyWorklogData(ctx context.Context, in dailyWorklogFilterInput) ([]*models.Worklog, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil { return nil, err }
-	if in.ProjectID < 0 || in.UserID < 0 || in.TaskID < 0 || (in.ProjectID == 0 && in.TaskID > 0) {
-		return nil, dailyWorklogError(models.ErrWorklogInvalid)
-	}
-	start, end, err := dailyWorklogDates(in.FromDate, in.ToDate)
-	if err != nil { return nil, dailyWorklogError(err) }
 	s := db.NewSession()
 	defer s.Close()
+	rows, _, err := readDailyWorklogData(ctx, s, in, 0, 0)
+	return rows, err
+}
 
-	projects := make([]*models.Project, 0)
-	if in.ProjectID > 0 {
-		// Explicit project requests fail with 403, rather than silently
-		// returning an empty report for a project the caller cannot view.
-		if _, err := models.WorklogScope(s, a, in.ProjectID, in.UserID); err != nil {
-			return nil, dailyWorklogError(err)
-		}
-		p, err := models.GetProjectSimpleByID(s, in.ProjectID)
-		if err != nil { return nil, translateDomainError(err) }
-		projects = append(projects, p)
-	} else {
-		// Find only projects which actually have time entries in the requested
-		// date range. Project.ReadAll is a presentation/pagination API, not an
-		// exhaustive worklog scope: pseudo projects and pagination would make
-		// bulk reports depend on unrelated navigation state.
-		//
-		// This first query reveals no data to the caller. Each candidate is
-		// independently authorized with WorklogScope below before any record
-		// is read, summarized, or exported.
-		candidates := make([]*models.Worklog, 0)
-		err := s.Distinct("project_id").
-			Where("work_date >= ? AND work_date < ?",
-				start.UTC().Format("2006-01-02"), end.UTC().Format("2006-01-02")).
-			Find(&candidates)
-		if err != nil { return nil, translateDomainError(err) }
-		for _, candidate := range candidates {
-			if candidate.ProjectID <= 0 { continue }
-			p, err := models.GetProjectSimpleByID(s, candidate.ProjectID)
-			if err != nil {
-				// A deleted project may leave historical worklogs. It is no
-				// longer an accessible project, so omit it in all-project views.
-				var missing models.ErrProjectDoesNotExist
-				if errors.As(err, &missing) { continue }
-				return nil, translateDomainError(err)
-			}
-			projects = append(projects, p)
-		}
+func (in dailyWorklogFilterInput) scope(ctx context.Context) (web.Auth, models.WorklogFilter, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, models.WorklogFilter{}, err
 	}
+	if in.ProjectID < 0 || in.UserID < 0 || in.TaskID < 0 {
+		return nil, models.WorklogFilter{}, dailyWorklogError(models.ErrWorklogInvalid)
+	}
+	start, end, err := dailyWorklogDates(in.FromDate, in.ToDate)
+	if err != nil {
+		return nil, models.WorklogFilter{}, dailyWorklogError(err)
+	}
+	return a, models.WorklogFilter{
+		ProjectID: in.ProjectID, UserID: in.UserID, TaskID: in.TaskID, From: start, To: end,
+	}, nil
+}
 
-	rows := make([]*models.Worklog, 0)
-	for _, project := range projects {
-		userID, err := models.WorklogScope(s, a, project.ID, in.UserID)
-		if err != nil {
-			// A cross-project request does not grant a member access to
-			// someone else's entries in projects where they are not an admin.
-			// Explicit project queries above still return 403.
-			var forbidden models.ErrGenericForbidden
-			if in.ProjectID == 0 && errors.As(err, &forbidden) { continue }
-			return nil, dailyWorklogError(err)
-		}
-		projectRows, err := models.ListProjectWorklogs(s, project.ID, userID, in.TaskID, start, end)
-		if err != nil { return nil, translateDomainError(err) }
-		for _, w := range projectRows {
-			w.ProjectTitle = project.Title
-		}
-		rows = append(rows, projectRows...)
+func readDailyWorklogData(ctx context.Context, s *xorm.Session, in dailyWorklogFilterInput, page, perPage int) ([]*models.Worklog, int64, error) {
+	a, filter, err := in.scope(ctx)
+	if err != nil {
+		return nil, 0, err
 	}
-
-	// Resolve authors once, retaining historical rows when an author no
-	// longer exists. Sort globally rather than concatenating project blocks.
-	ids, seen := make([]int64, 0), make(map[int64]bool)
-	for _, w := range rows {
-		if !seen[w.UserID] { ids = append(ids, w.UserID); seen[w.UserID] = true }
-	}
-	if len(ids) > 0 {
-		users, err := user.GetUsersByIDs(s, ids)
-		if err != nil { return nil, translateDomainError(err) }
-		for _, w := range rows {
-			if u := users[w.UserID]; u != nil { w.Username = u.Username }
-		}
-	}
-	sort.Slice(rows, func(i, j int) bool {
-		if !rows[i].WorkDate.Equal(rows[j].WorkDate) { return rows[i].WorkDate.Before(rows[j].WorkDate) }
-		if rows[i].ProjectID != rows[j].ProjectID { return rows[i].ProjectID < rows[j].ProjectID }
-		return rows[i].ID < rows[j].ID
-	})
-	return rows, nil
+	filter.Page, filter.PerPage = page, perPage
+	rows, total, err := models.ListReadableWorklogs(s, a, filter)
+	return rows, total, dailyWorklogError(err)
 }
 
 func dailyWorklogsList(ctx context.Context, in *struct {
@@ -246,34 +231,32 @@ func dailyWorklogsList(ctx context.Context, in *struct {
 	ToDate    string `query:"to_date" required:"true"`
 	ListParams
 }) (*dailyWorklogListBody, error) {
-	rows, err := dailyWorklogData(ctx, dailyWorklogFilterInput{
-		ProjectID: in.ProjectID, UserID: in.UserID, TaskID: in.TaskID, FromDate: in.FromDate, ToDate: in.ToDate,
-	})
-	if err != nil { return nil, err }
-	total := len(rows)
-	start := (in.Page-1)*in.PerPage
-	if start > total { start = total }
-	end := start+in.PerPage
-	if end > total { end = total }
-	return &dailyWorklogListBody{Body: NewPaginated(rows[start:end], int64(total), in.Page, in.PerPage)}, nil
+	s := db.NewSession()
+	defer s.Close()
+	rows, total, err := readDailyWorklogData(ctx, s, dailyWorklogFilterInput{
+		ProjectID: in.ProjectID,
+		UserID:    in.UserID,
+		TaskID:    in.TaskID,
+		FromDate:  in.FromDate,
+		ToDate:    in.ToDate,
+	}, in.Page, in.PerPage)
+	if err != nil {
+		return nil, err
+	}
+	return &dailyWorklogListBody{Body: NewPaginated(rows, total, in.Page, in.PerPage)}, nil
 }
 
 func dailyWorklogsCreate(ctx context.Context, in *struct {
 	Body models.Worklog
 }) (*singleBody[models.Worklog], error) {
 	a, err := authFromCtx(ctx)
-	if err != nil { return nil, err }
-	w := &in.Body
-	w.ID, w.UserID = 0, a.GetID()
-	w.Username = ""
-	s := db.NewSession()
-	defer s.Close()
-	allowed, err := w.CanCreate(s, a)
-	if err != nil { return nil, dailyWorklogError(err) }
-	if !allowed { return nil, huma.Error403Forbidden("Project or task is not accessible") }
-	if _, err := s.Insert(w); err != nil { return nil, translateDomainError(err) }
-	if err := s.Commit(); err != nil { return nil, translateDomainError(err) }
-	return &singleBody[models.Worklog]{Body: w}, nil
+	if err != nil {
+		return nil, err
+	}
+	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
+		return nil, dailyWorklogError(err)
+	}
+	return &singleBody[models.Worklog]{Body: &in.Body}, nil
 }
 
 func dailyWorklogsUpdate(ctx context.Context, in *struct {
@@ -281,74 +264,86 @@ func dailyWorklogsUpdate(ctx context.Context, in *struct {
 	Body models.Worklog
 }) (*singleBody[models.Worklog], error) {
 	a, err := authFromCtx(ctx)
-	if err != nil { return nil, err }
-	s := db.NewSession()
-	defer s.Close()
-	old := &models.Worklog{}
-	exists, err := s.ID(in.ID).Get(old)
-	if err != nil { return nil, translateDomainError(err) }
-	if !exists { return nil, huma.Error404NotFound("Worklog not found") }
-	w := &in.Body
-	w.ID, w.ProjectID, w.UserID = old.ID, old.ProjectID, old.UserID
-	allowed, err := w.CanUpdate(s, a)
-	if err != nil { return nil, dailyWorklogError(err) }
-	if !allowed { return nil, huma.Error403Forbidden("Only the author may edit this worklog") }
-	if _, err := s.ID(w.ID).Cols("task_id", "work_date", "minutes", "comment").Update(w); err != nil {
-		return nil, translateDomainError(err)
+	if err != nil {
+		return nil, err
 	}
-	if err := s.Commit(); err != nil { return nil, translateDomainError(err) }
-	return &singleBody[models.Worklog]{Body: w}, nil
+	in.Body.ID = in.ID
+	if err := handler.DoUpdate(ctx, &in.Body, a); err != nil {
+		return nil, dailyWorklogError(err)
+	}
+	return &singleBody[models.Worklog]{Body: &in.Body}, nil
 }
 
 func dailyWorklogsDelete(ctx context.Context, in *struct {
 	ID int64 `path:"id"`
 }) (*emptyBody, error) {
 	a, err := authFromCtx(ctx)
-	if err != nil { return nil, err }
-	s := db.NewSession()
-	defer s.Close()
-	w := &models.Worklog{ID: in.ID}
-	allowed, err := w.CanDelete(s, a)
-	if err != nil { return nil, dailyWorklogError(err) }
-	if !allowed { return nil, huma.Error403Forbidden("Only the author may remove this worklog") }
-	if _, err := s.ID(in.ID).Delete(&models.Worklog{}); err != nil { return nil, translateDomainError(err) }
-	if err := s.Commit(); err != nil { return nil, translateDomainError(err) }
+	if err != nil {
+		return nil, err
+	}
+	if err := handler.DoDelete(ctx, &models.Worklog{ID: in.ID}, a); err != nil {
+		return nil, dailyWorklogError(err)
+	}
 	return &emptyBody{}, nil
 }
 
-func dailyWorklogsSummary(ctx context.Context, in *dailyWorklogFilterInput) (*dailyWorklogSummaryBody, error) {
-	rows, err := dailyWorklogData(ctx, *in)
-	if err != nil { return nil, err }
-	summary := summarizeDailyWorklogs(rows)
-	return &dailyWorklogSummaryBody{Body: summary}, nil
+func dailyWorklogsHistory(ctx context.Context, in *struct {
+	ID int64 `path:"id"`
+	ListParams
+}) (*dailyWorklogRevisionListBody, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := db.NewSession()
+	defer s.Close()
+	rows, total, err := models.ListWorklogRevisions(s, a, in.ID, in.Page, in.PerPage)
+	if err != nil {
+		return nil, dailyWorklogError(err)
+	}
+	return &dailyWorklogRevisionListBody{Body: NewPaginated(rows, total, in.Page, in.PerPage)}, nil
 }
 
-func summarizeDailyWorklogs(rows []*models.Worklog) dailyWorklogSummary {
-	out := dailyWorklogSummary{Days: make([]dailyWorklogDay, 0), RecordCount: len(rows)}
-	keys := make(map[string]int)
-	for _, r := range rows {
-		day := r.WorkDate.UTC().Format("2006-01-02")
-		key := day + "/" + strconv.FormatInt(r.ProjectID, 10) + "/" + strconv.FormatInt(r.UserID, 10)
-		index, ok := keys[key]
-		if !ok {
-			index = len(out.Days)
-			keys[key] = index
-			out.Days = append(out.Days, dailyWorklogDay{
-				WorkDate: day, ProjectID: r.ProjectID, ProjectTitle: r.ProjectTitle, UserID: r.UserID, Username: r.Username,
-			})
-		}
-		out.Days[index].Minutes += r.Minutes
-		out.TotalMinutes += r.Minutes
+func dailyWorklogsPeople(ctx context.Context, in *dailyWorklogFilterInput) (*dailyWorklogPeopleBody, error) {
+	a, filter, err := in.scope(ctx)
+	if err != nil {
+		return nil, err
 	}
-	sort.Slice(out.Days, func(i, j int) bool {
-		if out.Days[i].WorkDate == out.Days[j].WorkDate {
-			if out.Days[i].ProjectID != out.Days[j].ProjectID {
-				return out.Days[i].ProjectID < out.Days[j].ProjectID
-			}
-			return out.Days[i].UserID < out.Days[j].UserID
-		}
-		return out.Days[i].WorkDate < out.Days[j].WorkDate
-	})
+	s := db.NewSession()
+	defer s.Close()
+	out := &dailyWorklogPeopleBody{}
+	out.Body.Items, err = models.ListReadableWorklogPeople(s, a, filter)
+	if err != nil {
+		return nil, dailyWorklogError(err)
+	}
+	return out, nil
+}
+
+func dailyWorklogDays(ctx context.Context, in dailyWorklogFilterInput) ([]models.WorklogDay, error) {
+	a, filter, err := in.scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := db.NewSession()
+	defer s.Close()
+	days, err := models.SummarizeReadableWorklogs(s, a, filter)
+	return days, dailyWorklogError(err)
+}
+
+func dailyWorklogsSummary(ctx context.Context, in *dailyWorklogFilterInput) (*dailyWorklogSummaryBody, error) {
+	days, err := dailyWorklogDays(ctx, *in)
+	if err != nil {
+		return nil, err
+	}
+	return &dailyWorklogSummaryBody{Body: summarizeDailyWorklogs(days)}, nil
+}
+
+func summarizeDailyWorklogs(days []models.WorklogDay) dailyWorklogSummary {
+	out := dailyWorklogSummary{Days: days}
+	for _, day := range days {
+		out.RecordCount += day.RecordCount
+		out.TotalMinutes += day.Minutes
+	}
 	return out
 }
 
@@ -364,7 +359,9 @@ func dailyWorklogCSVCell(value string) string {
 
 func dailyWorklogsExport(ctx context.Context, in *dailyWorklogFilterInput) (*huma.StreamResponse, error) {
 	rows, err := dailyWorklogData(ctx, *in)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
 		c := humaecho.Unwrap(hctx)
 		w := (*c).Response()
@@ -390,11 +387,11 @@ func dailyWorklogsExport(ctx context.Context, in *dailyWorklogFilterInput) (*hum
 	}}, nil
 }
 
-
 func dailyWorklogsExportSummary(ctx context.Context, in *dailyWorklogFilterInput) (*huma.StreamResponse, error) {
-	rows, err := dailyWorklogData(ctx, *in)
-	if err != nil { return nil, err }
-	sum := summarizeDailyWorklogs(rows)
+	days, err := dailyWorklogDays(ctx, *in)
+	if err != nil {
+		return nil, err
+	}
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
 		c := humaecho.Unwrap(hctx)
 		w := (*c).Response()
@@ -403,7 +400,7 @@ func dailyWorklogsExportSummary(ctx context.Context, in *dailyWorklogFilterInput
 		_, _ = w.Write([]byte{0xef, 0xbb, 0xbf})
 		writer := csv.NewWriter(w)
 		_ = writer.Write([]string{"date", "project", "project_id", "username", "user_id", "minutes", "hours"})
-		for _, day := range sum.Days {
+		for _, day := range days {
 			_ = writer.Write([]string{
 				day.WorkDate, dailyWorklogCSVCell(day.ProjectTitle),
 				strconv.FormatInt(day.ProjectID, 10), dailyWorklogCSVCell(day.Username),

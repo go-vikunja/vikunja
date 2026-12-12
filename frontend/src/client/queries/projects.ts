@@ -66,7 +66,9 @@ type ProjectDraft = Required<Pick<ProjectWritable,
 	'position'
 >>
 
-type UpdateProjectInput = ProjectDraft & {id: number}
+type UpdateProjectInput = ProjectDraft & {id: number} & Pick<ProjectWritable,
+	'start_date' | 'end_date' | 'due_date' | 'update_planning_dates'
+>
 
 type DuplicateProjectInput = {
 	projectId: number
@@ -240,6 +242,12 @@ function projectBody(project: ProjectWritable): ProjectWritable {
 		is_favorite: project.is_favorite,
 		parent_project_id: project.parent_project_id,
 		position: project.position,
+		...(project.update_planning_dates ? {
+			update_planning_dates: true,
+			start_date: project.start_date ?? null,
+			end_date: project.end_date ?? null,
+			due_date: project.due_date ?? null,
+		} : {}),
 	}
 }
 

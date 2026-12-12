@@ -3,7 +3,9 @@
 		v-model="assignees"
 		class="edit-assignees"
 		:class="{'has-assignees': assignees.length > 0}"
-		:loading="usersLoading"
+		:loading="usersLoading || saving"
+		:disabled="disabled"
+		:aria-busy="saving"
 		:placeholder="$t('task.assignee.placeholder')"
 		:multiple="true"
 		:search-results="foundUsers"
@@ -18,15 +20,14 @@
 		<template #items="{items}">
 			<AssigneeList
 				:assignees="items"
+				:project-id="projectId"
 				:disabled="disabled"
 				can-remove
 				@remove="removeAssignee"
 			/>
 		</template>
 		<template #searchResult="{option: user}">
-			<User
-				:avatar-size="24"
-				:show-username="true"
+			<UserNameTag
 				:user="user"
 			/>
 		</template>
@@ -34,10 +35,10 @@
 </template>
 
 <script setup lang="ts">
-import {ref, computed, watch, nextTick} from 'vue'
+import {ref, computed, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 
-import User from '@/components/misc/User.vue'
+import UserNameTag from '@/components/misc/UserNameTag.vue'
 import Multiselect from '@/components/input/Multiselect.vue'
 
 import {useProjectUserSearch} from '@/composables/useUserSearch'
@@ -60,6 +61,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	'update:modelValue': [value: IUser[] | undefined],
+	'save-status': [status: 'saving' | 'saved' | 'error'],
 }>()
 
 const authStore = useAuthStore()
@@ -71,7 +73,7 @@ const userSearch = ref('')
 const searchEnabled = ref(false)
 const {users: userResults, isFetching: usersLoading} = useProjectUserSearch(() => props.projectId, userSearch, searchEnabled)
 const assignees = ref<UserWithId[]>([])
-let isAdding = false
+const saving = ref(false)
 
 function preloadUsers() {
 	searchEnabled.value = true
@@ -88,28 +90,37 @@ watch(
 	},
 )
 
-async function addAssignee(user: UserWithId) {
-	if (isAdding) {
-		return
-	}
-
+async function saveAssignee(user: UserWithId, adding: boolean) {
+	if (saving.value || props.disabled) return
+	saving.value = true
+	emit('save-status', 'saving')
 	try {
-		nextTick(() => isAdding = true)
-
-		await addAssigneeMutation.mutateAsync({user: user, taskId: props.taskId})
+		const mutation = adding ? addAssigneeMutation : removeAssigneeMutation
+		await mutation.mutateAsync({user, taskId: props.taskId})
+		const remaining = withIds(props.modelValue ?? []).filter(assignee => assignee.id !== user.id)
+		assignees.value = adding ? [...remaining, user] : remaining
 		emit('update:modelValue', assignees.value)
-		success({message: t('task.assignee.assignSuccess')})
+		emit('save-status', 'saved')
+		success({message: t(adding ? 'task.assignee.assignSuccess' : 'task.assignee.unassignSuccess')})
+	} catch {
+		assignees.value = withIds(props.modelValue ?? [])
+		emit('save-status', 'error')
 	} finally {
-		nextTick(() => isAdding = false)
+		saving.value = false
 	}
 }
 
-async function removeAssignee(user: UserWithId) {
-	await removeAssigneeMutation.mutateAsync({user: user, taskId: props.taskId})
+function addAssignee(user: UserWithId) {
+	if (saving.value || props.disabled) {
+		// The multiselect may already have shown the click locally.
+		assignees.value = withIds(props.modelValue ?? [])
+		return
+	}
+	return saveAssignee(user, true)
+}
 
-	assignees.value = assignees.value.filter(a => a.id !== user.id)
-	emit('update:modelValue', assignees.value)
-	success({message: t('task.assignee.unassignSuccess')})
+function removeAssignee(user: UserWithId) {
+	return saveAssignee(user, false)
 }
 
 function findUser(query = '') {
@@ -133,7 +144,14 @@ const foundUsers = computed(() => withIds(userResults.value)
 </script>
 
 <style lang="scss">
-.edit-assignees.has-assignees.multiselect .input {
-	padding-inline-start: 0;
+.edit-assignees.has-assignees.multiselect {
+	.input {
+		padding-inline-start: 0;
+	}
+
+	.assignees-list {
+		flex-basis: 100%;
+		padding: .375rem .25rem 0;
+	}
 }
 </style>

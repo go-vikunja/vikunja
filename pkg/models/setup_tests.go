@@ -69,6 +69,8 @@ func SetupTests() {
 		"task_reminders",
 		"tasks",
 		"time_entries",
+		"worklogs",
+		"worklog_revisions",
 		"team_projects",
 		"team_members",
 		"teams",

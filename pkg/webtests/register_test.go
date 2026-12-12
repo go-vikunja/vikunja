@@ -40,6 +40,16 @@ func TestRegister(t *testing.T) {
 }`, nil, nil)
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `"username":"newUser"`)
+
+		s := db.NewSession()
+		defer s.Close()
+		registered, err := user.GetUserByUsername(s, "newUser")
+		require.NoError(t, err)
+		assert.Zero(t, registered.DefaultProjectID)
+		db.AssertMissing(t, "projects", map[string]interface{}{
+			"owner_id": registered.ID,
+			"title":    "Inbox",
+		})
 	})
 	t.Run("with mailer enabled requires email confirmation", func(t *testing.T) {
 		config.MailerEnabled.Set(true)
@@ -57,7 +67,7 @@ func TestRegister(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `"username":"newUserUnconfirmed"`)
 
-		// Default-project update after registration must not reset the status to active.
+		// Registration must not reset the user's status to active.
 		db.AssertExists(t, "users", map[string]interface{}{
 			"username": "newUserUnconfirmed",
 			"status":   user.StatusEmailConfirmationRequired,

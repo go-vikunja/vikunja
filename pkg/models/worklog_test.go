@@ -23,7 +23,7 @@ func worklogFixture(projectID, taskID int64) *Worklog {
 	return &Worklog{
 		ProjectID: projectID, TaskID: taskID,
 		WorkDate: time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC),
-		Minutes: 90, Comment: "Daily work",
+		Minutes:  90, Comment: "Daily work",
 	}
 }
 
@@ -31,14 +31,14 @@ func TestWorklogValidation(t *testing.T) {
 	valid := worklogFixture(1, 1)
 	require.NoError(t, ValidateWorklog(valid))
 	for name, mutate := range map[string]func(*Worklog){
-		"no project": func(w *Worklog) { w.ProjectID = 0 },
-		"missing task": func(w *Worklog) { w.TaskID = 0 },
-		"invalid task": func(w *Worklog) { w.TaskID = -1 },
-		"zero minutes": func(w *Worklog) { w.Minutes = 0 },
-		"too many minutes": func(w *Worklog) { w.Minutes = 1441 },
+		"no project":        func(w *Worklog) { w.ProjectID = 0 },
+		"missing task":      func(w *Worklog) { w.TaskID = 0 },
+		"invalid task":      func(w *Worklog) { w.TaskID = -1 },
+		"zero minutes":      func(w *Worklog) { w.Minutes = 0 },
+		"too many minutes":  func(w *Worklog) { w.Minutes = 1441 },
 		"non-midnight date": func(w *Worklog) { w.WorkDate = w.WorkDate.Add(time.Hour) },
-		"local timezone": func(w *Worklog) { w.WorkDate = w.WorkDate.In(time.FixedZone("UTC plus 8", 8*3600)) },
-		"long comment": func(w *Worklog) { w.Comment = string(make([]rune, 2001)) },
+		"local timezone":    func(w *Worklog) { w.WorkDate = w.WorkDate.In(time.FixedZone("UTC plus 8", 8*3600)) },
+		"long comment":      func(w *Worklog) { w.Comment = string(make([]rune, 2001)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			copy := *valid
@@ -71,21 +71,9 @@ func TestWorklogPermissions(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, allowed)
 
-	onlySelf, err := WorklogScope(s, &user.User{ID: 2}, 3, 0)
-	require.NoError(t, err)
-	assert.Equal(t, int64(2), onlySelf)
-	_, err = WorklogScope(s, &user.User{ID: 2}, 3, 3)
-	require.Error(t, err, "member must not query another person's entries")
-	all, err := WorklogScope(s, &user.User{ID: 3}, 3, 0)
-	require.NoError(t, err)
-	assert.Zero(t, all, "project owner can request all people")
-	_, err = WorklogScope(s, &user.User{ID: 4}, 3, 0)
-	require.Error(t, err)
-	_, err = WorklogScope(s, &LinkSharing{ID: 3, ProjectID: 3}, 3, 0)
-	require.Error(t, err)
 }
 
-func TestWorklogSelfOnlyMutation(t *testing.T) {
+func TestWorklogMutationPermissions(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	s := db.NewSession()
 	defer s.Close()
@@ -93,12 +81,6 @@ func TestWorklogSelfOnlyMutation(t *testing.T) {
 	w.UserID = 3
 	_, err := s.Insert(w)
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		clean := db.NewSession()
-		defer clean.Close()
-		_, err := clean.ID(w.ID).Delete(&Worklog{})
-		require.NoError(t, err)
-	})
 	edit := worklogFixture(3, 32)
 	edit.ID = w.ID
 	can, err := edit.CanUpdate(s, &user.User{ID: 3})
@@ -107,10 +89,48 @@ func TestWorklogSelfOnlyMutation(t *testing.T) {
 	can, err = edit.CanUpdate(s, &user.User{ID: 1})
 	require.NoError(t, err)
 	assert.False(t, can)
+	can, err = edit.CanUpdate(s, &user.User{ID: 1, IsAdmin: true})
+	require.NoError(t, err)
+	assert.False(t, can, "an admin claim without a DB grant must not authorize edits")
+	can, err = edit.CanUpdate(s, &LinkSharing{ID: w.UserID, ProjectID: 3, Permission: PermissionAdmin})
+	require.NoError(t, err)
+	assert.False(t, can, "link share ids can collide with account ids")
 	can, err = (&Worklog{ID: w.ID}).CanDelete(s, &user.User{ID: 1})
 	require.NoError(t, err)
 	assert.False(t, can)
 	can, err = (&Worklog{ID: w.ID}).CanDelete(s, &user.User{ID: 3})
 	require.NoError(t, err)
 	assert.True(t, can)
+}
+
+func TestWorklogRevisionRollback(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	author := &user.User{ID: 1}
+	entry := worklogFixture(1, 1)
+	require.NoError(t, entry.Create(s, author))
+	require.NoError(t, s.Commit())
+
+	editing := db.NewSession()
+	defer editing.Close()
+	edited := *entry
+	edited.Minutes++
+	allowed, err := edited.CanUpdate(editing, author)
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.NoError(t, edited.Update(editing, author))
+	_, total, err := ListWorklogRevisions(editing, author, entry.ID, 1, 10)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total)
+	require.NoError(t, editing.Rollback())
+
+	read := db.NewSession()
+	defer read.Close()
+	actual, err := getWorklog(read, entry.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entry.Minutes, actual.Minutes)
+	_, total, err = ListWorklogRevisions(read, author, entry.ID, 1, 10)
+	require.NoError(t, err)
+	assert.Zero(t, total)
 }

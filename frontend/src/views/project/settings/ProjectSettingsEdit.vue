@@ -4,7 +4,7 @@
 		:title="$t('project.edit.header')"
 		primary-icon=""
 		:primary-label="$t('misc.save')"
-		:primary-disabled="Boolean(loadError)"
+		:primary-disabled="Boolean(loadError) || Boolean(planningError)"
 		:tertiary="project.max_permission === PERMISSIONS.ADMIN ? $t('misc.delete') : undefined"
 		@primary="save"
 		@tertiary="$router.push({ name: 'project.settings.delete', params: { projectId } })"
@@ -46,6 +46,23 @@
 				/>
 			</FormField>
 
+			<fieldset v-if="project.id > 0" class="mb-4">
+				<legend class="label">{{ $t('project.planning.title') }}</legend>
+				<div class="columns">
+					<div v-for="field in planningFields" :key="field.key" class="column">
+						<span class="label">{{ $t(field.label) }}</span>
+						<Datepicker
+							:model-value="project[field.key] ?? null"
+							:choose-date-label="$t(field.label)"
+							:title="$t(field.label)"
+							:disabled="isLoading || isSaving"
+							@update:model-value="setPlanningDate(field.key, $event)"
+						/>
+					</div>
+				</div>
+				<p v-if="planningError" class="help is-danger" role="alert">{{ planningError }}</p>
+			</fieldset>
+
 			<div class="columns">
 				<div class="column">
 					<FormField
@@ -56,7 +73,7 @@
 						:disabled="isLoading"
 						:placeholder="$t('project.edit.identifierPlaceholder')"
 						type="text"
-						maxlength="10"
+						maxlength="64"
 						@keyup.enter="save"
 					/>
 				</div>
@@ -77,6 +94,7 @@ import {useI18n} from 'vue-i18n'
 
 import Editor from '@/components/input/AsyncEditor'
 import ColorPicker from '@/components/input/ColorPicker.vue'
+import Datepicker from '@/components/input/Datepicker.vue'
 import CreateEdit from '@/components/misc/CreateEdit.vue'
 import FormField from '@/components/input/FormField.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
@@ -111,6 +129,35 @@ const updateProject = useUpdateProjectMutation(t('project.edit.success'))
 const parentProject = ref<ProjectResponse | null>(null)
 const parentProjectChanged = ref(false)
 const isSaving = ref(false)
+const planningChanged = ref(false)
+const planningFields = [
+	{key: 'start_date', label: 'project.planning.start'},
+	{key: 'end_date', label: 'project.planning.end'},
+	{key: 'due_date', label: 'project.planning.due'},
+] as const
+
+watch(() => props.projectId, () => {
+	planningChanged.value = false
+})
+
+function setPlanningDate(key: typeof planningFields[number]['key'], date: Date | null) {
+	project.value[key] = date?.toISOString() ?? null
+	planningChanged.value = true
+}
+
+const planningError = computed(() => {
+	const {start_date: start, end_date: end, due_date: due} = project.value
+	if (!planningChanged.value || !start) {
+		return ''
+	}
+	if (end && Date.parse(end) < Date.parse(start)) {
+		return t('project.planning.endBeforeStart')
+	}
+	if (due && Date.parse(due) < Date.parse(start)) {
+		return t('project.planning.dueBeforeStart')
+	}
+	return ''
+})
 
 const loadingModel = computed({
 	get: () => isSaving.value || isLoading.value,
@@ -147,7 +194,7 @@ function setParentProject(parent: ProjectResponse | null) {
 useTitle(() => project.value.title ? t('project.edit.title', {project: project.value.title}) : '')
 
 async function save() {
-	if (isSaving.value || !isLoaded.value) {
+	if (isSaving.value || !isLoaded.value || planningError.value) {
 		return
 	}
 
@@ -157,8 +204,12 @@ async function save() {
 		if (parentProjectChanged.value) {
 			project.value.parent_project_id = parentProject.value?.id ?? 0
 		}
-		await updateProject.mutateAsync(project.value)
-		useBaseStore().setCurrentProject(project.value)
+		const updatedProject = await updateProject.mutateAsync({
+			...project.value,
+			update_planning_dates: planningChanged.value,
+		})
+		planningChanged.value = false
+		useBaseStore().setCurrentProject(updatedProject)
 		goBack()
 	} finally {
 		isSaving.value = false

@@ -19,7 +19,7 @@
 			v-else
 			class="item"
 		>
-			No result
+			{{ $t('filters.noResults') }}
 		</div>
 	</div>
 </template>

@@ -61,6 +61,38 @@ describe('useQuickAddTask', () => {
 		}))
 	})
 
+	it('selects an exact employee number instead of an earlier same-name result', async () => {
+		sdk.projectsUsersSearch.mockResolvedValue({data: {items: [
+			{id: 3, username: 'wei1', name: 'Wei', employee_number: '0001'},
+			{id: 4, username: 'wei2', name: 'Wei', employee_number: '0002'},
+		]}})
+		sdk.tasksCreate.mockResolvedValue({data: {id: 7, title: 'Buy milk', project_id: 1}})
+
+		await quickAdd().createNewTask({title: 'Buy milk @0002', project_id: 1})
+
+		expect(sdk.tasksCreate).toHaveBeenCalledWith(expect.objectContaining({body: expect.objectContaining({title: 'Buy milk'})}))
+		expect(sdk.taskAssigneesCreate).toHaveBeenCalledWith(expect.objectContaining({body: expect.objectContaining({user_id: 4})}))
+	})
+
+	it('leaves an ambiguous assignee in the title instead of picking someone arbitrarily', async () => {
+		sdk.projectsUsersSearch.mockResolvedValue({data: {items: [
+			{id: 3, username: 'wei1', name: 'Wei', employee_number: '0001'},
+			{id: 4, username: 'wei2', name: 'Wei', employee_number: '0002'},
+		]}})
+		sdk.tasksCreate.mockResolvedValue({data: {id: 7, title: 'Buy milk @Wei', project_id: 1}})
+
+		await quickAdd().createNewTask({title: 'Buy milk @Wei', project_id: 1})
+
+		expect(sdk.tasksCreate).toHaveBeenCalledWith(expect.objectContaining({body: expect.objectContaining({title: 'Buy milk @Wei'})}))
+		expect(sdk.taskAssigneesCreate).not.toHaveBeenCalled()
+	})
+
+	it('does not submit a task when no project is selected or configured', async () => {
+		await expect(quickAdd().createNewTask({title: 'Buy milk', project_id: 0}))
+			.rejects.toThrow('NO_PROJECT')
+		expect(sdk.tasksCreate).not.toHaveBeenCalled()
+	})
+
 	it('keeps the created task when its label cannot be created', async () => {
 		sdk.tasksCreate.mockResolvedValue({data: {id: 7, title: 'Buy milk', project_id: 1}})
 		sdk.labelsCreate.mockRejectedValue({status: 500})

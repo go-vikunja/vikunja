@@ -5,12 +5,13 @@ import MentionList from './MentionList.vue'
 import { getPopupContainer } from '../popupContainer'
 import { createSuggestionPopup, type SuggestionPopup } from '../suggestionPopup'
 import {searchProjectUsers} from '@/client/queries/userSearch'
-import { getDisplayName } from '@/helpers/user'
+import { getDirectoryDisplayName, getDisplayName } from '@/helpers/user'
 import type { MentionNodeAttrs } from '@tiptap/extension-mention'
 
 interface MentionItem extends MentionNodeAttrs {
 	id: string
 	label: string
+	displayLabel?: string
 	username: string
 }
 
@@ -20,6 +21,7 @@ async function searchUsersForProject(projectId: number, query: string): Promise<
 	return users.flatMap(user => user.username ? [{
 		id: user.username,
 		label: getDisplayName(user),
+		displayLabel: user.employee_number ? getDirectoryDisplayName(user) : undefined,
 		username: user.username,
 	}] : [])
 }
@@ -44,7 +46,7 @@ export default function mentionSuggestionSetup(projectId: number) {
 			return new Promise((resolve) => {
 				debounceTimer = setTimeout(async () => {
 					try {
-						// Use server-side search - the backend will handle searching by username and display name
+						// Use server-side search - the backend will handle searching by username, name and employee number
 						const users = await searchUsersForProject(projectId, query)
 
 						// Limit results to avoid overwhelming the UI

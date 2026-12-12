@@ -4,13 +4,18 @@
 		:class="{
 			'negligible': priority <= priorities.LOW,
 			'not-so-high': priority > priorities.LOW && priority < priorities.HIGH,
-			'high-priority': priority >= priorities.HIGH
+			'high-priority': priority >= priorities.HIGH,
+			'urgent-priority': isUrgentPriority(priority),
 		}"
 		class="priority-label"
 	>
 		<span class="icon">
 			<Icon
-				v-if="priority >= priorities.HIGH"
+				v-if="priority === priorities.DO_NOW"
+				icon="bolt"
+			/>
+			<Icon
+				v-else-if="priority >= priorities.HIGH"
 				icon="exclamation-circle"
 			/>
 			<Icon
@@ -31,7 +36,7 @@
 
 <script setup lang="ts">
 import {computed} from 'vue'
-import {PRIORITIES as priorities} from '@/constants/priorities'
+import {isUrgentPriority, PRIORITIES as priorities} from '@/constants/priorities'
 import {useAuthStore} from '@/stores/auth'
 	
 withDefaults(defineProps<{
@@ -54,6 +59,22 @@ const minimumPriority = computed(() => {
 .high-priority {
 	color: var(--danger-text);
 	inline-size: auto !important; // To override the width set in tasks
+}
+
+.priority-label.urgent-priority {
+	display: inline-flex;
+	align-items: center;
+	gap: .3em;
+	border: 1px solid currentcolor;
+	border-radius: 999px;
+	padding: .05em .55em;
+	background-color: color-mix(in srgb, var(--danger) 9%, var(--white));
+	font-weight: 750;
+	white-space: nowrap;
+
+	.icon {
+		padding-inline-end: 0;
+	}
 }
 
 .not-so-high {

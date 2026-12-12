@@ -283,9 +283,8 @@
 										<AssigneeList
 											v-if="t.assignees.length > 0"
 											:assignees="t.assignees"
-											:avatar-size="28"
+											:project-id="t.project_id"
 											class="mis-1"
-											:inline="true"
 										/>
 									</td>
 									<DateTableCell
@@ -319,10 +318,10 @@
 										:date="t.updated"
 									/>
 									<td v-if="activeColumns.createdBy">
-										<User
-											:avatar-size="27"
-											:show-username="false"
-											:user="t.created_by ?? {}"
+										<UserNameTag
+											v-if="t.created_by"
+											:project-id="t.project_id"
+											:user="t.created_by"
 										/>
 									</td>
 								</tr>
@@ -347,7 +346,7 @@ import {useStorage} from '@vueuse/core'
 
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import Done from '@/components/misc/Done.vue'
-import User from '@/components/misc/User.vue'
+import UserNameTag from '@/components/misc/UserNameTag.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import Labels from '@/components/tasks/partials/Labels.vue'
 import TaskGlanceTooltip from '@/components/tasks/partials/TaskGlanceTooltip.vue'

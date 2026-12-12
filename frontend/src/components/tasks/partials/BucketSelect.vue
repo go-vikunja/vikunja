@@ -25,7 +25,7 @@
 							:class="{'is-active': currentBucket?.id === bucket.id}"
 							@click="changeBucket(bucket)"
 						>
-							{{ bucket.title }}
+							{{ kanbanBucketTitle(bucket, kanbanView, t) }}
 						</DropdownItem>
 					</div>
 				</template>
@@ -46,6 +46,7 @@ import {useMoveTaskMutation} from '@/client/queries/taskMutations'
 import {useQuery} from '@tanstack/vue-query'
 import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
+import {kanbanBucketTitle} from '@/helpers/kanbanBucketTitle'
 
 import type {Task as ITask} from '@/client/generated'
 import type {Bucket as IBucket} from '@/client/generated'
@@ -111,7 +112,7 @@ const currentBucket = computed(() => {
 })
 
 const currentBucketTitle = computed(() => {
-	return currentBucket.value?.title || t('task.detail.noBucket')
+	return (currentBucket.value && kanbanBucketTitle(currentBucket.value, kanbanView.value, t)) || t('task.detail.noBucket')
 })
 
 async function changeBucket(bucket: IBucket) {

@@ -321,9 +321,9 @@ $user-dropdown-width-mobile: 5rem;
 .username {
 	font-family: $vikunja-font;
 
-	@media screen and (max-width: $tablet) {
-		display: none;
-	}
+	max-inline-size: min(28vw, 14rem);
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .dropdown-icon {

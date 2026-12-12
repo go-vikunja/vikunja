@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
 	project: undefined as Ref<ProjectResponse> | undefined,
 	projects: undefined as Record<number, ProjectResponse> | undefined,
 	savedParentProjectIds: [] as number[],
+	savedPlanning: [] as Partial<ProjectResponse>[],
 }))
 
 vi.mock('@/components/input/AsyncEditor', () => ({default: defineComponent({name: 'AsyncEditor', render: () => null})}))
@@ -18,6 +19,7 @@ vi.mock('@/client/queries/projects', async importOriginal => ({
 		isPending: ref(false),
 		mutateAsync: vi.fn(async (project: ProjectResponse) => {
 			state.savedParentProjectIds.push(project.parent_project_id)
+			state.savedPlanning.push(project)
 			return project
 		}),
 	}),
@@ -62,6 +64,7 @@ describe('ProjectSettingsEdit', () => {
 		state.project = ref(normalizeProject({id: 101, parent_project_id: 100}))
 		state.projects = reactive({})
 		state.savedParentProjectIds = []
+		state.savedPlanning = []
 	})
 
 	it('preserves an inaccessible parent when saving without changing it', async () => {
@@ -82,6 +85,47 @@ describe('ProjectSettingsEdit', () => {
 
 		expect(state.savedParentProjectIds).toEqual([100])
 		expect(state.project!.value.parent_project_id).toBe(100)
+	})
+
+	it('saves selected dates, supports clearing them, and blocks a reversed range', async () => {
+		const wrapper = shallowMount(ProjectSettingsEdit, {
+			props: {projectId: 101},
+			global: {
+				stubs: {
+					CreateEdit: SlotStub,
+					FormField: SlotStub,
+					ProjectSearch: ProjectSearchStub,
+					Datepicker: defineComponent({
+						name: 'Datepicker',
+						props: ['modelValue'],
+						emits: ['update:modelValue'],
+						template: '<div />',
+					}),
+				},
+				mocks: {$t: (key: string) => key, $router: {push: vi.fn()}},
+				directives: {focus: () => {}, tooltip: () => {}},
+			},
+		})
+
+		const [start, end, due] = wrapper.findAllComponents({name: 'Datepicker'})
+		const save = () => (wrapper.vm as unknown as {save: () => Promise<void>}).save()
+		start.vm.$emit('update:modelValue', new Date('2026-12-15T08:00:00Z'))
+		end.vm.$emit('update:modelValue', new Date('2026-12-14T08:00:00Z'))
+		await nextTick()
+		expect(wrapper.get('[role=alert]').text()).toBe('project.planning.endBeforeStart')
+		await save()
+		expect(state.savedPlanning).toHaveLength(0)
+
+		end.vm.$emit('update:modelValue', new Date('2026-12-20T08:00:00Z'))
+		due.vm.$emit('update:modelValue', null)
+		await nextTick()
+		await save()
+		expect(state.savedPlanning[0]).toMatchObject({
+			update_planning_dates: true,
+			start_date: '2026-12-15T08:00:00.000Z',
+			end_date: '2026-12-20T08:00:00.000Z',
+			due_date: null,
+		})
 	})
 
 	it('selects the parent when navigation projects load after project detail', async () => {

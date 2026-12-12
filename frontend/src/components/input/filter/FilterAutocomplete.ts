@@ -21,6 +21,7 @@ import {searchProjectUsers, searchUsers} from '@/client/queries/userSearch'
 import type {User as IUser} from '@/client/generated'
 import type { Label } from '@/client/generated'
 import type {ProjectResponse} from '@/client/queries/projects'
+import {getDirectoryDisplayName} from '@/helpers/user'
 
 export interface FilterAutocompleteOptions {
 	projectId?: number
@@ -39,6 +40,7 @@ interface AutocompleteContext {
 }
 
 interface SuggestionItem {
+	employee_number?: string
 	id: number
 	title?: string
 	username?: string
@@ -361,7 +363,7 @@ export default Extension.create<FilterAutocompleteOptions>({
 			const items = suggestions.map(item => ({
 				id: item.id,
 				title: fieldType === 'users' ? item.username : item.title,
-				description: fieldType === 'users' ? `${item.name || item.username}` : item.title,
+				description: fieldType === 'users' ? getDirectoryDisplayName(item) : item.title,
 				item,
 				fieldType,
 				context: autocompleteContext,

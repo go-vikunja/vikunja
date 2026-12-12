@@ -20,7 +20,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web/handler"
 
@@ -150,6 +152,14 @@ func RegisterTaskCollectionRoutes(api huma.API) {
 	}, projectTasksList)
 
 	Register(api, huma.Operation{
+		OperationID: "project-tasks-overview",
+		Summary:     "Count completed, overdue and upcoming tasks in a project",
+		Method:      http.MethodGet,
+		Path:        "/projects/{project}/tasks/overview",
+		Tags:        tags,
+	}, projectTasksOverview)
+
+	Register(api, huma.Operation{
 		OperationID: "project-view-tasks-list",
 		Summary:     "List tasks in a project view",
 		Description: "Returns the tasks in a project view, paginated and flat. The view's own filter, sort and search are applied on top of the query. Always returns flat tasks, even for a kanban view — use the buckets endpoint to get tasks grouped by bucket. " + taskListFilterDoc,
@@ -176,6 +186,26 @@ func tasksListAll(ctx context.Context, in *taskListAllInput) (*taskListBody, err
 
 func projectTasksList(ctx context.Context, in *taskListProjectInput) (*taskListBody, error) {
 	return readFlatTasks(ctx, in.filters(), in.Page, in.PerPage, in.ProjectID, 0)
+}
+
+type projectTasksOverviewBody struct {
+	Body models.ProjectTaskOverview
+}
+
+func projectTasksOverview(ctx context.Context, in *struct {
+	ProjectID int64 `path:"project" minimum:"1" doc:"The numeric id of a real project."`
+}) (*projectTasksOverviewBody, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := db.NewSession()
+	defer s.Close()
+	overview, err := models.ReadProjectTaskOverview(s, a, in.ProjectID, time.Now())
+	if err != nil {
+		return nil, translateDomainError(err)
+	}
+	return &projectTasksOverviewBody{Body: overview}, nil
 }
 
 func projectViewTasksList(ctx context.Context, in *taskListViewInput) (*taskListBody, error) {

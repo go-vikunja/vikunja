@@ -26,6 +26,7 @@
 							<th>{{ $t('misc.id') }}</th>
 							<th>{{ $t('user.auth.username') }}</th>
 							<th>{{ $t('user.auth.email') }}</th>
+							<th>{{ $t('misc.employeeNumber') }}</th>
 							<th>{{ $t('admin.users.issuer') }}</th>
 							<th>{{ $t('admin.users.status') }}</th>
 							<th>{{ $t('task.attributes.created') }}</th>
@@ -40,6 +41,7 @@
 							<td>{{ u.id }}</td>
 							<td>{{ u.username }}</td>
 							<td>{{ u.email }}</td>
+							<td>{{ u.employee_number || '—' }}</td>
 							<td>{{ u.auth_provider || $t('admin.users.issuerLocal') }}</td>
 							<td>{{ statusLabel(u.status) }}</td>
 							<td>
@@ -108,6 +110,20 @@
 						v-model="editable.is_admin"
 						:label="$t('admin.users.isAdminLabel')"
 					/>
+
+					<FormField
+						v-if="!detailTarget.bot_owner_id"
+						:label="$t('misc.employeeNumber')"
+					>
+						<template #default="inputProps">
+							<input
+								v-bind="inputProps"
+								v-model="editable.employee_number"
+								class="input"
+								maxlength="64"
+							>
+						</template>
+					</FormField>
 
 					<FormField :label="$t('admin.users.status')">
 						<template #default="{id}">
@@ -215,6 +231,17 @@
 							/>
 						</template>
 					</FormField>
+					<FormField :label="$t('misc.employeeNumber')">
+						<template #default="inputProps">
+							<input
+								v-bind="inputProps"
+								v-model="createForm.employee_number"
+								class="input"
+								maxlength="64"
+							>
+						</template>
+					</FormField>
+
 					<FormField :label="$t('user.auth.password')">
 						<template #default="{id}">
 							<FormInput
@@ -310,7 +337,7 @@
 <script setup lang="ts">
 import {ref, computed, reactive, watch} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
-import type {AdminUser, CreateUserBodyWritable} from '@/client/generated'
+import type {AdminDirectoryUser, AdminCreateDirectoryUserBodyWritable} from '@/client/generated'
 import {
 	adminUsersQuery,
 	useCreateAdminUserMutation,
@@ -334,7 +361,7 @@ import FormSelect from '@/components/input/FormSelect.vue'
 import FormCheckbox from '@/components/input/FormCheckbox.vue'
 import TimeDisplay from '@/components/misc/TimeDisplay.vue'
 
-type AdminUserRow = AdminUser & {id: number}
+type AdminUserRow = AdminDirectoryUser & {id: number}
 const {t} = useI18n({useScope: 'global'})
 const authStore = useAuthStore()
 const currentUserId = computed(() => authStore.info?.id)
@@ -359,13 +386,14 @@ const detailTarget = ref<AdminUserRow | null>(null)
 const pendingDelete = ref<AdminUserRow | null>(null)
 const deleteMode = ref<DeleteUserMode | null>(null)
 const createOpen = ref(false)
-const editable = reactive({is_admin: false, status: 0})
+const editable = reactive({is_admin: false, status: 0, employee_number: ''})
 const newPassword = ref('')
-function emptyCreateForm(): Required<CreateUserBodyWritable> {
+function emptyCreateForm(): Required<AdminCreateDirectoryUserBodyWritable> {
 	return {
 		username: '',
 		email: '',
 		name: '',
+		employee_number: '',
 		password: '',
 		language: '',
 		is_admin: false,
@@ -373,13 +401,16 @@ function emptyCreateForm(): Required<CreateUserBodyWritable> {
 	}
 }
 const createForm = reactive(emptyCreateForm())
+const employeeNumberChanged = computed(() => detailTarget.value && !detailTarget.value.bot_owner_id
+	&& editable.employee_number.trim() !== (detailTarget.value.employee_number ?? ''))
 const hasChanges = computed(() => detailTarget.value
-	&& (editable.is_admin !== !!detailTarget.value.is_admin || editable.status !== detailTarget.value.status))
+	&& (editable.is_admin !== !!detailTarget.value.is_admin || editable.status !== detailTarget.value.status || employeeNumberChanged.value))
 watch(detailTarget, u => {
 	newPassword.value = ''
 	if (!u) return
 	editable.is_admin = !!u.is_admin
 	editable.status = u.status ?? 0
+	editable.employee_number = u.employee_number ?? ''
 })
 function statusLabel(status: number | undefined): string {
 	switch (status) {
@@ -421,6 +452,7 @@ async function saveChanges() {
 			id: target.id,
 			is_admin: editable.is_admin !== !!target.is_admin ? editable.is_admin : undefined,
 			status: editable.status !== target.status ? editable.status : undefined,
+			employee_number: employeeNumberChanged.value ? editable.employee_number.trim() : undefined,
 		})
 		if (detailTarget.value?.id === target.id) detailTarget.value = null
 	} catch { /* Mutation reports the error. */ }

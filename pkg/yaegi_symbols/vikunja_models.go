@@ -28,7 +28,6 @@ func init() {
 		"CreateDefaultSavedFiltersForUser":                 reflect.ValueOf(models.CreateDefaultSavedFiltersForUser),
 		"CreateDefaultViewsForProject":                     reflect.ValueOf(models.CreateDefaultViewsForProject),
 		"CreateInviteLinkAsAdmin":                          reflect.ValueOf(models.CreateInviteLinkAsAdmin),
-		"CreateNewProjectForUser":                          reflect.ValueOf(models.CreateNewProjectForUser),
 		"CreateOAuthCode":                                  reflect.ValueOf(models.CreateOAuthCode),
 		"CreateProject":                                    reflect.ValueOf(models.CreateProject),
 		"CreateSession":                                    reflect.ValueOf(models.CreateSession),

@@ -19,7 +19,6 @@ package apiv2
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
@@ -28,8 +27,21 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
+type userSearchResult struct {
+	user.User
+	EmployeeNumber *string `json:"employee_number,omitempty" doc:"Employee number, when visible to the caller."`
+}
+
 type userListBody struct {
-	Body Paginated[*user.User]
+	Body Paginated[*userSearchResult]
+}
+
+func userSearchResponse(users []*user.User) *userListBody {
+	results := make([]*userSearchResult, 0, len(users))
+	for _, u := range users {
+		results = append(results, &userSearchResult{User: *u, EmployeeNumber: u.EmployeeNumber})
+	}
+	return &userListBody{Body: NewPaginated(results, int64(len(results)), 1, len(results))}
 }
 
 // RegisterUserSearchRoutes wires the two user-search endpoints onto the Huma API:
@@ -38,7 +50,7 @@ func RegisterUserSearchRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "users-search",
 		Summary:     "Search users",
-		Description: "Searches users by username, name or full email. Matching by name or email requires the target user to have made themselves discoverable, unless both users share an external (OIDC/LDAP) team. Email addresses are never returned.",
+		Description: "Searches users by username, name, employee number or full email. Visibility of employee numbers follows name discoverability and shared external (OIDC/LDAP) team membership. Email addresses are never returned.",
 		Method:      http.MethodGet,
 		Path:        "/users",
 		Tags:        []string{"user"},
@@ -57,7 +69,7 @@ func RegisterUserSearchRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterUserSearchRoutes) }
 
 func usersSearch(ctx context.Context, in *struct {
-	Q string `query:"q" doc:"Search query matched against username, name or full email."`
+	Q string `query:"q" doc:"Search query matched against username, name, employee number or full email."`
 }) (*userListBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
@@ -73,48 +85,21 @@ func usersSearch(ctx context.Context, in *struct {
 		return nil, translateDomainError(err)
 	}
 
-	users, err := user.SearchUsers(s, in.Q, currentUser)
+	users, err := user.SearchDirectoryUsers(s, in.Q, currentUser)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, translateDomainError(err)
-	}
-	// SearchUsers retains its discoverability and privacy rules. For partial
-	// matches, discover candidate usernames but re-check every candidate through
-	// that same policy-aware search instead of returning raw database user rows.
-	needle := strings.ToLower(strings.TrimSpace(in.Q))
-	if len([]rune(needle)) >= 2 {
-		type candidateRow struct { Username string `xorm:"'username'"` }
-		candidates := []candidateRow{}
-		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(needle) + "%"
-		if err := s.SQL("SELECT username FROM users WHERE LOWER(username) LIKE ? ESCAPE '!' OR (discoverable_by_name = ? AND LOWER(name) LIKE ? ESCAPE '!') LIMIT 40", pattern, true, pattern).Find(&candidates); err != nil {
-			_ = s.Rollback()
-			return nil, translateDomainError(err)
-		}
-		seen := make(map[int64]bool, len(users))
-		for _, match := range users { seen[match.ID] = true }
-		for _, candidate := range candidates {
-			matches, searchErr := user.SearchUsers(s, candidate.Username, currentUser)
-			if searchErr != nil {
-				_ = s.Rollback()
-				return nil, translateDomainError(searchErr)
-			}
-			for _, match := range matches {
-				if !strings.EqualFold(match.Username, candidate.Username) || seen[match.ID] { continue }
-				seen[match.ID] = true
-				users = append(users, match)
-			}
-		}
 	}
 	if err := s.Commit(); err != nil {
 		return nil, translateDomainError(err)
 	}
 
-	return &userListBody{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil
+	return userSearchResponse(users), nil
 }
 
 func projectUsersSearch(ctx context.Context, in *struct {
 	ProjectID int64  `path:"project"`
-	Q         string `query:"q" doc:"Search query matched against username and name."`
+	Q         string `query:"q" doc:"Search query matched against username, name, email or employee number."`
 }) (*userListBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
@@ -131,7 +116,7 @@ func projectUsersSearch(ctx context.Context, in *struct {
 	}
 
 	project := &models.Project{ID: in.ProjectID}
-	users, canRead, err := models.SearchUsersForProject(s, project, a, currentUser, in.Q)
+	users, canRead, err := models.SearchDirectoryUsersForProject(s, project, a, currentUser, in.Q)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, translateDomainError(err)
@@ -144,5 +129,5 @@ func projectUsersSearch(ctx context.Context, in *struct {
 		return nil, translateDomainError(err)
 	}
 
-	return &userListBody{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil
+	return userSearchResponse(users), nil
 }

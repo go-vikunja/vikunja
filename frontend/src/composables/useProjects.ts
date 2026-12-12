@@ -9,6 +9,7 @@ import {
 } from '@/client/queries/projects'
 import type {ProjectResponse} from '@/client/queries/projects'
 import {queryClient} from '@/client/queryClient'
+import {rankProjectsForSearch} from '@/helpers/projectSearch'
 
 function sortByPosition(projects: ProjectResponse[]): ProjectResponse[] {
 	return [...projects].sort((a, b) => a.position - b.position)
@@ -30,15 +31,9 @@ function getAncestors(projects: readonly ProjectResponse[], project: ProjectResp
 }
 
 function search(projects: readonly ProjectResponse[], value: string, includeArchived: boolean): ProjectResponse[] {
-	if (value === '') {
-		return []
-	}
-	const normalized = value.toLowerCase()
-	return projects.filter(project =>
-		project.is_archived === includeArchived &&
-		(project.title.toLowerCase().includes(normalized) ||
-			project.description.toLowerCase().includes(normalized)),
-	)
+	return value.trim()
+		? rankProjectsForSearch(projects.filter(project => project.is_archived === includeArchived), value)
+		: []
 }
 
 // One observer and one derived list set for the dozens of consumers.

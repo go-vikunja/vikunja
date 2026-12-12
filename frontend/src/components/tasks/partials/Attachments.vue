@@ -64,13 +64,9 @@
 						</span>
 					</button>
 					<p class="attachment-info-meta">
-						<User
-							:user="a.created_by ?? {}"
-							:avatar-size="20"
-							:show-username="false"
-							:is-inline="true"
-						/>
-						<span class="attachment-uploader">上传人：{{ getDisplayName(a.created_by ?? {}) }}</span>
+						<span v-if="a.created_by" class="attachment-uploader">
+							上传人：<UserNameTag :user="a.created_by" :project-id="task.project_id" />
+						</span>
 						<span v-if="a.created" class="attachment-created">上传时间：{{ formatDateLong(a.created) }}</span>
 						<span class="attachment-size">{{ getHumanSize(a.file?.size ?? 0) }}</span>
 					</p>
@@ -235,7 +231,7 @@
 import {ref, computed, nextTick, watch, onMounted, onBeforeUnmount, type ComponentPublicInstance} from 'vue'
 import {useDropZone} from '@vueuse/core'
 
-import User from '@/components/misc/User.vue'
+import UserNameTag from '@/components/misc/UserNameTag.vue'
 import ProgressBar from '@/components/misc/ProgressBar.vue'
 import Loading from '@/components/misc/Loading.vue'
 import BaseButton from '@/components/base/BaseButton.vue'

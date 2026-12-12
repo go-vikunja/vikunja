@@ -43,14 +43,6 @@
 			:labels="task.labels ?? []"
 		/>
 
-		<AssigneeList
-			v-if="(task.assignees?.length ?? 0) > 0"
-			:assignees="task.assignees ?? []"
-			:avatar-size="20"
-			class="mis-1"
-			:inline="true"
-		/>
-
 		<span
 			v-if="dueDate"
 			v-tooltip="formatDateLong(task.due_date)"
@@ -97,6 +89,13 @@
 		>
 			{{ (task.percent_done ?? 0) * 100 }}%
 		</progress>
+
+		<AssigneeList
+			v-if="(task.assignees?.length ?? 0) > 0"
+			:assignees="task.assignees ?? []"
+			:project-id="task.project_id"
+			class="task-assignees"
+		/>
 	</div>
 </template>
 
@@ -132,6 +131,10 @@ const project = computed(() => projectList.projects[props.task.project_id ?? 0])
 </script>
 
 <style lang="scss" scoped>
+.task-assignees {
+	flex: 0 0 100%;
+}
+
 .task {
 	display: flex;
 	flex-wrap: wrap;

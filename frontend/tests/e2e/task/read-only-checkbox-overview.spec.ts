@@ -1,6 +1,7 @@
 import {test, expect} from '../../support/fixtures'
 import {ProjectFactory} from '../../factories/project'
 import {TaskFactory} from '../../factories/task'
+import {TaskAssigneeFactory} from '../../factories/task_assignee'
 import {UserProjectFactory} from '../../factories/users_project'
 import {UserFactory} from '../../factories/user'
 import {BucketFactory} from '../../factories/bucket'
@@ -60,10 +61,14 @@ test.describe('Read-only checkbox on Overview', () => {
 		await TaskFactory.create(1, {
 			id: 2,
 			title: 'Read Only Task',
+			priority: 4,
 			project_id: sharedProject.id,
 			created_by_id: otherUser.id,
 			due_date: soon.toISOString(),
 		}, false)
+
+		// The home overview only includes tasks explicitly assigned to the viewer.
+		await TaskAssigneeFactory.create(2, {task_id: '{increment}', user_id: currentUser.id})
 
 		await page.goto('/')
 		await page.waitForLoadState('networkidle')
@@ -74,6 +79,7 @@ test.describe('Read-only checkbox on Overview', () => {
 
 		await expect(ownTaskRow).toBeVisible({timeout: 10000})
 		await expect(readOnlyTaskRow).toBeVisible({timeout: 10000})
+		await expect(readOnlyTaskRow.locator('.urgent-priority')).toHaveText('Urgent')
 
 		// The checkbox for the own task should be enabled
 		const ownCheckbox = ownTaskRow.locator('input[type="checkbox"]')

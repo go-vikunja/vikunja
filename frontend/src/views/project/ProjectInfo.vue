@@ -40,6 +40,11 @@
 				</form>
 				<p v-if="scheduleError" class="schedule-error" role="alert">{{ scheduleError }}</p>
 			</section>
+			<ProjectWorklogBudget
+				v-if="project && projectId > 0"
+				:project-id="projectId"
+				:can-edit="canWrite && !project.is_archived"
+			/>
 			<ChangeHistory v-if="projectId > 0" kind="project" :entity-id="projectId" />
 		</Card>
 	</Modal>
@@ -50,6 +55,7 @@ import {computed, ref, watch} from 'vue'
 import DOMPurify from 'dompurify'
 import {useProjects} from '@/composables/useProjects'
 import ChangeHistory from '@/components/history/ChangeHistory.vue'
+import ProjectWorklogBudget from '@/components/project/partials/ProjectWorklogBudget.vue'
 import {projectsUpdate} from '@/client/generated'
 import type {ProjectWritable} from '@/client/generated'
 import {createProjectDraft, refreshProject, refreshProjects} from '@/client/queries/projects'
@@ -109,8 +115,10 @@ watch(project, p => {
 	endDate.value = toDateInput(schedule?.end_date)
 	dueDate.value = toDateInput(schedule?.due_date)
 }, {immediate: true})
-function toTimestamp(date: string, endOfDay = false): string | null {
+function toTimestamp(date: string, previous?: string | null, endOfDay = false): string | null {
 	if (!date) return null
+	// The date-only form must not round times set in the project editor.
+	if (previous && toDateInput(previous) === date) return previous
 	return new Date(date + (endOfDay ? 'T23:59:59' : 'T00:00:00')).toISOString()
 }
 async function saveSchedule() {
@@ -129,9 +137,9 @@ async function saveSchedule() {
 		const body = {
 			...createProjectDraft(project.value),
 			update_planning_dates: true,
-			start_date: toTimestamp(startDate.value),
-			end_date: toTimestamp(endDate.value, true),
-			due_date: toTimestamp(dueDate.value, true),
+			start_date: toTimestamp(startDate.value, project.value.start_date),
+			end_date: toTimestamp(endDate.value, project.value.end_date, true),
+			due_date: toTimestamp(dueDate.value, project.value.due_date, true),
 		}
 		await projectsUpdate({path: {id: props.projectId}, body: body as ProjectWritable})
 		await Promise.all([refreshProject(props.projectId), refreshProjects()])

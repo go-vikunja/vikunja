@@ -5,6 +5,7 @@ import {
 	adminUsersCreate,
 	adminUsersPatchAdmin,
 	adminUsersPatchStatus,
+	adminUsersSetEmployeeNumber,
 	adminUsersSetPassword,
 	adminUsersPasswordResetEmail,
 	adminUsersDelete,
@@ -17,9 +18,9 @@ import {
 } from '@/client/generated'
 import type {
 	AdminProjectsListData,
-	AdminUser,
-	PaginatedAdminUser,
-	CreateUserBodyWritable,
+	AdminDirectoryUser,
+	PaginatedAdminDirectoryUser,
+	AdminCreateDirectoryUserBodyWritable,
 	CreateInviteLinkBodyWritable,
 } from '@/client/generated'
 import {captureClientRequestContext, assertClientRequestContext} from '@/client/requestContext'
@@ -27,6 +28,7 @@ import {contextMutationOptions} from './contextMutation'
 import {useSecretMutation} from './secretMutation'
 import {PICKER_PAGE_SIZE, toPaginated} from './pagination'
 import {projectKeys} from './projects'
+import {userSearchKeys} from './userSearch'
 import {accountKeys, type UserInfoResponse} from './account'
 import {i18n} from '@/i18n'
 
@@ -96,9 +98,9 @@ export function adminTeamsQuery(q: string) {
 	})
 }
 
-function patchUser(client: QueryClient, updated: AdminUser | undefined) {
+function patchUser(client: QueryClient, updated: AdminDirectoryUser | undefined) {
 	if (!updated?.id) return
-	client.setQueriesData<PaginatedAdminUser>(
+	client.setQueriesData<PaginatedAdminDirectoryUser>(
 		{queryKey: adminKeys.users},
 		current => current && ({...current, items: current.items?.map(u => u.id === updated.id ? updated : u)}),
 	)
@@ -112,13 +114,14 @@ function invalidateUsers(client: QueryClient) {
 	return Promise.all([
 		client.invalidateQueries({queryKey: adminKeys.users}),
 		client.invalidateQueries({queryKey: adminKeys.userSearches}),
+		client.invalidateQueries({queryKey: userSearchKeys.all}),
 		client.invalidateQueries({queryKey: adminKeys.overview}),
 	])
 }
 
 export function createAdminUserMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async (body: CreateUserBodyWritable) => (await adminUsersCreate({body})).data,
+		mutationFn: async (body: AdminCreateDirectoryUserBodyWritable) => (await adminUsersCreate({body})).data,
 		onSettled: (_body, client) => invalidateUsers(client),
 		successMessage: data => i18n.global.t('admin.users.createdSuccess', {username: data.username}),
 	})
@@ -126,12 +129,14 @@ export function createAdminUserMutationOptions() {
 
 export function updateAdminUserMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({id, is_admin, status}: {id: number, is_admin?: boolean, status?: number}) => {
+		mutationFn: async ({id, is_admin, status, employee_number}: {id: number, is_admin?: boolean, status?: number, employee_number?: string}) => {
 			const context = captureClientRequestContext()
-			let updated: AdminUser | undefined
+			let updated: AdminDirectoryUser | undefined
 			if (is_admin !== undefined) updated = (await adminUsersPatchAdmin({path: {id}, body: {is_admin}})).data
 			assertClientRequestContext(context)
 			if (status !== undefined) updated = (await adminUsersPatchStatus({path: {id}, body: {status}})).data
+			assertClientRequestContext(context)
+			if (employee_number !== undefined) updated = (await adminUsersSetEmployeeNumber({path: {id}, body: {employee_number}})).data
 			return updated
 		},
 		onSuccess: (updated, _input, client) => patchUser(client, updated),

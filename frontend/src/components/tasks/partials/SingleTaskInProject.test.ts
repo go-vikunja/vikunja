@@ -30,7 +30,7 @@ function deferred() {
 	return {promise, resolve}
 }
 
-function mountRow() {
+function mountRow(task = theTask) {
 	const router = createRouter({
 		history: createMemoryHistory(),
 		routes: [
@@ -39,7 +39,7 @@ function mountRow() {
 		],
 	})
 	return shallowMount(SingleTaskInProject, {
-		props: {theTask},
+		props: {theTask: task},
 		global: {
 			plugins: [createPinia(), router, [VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}]],
 			directives: {tooltip: {}},
@@ -52,6 +52,18 @@ describe('SingleTaskInProject', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		sdk.patchTasksRead.mockReset()
+	})
+
+	it('places the complete assignee list in its own row', () => {
+		const assignees = [
+			{id: 1, name: '王子涵', username: 'wang1'},
+			{id: 2, name: '王小明', username: 'wang2'},
+		]
+		const wrapper = mountRow({...theTask, assignees})
+		const row = wrapper.get('.tasktext > .task-assignees')
+
+		expect(row.element.nextElementSibling).toBeNull()
+		expect(wrapper.getComponent({name: 'AssigneeList'}).props('assignees')).toEqual(assignees)
 	})
 
 	it('shows the row as loading while marking it undone is in flight', async () => {

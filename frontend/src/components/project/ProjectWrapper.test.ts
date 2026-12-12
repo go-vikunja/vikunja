@@ -1,7 +1,8 @@
 import {shallowMount} from '@vue/test-utils'
+import {defineComponent} from 'vue'
 import {describe, expect, it, vi} from 'vitest'
 
-import type {ProjectResponse} from '@/client/queries/projects'
+import {normalizeProject, type ProjectResponse} from '@/client/queries/projects'
 
 const {currentProject} = vi.hoisted(() => ({
 	currentProject: {value: null as ProjectResponse | null},
@@ -33,7 +34,14 @@ function mountWrapper(projectId: number) {
 		},
 		global: {
 			mocks: {$t: (key: string) => key},
-			stubs: {RouterLink: true},
+			stubs: {
+				RouterLink: true,
+				BaseButton: defineComponent({
+					name: 'BaseButton',
+					props: ['to'],
+					template: '<a><slot /></a>',
+				}),
+			},
 		},
 	})
 }
@@ -64,4 +72,24 @@ describe('ProjectWrapper', () => {
 
 		expect(wrapper.find('.switch-view').exists()).toBe(true)
 	})
+	it('exposes project info and the planned dates in the header', () => {
+		currentProject.value = normalizeProject({
+			id: 4,
+			title: 'Scheduled project',
+			views: [],
+			start_date: '2026-12-15T08:00:00Z',
+			due_date: '2026-12-22T08:00:00Z',
+		})
+
+		const wrapper = mountWrapper(4)
+
+		const links = wrapper.findAllComponents({name: 'BaseButton'})
+		const info = links.find(link => link.text().includes('project.planning.info'))
+		expect(info?.props('to')).toEqual({name: 'project.info', params: {projectId: 4}})
+		expect(wrapper.findAll('time').map(time => time.attributes('datetime'))).toEqual([
+			'2026-12-15T08:00:00Z',
+			'2026-12-22T08:00:00Z',
+		])
+	})
+
 })
