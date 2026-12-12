@@ -1179,6 +1179,12 @@
 			"markUndone": "Als nicht erledigt markieren",
 			"setPriority": "Priorität festlegen",
 			"replaceAssignees": "Zugewiesene ersetzen",
+			"labelsTitle": "Labels für {count} Aufgabe | Labels für {count} Aufgaben",
+			"searchLabels": "Labels suchen",
+			"labelCount": "{count} von {total}",
+			"labelAll": "Alle {total}",
+			"labelNone": "Keine",
+			"apply": "Übernehmen",
 			"replaceAssigneesHint": "Die ausgewählten Aufgaben bekommen genau diese Zugewiesenen. Wer gerade zugewiesen ist, aber hier fehlt, wird entfernt.",
 			"success": "{count} Aufgabe aktualisiert. | {count} Aufgaben aktualisiert.",
 			"rowSelected": "Ausgewählt"
