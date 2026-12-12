@@ -480,6 +480,7 @@ func init() {
 		"APITokenRotation":                             reflect.ValueOf((*models.APITokenRotation)(nil)),
 		"APITokenRoute":                                reflect.ValueOf((*models.APITokenRoute)(nil)),
 		"APITokenUsedEvent":                            reflect.ValueOf((*models.APITokenUsedEvent)(nil)),
+		"AccessLossCleanup":                            reflect.ValueOf((*models.AccessLossCleanup)(nil)),
 		"AdminAccessDeniedEvent":                       reflect.ValueOf((*models.AdminAccessDeniedEvent)(nil)),
 		"AdminInviteLinkCreatedEvent":                  reflect.ValueOf((*models.AdminInviteLinkCreatedEvent)(nil)),
 		"AdminInviteLinkDeletedEvent":                  reflect.ValueOf((*models.AdminInviteLinkDeletedEvent)(nil)),

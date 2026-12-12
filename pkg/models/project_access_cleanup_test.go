@@ -17,6 +17,7 @@
 package models
 
 import (
+	"fmt"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -38,6 +39,8 @@ type accessLossFixture struct {
 	task     *Task
 	webhookP int64
 	webhookC int64
+	shareP   int64
+	shareC   int64
 }
 
 func setupAccessLoss(t *testing.T) *accessLossFixture {
@@ -67,20 +70,56 @@ func setupAccessLoss(t *testing.T) *accessLossFixture {
 	_, err = s.Insert(&Subscription{EntityType: SubscriptionEntityProject, EntityID: f.parent.ID, UserID: f.member.ID})
 	require.NoError(t, err)
 
-	insertWebhook := func(projectID int64) int64 {
-		w := &Webhook{
-			TargetURL:   "https://example.com/access-loss",
-			Events:      []string{"task.updated"},
+	f.webhookP = f.insertWebhook(t, f.parent.ID, f.member.ID)
+	f.webhookC = f.insertWebhook(t, f.child.ID, f.member.ID)
+
+	insertLinkShare := func(projectID int64) int64 {
+		share := &LinkSharing{
+			Hash:        fmt.Sprintf("access-loss-%d", projectID),
 			ProjectID:   projectID,
-			CreatedByID: f.member.ID,
+			Permission:  PermissionRead,
+			SharingType: SharingTypeWithoutPassword,
+			SharedByID:  f.member.ID,
 		}
-		_, err := s.Insert(w)
+		_, err := s.Insert(share)
 		require.NoError(t, err)
-		return w.ID
+		return share.ID
 	}
-	f.webhookP = insertWebhook(f.parent.ID)
-	f.webhookC = insertWebhook(f.child.ID)
+	f.shareP = insertLinkShare(f.parent.ID)
+	f.shareC = insertLinkShare(f.child.ID)
 	return f
+}
+
+func (f *accessLossFixture) insertWebhook(t *testing.T, projectID, createdByID int64) int64 {
+	t.Helper()
+	w := &Webhook{
+		TargetURL:   "https://example.com/access-loss",
+		Events:      []string{"task.updated"},
+		ProjectID:   projectID,
+		CreatedByID: createdByID,
+	}
+	_, err := f.s.Insert(w)
+	require.NoError(t, err)
+	return w.ID
+}
+
+func (f *accessLossFixture) otherUserWithWebhook(t *testing.T) (other *user.User, webhookID int64) {
+	t.Helper()
+	other = &user.User{
+		ID:       3,
+		Username: "user3",
+	}
+	return other, f.insertWebhook(t, f.child.ID, other.ID)
+}
+
+func (f *accessLossFixture) addOtherMemberWithWebhook(t *testing.T, team *Team) (other *user.User, webhookID int64) {
+	t.Helper()
+	other, webhookID = f.otherUserWithWebhook(t)
+	require.NoError(t, (&TeamMember{
+		TeamID:   team.ID,
+		Username: other.Username,
+	}).Create(f.s, f.owner))
+	return other, webhookID
 }
 
 func (f *accessLossFixture) shareDirectly(t *testing.T, perm Permission) {
@@ -112,6 +151,37 @@ func (f *accessLossFixture) assertCleanedUp(t *testing.T) {
 	db.AssertMissing(t, "task_assignees", map[string]interface{}{"task_id": f.task.ID, "user_id": f.member.ID})
 	db.AssertMissing(t, "subscriptions", map[string]interface{}{"entity_type": SubscriptionEntityTask, "entity_id": f.task.ID, "user_id": f.member.ID})
 	db.AssertMissing(t, "subscriptions", map[string]interface{}{"entity_type": SubscriptionEntityProject, "entity_id": f.parent.ID, "user_id": f.member.ID})
+	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
+	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
+}
+
+func (f *accessLossFixture) assertWebhooksDeleted(t *testing.T) {
+	t.Helper()
+	db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhookP})
+	db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhookC})
+}
+
+func (f *accessLossFixture) assertWebhooksTransferredTo(t *testing.T, u *user.User) {
+	t.Helper()
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":            f.webhookP,
+		"created_by_id": u.ID,
+	}, false)
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":            f.webhookC,
+		"created_by_id": u.ID,
+	}, false)
+}
+
+func (f *accessLossFixture) assertWebhooksDisabledFor(t *testing.T, creator *user.User) {
+	t.Helper()
+	for _, id := range []int64{f.webhookP, f.webhookC} {
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            id,
+			"created_by_id": creator.ID,
+			"is_disabled":   true,
+		}, false)
+	}
 }
 
 func (f *accessLossFixture) assertWebhooksKept(t *testing.T) {
@@ -139,21 +209,12 @@ func TestProjectAccessLossCleanup(t *testing.T) {
 	t.Run("removing the team from the project spares members with a direct share", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
-		other := &user.User{ID: 3, Username: "user3"}
-		require.NoError(t, (&TeamMember{TeamID: team.ID, Username: other.Username}).Create(f.s, f.owner))
+		other, othersWebhook := f.addOtherMemberWithWebhook(t, team)
 		require.NoError(t, (&ProjectUser{ProjectID: f.parent.ID, Username: other.Username, Permission: PermissionRead}).Create(f.s, f.owner))
-		othersWebhook := &Webhook{
-			TargetURL:   "https://example.com/access-loss",
-			Events:      []string{"task.updated"},
-			ProjectID:   f.child.ID,
-			CreatedByID: other.ID,
-		}
-		_, err := f.s.Insert(othersWebhook)
-		require.NoError(t, err)
 
 		require.NoError(t, (&TeamProject{TeamID: team.ID, ProjectID: f.parent.ID}).Delete(f.s, f.owner))
 		f.assertCleanedUp(t)
-		db.AssertExists(t, "webhooks", map[string]interface{}{"id": othersWebhook.ID}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{"id": othersWebhook}, false)
 	})
 	t.Run("removing the member from the team", func(t *testing.T) {
 		f := setupAccessLoss(t)
@@ -174,7 +235,34 @@ func TestProjectAccessLossCleanup(t *testing.T) {
 		team := f.shareViaTeam(t)
 
 		require.NoError(t, removeUserFromTeamsByIDs(f.s, f.member, []int64{team.ID}))
-		f.assertCleanedUp(t)
+		require.NoError(t, f.s.Commit())
+		for _, id := range []int64{
+			f.webhookP,
+			f.webhookC,
+		} {
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":            id,
+				"created_by_id": f.member.ID,
+				"target_url":    "https://example.com/access-loss",
+				"is_disabled":   true,
+			}, false)
+		}
+		db.AssertMissing(t, "task_assignees", map[string]interface{}{
+			"task_id": f.task.ID,
+			"user_id": f.member.ID,
+		})
+		db.AssertMissing(t, "subscriptions", map[string]interface{}{
+			"entity_type": SubscriptionEntityTask,
+			"entity_id":   f.task.ID,
+			"user_id":     f.member.ID,
+		})
+		db.AssertMissing(t, "subscriptions", map[string]interface{}{
+			"entity_type": SubscriptionEntityProject,
+			"entity_id":   f.parent.ID,
+			"user_id":     f.member.ID,
+		})
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
 	})
 	t.Run("external team sync leaves teams the user was never in alone", func(t *testing.T) {
 		f := setupAccessLoss(t)
@@ -275,7 +363,7 @@ func TestProjectAccessLossCleanup(t *testing.T) {
 
 		projectIDs, err := teamProjectIDs(s, 9)
 		require.NoError(t, err)
-		err = cleanupAfterProjectAccessLoss(s, 2, projectIDs)
+		err = cleanupAfterProjectAccessLoss(s, nil, 2, projectIDs, AccessLossCleanup{})
 		require.NoError(t, err)
 
 		db.AssertMissing(t, "task_assignees", map[string]interface{}{"task_id": task.ID, "user_id": 2})
@@ -301,6 +389,159 @@ func deliveredWebhookIDs() map[int64]bool {
 		delivered[e.(*WebhookDeliveryEvent).WebhookID] = true
 	}
 	return delivered
+}
+
+func TestProjectAccessLossCleanupOptions(t *testing.T) {
+	removeShare := func(t *testing.T, f *accessLossFixture, cleanup AccessLossCleanup) error {
+		t.Helper()
+		pu := &ProjectUser{
+			ProjectID:         f.parent.ID,
+			Username:          f.member.Username,
+			AccessLossCleanup: cleanup,
+		}
+		return pu.Delete(f.s, f.owner)
+	}
+
+	t.Run("transfers subtree webhooks to the doer despite different project owners", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		childOwner := &user.User{ID: 3}
+		_, err := f.s.ID(f.child.ID).Cols("owner_id").Update(&Project{OwnerID: childOwner.ID})
+		require.NoError(t, err)
+
+		require.NoError(t, removeShare(t, f, AccessLossCleanup{KeepWebhooks: true}))
+		require.NoError(t, f.s.Commit())
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhookP,
+			"created_by_id": f.owner.ID,
+		}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhookC,
+			"created_by_id": f.owner.ID,
+		}, false)
+	})
+	t.Run("team deletion deletes the doer's hooks and disables other members' hooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		doer, doersWebhook := f.addOtherMemberWithWebhook(t, team)
+		_, err := f.s.Where("team_id = ? AND user_id = ?", team.ID, doer.ID).Cols("admin").Update(&TeamMember{Admin: true})
+		require.NoError(t, err)
+		canDelete, err := team.CanDelete(f.s, doer)
+		require.NoError(t, err)
+		require.True(t, canDelete)
+		team.AccessLossCleanup = AccessLossCleanup{KeepWebhooks: true}
+
+		require.NoError(t, team.Delete(f.s, doer))
+		require.NoError(t, f.s.Commit())
+		f.assertWebhooksDisabledFor(t, f.member)
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": doersWebhook})
+	})
+	t.Run("team deletion by a doer who can only read disables kept webhooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		doer := &user.User{ID: 3, Username: "user3"}
+		_, err := f.s.Insert(&TeamMember{TeamID: team.ID, UserID: doer.ID, Admin: true})
+		require.NoError(t, err)
+		require.NoError(t, (&ProjectUser{ProjectID: f.parent.ID, Username: doer.Username, Permission: PermissionRead}).Create(f.s, f.owner))
+		team.AccessLossCleanup = AccessLossCleanup{KeepWebhooks: true}
+
+		require.NoError(t, team.Delete(f.s, doer))
+		require.NoError(t, f.s.Commit())
+		f.assertWebhooksDisabledFor(t, f.member)
+	})
+	t.Run("removing your own team from the project cannot keep your webhooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		other, othersWebhook := f.addOtherMemberWithWebhook(t, team)
+
+		tp := &TeamProject{
+			TeamID:            team.ID,
+			ProjectID:         f.parent.ID,
+			AccessLossCleanup: AccessLossCleanup{KeepWebhooks: true},
+		}
+		require.NoError(t, tp.Delete(f.s, f.member))
+		require.NoError(t, f.s.Commit())
+		f.assertWebhooksDeleted(t)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            othersWebhook,
+			"created_by_id": other.ID,
+			"is_disabled":   true,
+		}, false)
+	})
+	t.Run("team sync disables webhooks and keeps link shares", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+
+		require.NoError(t, removeUserFromTeamsByIDs(f.s, f.member, []int64{team.ID}))
+		require.NoError(t, f.s.Commit())
+		for _, id := range []int64{
+			f.webhookP,
+			f.webhookC,
+		} {
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":            id,
+				"created_by_id": f.member.ID,
+				"is_disabled":   true,
+			}, false)
+		}
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
+	})
+}
+
+func TestWebhookListener_DeliversTransferredWebhook(t *testing.T) {
+	f := setupAccessLoss(t)
+	f.shareDirectly(t, PermissionWrite)
+	_, err := f.s.ID(f.webhookP).Cols("is_disabled").Update(&Webhook{IsDisabled: true})
+	require.NoError(t, err)
+	doer := &user.User{
+		ID:       3,
+		Username: "user3",
+	}
+	doerShare := &ProjectUser{
+		ProjectID:  f.parent.ID,
+		Username:   doer.Username,
+		Permission: PermissionAdmin,
+	}
+	require.NoError(t, doerShare.Create(f.s, f.owner))
+	pu := &ProjectUser{
+		ProjectID:         f.parent.ID,
+		Username:          f.member.Username,
+		AccessLossCleanup: AccessLossCleanup{KeepWebhooks: true},
+	}
+	require.NoError(t, pu.Delete(f.s, doer))
+	require.NoError(t, f.s.Commit())
+	f.assertWebhooksTransferredTo(t, doer)
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":          f.webhookP,
+		"is_disabled": true,
+	}, false)
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":          f.webhookC,
+		"is_disabled": false,
+	}, false)
+
+	events.ClearDispatchedEvents()
+	events.TestListener(t, &TaskUpdatedEvent{
+		Task: f.task,
+		Doer: f.owner,
+	}, &WebhookListener{EventName: "task.updated"})
+
+	delivered := map[int64]bool{}
+	for _, e := range events.GetDispatchedEvents((&WebhookDeliveryEvent{}).Name()) {
+		delivered[e.(*WebhookDeliveryEvent).WebhookID] = true
+	}
+	assert.True(t, delivered[f.webhookC], "the kept webhook should still be delivered")
+
+	require.NoError(t, doerShare.Delete(f.s, f.owner))
+	require.NoError(t, f.s.Commit())
+	f.assertWebhooksDeleted(t)
+	events.ClearDispatchedEvents()
+	events.TestListener(t, &TaskUpdatedEvent{
+		Task: f.task,
+		Doer: f.owner,
+	}, &WebhookListener{EventName: "task.updated"})
+	assert.Empty(t, events.GetDispatchedEvents((&WebhookDeliveryEvent{}).Name()))
 }
 
 func TestWebhookListener_SkipsCreatorWithoutAccess(t *testing.T) {
