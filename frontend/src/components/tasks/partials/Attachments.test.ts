@@ -3,6 +3,7 @@ import {defineComponent, h, nextTick} from 'vue'
 import {createPinia} from 'pinia'
 import {mount, flushPromises, type VueWrapper} from '@vue/test-utils'
 import {QueryClient, useQuery, VueQueryPlugin} from '@tanstack/vue-query'
+import * as uploadTransport from '@/client/uploadProgressFetch'
 import Modal from '@/components/misc/Modal.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import XButton from '@/components/input/Button.vue'
@@ -272,6 +273,46 @@ describe('Attachments upload', () => {
 		finishers[3]({data: {success: []}})
 		await flushPromises()
 
+		expect(wrapper.find('progress').exists()).toBe(false)
+	})
+
+	it('uses measured byte progress before the first file completes', async () => {
+		using progressAdapter = vi.spyOn(uploadTransport, 'uploadProgressFetch')
+		const finishers: ((result: unknown) => void)[] = []
+		sdk.taskAttachmentsUpload.mockImplementation(() => new Promise(resolve => {
+			finishers.push(resolve)
+		}))
+
+		const wrapper = mountAttachments()
+		await flushPromises()
+
+		await pickFiles(wrapper, [
+			new File(['a'], 'a.png', {type: 'image/png'}),
+			new File(['b'], 'b.png', {type: 'image/png'}),
+		])
+
+		const bar = wrapper.get('progress')
+		const [[reportProgress]] = progressAdapter.mock.calls
+
+		reportProgress(0, 100)
+		await nextTick()
+		expect(bar.attributes('value')).toBe('0')
+
+		reportProgress(50, 100)
+		await nextTick()
+		expect(bar.attributes('value')).toBe('25')
+
+		finishers[0]({data: {success: []}})
+		await flushPromises()
+		expect(bar.attributes('value')).toBe('50')
+
+		const [, [reportSecondProgress]] = progressAdapter.mock.calls
+		reportSecondProgress(50, 100)
+		await nextTick()
+		expect(bar.attributes('value')).toBe('75')
+
+		finishers[1]({data: {success: []}})
+		await flushPromises()
 		expect(wrapper.find('progress').exists()).toBe(false)
 	})
 

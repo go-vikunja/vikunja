@@ -307,9 +307,14 @@ const uploadBatch = ref<{
 	total: number,
 	currentPercent?: number,
 } | null>(null)
-// the fetch client reports no byte progress, so the first file can only be shown as indeterminate
-const uploadProgress = computed(() => uploadBatch.value === null ? undefined
-	: ((uploadBatch.value.completed + (uploadBatch.value.currentPercent ?? 0) / 100) / uploadBatch.value.total) * 100)
+const uploadProgress = computed(() => {
+	const batch = uploadBatch.value
+	// Until there is a byte measurement or a processed file, progress is unknown.
+	if (batch === null || (batch.completed === 0 && batch.currentPercent === undefined)) {
+		return undefined
+	}
+	return ((batch.completed + (batch.currentPercent ?? 0) / 100) / batch.total) * 100
+})
 const loading = computed(() => uploadBatch.value !== null
 	|| uploadMutation.isPending.value
 	|| deleteMutation.isPending.value
