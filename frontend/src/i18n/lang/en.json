@@ -1724,6 +1724,7 @@
     "3018": "This project is in the trash. Restore it first.",
     "3019": "The parent project is in the trash. Restore it first.",
     "3020": "This project hierarchy is too large to be moved below the chosen parent project.",
+    "3022": "Users would lose access to projects holding webhooks or link shares they created (webhooks: {webhooks}, link shares: {link_shares}).",
     "4001": "The task title cannot be empty.",
     "4002": "The task does not exist.",
     "4003": "All bulk editing tasks must belong to the same project.",
