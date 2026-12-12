@@ -21,6 +21,7 @@ secrets
 *.deb
 debian/
 logs/
+/test-logs/
 docs/public/
 docs/resources/
 pkg/static/templates_vfsdata.go

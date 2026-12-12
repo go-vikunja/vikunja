@@ -1,2 +1,0 @@
-/usr/bin/go test -v=false -p 1 -timeout 45m ./pkg/webtests
-
