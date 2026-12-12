@@ -1,0 +1,32 @@
+- id: 1
+  task_id: 1
+  url: https://github.com/go-vikunja/vikunja/pull/1
+  title: Add task references
+  provider: github
+  kind: pull_request
+  status_label: open
+  status_tone: info
+  created_by_id: 1
+  created: 2024-02-01 10:00:00
+  updated: 2024-02-01 10:00:00
+- id: 2
+  task_id: 1
+  url: https://drive.google.com/file/d/abc
+  title: Design document
+  provider: google_drive
+  kind: file
+  mime_type: application/pdf
+  created_by_id: 1
+  created: 2024-02-01 11:00:00
+  updated: 2024-02-01 11:00:00
+- id: 3
+  task_id: 14
+  url: https://sentry.io/issues/1
+  title: Crash on save
+  provider: sentry
+  kind: issue
+  status_label: unresolved
+  status_tone: danger
+  created_by_id: 5
+  created: 2024-02-01 12:00:00
+  updated: 2024-02-01 12:00:00
