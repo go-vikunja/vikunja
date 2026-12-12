@@ -1771,6 +1771,8 @@
     "10007": "A project view can have at most 100 buckets.",
     "11001": "The saved filter does not exist.",
     "11002": "Saved filters are not available for link shares.",
+    "11003": "This user already has access to this saved filter.",
+    "11004": "This saved filter is not shared with this user.",
     "12001": "The subscription entity type is invalid.",
     "12002": "You are already subscribed to the entity itself or a parent entity.",
     "12003": "You must provide a user to fetch subscriptions.",

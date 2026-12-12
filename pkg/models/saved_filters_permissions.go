@@ -21,10 +21,25 @@ import (
 	"xorm.io/xorm"
 )
 
-// CanRead checks if a user has the permission to read a saved filter
+// CanRead checks if a user has the permission to read a saved filter: its owner as admin,
+// a user it is shared with read only.
 func (sf *SavedFilter) CanRead(s *xorm.Session, auth web.Auth) (bool, int, error) {
-	can, err := sf.canDoFilter(s, auth)
-	return can, int(PermissionAdmin), err
+	sff, err := getSavedFilterForAuth(s, sf.ID, auth)
+	if err != nil {
+		return false, 0, err
+	}
+
+	permission := PermissionAdmin
+	if sff.OwnerID != auth.GetID() {
+		shared, err := isSavedFilterSharedWithUser(s, sff.ID, auth.GetID())
+		if err != nil || !shared {
+			return false, 0, err
+		}
+		permission = PermissionRead
+	}
+
+	*sf = *sff
+	return true, int(permission), nil
 }
 
 // CanDelete checks if a user has the permission to delete a saved filter
@@ -48,19 +63,13 @@ func (sf *SavedFilter) CanCreate(_ *xorm.Session, auth web.Auth) (bool, error) {
 	return true, nil
 }
 
-// Helper function to check saved filter permissions sind they all have the same logic
+// Helper function to check the permissions to change a saved filter, which only its owner has.
 func (sf *SavedFilter) canDoFilter(s *xorm.Session, auth web.Auth) (can bool, err error) {
-	// Link shares can't view or modify saved filters, therefore we can error out right away
-	if share, is := auth.(*LinkSharing); is {
-		return false, ErrSavedFilterNotAvailableForLinkShare{LinkShareID: share.ID, SavedFilterID: sf.ID}
-	}
-
-	sff, err := GetSavedFilterSimpleByID(s, sf.ID)
+	sff, err := getSavedFilterForAuth(s, sf.ID, auth)
 	if err != nil {
 		return false, err
 	}
 
-	// Only owners are allowed to do something with a saved filter
 	if sff.OwnerID != auth.GetID() {
 		return false, nil
 	}
@@ -68,4 +77,20 @@ func (sf *SavedFilter) canDoFilter(s *xorm.Session, auth web.Auth) (can bool, er
 	*sf = *sff
 
 	return true, nil
+}
+
+func getSavedFilterForAuth(s *xorm.Session, filterID int64, auth web.Auth) (*SavedFilter, error) {
+	// Link shares can't view or modify saved filters, therefore we can error out right away.
+	// This also keeps a link share id from matching a user id in the checks after it.
+	if share, is := auth.(*LinkSharing); is {
+		return nil, ErrSavedFilterNotAvailableForLinkShare{LinkShareID: share.ID, SavedFilterID: filterID}
+	}
+
+	return GetSavedFilterSimpleByID(s, filterID)
+}
+
+func isSavedFilterSharedWithUser(s *xorm.Session, filterID, userID int64) (bool, error) {
+	return s.
+		Where("filter_id = ? AND user_id = ?", filterID, userID).
+		Exist(&SavedFilterUser{})
 }

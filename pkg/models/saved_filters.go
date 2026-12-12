@@ -95,7 +95,10 @@ func getSavedFiltersForUser(s *xorm.Session, auth web.Auth, search string) (filt
 		return nil, ErrSavedFilterNotAvailableForLinkShare{LinkShareID: share.ID}
 	}
 
-	query := s.Where("owner_id = ?", auth.GetID())
+	query := s.Where(builder.Or(
+		builder.Eq{"owner_id": auth.GetID()},
+		builder.In("id", builder.Select("filter_id").From("saved_filter_users").Where(builder.Eq{"user_id": auth.GetID()})),
+	))
 	if search != "" {
 		query = query.And(db.ILIKE("title", search))
 	}
@@ -111,6 +114,7 @@ func (sf *SavedFilter) ToProject() *Project {
 		IsFavorite:      sf.IsFavorite,
 		Created:         sf.Created,
 		Updated:         sf.Updated,
+		OwnerID:         sf.OwnerID,
 		Owner:           sf.Owner,
 		ParentProjectID: noParentProjectID(),
 	}
@@ -285,9 +289,16 @@ func (sf *SavedFilter) Update(s *xorm.Session, _ web.Auth) error {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /filters/{id} [delete]
 func (sf *SavedFilter) Delete(s *xorm.Session, _ web.Auth) error {
+	_, err := s.
+		Where("filter_id = ?", sf.ID).
+		Delete(&SavedFilterUser{})
+	if err != nil {
+		return err
+	}
+
 	// The permission check loads the whole filter into sf; xorm would turn every
 	// loaded field into a condition, and a re-serialized filters JSON never matches.
-	_, err := s.
+	_, err = s.
 		Where("id = ?", sf.ID).
 		Delete(&SavedFilter{})
 	return err

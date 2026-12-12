@@ -443,7 +443,8 @@ func (p *Project) ReadOne(s *xorm.Session, a web.Auth) (err error) {
 		// p is still the bare {ID} stub the handler built.
 		p.Title = sf.Title
 		p.Description = sf.Description
-		p.IsFavorite = sf.IsFavorite
+		// The favorite flag of a filter is its owner's, not that of the users it is shared with.
+		p.IsFavorite = sf.IsFavorite && sf.OwnerID == a.GetID()
 		p.Created = sf.Created
 		p.Updated = sf.Updated
 		p.OwnerID = sf.OwnerID
@@ -756,7 +757,12 @@ func getSavedFilterProjects(s *xorm.Session, doer *user.User, search string) (sa
 
 	for _, filter := range savedFilters {
 		filterProject := filter.ToProject()
-		filterProject.Owner = doer
+		if filter.OwnerID == doer.ID {
+			filterProject.Owner = doer
+		} else {
+			// Shared with the doer: addProjectDetails sets the owner, and the favorite flag is the owner's.
+			filterProject.IsFavorite = false
+		}
 		savedFiltersProjects = append(savedFiltersProjects, filterProject)
 	}
 
@@ -936,7 +942,11 @@ func addMaxPermissionToProjects(s *xorm.Session, projects []*Project, u *user.Us
 			continue
 		}
 		if GetSavedFilterIDFromProjectID(project.ID) > 0 {
-			project.MaxPermission = Ptr(PermissionAdmin)
+			// Must agree with SavedFilter.CanRead: a filter shared with the user is read only.
+			project.MaxPermission = Ptr(PermissionRead)
+			if project.OwnerID == u.ID {
+				project.MaxPermission = Ptr(PermissionAdmin)
+			}
 			continue
 		}
 		projectIDs = append(projectIDs, project.ID)

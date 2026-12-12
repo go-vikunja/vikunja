@@ -193,6 +193,14 @@ func deleteUserInViews(s *xorm.Session, u *user.User, views []*ProjectView) (err
 		return err
 	}
 
+	// The shares of the user's filters go before the filters themselves.
+	_, err = s.
+		In("filter_id", builder.Select("id").From("saved_filters").Where(builder.Eq{"owner_id": u.ID})).
+		Delete(&SavedFilterUser{})
+	if err != nil {
+		return err
+	}
+
 	// Delete all related entities
 	relatedEntities := []struct {
 		column string
@@ -202,6 +210,7 @@ func deleteUserInViews(s *xorm.Session, u *user.User, views []*ProjectView) (err
 		{"user_id", &Subscription{}},
 		{"user_id", &TeamMember{}},
 		{"user_id", &ProjectUser{}},
+		{"user_id", &SavedFilterUser{}},
 		{"owner_id", &SavedFilter{}},
 		{"user_id", &Reaction{}},
 		{"user_id", &Favorite{}},
