@@ -893,6 +893,71 @@ describe('Parse Task Text', () => {
 				expect(parseDate('Check plugin 2 days', now).date).toBeNull()
 			})
 		})
+
+		describe('Ordinal dates with labels, priorities, and trailing text', () => {
+			const now = new Date(2026, 11, 12, 9, 0)
+
+			it.each([
+				{input: 'Alpha 17th', title: 'Alpha', year: 2026, month: 11, day: 17, labels: [], priority: null, project: null},
+				{input: 'Oscar *shopping 17th', title: 'Oscar', year: 2026, month: 11, day: 17, labels: ['shopping'], priority: null, project: null},
+				{input: 'Mike 17th *shopping', title: 'Mike', year: 2026, month: 11, day: 17, labels: ['shopping'], priority: null, project: null},
+				{input: 'Romeo 17th !3', title: 'Romeo', year: 2026, month: 11, day: 17, labels: [], priority: 3, project: null},
+				{input: 'Dentist Dec 20th', title: 'Dentist', year: 2026, month: 11, day: 20, labels: [], priority: null, project: null},
+				{input: 'Haircut Dec 20th !3', title: 'Haircut', year: 2026, month: 11, day: 20, labels: [], priority: 3, project: null},
+				{input: 'Haircut Dec 20th *shopping', title: 'Haircut', year: 2026, month: 11, day: 20, labels: ['shopping'], priority: null, project: null},
+				{input: 'Dec 20th Haircut', title: 'Haircut', year: 2026, month: 11, day: 20, labels: [], priority: null, project: null},
+				{input: '20th Dec Haircut', title: 'Haircut', year: 2026, month: 11, day: 20, labels: [], priority: null, project: null},
+				{input: 'Mike 17th +groceries', title: 'Mike', year: 2026, month: 11, day: 17, labels: [], priority: null, project: 'groceries'},
+				{input: 'Mike 17th *shopping !3', title: 'Mike', year: 2026, month: 11, day: 17, labels: ['shopping'], priority: 3, project: null},
+				{input: 'Mike 1st *shopping', title: 'Mike', year: 2027, month: 0, day: 1, labels: ['shopping'], priority: null, project: null},
+				{input: 'Mike 2nd *shopping', title: 'Mike', year: 2027, month: 0, day: 2, labels: ['shopping'], priority: null, project: null},
+				{input: 'Mike 3rd *shopping', title: 'Mike', year: 2027, month: 0, day: 3, labels: ['shopping'], priority: null, project: null},
+				{input: 'Mike 21st *shopping', title: 'Mike', year: 2026, month: 11, day: 21, labels: ['shopping'], priority: null, project: null},
+				{input: 'Alpha 17th ', title: 'Alpha', year: 2026, month: 11, day: 17, labels: [], priority: null, project: null},
+			])('parses "$input" correctly', ({input, title, year, month, day, labels, priority, project}) => {
+				const result = parseTaskText(input, PrefixMode.Default, now)
+
+				expect(result.text).toBe(title)
+				expect(result.labels).toEqual(labels)
+				expect(result.priority).toBe(priority)
+				expect(result.project).toBe(project)
+				assert.isNotNull(result.date)
+				expect(result.date.getFullYear()).toBe(year)
+				expect(result.date.getMonth()).toBe(month)
+				expect(result.date.getDate()).toBe(day)
+			})
+
+			it.each([
+				'Mike 17th at 10:00 *shopping',
+				'Mike 17th *shopping at 10:00',
+			])('parses "%s" with time and label', input => {
+				const result = parseTaskText(input, PrefixMode.Default, now)
+
+				expect(result.text).toBe('Mike')
+				expect(result.labels).toEqual(['shopping'])
+				assert.isNotNull(result.date)
+				expect(result.date.getFullYear()).toBe(2026)
+				expect(result.date.getMonth()).toBe(11)
+				expect(result.date.getDate()).toBe(17)
+				expect(result.date.getHours()).toBe(10)
+				expect(result.date.getMinutes()).toBe(0)
+			})
+
+			it.each([
+				{input: '5th avenue', title: '5th avenue', labels: []},
+				{input: '5th avenue *shopping', title: '5th avenue', labels: ['shopping']},
+				{input: 'Meet on 5th avenue', title: 'Meet on 5th avenue', labels: []},
+				{input: 'Check task17th *shopping', title: 'Check task17th', labels: ['shopping']},
+				{input: 'Check 17thtask *shopping', title: 'Check 17thtask', labels: ['shopping']},
+				{input: 'Release May 2026 *shopping', title: 'Release May 2026', labels: ['shopping']},
+			])('does not parse false positive "$input" as a date', ({input, title, labels}) => {
+				const result = parseTaskText(input, PrefixMode.Default, now)
+
+				expect(result.text).toBe(title)
+				expect(result.labels).toEqual(labels)
+				expect(result.date).toBeNull()
+			})
+		})
 	})
 
 	describe('Labels', () => {

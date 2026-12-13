@@ -53,78 +53,79 @@ function matchesDateExpr(text: string, dateExpr: string): boolean {
 }
 
 export const parseDate = (text: string, now: Date = new Date()): dateParseResult => {
-	if (matchesDateExpr(text, 'today')) {
-		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('today')), 'today')
+	const trimmed = text.trim()
+	if (matchesDateExpr(trimmed, 'today')) {
+		return addTimeToDate(trimmed, getDateFromInterval(calculateDayInterval('today')), 'today')
 	}
-	if (matchesDateExpr(text, 'tonight')) {
+	if (matchesDateExpr(trimmed, 'tonight')) {
 		const taskDate = getDateFromInterval(calculateDayInterval('today'))
 		taskDate.setHours(21)
-		return addTimeToDate(text, taskDate, 'tonight')
+		return addTimeToDate(trimmed, taskDate, 'tonight')
 	}
-	if (matchesDateExpr(text, 'tomorrow')) {
-		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('tomorrow')), 'tomorrow')
+	if (matchesDateExpr(trimmed, 'tomorrow')) {
+		return addTimeToDate(trimmed, getDateFromInterval(calculateDayInterval('tomorrow')), 'tomorrow')
 	}
-	if (matchesDateExpr(text, 'next monday')) {
-		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('nextMonday')), 'next monday')
+	if (matchesDateExpr(trimmed, 'next monday')) {
+		return addTimeToDate(trimmed, getDateFromInterval(calculateDayInterval('nextMonday')), 'next monday')
 	}
-	if (matchesDateExpr(text, 'this weekend')) {
-		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('thisWeekend')), 'this weekend')
+	if (matchesDateExpr(trimmed, 'this weekend')) {
+		return addTimeToDate(trimmed, getDateFromInterval(calculateDayInterval('thisWeekend')), 'this weekend')
 	}
-	if (matchesDateExpr(text, 'later this week')) {
-		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('laterThisWeek')), 'later this week')
+	if (matchesDateExpr(trimmed, 'later this week')) {
+		return addTimeToDate(trimmed, getDateFromInterval(calculateDayInterval('laterThisWeek')), 'later this week')
 	}
-	if (matchesDateExpr(text, 'later next week')) {
-		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('laterNextWeek')), 'later next week')
+	if (matchesDateExpr(trimmed, 'later next week')) {
+		return addTimeToDate(trimmed, getDateFromInterval(calculateDayInterval('laterNextWeek')), 'later next week')
 	}
-	if (matchesDateExpr(text, 'next week')) {
-		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('nextWeek')), 'next week')
+	if (matchesDateExpr(trimmed, 'next week')) {
+		return addTimeToDate(trimmed, getDateFromInterval(calculateDayInterval('nextWeek')), 'next week')
 	}
-	if (matchesDateExpr(text, 'next month')) {
+	if (matchesDateExpr(trimmed, 'next month')) {
 		const date: Date = new Date()
 		date.setDate(1)
 		date.setMonth(date.getMonth() + 1)
 
-		return addTimeToDate(text, getDateWithTime(date), 'next month')
+		return addTimeToDate(trimmed, getDateWithTime(date), 'next month')
 	}
-	if (matchesDateExpr(text, 'end of month')) {
+	if (matchesDateExpr(trimmed, 'end of month')) {
 		const curDate: Date = new Date()
 		const date: Date = new Date(curDate.getFullYear(), curDate.getMonth() + 1, 0)
 
-		return addTimeToDate(text, getDateWithTime(date), 'end of month')
+		return addTimeToDate(trimmed, getDateWithTime(date), 'end of month')
 	}
 
-	let parsed = getDateFromWeekday(text, now)
+	let parsed = getDateFromWeekday(trimmed, now)
 	if (parsed.date !== null) {
-		return addTimeToDate(text, parsed.date, parsed.foundText, true)
+		return addTimeToDate(trimmed, parsed.date, parsed.foundText, true)
 	}
 
-	parsed = getDayFromText(text, now)
+	parsed = getDayFromText(trimmed, now)
 	if (parsed.date !== null) {
-		const month = getMonthFromText(text, parsed.date)
+		const month = getMonthFromText(trimmed, parsed.date)
 		return addTimeToDate(month.newText, month.date, parsed.foundText, true)
 	}
 
-	parsed = getDateFromTextIn(text, now)
+	parsed = getDateFromTextIn(trimmed, now)
 	if (parsed.date !== null) {
-		return addTimeToDate(text, parsed.date, parsed.foundText)
+		return addTimeToDate(trimmed, parsed.date, parsed.foundText)
 	}
 
-	parsed = getDateFromText(text, now)
+	parsed = getDateFromText(trimmed, now)
 
 	if (parsed.date === null) {
-		const time = addTimeToDate(text, new Date(now), parsed.foundText)
+		const time = addTimeToDate(trimmed, new Date(now), parsed.foundText)
 
 		if (time.date !== null && +now !== +time.date) {
 			return time
 		}
 
 		return {
-			newText: parsed.foundText ? replaceAll(text, parsed.foundText, '') : text,
+			newText: parsed.foundText ? replaceAll(trimmed, parsed.foundText, '') : text,
 			date: parsed.date,
 		}
 	}
 
-	return addTimeToDate(text, parsed.date, parsed.foundText, true)
+	return addTimeToDate(trimmed, parsed.date, parsed.foundText, true)
 }
 
 const addTimeToDate = (text: string, date: Date, previousMatch: string | null, useDefaultTime = false): dateParseResult => {
@@ -212,13 +213,18 @@ export const getDateFromText = (text: string, now: Date = new Date()) => {
 		}
 	}
 
-	// 2. Try parsing the date as something like "jan 21" or "21 jan"
+	// 2. Try parsing the date as something like "jan 21", "jan 21st", "21 jan", or "21st jan"
 	if (result === null) {
-		const monthRegex = new RegExp(`(^| )(${monthsRegexGroup} [0-9][0-9]?|[0-9][0-9]? ${monthsRegexGroup})`, 'ig')
+		const monthFirst = `(?<monthFirst>${monthsRegexGroup}) (?<dayFirst>[0-9][0-9]?)(?:st|nd|rd|th)?`
+		const dayFirst = `(?<daySecond>[0-9][0-9]?)(?:st|nd|rd|th)? (?<monthSecond>${monthsRegexGroup})`
+		const monthRegex = new RegExp(`(^| )(?<found>${monthFirst}|${dayFirst})(?=$| )`, 'ig')
 		results = monthRegex.exec(text)
-		result = results === null ? null : `${results[0]} ${now.getFullYear()}`.trim()
-		foundText = results === null ? '' : results[0].trim()
-		containsYear = false
+		if (results?.groups) {
+			const {found, monthFirst: m1, dayFirst: d1, monthSecond: m2, daySecond: d2} = results.groups
+			result = `${m1 ?? m2} ${d1 ?? d2} ${now.getFullYear()}`
+			foundText = found
+			containsYear = false
+		}
 	}
 
 	if (result === null) {
