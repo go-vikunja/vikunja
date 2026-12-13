@@ -17,6 +17,8 @@
 package apiv2
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -91,8 +93,13 @@ type singleReadBody[T any] struct {
 }
 
 // permission is folded into the ETag so a share/role change invalidates the cache.
+// Hashing the marshaled body distinguishes writes that land within the same second.
 func conditionalReadResponse[T any](p *conditional.Params, body *T, modified time.Time, permission int) (*singleReadBody[T], error) {
-	e := fmt.Sprintf("%d-%d", modified.UnixNano(), permission)
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	e := fmt.Sprintf("%x-%d", sha256.Sum256(encoded), permission)
 	if p.HasConditionalParams() {
 		if err := p.PreconditionFailed(e, modified); err != nil {
 			return nil, err

@@ -517,3 +517,38 @@ func TestHumaTask_ETagReturns304(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
 }
+
+func TestHumaTask_ETagChangesAcrossSameSecondWrites(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+
+	rec := humaRequest(t, e, http.MethodPatch, "/api/v2/tasks/1", `{"priority":1}`, token, "application/merge-patch+json")
+	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+	get1 := humaRequest(t, e, http.MethodGet, "/api/v2/tasks/1", "", token, "")
+	require.Equal(t, http.StatusOK, get1.Code, "body: %s", get1.Body.String())
+	etag1 := get1.Header().Get("ETag")
+	require.NotEmpty(t, etag1)
+
+	rec = humaRequest(t, e, http.MethodPatch, "/api/v2/tasks/1", `{"priority":2}`, token, "application/merge-patch+json")
+	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+	get2 := humaRequest(t, e, http.MethodGet, "/api/v2/tasks/1", "", token, "")
+	require.Equal(t, http.StatusOK, get2.Code, "body: %s", get2.Body.String())
+	etag2 := get2.Header().Get("ETag")
+	require.NotEmpty(t, etag2)
+
+	assert.NotEqual(t, etag1, etag2)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/tasks/1", strings.NewReader(""))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("If-None-Match", etag1)
+	revalidated := httptest.NewRecorder()
+	e.ServeHTTP(revalidated, req)
+	require.Equal(t, http.StatusOK, revalidated.Code, "body: %s", revalidated.Body.String())
+	assert.Equal(t, etag2, revalidated.Header().Get("ETag"))
+
+	var body models.Task
+	require.NoError(t, json.Unmarshal(revalidated.Body.Bytes(), &body))
+	assert.Equal(t, int64(2), body.Priority)
+}
