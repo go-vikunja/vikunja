@@ -371,11 +371,12 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 		priority = parseVTODOPriority(priorityParsed)
 	}
 
+	// golang-ical already unescapes TEXT values (see FromText in its property parser), so the
+	// property value is used as-is: unescaping it again turns a literal `\n` into a line break.
 	description := ""
 	descProp, hasDescription := task["DESCRIPTION"]
 	if hasDescription {
-		description = strings.ReplaceAll(descProp.Value, "\\,", ",")
-		description = strings.ReplaceAll(description, "\\n", "\n")
+		description = descProp.Value
 	}
 
 	var labels []*models.Label

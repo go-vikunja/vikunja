@@ -73,6 +73,52 @@ END:VCALENDAR`,
 			},
 		},
 		{
+			name: "Description with a literal backslash followed by n is not turned into a line break",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+DESCRIPTION:C:\\new
+LAST-MODIFIED:00010101T000000
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title:       "Todo #1",
+				UID:         "randomuid",
+				Description: `C:\new`,
+				Updated:     time.Date(2018, 12, 1, 1, 12, 4, 0, time.UTC).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "Description keeps escaped commas and real line breaks",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+DESCRIPTION:one\, two\nthree
+LAST-MODIFIED:00010101T000000
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title:       "Todo #1",
+				UID:         "randomuid",
+				Description: "one, two\nthree",
+				Updated:     time.Date(2018, 12, 1, 1, 12, 4, 0, time.UTC).In(config.GetTimeZone()),
+			},
+		},
+		{
 			name: "With priority",
 			args: args{content: `BEGIN:VCALENDAR
 VERSION:2.0
