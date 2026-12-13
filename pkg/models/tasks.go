@@ -1695,6 +1695,8 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	if err := ot.updateReminders(s, t); err != nil {
 		return err
 	}
+	// Keep the deduplicated, sorted reminders so mergo below does not restore the caller's slice.
+	t.Reminders = ot.Reminders
 
 	// If a task attachment is being set as cover image, check if the attachment actually belongs to the task
 	if t.CoverImageAttachmentID != 0 {

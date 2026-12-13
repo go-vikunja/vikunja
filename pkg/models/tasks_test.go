@@ -690,9 +690,36 @@ func TestTask_Update(t *testing.T) {
 		}
 		err := task.Update(s, u)
 		require.NoError(t, err)
+		require.Len(t, task.Reminders, 1)
 		err = s.Commit()
 		require.NoError(t, err)
 		db.AssertCount(t, "task_reminders", builder.Eq{"task_id": 1}, 1)
+	})
+	t.Run("out-of-order reminders are returned sorted", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		earlier := time.Date(2026, time.December, 13, 9, 0, 0, 0, time.UTC)
+		later := time.Date(2026, time.December, 13, 10, 0, 0, 0, time.UTC)
+		task := &Task{
+			ID:        1,
+			Title:     "test",
+			ProjectID: 1,
+			Reminders: []*TaskReminder{
+				{Reminder: later},
+				{Reminder: earlier},
+				{Reminder: later},
+			},
+		}
+		err := task.Update(s, u)
+		require.NoError(t, err)
+		require.Len(t, task.Reminders, 2)
+		assert.True(t, task.Reminders[0].Reminder.Equal(earlier), "got %v, want %v", task.Reminders[0].Reminder, earlier)
+		assert.True(t, task.Reminders[1].Reminder.Equal(later), "got %v, want %v", task.Reminders[1].Reminder, later)
+		err = s.Commit()
+		require.NoError(t, err)
+		db.AssertCount(t, "task_reminders", builder.Eq{"task_id": 1}, 2)
 	})
 	t.Run("update relative reminder when start_date changes", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)

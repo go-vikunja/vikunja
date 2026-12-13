@@ -405,6 +405,95 @@ func TestPUTAnswersTheStoredETag(t *testing.T) {
 	}
 }
 
+// #4683
+func TestPUTAlarmsETagMatchesStoredTask(t *testing.T) {
+	earlier := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	later := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	due := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		seed string
+		body func(uid string) string
+	}{
+		{
+			name: "out-of-order absolute alarms on create",
+			body: func(uid string) string {
+				return NewVTodo(uid, "Out of order create").
+					AlarmAbsolute(later).
+					AlarmAbsolute(earlier).
+					Build()
+			},
+		},
+		{
+			name: "out-of-order absolute alarms on update",
+			seed: "Initial",
+			body: func(uid string) string {
+				return NewVTodo(uid, "Out of order update").
+					AlarmAbsolute(later).
+					AlarmAbsolute(earlier).
+					Build()
+			},
+		},
+		{
+			name: "duplicate absolute alarms on create",
+			body: func(uid string) string {
+				return NewVTodo(uid, "Duplicate create").
+					AlarmAbsolute(earlier).
+					AlarmAbsolute(earlier).
+					Build()
+			},
+		},
+		{
+			name: "duplicate absolute alarms on update",
+			seed: "Initial",
+			body: func(uid string) string {
+				return NewVTodo(uid, "Duplicate update").
+					AlarmAbsolute(earlier).
+					AlarmAbsolute(earlier).
+					Build()
+			},
+		},
+		{
+			name: "out-of-order relative alarms on update",
+			seed: "Initial",
+			body: func(uid string) string {
+				return NewVTodo(uid, "Relative alarms update").
+					Due(due).
+					AlarmRelativeEnd("-PT10M").
+					AlarmRelativeEnd("-PT1H").
+					Build()
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setupTestEnv(t)
+			const uid = "put-alarm-etag"
+			const path = "/dav/projects/36/" + uid + ".ics"
+
+			if tc.seed != "" {
+				require.Equal(t, http.StatusCreated, caldavPUT(t, e, path, NewVTodo(uid, tc.seed).Build()).Code)
+			}
+
+			rec := caldavPUT(t, e, path, tc.body(uid))
+			require.Less(t, rec.Code, 300, "Body:\n%s", rec.Body.String())
+			putETag := rec.Header().Get("ETag")
+			require.NotEmpty(t, putETag)
+
+			getRec := caldavGET(t, e, path)
+			require.Equal(t, http.StatusOK, getRec.Code)
+			assert.Equal(t, putETag, getRec.Header().Get("ETag"))
+
+			next := caldavPUTWith(t, e, path, NewVTodo(uid, "Follow-up").Build(), map[string]string{
+				"If-Match": putETag,
+			})
+			assert.Equal(t, http.StatusNoContent, next.Code, "Body:\n%s", next.Body.String())
+		})
+	}
+}
+
 func TestPUTOnCollection(t *testing.T) {
 	t.Run("new UID creates the task", func(t *testing.T) {
 		for _, path := range []string{
