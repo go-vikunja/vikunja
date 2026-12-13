@@ -17,9 +17,11 @@
 package caldav
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -226,6 +228,13 @@ func taskTodo(t *models.Task) *Todo {
 			})
 		}
 	}
+	// Keep RELATED-TO lines deterministic so unchanged tasks keep a stable ETag.
+	slices.SortFunc(relations, func(a, b Relation) int {
+		if c := cmp.Compare(a.Type, b.Type); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.UID, b.UID)
+	})
 
 	return &Todo{
 		Timestamp:   t.Updated,

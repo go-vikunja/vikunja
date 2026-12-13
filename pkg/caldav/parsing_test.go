@@ -18,6 +18,7 @@ package caldav
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -1248,5 +1249,50 @@ func TestParseTaskFromVTODORefusesAnUnqueryableUID(t *testing.T) {
 				"SUMMARY:Task\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
 			assert.ErrorIs(t, err, errUnqueryableUID)
 		})
+	}
+}
+
+func TestTaskETagAndRenderDeterministicRelations(t *testing.T) {
+	task := &models.Task{
+		ID:      42,
+		UID:     "task-uid",
+		Title:   "Task with relations",
+		Updated: time.Unix(1700000000, 0).UTC(),
+		RelatedTasks: models.RelatedTaskMap{
+			models.RelationKindSubtask: {
+				{UID: "child-b"},
+				{UID: "child-a"},
+			},
+			models.RelationKindParenttask: {
+				{UID: "parent-b"},
+				{UID: "parent-a"},
+			},
+			models.RelationKindRelated: {
+				{UID: "related-a"},
+			},
+		},
+	}
+
+	wantRelatedLines := []string{
+		"RELATED-TO;RELTYPE=PARENT:parent-a",
+		"RELATED-TO;RELTYPE=PARENT:parent-b",
+		"RELATED-TO;RELTYPE=CHILD:child-a",
+		"RELATED-TO;RELTYPE=CHILD:child-b",
+	}
+
+	firstETag := TaskETag(task)
+	firstRendered := RenderTask(task)
+
+	var gotRelatedLines []string
+	for line := range strings.SplitSeq(firstRendered, "\n") {
+		if strings.HasPrefix(line, "RELATED-TO") {
+			gotRelatedLines = append(gotRelatedLines, line)
+		}
+	}
+	assert.Equal(t, wantRelatedLines, gotRelatedLines)
+
+	for i := range 50 {
+		assert.Equal(t, firstETag, TaskETag(task), "ETag changed on iteration %d", i)
+		assert.Equal(t, firstRendered, RenderTask(task), "rendered VTODO changed on iteration %d", i)
 	}
 }
