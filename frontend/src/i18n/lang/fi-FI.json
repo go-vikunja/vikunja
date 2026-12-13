@@ -4,13 +4,33 @@
 		"text": "Pyytämääsi sivua ei ole olemassa."
 	},
 	"home": {
-		"welcomeNight": "Hyvää Yötä {username}!",
+		"welcomeNight": "Hyvää yötä {username}!",
+		"welcomeNightOwl": "Hei, yökyöpeli {username}",
+		"welcomeNightQuiet": "Hiljaiset tunnit, {username}",
+		"welcomeNightLate": "On myöhä, {username}",
+		"welcomeNightMoonlit": "Suunnittelua kuunvalossa, {username}?",
 		"welcomeMorning": "Hyvää Huomenta {username}!",
+		"welcomeMorningHey": "Hei {username}, oletko valmis?",
+		"welcomeMorningFresh": "Uusi alku, {username}",
+		"welcomeMorningCoffee": "Kahvia ja tehtäviä, {username}?",
 		"welcomeMorningBack": "Tervetuloa takaisin, {username}",
+		"welcomeMondayFresh": "Uusi viikko, {username}",
 		"welcomeTuesday": "Hyvää tiistaita, {username}",
 		"welcomeWednesdayMid": "On jo keskiviikko, {username}",
+		"welcomeThursday": "Melkein valmista, {username}",
+		"welcomeFridayPush": "Perjantain pyrähdys, {username}?",
+		"welcomeSaturday": "Viikonloppu moodi, {username}",
+		"welcomeSundaySession": "Sunnuntai sessio, {username}?",
 		"welcomeDay": "Moi {username}!",
+		"welcomeDayBack": "Täällä taas, {username}",
+		"welcomeDayFocus": "Keskitytään, {username}",
+		"welcomeDayKeepGoing": "Jaksaa jaksaa, {username}",
+		"welcomeDayWhatsNext": "Mitä seuraavaksi, {username}?",
+		"welcomeDayGood": "Hyvää iltapäivää, {username}",
 		"welcomeEvening": "Hyvää Iltaa {username}!",
+		"welcomeEveningReturns": "{username} palaa",
+		"welcomeEveningOneMore": "Vielä yksi juttu, {username}?",
+		"welcomeEveningStill": "Vielä täällä, {username}?",
 		"lastViewed": "Viimeksi katsottu",
 		"addToHomeScreen": "Lisää tämä sovellus aloitusnäyttöösi saadaksesi nopeamman pääsyn ja paremman kokemuksen.",
 		"goToOverview": "Siirry yleisnäkymään",
@@ -42,6 +62,7 @@
 			"email": "Sähköpostiosoite",
 			"emailPlaceholder": "esim. frederic{'@'}vikunja.io",
 			"password": "Salasana",
+			"passwordPlaceholder": "Salasanasi",
 			"forgotPassword": "Unohditko salasanasi?",
 			"resetPassword": "Palauta salasanasi",
 			"resetPasswordAction": "Lähetä minulle salasanan palautuslinkki",
@@ -55,6 +76,8 @@
 			"authenticating": "Todennetaan…",
 			"openIdStateError": "Tila ei täsmää, kieltäydytään jatkamasta!",
 			"openIdGeneralError": "Tapahtui virhe todennettaessa kolmatta osapuolta vastaan.",
+			"openIdTotpRequired": "Tilisi vaatii kaksivaiheisen tunnistautumisen. Syötä TOTP koodisi ja kirjaudu uudelleen sisään.",
+			"openIdTotpSubmit": "Jatka",
 			"desktopTryDemo": "Kokeile Demoa",
 			"desktopWaitingForAuth": "Odotetaan autentikointia…",
 			"desktopOAuthError": "Autentikointi epäonnistui: {error}",
@@ -74,6 +97,18 @@
 			"registrationDisabled": "Rekisteröinti on poistettu käytöstä."
 		},
 		"settings": {
+			"bots": {
+				"title": "Botti käyttäjät",
+				"namePlaceholder": "Minun Assitenttini",
+				"create": "Luo botti",
+				"createSuccess": "Botti \"{username}\" luotiin.",
+				"enable": "Ota käyttöön",
+				"badge": "Botti",
+				"delete": {
+					"header": "Poista tämä botti käyttäjä",
+					"text1": "Oletko varma että haluat poistaa botti käyttäjän \"{username}\"?"
+				}
+			},
 			"title": "Asetukset",
 			"newPasswordTitle": "Päivitä Salasanasi",
 			"newPassword": "Uusi salasana",
@@ -82,6 +117,7 @@
 			"passwordUpdateSuccess": "Salasana päivitettiin onnistuneesti.",
 			"updateEmailTitle": "Päivitä Sähköpostiosoitteesi",
 			"updateEmailNew": "Uusi sähköpostiosoite",
+			"updateEmailSuccess": "Sähköpostiosoitteesi päivitetiin onnistuneesti.",
 			"general": {
 				"title": "Yleiset Asetukset",
 				"name": "Oma Nimi",
@@ -96,6 +132,11 @@
 				"weekStart": "Viikon ensimmäinen päivä",
 				"weekStartSunday": "Sunnuntai",
 				"weekStartMonday": "Maanantai",
+				"weekStartTuesday": "Tiistai",
+				"weekStartWednesday": "Keskiviikko",
+				"weekStartThursday": "Torstai",
+				"weekStartFriday": "Perjantai",
+				"weekStartSaturday": "Lauantai",
 				"language": "Kieli",
 				"defaultProject": "Oletus projekti",
 				"defaultView": "Oletusnäkymä",
@@ -103,7 +144,9 @@
 				"overdueTasksRemindersTime": "Erääntyneiden tehtävien muistutus sähköpostin aika",
 				"filterUsedOnOverview": "Tallennettu yleisnäkymä-sivulla käytetty suodatin",
 				"minimumPriority": "Pienin prioriteetti, jolla tehtävä näkyy",
+				"dateDisplay": "Päivämäärän esitysmuoto",
 				"dateDisplayOptions": {
+					"relative": "Suhteellinen (esim. 3 päivää sitten)",
 					"mm-dd-yyyy": "MM-DD-YYYY",
 					"dd-mm-yyyy": "DD-MM-YYYY",
 					"yyyy-mm-dd": "YYYY-MM-DD",
@@ -123,7 +166,8 @@
 				"taskAndNotifications": "Projektit & Tehtävät",
 				"privacy": "Yksityisyys",
 				"localization": "Kielivalinnat",
-				"appearance": "Ulkoasu & Käyttäytyminen"
+				"appearance": "Ulkoasu & Käyttäytyminen",
+				"desktop": "Työpöytä applikaatio"
 			},
 			"totp": {
 				"title": "Kaksivaiheinen Tunnistautuminen",
@@ -137,6 +181,10 @@
 				"enterPassword": "Ole Hyvä ja Syötä Salasanasi",
 				"disable": "Poista kaksivaiheinen tunnistautuminen käytöstä",
 				"disableSuccess": "Kaksivaiheinen tunnistautuminen poistettu käytöstä onnistuneesti."
+			},
+			"linkedAccounts": {
+				"confirmAccount": "Yhdistettävä tili:",
+				"confirm": "Yhdistä tili"
 			},
 			"caldav": {
 				"title": "CalDAV",
@@ -184,6 +232,9 @@
 				"permissionRequired": "Valitse ainakin yksi käyttöoikeus listalta.",
 				"tokenCreatedSuccess": "Tässä on uusi api tokenisi: {token}",
 				"tokenCreatedNotSeeAgain": "Tallenna se turvalliseen paikkaan, et näe sitä uudelleen!",
+				"presets": {
+					"readOnly": "Vain luku"
+				},
 				"delete": {
 					"header": "Poista tämä token",
 					"text1": "Oletko varma, että haluat poistaa tokenin \"{token}\"?",
