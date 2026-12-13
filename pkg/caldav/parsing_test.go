@@ -230,6 +230,254 @@ END:VCALENDAR`,
 			},
 		},
 		{
+			name: "With escaped comma in category",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\,b
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a,b"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With escaped comma and multiple categories",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\,b,c
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a,b"},
+					{Title: "c"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With escaped backslash before comma separator",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\\,b
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: `a\`},
+					{Title: "b"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With RFC 5545 escapes in categories",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\;b,c\nd,e\Nf,g\,h
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a;b"},
+					{Title: "c\nd"},
+					{Title: "e\nf"},
+					{Title: "g,h"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With parameter and escaped comma in categories",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES;LANGUAGE=en;X-SOURCE="a:b":a\,b,c
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a,b"},
+					{Title: "c"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With multiple CATEGORIES lines and escaped commas",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\,b
+CATEGORIES:c\,d,e
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a,b"},
+					{Title: "c,d"},
+					{Title: "e"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With trailing backslash in category",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\,b\
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: `a,b\`},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With escaped backslash followed by escaped comma",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\\\,b,c
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: `a\,b`},
+					{Title: "c"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With folded CATEGORIES line and escaped comma",
+			args: args{content: "BEGIN:VCALENDAR\r\n" +
+				"VERSION:2.0\r\n" +
+				"PRODID:-//RandomProdID which is not random//EN\r\n" +
+				"BEGIN:VTODO\r\n" +
+				"UID:randomuid\r\n" +
+				"DTSTAMP:20181201T011204\r\n" +
+				"SUMMARY:Todo #1\r\n" +
+				"CATEGORIES:a\\,\r\n b,c\r\n" +
+				"END:VTODO\r\n" +
+				"END:VCALENDAR\r\n",
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a,b"},
+					{Title: "c"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With unrecognized escape in category",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\xb,c
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: `a\xb`},
+					{Title: "c"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
 			name: "With alarm (time trigger)",
 			args: args{content: `BEGIN:VCALENDAR
 VERSION:2.0
@@ -1247,6 +1495,74 @@ func TestParseTaskFromVTODORefusesAnUnqueryableUID(t *testing.T) {
 				uidLines +
 				"SUMMARY:Task\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
 			assert.ErrorIs(t, err, errUnqueryableUID)
+		})
+	}
+}
+
+func TestCategoriesRoundTrip(t *testing.T) {
+	tests := []struct {
+		name           string
+		labels         []string
+		wantCategories string
+	}{
+		{
+			name:           "single label with comma",
+			labels:         []string{"a,b"},
+			wantCategories: `CATEGORIES:a\,b`,
+		},
+		{
+			name:           "comma label and plain label",
+			labels:         []string{"a,b", "c"},
+			wantCategories: `CATEGORIES:a\,b,c`,
+		},
+		{
+			name:           "trailing backslash before second label",
+			labels:         []string{`a\`, "b"},
+			wantCategories: `CATEGORIES:a\\,b`,
+		},
+		{
+			name:           "mixed RFC 5545 escapes",
+			labels:         []string{"a;b", "c\nd", `e,f\g`},
+			wantCategories: `CATEGORIES:a\;b,c\nd,e\,f\\g`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var modelLabels []*models.Label
+			for _, title := range tt.labels {
+				modelLabels = append(modelLabels, &models.Label{Title: title})
+			}
+
+			project := &models.ProjectWithTasksAndBuckets{
+				Project: models.Project{Title: "Test"},
+			}
+			task := &models.TaskWithComments{
+				Task: models.Task{
+					UID:     "roundtrip-uid",
+					Title:   "Round-trip task",
+					Updated: time.Unix(1543626724, 0).UTC(),
+					Labels:  modelLabels,
+				},
+			}
+
+			rendered := GetCaldavTodosForTasks(project, []*models.TaskWithComments{task})
+			assert.Contains(t, rendered, "\n"+tt.wantCategories+"\n")
+
+			parsed, err := ParseTaskFromVTODO(rendered)
+			if err != nil {
+				t.Fatalf("ParseTaskFromVTODO() error = %v", err)
+			}
+
+			gotTitles := make([]string, len(parsed.Labels))
+			for i, l := range parsed.Labels {
+				gotTitles[i] = l.Title
+			}
+			assert.Equal(t, tt.labels, gotTitles)
+
+			// Second round-trip (PUT -> GET) renders identically.
+			rerendered := ParseTodos(&Config{Name: "Test", ProdID: "Vikunja Todo App"}, []*Todo{taskTodo(parsed.Task)})
+			assert.Contains(t, rerendered, "\n"+tt.wantCategories+"\n")
 		})
 	}
 }

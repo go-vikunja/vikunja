@@ -300,7 +300,10 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 		return nil, err
 	}
 
-	parsed, err := ics.ParseCalendar(strings.NewReader(content))
+	parsed, err := ics.ParseCalendarWithOptions(
+		strings.NewReader(content),
+		ics.WithPropertyParser(parsePropertyPreservingRawCategories),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -383,11 +386,10 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 		labels = make([]*models.Label, 0, len(categoryProps))
 		seen := make(map[string]struct{}, len(categoryProps))
 		for _, prop := range categoryProps {
-			value := strings.TrimSpace(prop.Value)
-			if value == "" {
+			if strings.TrimSpace(prop.Value) == "" {
 				continue
 			}
-			for _, category := range strings.Split(value, ",") {
+			for _, category := range splitICalCategories(prop.Value) {
 				category = strings.TrimSpace(category)
 				if category == "" {
 					continue
@@ -640,39 +642,110 @@ func skipICalToken(line string, i int) int {
 	return i
 }
 
-// propertyParameterCount mirrors golang-ical's line walk; ok is false where the parser is more lenient.
-func propertyParameterCount(line string) (count int, ok bool) {
+// parsePropertyPreservingRawCategories keeps the raw value of CATEGORIES lines
+// because golang-ical eagerly unescapes TEXT properties, making escaped commas
+// indistinguishable from category list separators.
+func parsePropertyPreservingRawCategories(rawLine ics.ContentLine) (*ics.BaseProperty, error) {
+	prop, err := ics.ParseProperty(rawLine)
+	if err != nil {
+		return nil, err
+	}
+	if prop != nil && prop.IANAToken == "CATEGORIES" {
+		if rawValue, ok := rawPropertyValue(string(rawLine)); ok {
+			prop.Value = rawValue
+		}
+	}
+	return prop, nil
+}
+
+// splitICalCategories splits a raw RFC 5545 §3.8.1.2 CATEGORIES value on
+// unescaped commas and unescapes each item per RFC 5545 §3.3.11.
+func splitICalCategories(raw string) []string {
+	var categories []string
+	var b strings.Builder
+
+	for i := 0; i < len(raw); i++ {
+		switch raw[i] {
+		case '\\':
+			if i+1 >= len(raw) {
+				b.WriteByte('\\')
+				continue
+			}
+			switch raw[i+1] {
+			case '\\':
+				b.WriteByte('\\')
+				i++
+			case 'n', 'N':
+				b.WriteByte('\n')
+				i++
+			case ';':
+				b.WriteByte(';')
+				i++
+			case ',':
+				b.WriteByte(',')
+				i++
+			default:
+				b.WriteByte('\\')
+			}
+		case ',':
+			categories = append(categories, b.String())
+			b.Reset()
+		default:
+			b.WriteByte(raw[i])
+		}
+	}
+
+	categories = append(categories, b.String())
+	return categories
+}
+
+// scanPropertyParams mirrors golang-ical's line walk up to the ':' value separator;
+// ok is false where the parser is more lenient.
+func scanPropertyParams(line string) (colonIdx, count int, ok bool) {
 	i := skipICalToken(line, 0)
 	if i == 0 {
-		return 0, false
+		return 0, 0, false
 	}
 
 	for i < len(line) {
 		switch line[i] {
 		case ':':
-			return count, true
+			return i, count, true
 		case ';':
 			nameEnd := skipICalToken(line, i+1)
 			if nameEnd == i+1 || nameEnd >= len(line) || line[nameEnd] != '=' {
-				return count, false
+				return 0, count, false
 			}
 			i = nameEnd
 			for {
 				count++
 				i, ok = skipParameterValue(line, i+1)
 				if !ok {
-					return count, false
+					return 0, count, false
 				}
 				if i >= len(line) || line[i] != ',' {
 					break
 				}
 			}
 		default:
-			return count, false
+			return 0, count, false
 		}
 	}
 
-	return count, false
+	return 0, count, false
+}
+
+func propertyParameterCount(line string) (count int, ok bool) {
+	_, count, ok = scanPropertyParams(line)
+	return count, ok
+}
+
+func rawPropertyValue(line string) (string, bool) {
+	colonIdx, _, ok := scanPropertyParams(line)
+	if !ok {
+		return "", false
+	}
+	return line[colonIdx+1:], true
 }
 
 func skipParameterValue(line string, i int) (int, bool) {
