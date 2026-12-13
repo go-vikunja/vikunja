@@ -256,25 +256,31 @@ async function toggleProjectFavorite() {
 
 .favorite {
 	transition: opacity $transition, color $transition;
-	opacity: 0;
+	opacity: 1;
 
 	&:hover,
 	&.is-favorite {
-		opacity: 1;
 		color: var(--warning);
 	}
 }
 
-.list-menu:hover > div > .favorite {
-	opacity: 1;
-}
+// iOS drops the click when a hidden control fades in on tap, so the project link needed a second tap.
+@media (hover: hover) and (pointer: fine) {
+	.favorite:not(.is-favorite) {
+		opacity: 0;
+	}
 
-.list-menu:hover .color-bubble-wrapper > .drag-handle {
-	opacity: 1;
-}
+	.list-menu:hover > div > .favorite {
+		opacity: 1;
+	}
 
-.list-menu:hover .color-bubble-wrapper > .color-bubble {
-	opacity: 0;
+	.list-menu:hover .color-bubble-wrapper > .drag-handle {
+		opacity: 1;
+	}
+
+	.list-menu:hover .color-bubble-wrapper > .color-bubble {
+		opacity: 0;
+	}
 }
 
 .color-bubble-wrapper {
