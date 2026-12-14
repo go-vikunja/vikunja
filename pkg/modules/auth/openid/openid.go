@@ -145,10 +145,6 @@ func (p *Provider) setOicdProvider() (err error) {
 		return providerErr
 	})
 
-	if err != nil && p.RequireAvailability {
-		log.Fatalf("OpenID Connect provider '%s' is not available and require_availability is enabled: %s", p.Name, err)
-	}
-
 	return err
 }
 

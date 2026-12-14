@@ -17,6 +17,7 @@
 package openid
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"sync"
@@ -91,6 +92,20 @@ func GetProvidersStatus() []ProviderStatus {
 	}
 	sort.Slice(statuses, func(i, j int) bool { return statuses[i].Key < statuses[j].Key })
 	return statuses
+}
+
+// RequiredProviderUnavailable returns an error naming the first provider
+// configured with requireavailability that is not available. Only startup
+// may turn this into a fatal error: request paths must never exit the process.
+func RequiredProviderUnavailable() error {
+	configured := rawProviderConfigs()
+	for _, key := range unavailableProviderKeys() {
+		required, err := parseBoolField(configured[key], "requireavailability")
+		if err == nil && required {
+			return fmt.Errorf("OpenID Connect provider '%s' is not available and requireavailability is enabled", key)
+		}
+	}
+	return nil
 }
 
 func unavailableProviderKeys() []string {
