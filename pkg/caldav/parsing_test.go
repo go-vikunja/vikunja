@@ -208,6 +208,33 @@ END:VCALENDAR`,
 			},
 		},
 		{
+			name: "With escaped characters in categories",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\,b,c\;d,e\\,f\\\,g
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a,b"},
+					{Title: "c;d"},
+					{Title: `e\`},
+					{Title: `f\,g`},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
 			name: "With empty categories",
 			args: args{content: `BEGIN:VCALENDAR
 VERSION:2.0
