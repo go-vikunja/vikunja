@@ -292,6 +292,22 @@ func queryableUID(uid string) bool {
 	return utf8.ValidString(uid) && !strings.ContainsRune(uid, 0)
 }
 
+// splitTextList splits an escaped TEXT list (RFC 5545 §3.3.11) on unescaped commas.
+func splitTextList(s string) []string {
+	var parts []string
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case ',':
+			parts = append(parts, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, s[start:])
+}
+
 // ParseTaskFromVTODO reads the first VTODO of a VCALENDAR.
 //
 //nolint:gocyclo // over the gocyclo threshold; not split yet
@@ -386,8 +402,8 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 			if value == "" {
 				continue
 			}
-			for _, category := range strings.Split(value, ",") {
-				category = strings.TrimSpace(category)
+			for _, category := range splitTextList(value) {
+				category = strings.TrimSpace(ics.FromText(category))
 				if category == "" {
 					continue
 				}
