@@ -594,7 +594,10 @@
       "empty": "This project is currently empty.",
       "newTaskCta": "Create a task.",
       "editTask": "Edit Task",
-      "sort": "Sort"
+      "sort": "Sort",
+      "collapseSubtasks": "Collapse subtasks",
+      "expandSubtasks": "Expand subtasks",
+      "subtaskCount": "no subtasks | {count} subtask | {count} subtasks"
     },
     "gantt": {
       "title": "Gantt",
