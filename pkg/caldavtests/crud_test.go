@@ -843,6 +843,19 @@ func TestPUTDescription(t *testing.T) {
 	assert.Contains(t, caldavGET(t, e, taskHref).Body.String(), "\nDESCRIPTION:Hello **mars**\n")
 }
 
+func TestPUTDescriptionKeepsABackslashBeforeN(t *testing.T) {
+	e := setupTestEnv(t)
+
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, taskHref, NewVTodo("uid-caldav-test", "Title").Description(`C:\\new`).Build()).Code)
+	stored := storedTask(t, "uid-caldav-test").Description
+	assert.Equal(t, `<p>C:\new</p>`, stored)
+
+	exported := caldavGET(t, e, taskHref).Body.String()
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, taskHref, exported).Code)
+	assert.Equal(t, stored, storedTask(t, "uid-caldav-test").Description)
+	assert.Equal(t, exported, caldavGET(t, e, taskHref).Body.String())
+}
+
 // Only an absent property clears; one whose value the server cannot read keeps the stored value.
 func TestPUTKeepsAnUnreadableValue(t *testing.T) {
 	valid := []string{
