@@ -17,10 +17,11 @@
 package apiv2
 
 import (
-	"fmt"
+	"encoding/json"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
@@ -90,9 +91,13 @@ type singleReadBody[T any] struct {
 	Body *T
 }
 
-// permission is folded into the ETag so a share/role change invalidates the cache.
-func conditionalReadResponse[T any](p *conditional.Params, body *T, modified time.Time, permission int) (*singleReadBody[T], error) {
-	e := fmt.Sprintf("%d-%d", modified.UnixNano(), permission)
+// body must carry the caller's max_permission so a share/role change invalidates the cache.
+func conditionalReadResponse[T any](p *conditional.Params, body *T, modified time.Time) (*singleReadBody[T], error) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	e := utils.ETag(encoded)
 	if p.HasConditionalParams() {
 		if err := p.PreconditionFailed(e, modified); err != nil {
 			return nil, err
