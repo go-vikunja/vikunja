@@ -1032,6 +1032,30 @@ func TestCleanupOldTokens(t *testing.T) {
 	})
 }
 
+func TestAccountDeletionOnlyNewestTokenWorks(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	defer config.MailerEnabled.Set(config.MailerEnabled.GetBool())
+	config.MailerEnabled.Set(true)
+	defer mail.ResetSent()
+
+	user, err := GetUserWithEmail(s, &User{ID: 1})
+	require.NoError(t, err)
+	request := func() string {
+		mail.ResetSent()
+		require.NoError(t, RequestDeletion(s, user))
+		return tokenFromSentMail(t, "accountDeletionConfirm")
+	}
+	first := request()
+	second := request()
+
+	err = ConfirmDeletion(s, user, first)
+	require.ErrorAs(t, err, &ErrInvalidDeletionToken{})
+	require.NoError(t, ConfirmDeletion(s, user, second))
+}
+
 func TestConfirmDeletion(t *testing.T) {
 	t.Run("normal", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
