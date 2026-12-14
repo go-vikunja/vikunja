@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	ics "github.com/arran4/golang-ical"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gopkg.in/d4l3k/messagediff.v1"
 )
 
@@ -1296,5 +1297,24 @@ func TestParseTaskFromVTODORefusesAnUnqueryableUID(t *testing.T) {
 				"SUMMARY:Task\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
 			assert.ErrorIs(t, err, errUnqueryableUID)
 		})
+	}
+}
+
+func TestTaskETagIgnoresRelationMapOrder(t *testing.T) {
+	task := &models.Task{
+		ID:      1,
+		UID:     "task",
+		Title:   "Task",
+		Updated: time.Unix(1700000000, 0).UTC(),
+		RelatedTasks: models.RelatedTaskMap{
+			models.RelationKindParenttask: {{UID: "parent"}},
+			models.RelationKindSubtask:    {{UID: "child"}},
+			models.RelationKindRelated:    {{UID: "related"}},
+		},
+	}
+
+	want := TaskETag(task)
+	for range 50 {
+		require.Equal(t, want, TaskETag(task))
 	}
 }
