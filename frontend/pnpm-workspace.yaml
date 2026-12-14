@@ -8,7 +8,7 @@ allowBuilds:
 catalog:
   rollup: 4.70.2
 overrides:
-  minimatch: 11.0.10
+  minimatch: 11.0.12
   rollup: 'catalog:'
   basic-ftp: 6.2.6
   serialize-javascript: 7.1.5
@@ -17,12 +17,12 @@ overrides:
   postcss: 8.5.34
   tmp: 0.2.7
   esbuild: 0.28.2
-  form-data: 4.0.6
+  form-data: 4.0.7
   markdown-it: 15.0.3
   launch-editor: 2.14.2
   '@babel/core': 8.1.5
-  js-yaml@4: 5.5.0
+  js-yaml@4: 5.6.0
   fast-uri@3: 4.2.4
-  '@intlify/shared@<11.4.14': 11.4.25
+  '@intlify/shared@<11.4.14': 11.4.29
 publicHoistPattern:
   - '*eslint*'
