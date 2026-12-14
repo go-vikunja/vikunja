@@ -710,7 +710,7 @@ func getTaskReminderMap(s *xorm.Session, taskIDs []int64) (taskReminders map[int
 
 func addRelatedTasksToTasks(s *xorm.Session, taskIDs []int64, taskMap map[int64]*Task, a web.Auth) (err error) {
 	relatedTasks := []*TaskRelation{}
-	err = s.In("task_id", taskIDs).Find(&relatedTasks)
+	err = s.In("task_id", taskIDs).OrderBy("id asc").Find(&relatedTasks)
 	if err != nil {
 		return
 	}
