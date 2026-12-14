@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	caldavpkg "code.vikunja.io/api/pkg/caldav"
@@ -243,7 +244,11 @@ func propfindHomeSet(c *echo.Context, u *user.User, t homeSetTarget) error {
 			return err
 		}
 		for _, info := range calendars {
-			resources = append(resources, newCollectionResource(info).dav())
+			access, err := accessIfRequested(req, info.Calendar, u)
+			if err != nil {
+				return err
+			}
+			resources = append(resources, newCollectionResource(info, access).dav())
 		}
 	}
 	return writePropfind(c, u, req, resources)
@@ -258,7 +263,11 @@ func propfindCollection(c *echo.Context, u *user.User, t collectionTarget) error
 	if err != nil {
 		return err
 	}
-	resources := []davResource{newCollectionResource(info).dav()}
+	access, err := accessIfRequested(req, t.calendar, u)
+	if err != nil {
+		return err
+	}
+	resources := []davResource{newCollectionResource(info, access).dav()}
 	if isDepthOne(c) {
 		tasks, err := caldavpkg.ListObjects(t.calendar, u)
 		if err != nil {
@@ -269,6 +278,24 @@ func propfindCollection(c *echo.Context, u *user.User, t collectionTarget) error
 		}
 	}
 	return writePropfind(c, u, req, resources)
+}
+
+func accessIfRequested(req propfindRequest, calendar caldavpkg.Calendar, u *user.User) (*caldavpkg.Access, error) {
+	var requested bool
+	switch req := req.(type) {
+	case propRequest:
+		requested = slices.Contains(req.names, propPrivilegeSet)
+	case allPropRequest:
+		requested = slices.Contains(req.include, propPrivilegeSet)
+	}
+	if !requested {
+		return nil, nil
+	}
+	access, err := caldavpkg.GetAccess(calendar, u)
+	if err != nil {
+		return nil, err
+	}
+	return &access, nil
 }
 
 func propfindTask(c *echo.Context, u *user.User, t taskTarget) error {
