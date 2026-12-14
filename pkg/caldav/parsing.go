@@ -370,10 +370,9 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	}
 
 	description := ""
-	descProp, hasDescription := task["DESCRIPTION"]
-	if hasDescription {
-		description = strings.ReplaceAll(descProp.Value, "\\,", ",")
-		description = strings.ReplaceAll(description, "\\n", "\n")
+	if descProp, hasDescription := task["DESCRIPTION"]; hasDescription {
+		// golang-ical already unescaped the TEXT value.
+		description = descProp.Value
 	}
 
 	var labels []*models.Label

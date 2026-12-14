@@ -73,6 +73,27 @@ END:VCALENDAR`,
 			},
 		},
 		{
+			name: "Description with escaped backslash before n",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+DESCRIPTION:C:\\new\, line one\nline two
+LAST-MODIFIED:00010101T000000
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title:       "Todo #1",
+				UID:         "randomuid",
+				Description: "C:\\new, line one\nline two",
+				Updated:     time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
 			name: "With priority",
 			args: args{content: `BEGIN:VCALENDAR
 VERSION:2.0
