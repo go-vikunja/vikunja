@@ -673,3 +673,43 @@ func TestPropfindCalendarColorOfAProjectWithoutOne(t *testing.T) {
 		notFound: []xml.Name{calendarColor},
 	}})
 }
+
+// leaves returns each leaf's path below n, e.g. "{DAV:}privilege/{DAV:}read".
+func leaves(n xmlNode) []string {
+	var out []string
+	for _, c := range n.Children {
+		name := "{" + c.XMLName.Space + "}" + c.XMLName.Local
+		if len(c.Children) == 0 {
+			out = append(out, name)
+			continue
+		}
+		for _, p := range leaves(c) {
+			out = append(out, name+"/"+p)
+		}
+	}
+	return out
+}
+
+const propfindSupportedReportSet = `<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:">
+  <D:prop>
+    <D:supported-report-set/>
+  </D:prop>
+</D:propfind>`
+
+func TestPropfindCollectionSupportedReports(t *testing.T) {
+	e := setupTestEnv(t)
+	rec := caldavRequest(t, e, "PROPFIND", "/dav/projects/36", propfindSupportedReportSet, map[string]string{
+		"Authorization": basicAuthHeader(testuser15.Username, fixturePassword),
+		"Depth":         "0",
+	})
+	require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+	responses := parseDAVResponses(t, rec)
+	require.Len(t, responses, 1)
+	assert.ElementsMatch(t, []string{
+		"{DAV:}supported-report/{DAV:}report/{urn:ietf:params:xml:ns:caldav}calendar-query",
+		"{DAV:}supported-report/{DAV:}report/{urn:ietf:params:xml:ns:caldav}calendar-multiget",
+		"{DAV:}supported-report/{DAV:}report/{DAV:}sync-collection",
+	}, leaves(responses[0].Propstats[200][davName("supported-report-set")]))
+	assert.Empty(t, responses[0].Propstats[404])
+}
