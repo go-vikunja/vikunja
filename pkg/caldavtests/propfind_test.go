@@ -690,26 +690,91 @@ func leaves(n xmlNode) []string {
 	return out
 }
 
-const propfindSupportedReportSet = `<?xml version="1.0" encoding="utf-8" ?>
+const propfindPrivilegesAndReports = `<?xml version="1.0" encoding="utf-8" ?>
 <D:propfind xmlns:D="DAV:">
   <D:prop>
+    <D:current-user-privilege-set/>
     <D:supported-report-set/>
   </D:prop>
 </D:propfind>`
 
-func TestPropfindCollectionSupportedReports(t *testing.T) {
+func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 	e := setupTestEnv(t)
-	rec := caldavRequest(t, e, "PROPFIND", "/dav/projects/36", propfindSupportedReportSet, map[string]string{
-		"Authorization": basicAuthHeader(testuser15.Username, fixturePassword),
-		"Depth":         "0",
-	})
-	require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
-	responses := parseDAVResponses(t, rec)
-	require.Len(t, responses, 1)
-	assert.ElementsMatch(t, []string{
+	reports := []string{
 		"{DAV:}supported-report/{DAV:}report/{urn:ietf:params:xml:ns:caldav}calendar-query",
 		"{DAV:}supported-report/{DAV:}report/{urn:ietf:params:xml:ns:caldav}calendar-multiget",
 		"{DAV:}supported-report/{DAV:}report/{DAV:}sync-collection",
-	}, leaves(responses[0].Propstats[200][davName("supported-report-set")]))
-	assert.Empty(t, responses[0].Propstats[404])
+	}
+	readWrite := []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write"}
+	readOnly := []string{"{DAV:}privilege/{DAV:}read"}
+
+	tests := []struct {
+		name       string
+		username   string
+		path       string
+		privileges []string
+	}{
+		{
+			name:       "owner",
+			username:   testuser15.Username,
+			path:       "/dav/projects/36",
+			privileges: readWrite,
+		},
+		{
+			name:       "read share",
+			username:   testuser1.Username,
+			path:       "/dav/projects/9",
+			privileges: readOnly,
+		},
+		{
+			name:       "saved filter",
+			username:   testuser1.Username,
+			path:       savedFilter(t, &testuser1, "project_id = 6"),
+			privileges: []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write-content", "{DAV:}privilege/{DAV:}unbind"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := caldavRequest(t, e, "PROPFIND", tc.path, propfindPrivilegesAndReports, map[string]string{
+				"Authorization": basicAuthHeader(tc.username, fixturePassword),
+				"Depth":         "0",
+			})
+			require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+			responses := parseDAVResponses(t, rec)
+			require.Len(t, responses, 1)
+			props := responses[0].Propstats[200]
+			assert.ElementsMatch(t, tc.privileges, leaves(props[davName("current-user-privilege-set")]))
+			assert.ElementsMatch(t, reports, leaves(props[davName("supported-report-set")]))
+			assert.Empty(t, responses[0].Propstats[404])
+		})
+	}
+
+	t.Run("include adds current-user-privilege-set to allprop", func(t *testing.T) {
+		rec := caldavRequest(t, e, "PROPFIND", "/dav/projects/36", `<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:">
+  <D:allprop/>
+  <D:include><D:current-user-privilege-set/></D:include>
+</D:propfind>`, map[string]string{
+			"Authorization": basicAuthHeader(testuser15.Username, fixturePassword),
+			"Depth":         "0",
+		})
+		require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+		responses := parseDAVResponses(t, rec)
+		require.Len(t, responses, 1)
+		assert.ElementsMatch(t, readWrite, leaves(responses[0].Propstats[200][davName("current-user-privilege-set")]))
+	})
+
+	t.Run("home set lists each calendar's own privileges", func(t *testing.T) {
+		rec := caldavPROPFIND(t, e, homeSetHref, "1", PropfindCurrentUserPrivilegeSet)
+		require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+		got := map[string][]string{}
+		for _, r := range parseDAVResponses(t, rec) {
+			if r.Href == homeSetHref {
+				continue
+			}
+			got[r.Href] = leaves(r.Propstats[200][davName("current-user-privilege-set")])
+		}
+		assert.ElementsMatch(t, readWrite, got["/dav/projects/36"])
+		assert.ElementsMatch(t, readOnly, got["/dav/projects/26"])
+	})
 }
