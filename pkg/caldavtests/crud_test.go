@@ -396,6 +396,10 @@ func TestPUTAnswersTheStoredETag(t *testing.T) {
 	for _, body := range []string{
 		NewVTodo(uid, "Created").Build(),
 		NewVTodo(uid, "Updated").Description("Some description").Categories("etag-label").Build(),
+		NewVTodo(uid, "Alarms out of order").Categories("etag-label").
+			AlarmAbsolute(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)).
+			AlarmAbsolute(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)).
+			Build(),
 	} {
 		rec := caldavPUT(t, e, path, body)
 		require.Less(t, rec.Code, 300, "Body:\n%s", rec.Body.String())
