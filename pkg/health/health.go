@@ -27,10 +27,7 @@ import (
 
 // Check verifies the main service dependencies are reachable.
 func Check() error {
-	// Ping borrows a connection from the pool even inside a transaction.
-	s := db.NewReadSession()
-	defer s.Close()
-	if err := s.Ping(); err != nil {
+	if err := db.Ping(); err != nil {
 		return err
 	}
 
