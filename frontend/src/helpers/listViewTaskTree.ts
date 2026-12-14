@@ -1,4 +1,5 @@
 import type {TaskResponse} from '@/client/queries/tasks'
+import type {CollapsedSubtasks} from './saveCollapsedSubtaskState'
 
 const MAX_SUBTASK_DEPTH = 5
 
@@ -37,4 +38,14 @@ export function listViewTasks(nodes: ListViewTaskNode[]): TaskResponse[] {
 
 	nodes.forEach(collect)
 	return [...tasks.values()]
+}
+
+/**
+ * Drops the descendants of collapsed tasks, so they cannot be reached by bulk selection while
+ * they are hidden. Collapsed nodes keep their own task and lose only their children.
+ */
+export function pruneCollapsedSubtasks(nodes: ListViewTaskNode[], collapsedSubtasks: CollapsedSubtasks): ListViewTaskNode[] {
+	return nodes.map(node => collapsedSubtasks[node.task.id]
+		? {task: node.task, subtasks: []}
+		: {task: node.task, subtasks: pruneCollapsedSubtasks(node.subtasks, collapsedSubtasks)})
 }
