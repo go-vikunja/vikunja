@@ -622,6 +622,11 @@ func WipeEverything() error {
 	return nil
 }
 
+// Ping checks connectivity without reserving a second connection for a transaction.
+func Ping() error {
+	return x.Ping()
+}
+
 // NewSession creates an active transaction (READ COMMITTED on MySQL and PostgreSQL).
 // The caller must call s.Commit() on success or s.Rollback() on error.
 // s.Close() will auto-rollback any uncommitted transaction.
