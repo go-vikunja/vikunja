@@ -231,7 +231,7 @@
                 {
                     "key": "maxopenconnections",
                     "default_value": "100",
-                    "comment": "Sets the max open connections to the database. Only used when using mysql and postgres."
+                    "comment": "Sets the maximum number of open connections for MySQL and PostgreSQL. Vikunja limits concurrent event handlers to 30% of this value, rounded down with a minimum of one. A value of zero leaves both connections and event handlers unlimited."
                 },
                 {
                     "key": "maxidleconnections",
