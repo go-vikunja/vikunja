@@ -40,7 +40,11 @@ test.describe('Project sidebar drag handle', () => {
 
 	// Regression test for #4653: Vivaldi cancels a native drag that starts inside a link,
 	// so the handle must not be part of the project link but still sit on the color bubble.
-	for (const [name, projectId] of [['a project with children', 1], ['a child project', 2]] as const) {
+	for (const [name, projectId, dir] of [
+		['a project with children', 1, 'ltr'],
+		['a child project', 2, 'ltr'],
+		['a child project in RTL', 2, 'rtl'],
+	] as const) {
 		test(`sits outside the link, over the project color, for ${name}`, async ({authenticatedPage: page, currentUser}) => {
 			await ProjectFactory.create(1, {id: 1, owner_id: currentUser.id, title: 'Parent', hex_color: 'e8590c'})
 			await ProjectFactory.create(1, {id: 2, owner_id: currentUser.id, title: 'Child', hex_color: '1973ff', parent_project_id: 1}, false)
@@ -52,6 +56,9 @@ test.describe('Project sidebar drag handle', () => {
 			const colorBubble = navigationItem.locator('.color-bubble')
 			const dragHandle = navigationItem.locator('> .drag-handle')
 
+			await expect(navigationItem).toBeVisible()
+			await page.evaluate(d => document.documentElement.dir = d, dir)
+
 			await navigationItem.locator('.list-menu-link').hover()
 			await expect(navigationItem.locator('.list-menu-link .drag-handle')).toHaveCount(0)
 			await expect(dragHandle).toHaveCSS('opacity', '1')
@@ -60,6 +67,10 @@ test.describe('Project sidebar drag handle', () => {
 			const handleBox = (await dragHandle.boundingBox())!
 			expect(Math.abs((handleBox.x + handleBox.width / 2) - (bubbleBox.x + bubbleBox.width / 2))).toBeLessThan(2)
 			expect(Math.abs((handleBox.y + handleBox.height / 2) - (bubbleBox.y + bubbleBox.height / 2))).toBeLessThan(2)
+
+			const hitsHandle = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.drag-handle'),
+				[handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2])
+			expect(hitsHandle).toBe(true)
 		})
 	}
 })
