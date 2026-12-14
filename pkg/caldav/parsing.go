@@ -218,8 +218,9 @@ func taskTodo(t *models.Task) *Todo {
 	}
 
 	var relations []Relation
-	for reltype, tasks := range t.RelatedTasks {
-		for _, r := range tasks {
+	// Map order is random and would flip the ETag.
+	for _, reltype := range []models.RelationKind{models.RelationKindParenttask, models.RelationKindSubtask} {
+		for _, r := range t.RelatedTasks[reltype] {
 			relations = append(relations, Relation{
 				Type: reltype,
 				UID:  r.UID,
