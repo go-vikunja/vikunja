@@ -23,8 +23,10 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/mail"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/utils"
@@ -786,6 +788,36 @@ func TestUpdateUserPassword(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrEmptyNewPassword(err))
 	})
+}
+
+func TestPasswordResetOnlyNewestTokenWorks(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	defer config.MailerEnabled.Set(config.MailerEnabled.GetBool())
+	config.MailerEnabled.Set(true)
+	defer mail.ResetSent()
+
+	user, err := GetUserWithEmail(s, &User{ID: 1})
+	require.NoError(t, err)
+	request := func() string {
+		mail.ResetSent()
+		require.NoError(t, RequestUserPasswordResetToken(s, user))
+		return tokenFromSentMail(t, "userPasswordReset")
+	}
+	first := request()
+	second := request()
+	// The password change notification reads users from another SQLite connection.
+	config.MailerEnabled.Set(false)
+
+	reset := &PasswordReset{Token: first, NewPassword: "new-password"}
+	_, err = ResetPassword(s, reset)
+	require.ErrorAs(t, err, &ErrInvalidPasswordResetToken{})
+
+	reset.Token = second
+	_, err = ResetPassword(s, reset)
+	require.NoError(t, err)
 }
 
 func TestUserPasswordReset(t *testing.T) {
