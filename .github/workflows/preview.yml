@@ -32,11 +32,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The PR's commit SHA is not reachable in the base repository, so fetch the
-          # fork's ref explicitly. checkout >= v7 refuses this under pull_request_target
-          # unless opted in; see the threat model at the top of this file.
-          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          # Pin to the SHA the tags and approval refer to; the PR head ref can move.
+          # checkout >= v7 refuses PR checkouts under pull_request_target unless opted
+          # in; see the threat model at the top of this file.
+          ref: ${{ github.event.pull_request.head.sha }}
           allow-unsafe-pr-checkout: true
+      - name: Verify checked-out commit
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Git describe
         id: ghd
         uses: proudust/gh-describe@9b42731dd866e3cd8165a65f94cc58613def3114 # v2.2.2
