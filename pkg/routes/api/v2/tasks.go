@@ -150,7 +150,7 @@ func tasksRead(ctx context.Context, in *struct {
 	}
 	body := &taskReadOneBody{Task: *task, MaxPermission: models.Permission(maxPermission)}
 	convertTasksToMarkdown(ctx, &body.Task)
-	return conditionalReadResponse(&in.Params, body, task.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, task.Updated)
 }
 
 type taskReadByIndexResponse struct {
@@ -186,7 +186,7 @@ func tasksReadByIndex(ctx context.Context, in *struct {
 	if err == nil {
 		body := &taskReadOneBody{Task: *task, MaxPermission: models.Permission(maxPermission)}
 		convertTasksToMarkdown(ctx, &body.Task)
-		response, err := conditionalReadResponse(&in.Params, body, task.Updated, maxPermission)
+		response, err := conditionalReadResponse(&in.Params, body, task.Updated)
 		if err != nil {
 			return nil, err
 		}

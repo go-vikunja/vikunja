@@ -18,8 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -203,21 +201,7 @@ func timeEntriesRead(ctx context.Context, in *struct {
 		return nil, translateDomainError(err)
 	}
 	body := &timeEntryReadBody{TimeEntry: *entry, MaxPermission: models.Permission(maxPermission)}
-	if entry.TaskID == 0 {
-		return conditionalReadResponse(&in.Params, body, entry.Updated, maxPermission)
-	}
-
-	// Task relations can change without updating either the task or the entry.
-	encoded, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	tag := fmt.Sprintf("%x", sha256.Sum256(encoded))
-	params := conditional.Params{IfMatch: in.IfMatch, IfNoneMatch: in.IfNoneMatch}
-	if err := params.PreconditionFailed(tag, entry.Updated); err != nil {
-		return nil, err
-	}
-	return &singleReadBody[timeEntryReadBody]{ETag: `"` + tag + `"`, Body: body}, nil
+	return conditionalReadResponse(&in.Params, body, entry.Updated)
 }
 
 func timeEntriesCreate(ctx context.Context, in *struct {

@@ -143,7 +143,7 @@ func taskCommentsRead(ctx context.Context, in *struct {
 	}
 	body := &taskCommentReadBody{TaskComment: *comment, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Comment)
-	return conditionalReadResponse(&in.Params, body, comment.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, comment.Updated)
 }
 
 func taskCommentsCreate(ctx context.Context, in *struct {

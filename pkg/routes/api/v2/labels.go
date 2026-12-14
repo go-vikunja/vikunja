@@ -130,7 +130,7 @@ func labelsRead(ctx context.Context, in *struct {
 	}
 	body := &labelReadBody{Label: *label, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Description)
-	return conditionalReadResponse(&in.Params, body, label.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, label.Updated)
 }
 
 func labelsCreate(ctx context.Context, in *struct {

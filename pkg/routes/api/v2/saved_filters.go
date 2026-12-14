@@ -92,7 +92,7 @@ func savedFiltersRead(ctx context.Context, in *struct {
 	}
 	body := &savedFilterReadBody{SavedFilter: *filter, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Description)
-	return conditionalReadResponse(&in.Params, body, filter.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, filter.Updated)
 }
 
 func savedFiltersCreate(ctx context.Context, in *struct {

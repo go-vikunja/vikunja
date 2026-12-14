@@ -132,7 +132,7 @@ func teamsRead(ctx context.Context, in *struct {
 	}
 	body := &teamReadBody{Team: *team, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Description)
-	return conditionalReadResponse(&in.Params, body, team.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, team.Updated)
 }
 
 func teamsCreate(ctx context.Context, in *struct {
