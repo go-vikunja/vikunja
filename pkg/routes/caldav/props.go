@@ -77,6 +77,11 @@ func resolveProps(ctx propContext, props []propDef, names []xml.Name) (found []p
 	return found, missing
 }
 
+// calendar-data would send every task body on Depth: 1; RFC 3253 props are excluded too (RFC 4918 §9.1).
+func inAllprop(name xml.Name) bool {
+	return name != propCalendarData && name != propSupportedReportSet
+}
+
 // answer lists what the resource has; anything else a client asks for is not found.
 func (r davResource) answer(ctx propContext, req propfindRequest) msResponse {
 	switch req := req.(type) {
@@ -87,8 +92,7 @@ func (r davResource) answer(ctx propContext, req propfindRequest) msResponse {
 		var found []prop
 		answered := map[xml.Name]bool{}
 		for _, def := range r.props {
-			// Not owed to allprop (RFC 4918 §9.1, RFC 4791 §9.6); it would send every task body on Depth: 1.
-			if def.name == propCalendarData {
+			if !inAllprop(def.name) {
 				continue
 			}
 			if value, has := def.resolve(ctx); has {
@@ -104,7 +108,7 @@ func (r davResource) answer(ctx propContext, req propfindRequest) msResponse {
 	case propNameRequest:
 		var names []prop
 		for _, def := range r.props {
-			if def.name == propCalendarData {
+			if !inAllprop(def.name) {
 				continue
 			}
 			if _, has := def.resolve(ctx); has {
@@ -127,6 +131,7 @@ var (
 	propGetETag              = davName("getetag")
 	propGetLastModified      = davName("getlastmodified")
 	propSyncToken            = davName("sync-token")
+	propSupportedReportSet   = davName("supported-report-set")
 	propGetCTag              = xml.Name{
 		Space: nsCalendarServer,
 		Local: "getctag",
@@ -145,6 +150,11 @@ var (
 	collectionType = element{name: davName("collection")}
 	principalType  = element{name: davName("principal")}
 	calendarType   = element{name: calDAVName("calendar")}
+
+	supportedReports = wrappedNames{
+		wrappers: []xml.Name{davName("supported-report"), davName("report")},
+		names:    []xml.Name{calDAVName("calendar-query"), calDAVName("calendar-multiget"), davName("sync-collection")},
+	}
 
 	supportedComponents = elementsValue{
 		{
@@ -290,6 +300,7 @@ func (r *collectionResource) dav() davResource {
 					return modTime(r.project.Updated)
 				},
 			},
+			fixed(propSupportedReportSet, supportedReports),
 		},
 	}
 }
