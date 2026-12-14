@@ -400,6 +400,10 @@ func TestPUTAnswersTheStoredETag(t *testing.T) {
 			AlarmAbsolute(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)).
 			AlarmAbsolute(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)).
 			Build(),
+		NewVTodo(uid, "Label swapped").Categories("newer-label").Build(),
+		// The re-added older label sorts first on a read.
+		NewVTodo(uid, "Older label re-added").Categories("newer-label", "etag-label").Build(),
+		NewVTodo(uid, "Labels removed").Build(),
 	} {
 		rec := caldavPUT(t, e, path, body)
 		require.Less(t, rec.Code, 300, "Body:\n%s", rec.Body.String())
