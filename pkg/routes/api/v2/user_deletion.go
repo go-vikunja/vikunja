@@ -20,6 +20,7 @@ import (
 	"context"
 	"net/http"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
 
@@ -40,6 +41,10 @@ type userDeletionConfirmBody struct {
 }
 
 func RegisterUserDeletionRoutes(api huma.API) {
+	if !config.ServiceEnableUserDeletion.GetBool() {
+		return
+	}
+
 	tags := []string{"user"}
 
 	Register(api, huma.Operation{
