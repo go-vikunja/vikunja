@@ -1605,6 +1605,21 @@ func webhookCreatorCanRead(s *xorm.Session, project *Project, creator *user.User
 	return canRead, err
 }
 
+func attachWebhookProject(s *xorm.Session, event map[string]interface{}, projectID, creatorID int64) error {
+	project := &Project{ID: projectID}
+	creator := &user.User{ID: creatorID}
+	canRead, permission, err := project.CanRead(s, creator)
+	if err != nil || !canRead {
+		return err
+	}
+	if err := project.ReadOne(s, creator); err != nil {
+		return err
+	}
+	project.MaxPermission = Ptr(Permission(permission))
+	event["project"] = project
+	return nil
+}
+
 // Handle is executed when the event WebhookListener listens on is fired
 func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 	var event map[string]interface{}
@@ -1690,18 +1705,9 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 		}
 
 		if _, has := perWebhookEvent["project"]; !has && webhook.ProjectID > 0 {
-			project, err := GetProjectSimpleByID(s, webhook.ProjectID)
-			if err != nil && !IsErrProjectDoesNotExist(err) {
+			err := attachWebhookProject(s, perWebhookEvent, projectID, webhook.CreatedByID)
+			if err != nil && !IsErrProjectDoesNotExist(err) && !IsErrProjectIsInTrash(err) {
 				log.Errorf("Could not load project for webhook %d: %s", webhook.ID, err)
-			}
-			if project != nil {
-				err = project.ReadOne(s, &user.User{ID: doerID})
-				if err != nil && !IsErrProjectDoesNotExist(err) {
-					log.Errorf("Could not load project for webhook %d: %s", webhook.ID, err)
-				}
-				if err == nil {
-					perWebhookEvent["project"] = project
-				}
 			}
 		}
 
