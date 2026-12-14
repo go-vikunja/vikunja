@@ -243,7 +243,11 @@ func propfindHomeSet(c *echo.Context, u *user.User, t homeSetTarget) error {
 			return err
 		}
 		for _, info := range calendars {
-			resources = append(resources, newCollectionResource(info).dav())
+			access, err := caldavpkg.GetAccess(info.Calendar, u)
+			if err != nil {
+				return err
+			}
+			resources = append(resources, newCollectionResource(info, access).dav())
 		}
 	}
 	return writePropfind(c, u, req, resources)
@@ -258,7 +262,11 @@ func propfindCollection(c *echo.Context, u *user.User, t collectionTarget) error
 	if err != nil {
 		return err
 	}
-	resources := []davResource{newCollectionResource(info).dav()}
+	access, err := caldavpkg.GetAccess(info.Calendar, u)
+	if err != nil {
+		return err
+	}
+	resources := []davResource{newCollectionResource(info, access).dav()}
 	if isDepthOne(c) {
 		tasks, err := caldavpkg.ListObjects(t.calendar, u)
 		if err != nil {

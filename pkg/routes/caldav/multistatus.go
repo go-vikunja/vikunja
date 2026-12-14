@@ -66,8 +66,9 @@ type hrefValue string
 type elementsValue []element
 
 type element struct {
-	name  xml.Name
-	attrs []attr
+	name     xml.Name
+	attrs    []attr
+	children []element
 }
 
 type attr struct {
@@ -80,8 +81,28 @@ func (v hrefValue) writeValue(w *xmlWriter) { w.textElement(davName("href"), str
 
 func (v elementsValue) writeValue(w *xmlWriter) {
 	for _, el := range v {
-		w.emptyElement(el.name, el.attrs)
+		writeElement(w, el)
 	}
+}
+
+func writeElement(w *xmlWriter, el element) {
+	if len(el.children) == 0 {
+		w.emptyElement(el.name, el.attrs)
+		return
+	}
+	w.startTag(el.name)
+	for _, a := range el.attrs {
+		_ = w.w.WriteByte(' ')
+		_, _ = w.w.WriteString(a.name)
+		_, _ = w.w.WriteString(`="`)
+		w.text(a.value)
+		_ = w.w.WriteByte('"')
+	}
+	_ = w.w.WriteByte('>')
+	for _, child := range el.children {
+		writeElement(w, child)
+	}
+	w.close(el.name)
 }
 
 type prop struct {

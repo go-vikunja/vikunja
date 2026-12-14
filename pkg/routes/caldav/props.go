@@ -119,7 +119,9 @@ func (r davResource) answer(ctx propContext, req propfindRequest) msResponse {
 var (
 	propResourceType         = davName("resourcetype")
 	propDisplayName          = davName("displayname")
-	propCurrentUserPrincipal = davName("current-user-principal")
+	propCurrentUserPrincipal    = davName("current-user-principal")
+	propCurrentUserPrivilegeSet = davName("current-user-privilege-set")
+	propSupportedReportSet      = davName("supported-report-set")
 	propPrincipalURL         = davName("principal-URL")
 	propOwner                = davName("owner")
 	propGetContentType       = davName("getcontenttype")
@@ -166,7 +168,50 @@ var (
 			},
 		},
 	}
+
+	supportedCollectionReports = elementsValue{
+		supportedReportElement(calDAVName("calendar-query")),
+		supportedReportElement(calDAVName("calendar-multiget")),
+		supportedReportElement(davName("sync-collection")),
+	}
 )
+
+func supportedReportElement(name xml.Name) element {
+	return element{
+		name: davName("supported-report"),
+		children: []element{
+			{
+				name:     davName("report"),
+				children: []element{{name: name}},
+			},
+		},
+	}
+}
+
+func privilegeElement(name xml.Name) element {
+	return element{
+		name:     davName("privilege"),
+		children: []element{{name: name}},
+	}
+}
+
+func collectionPrivileges(access caldavpkg.Access) elementsValue {
+	privs := elementsValue{
+		privilegeElement(davName("read")),
+	}
+	if access.WriteObjects {
+		privs = append(privs,
+			privilegeElement(davName("write")),
+			privilegeElement(davName("write-content")),
+			privilegeElement(davName("bind")),
+			privilegeElement(davName("unbind")),
+		)
+	}
+	if access.SetColor {
+		privs = append(privs, privilegeElement(davName("write-properties")))
+	}
+	return privs
+}
 
 func fixed(name xml.Name, v propValue) propDef {
 	return propDef{
@@ -247,9 +292,10 @@ type collectionResource struct {
 	owner     *user.User
 	etag      string
 	syncToken string
+	access    caldavpkg.Access
 }
 
-func newCollectionResource(info *caldavpkg.CalendarInfo) *collectionResource {
+func newCollectionResource(info *caldavpkg.CalendarInfo, access caldavpkg.Access) *collectionResource {
 	project := info.Calendar.Project()
 	return &collectionResource{
 		href:      collectionHref(project.ID),
@@ -257,6 +303,7 @@ func newCollectionResource(info *caldavpkg.CalendarInfo) *collectionResource {
 		owner:     info.Owner,
 		etag:      info.ETag,
 		syncToken: info.SyncToken(),
+		access:    access,
 	}
 }
 
@@ -273,6 +320,8 @@ func (r *collectionResource) dav() davResource {
 				},
 			},
 			currentUser(propCurrentUserPrincipal),
+			fixed(propCurrentUserPrivilegeSet, collectionPrivileges(r.access)),
+			fixed(propSupportedReportSet, supportedCollectionReports),
 			fixed(propSupportedComponents, supportedComponents),
 			fixed(propGetContentType, textValue(contentTypeCollection)),
 			{

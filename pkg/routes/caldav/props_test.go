@@ -20,9 +20,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"bytes"
+	"strings"
 	"testing"
 	"time"
 
+	caldavpkg "code.vikunja.io/api/pkg/caldav"
 	"code.vikunja.io/api/pkg/models"
 
 	"github.com/stretchr/testify/assert"
@@ -124,4 +127,65 @@ func TestAllpropIncludeAnswersEachPropertyOnce(t *testing.T) {
 		propCalendarData,
 	}, names[http.StatusOK])
 	assert.Equal(t, []xml.Name{unknown}, names[http.StatusNotFound])
+}
+
+func TestCollectionPrivilegeAndSupportedReportProps(t *testing.T) {
+	project := &models.Project{ID: 7, Title: "Work"}
+	readOnly := (&collectionResource{
+		href:    "/dav/projects/7/",
+		project: project,
+		access:  caldavpkg.Access{},
+	}).dav()
+	readWrite := (&collectionResource{
+		href:    "/dav/projects/7/",
+		project: project,
+		access:  caldavpkg.Access{WriteObjects: true, SetColor: true},
+	}).dav()
+
+	ctx := propContext{principal: "/dav/principals/alice/"}
+
+	// Read-only collection advertises read privilege only, plus all 3 supported reports.
+	privRO, ok := resolveProp(ctx, readOnly.props, propCurrentUserPrivilegeSet)
+	if !ok {
+		t.Fatal("expected current-user-privilege-set on read-only collection")
+	}
+	var buf bytes.Buffer
+	w := newXMLWriter(&buf)
+	privRO.writeValue(w)
+	_ = w.flush()
+	if got := buf.String(); !strings.Contains(got, "<D:read/>") || strings.Contains(got, "<D:write/>") {
+		t.Fatalf("unexpected read-only privileges XML: %s", got)
+	}
+
+	// Writable collection advertises read, write, and write-properties.
+	privRW, ok := resolveProp(ctx, readWrite.props, propCurrentUserPrivilegeSet)
+	if !ok {
+		t.Fatal("expected current-user-privilege-set on writable collection")
+	}
+	buf.Reset()
+	w = newXMLWriter(&buf)
+	privRW.writeValue(w)
+	_ = w.flush()
+	gotRW := buf.String()
+	for _, want := range []string{"<D:read/>", "<D:write/>", "<D:write-content/>", "<D:bind/>", "<D:unbind/>", "<D:write-properties/>"} {
+		if !strings.Contains(gotRW, want) {
+			t.Fatalf("writable privileges XML missing %s: %s", want, gotRW)
+		}
+	}
+
+	// Supported reports include calendar-query, calendar-multiget, and sync-collection.
+	repVal, ok := resolveProp(ctx, readWrite.props, propSupportedReportSet)
+	if !ok {
+		t.Fatal("expected supported-report-set on collection")
+	}
+	buf.Reset()
+	w = newXMLWriter(&buf)
+	repVal.writeValue(w)
+	_ = w.flush()
+	gotRep := buf.String()
+	for _, want := range []string{"<C:calendar-query/>", "<C:calendar-multiget/>", "<D:sync-collection/>"} {
+		if !strings.Contains(gotRep, want) {
+			t.Fatalf("supported-report-set XML missing %s: %s", want, gotRep)
+		}
+	}
 }
