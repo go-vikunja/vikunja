@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"testing"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
@@ -195,4 +196,29 @@ func TestHumaUserDeletion_LinkShareForbidden(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
 		})
 	}
+}
+
+func TestHumaUserDeletionDisabled(t *testing.T) {
+	config.ServiceEnableUserDeletion.Set(false)
+	defer config.ServiceEnableUserDeletion.Set(true)
+
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+
+	for _, tc := range []struct {
+		name string
+		path string
+		body string
+	}{
+		{"request", userDeletionRequestPath, `{"password":"` + testUserPassword + `"}`},
+		{"confirm", userDeletionConfirmPath, `{"token":"x"}`},
+		{"cancel", userDeletionCancelPath, `{"password":"` + testUserPassword + `"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := humaRequest(t, e, http.MethodPost, tc.path, tc.body, token, "")
+			assert.Equal(t, http.StatusNotFound, rec.Code, "body: %s", rec.Body.String())
+		})
+	}
+	assert.False(t, deletionScheduledFor(t, testuser1.ID))
 }
