@@ -117,7 +117,7 @@ func TestGETAndHEADTask(t *testing.T) {
 
 	assert.Equal(t, "text/calendar; component=vcalendar", get.Header().Get("Content-Type"))
 	etag := get.Header().Get("ETag")
-	assert.Regexp(t, `^"40-[0-9a-f]{16}"$`, etag)
+	assert.Regexp(t, `^"[0-9a-f]{64}"$`, etag)
 	assertLastModified(t, get)
 	assert.Equal(t, `BEGIN:VCALENDAR
 VERSION:2.0
