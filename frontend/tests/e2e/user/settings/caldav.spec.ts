@@ -13,6 +13,9 @@ test.describe('CalDAV', () => {
 	}) => {
 		await gotoUserSettings(page, 'caldav')
 
+		const title = page.getByRole('textbox', {name: 'Title'})
+		await expect(title).toHaveValue('CalDAV')
+		await title.fill('Work phone')
 		const expiry = page.getByRole('combobox', {name: 'Expires at'})
 		await expect(expiry).toHaveValue('30')
 		await expiry.selectOption('60')
@@ -24,6 +27,7 @@ test.describe('CalDAV', () => {
 		const days = (Date.parse(expires_at) - Date.now()) / 86_400_000
 		expect(days).toBeCloseTo(60, 2)
 		await expect(expiry).toHaveValue('30')
+		await expect(title).toHaveValue('CalDAV')
 		expect(permissions).toEqual({caldav: ['access']})
 		await expect(dataRows(page)).toHaveCount(1)
 
@@ -52,12 +56,25 @@ test.describe('CalDAV', () => {
 		const deleted = page.waitForResponse(r =>
 			/\/tokens\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'DELETE',
 		)
-		const apiRow = dataRows(page).filter({hasText: 'CalDAV'})
+		const apiRow = dataRows(page).filter({hasText: 'Work phone'})
 		await apiRow.getByRole('button', {name: 'Delete'}).click()
 		await deleted
 		await expect(apiRow).toHaveCount(0)
 		await expect(dataRows(page)).toHaveCount(1)
 		expect((await propfind()).status()).toBe(401)
+	})
+
+	test('requires a title and restores the default after creation', async ({authenticatedPage: page}) => {
+		await gotoUserSettings(page, 'caldav')
+		const title = page.getByRole('textbox', {name: 'Title'})
+		await title.fill('   ')
+		await page.getByRole('button', {name: 'Create a CalDAV token'}).click()
+		await expect(page.getByText('The title is required')).toBeVisible()
+		await expect(title).toBeFocused()
+		await title.fill('  Personal calendar  ')
+		await title.press('Enter')
+		await expect(dataRows(page).getByRole('cell', {name: 'Personal calendar'})).toBeVisible()
+		await expect(title).toHaveValue('CalDAV')
 	})
 
 	test('deletes a legacy CalDAV token', async ({

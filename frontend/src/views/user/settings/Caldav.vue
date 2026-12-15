@@ -107,15 +107,28 @@
 			{{ $t('user.settings.caldav.wontSeeItAgain') }}
 		</Message>
 
-		<ApiTokenExpiry ref="expiry" />
-		<XButton
-			icon="plus"
-			class="mbe-4"
-			:loading="createMutation.isPending.value"
-			@click="createToken"
+		<form
+			class="mbs-5"
+			@submit.prevent="createToken"
 		>
-			{{ $t('user.settings.caldav.createToken') }}
-		</XButton>
+			<FormField
+				ref="titleField"
+				v-model="title"
+				:label="$t('user.settings.apiTokens.attributes.title')"
+				:placeholder="$t('user.settings.apiTokens.attributes.titlePlaceholder')"
+				:error="titleRequired ? $t('user.settings.apiTokens.titleRequired') : null"
+				@input="titleRequired = false"
+			/>
+			<ApiTokenExpiry ref="expiry" />
+			<XButton
+				icon="plus"
+				type="submit"
+				class="mbe-4"
+				:loading="createMutation.isPending.value"
+			>
+				{{ $t('user.settings.caldav.createToken') }}
+			</XButton>
+		</form>
 
 		<p>
 			<BaseButton
@@ -190,13 +203,22 @@ const createMutation = useCreateApiTokenMutation()
 const deleteMutation = useDeleteCaldavTokenMutation()
 const deleteApiTokenMutation = useDeleteCaldavApiTokenMutation()
 const newToken = ref<ApiToken>()
+const title = ref('CalDAV')
+const titleField = useTemplateRef('titleField')
+const titleRequired = ref(false)
 const expiry = useTemplateRef('expiry')
 
 async function createToken() {
+	if (!title.value.trim()) {
+		titleRequired.value = true
+		titleField.value?.focus()
+		return
+	}
 	const expiresAt = expiry.value?.getExpiry()
 	if (!expiresAt) return
 	try {
-		newToken.value = await createMutation.mutateAsync(caldavApiToken(expiresAt))
+		newToken.value = await createMutation.mutateAsync(caldavApiToken({title: title.value.trim(), expiresAt}))
+		title.value = 'CalDAV'
 		expiry.value?.reset()
 		page.value = 1
 	} catch { return }
