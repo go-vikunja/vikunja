@@ -17,9 +17,6 @@
 package models
 
 import (
-	"bytes"
-	"io"
-
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/web"
 
@@ -137,14 +134,7 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 			return err
 		}
 
-		sourceFile := attachment.File.File
-		defer sourceFile.Close()
-		buf, err := io.ReadAll(sourceFile)
-		if err != nil {
-			return err
-		}
-		err = attachment.NewAttachment(s, bytes.NewReader(buf), attachment.File.Name, uint64(len(buf)), doer)
-		if err != nil {
+		if err := attachment.newAttachmentFromFile(s, attachment.File, doer); err != nil {
 			return err
 		}
 		oldToNewAttachmentIDs[oldAttachmentID] = attachment.ID
