@@ -13,11 +13,17 @@ test.describe('CalDAV', () => {
 	}) => {
 		await gotoUserSettings(page, 'caldav')
 
+		const expiry = page.getByRole('combobox', {name: 'Expires at'})
+		await expect(expiry).toHaveValue('30')
+		await expiry.selectOption('60')
 		const created = page.waitForResponse(r =>
 			/\/tokens$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
 		)
 		await page.getByRole('button', {name: 'Create a CalDAV token'}).click()
-		const {id, permissions} = await (await created).json()
+		const {id, permissions, expires_at} = await (await created).json()
+		const days = (Date.parse(expires_at) - Date.now()) / 86_400_000
+		expect(days).toBeCloseTo(60, 2)
+		await expect(expiry).toHaveValue('30')
 		expect(permissions).toEqual({caldav: ['access']})
 		await expect(dataRows(page)).toHaveCount(1)
 

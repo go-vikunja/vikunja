@@ -18,7 +18,6 @@ import {
 import {contextMutationOptions} from './contextMutation'
 import {deleteApiTokenMutationOptions} from './apiTokens'
 import {i18n} from '@/i18n'
-import {MILLISECONDS_A_DAY} from '@/constants/date'
 
 export type CaldavTokenPage = Paginated<Token>
 
@@ -46,11 +45,11 @@ export function isCaldavOnlyToken({permissions}: ApiToken) {
 	return permissions?.caldav?.length === 1 && permissions.caldav[0] === 'access' && Object.keys(permissions).length === 1
 }
 
-export function caldavApiToken(): ApiTokenWritable {
+export function caldavApiToken(expiresAt: string): ApiTokenWritable {
 	return {
 		title: i18n.global.t('user.settings.caldav.title'),
 		permissions: {caldav: ['access']},
-		expires_at: new Date(Date.now() + 90 * MILLISECONDS_A_DAY).toISOString(),
+		expires_at: expiresAt,
 	}
 }
 
