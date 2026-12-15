@@ -8,39 +8,53 @@ test.describe('CalDAV', () => {
 	// Filter to data rows (rows containing a <td>) to exclude the <th>-only header row.
 	const dataRows = (page: Page) => page.locator('table.table tr').filter({has: page.locator('td')})
 
-	test('generates a token that authenticates against the caldav endpoint', async ({
+	test('generates an API token that authenticates against the caldav endpoint', async ({
 		authenticatedPage: page, currentUser, apiContext,
 	}) => {
 		await gotoUserSettings(page, 'caldav')
 
 		const created = page.waitForResponse(r =>
-			r.url().includes('/user/settings/token/caldav') && r.request().method() === 'POST',
+			/\/tokens$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
 		)
 		await page.getByRole('button', {name: 'Create a CalDAV token'}).click()
-		await created
+		const {id, permissions} = await (await created).json()
+		expect(permissions).toEqual({caldav: ['access']})
 		await expect(dataRows(page)).toHaveCount(1)
 
 		// Banner renders the one-time token string; capture it.
 		const banner = page.locator('.message').filter({hasText: 'Here is your new token'})
 		await expect(banner).toBeVisible()
 		const tokenText = await banner.innerText()
-		const tokenMatch = tokenText.match(/[A-Za-z0-9]{40,}/)
+		const tokenMatch = tokenText.match(/tk_[a-f0-9]{40}/)
 		expect(tokenMatch).not.toBeNull()
 		const token = tokenMatch![0]
 
 		// Hit the caldav principal endpoint with basic auth.
 		const basic = Buffer.from(`${currentUser.username}:${token}`).toString('base64')
-		const resp = await apiContext.fetch(`/dav/principals/${currentUser.username}/`, {
+		const propfind = () => apiContext.fetch(`/dav/principals/${currentUser.username}/`, {
 			method: 'PROPFIND',
 			headers: {Authorization: `Basic ${basic}`, Depth: '0'},
 		})
-		expect(resp.status()).toBeLessThan(300)
+		expect((await propfind()).status()).toBe(207)
+
+		// The two token tables can assign the same ID.
+		await TokenFactory.create(1, {id, user_id: currentUser.id, kind: 4}, false)
 		await page.reload()
 		await expect(banner).toHaveCount(0)
+		await expect(dataRows(page)).toHaveCount(2)
+
+		const deleted = page.waitForResponse(r =>
+			/\/tokens\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'DELETE',
+		)
+		const apiRow = dataRows(page).filter({hasText: 'CalDAV'})
+		await apiRow.getByRole('button', {name: 'Delete'}).click()
+		await deleted
+		await expect(apiRow).toHaveCount(0)
 		await expect(dataRows(page)).toHaveCount(1)
+		expect((await propfind()).status()).toBe(401)
 	})
 
-	test('deleting a token revokes caldav access', async ({
+	test('deletes a legacy CalDAV token', async ({
 		authenticatedPage: page, currentUser, apiContext, userToken,
 	}) => {
 		const tokenValue = 'fixed-caldav-token-123456789012345678901234567890'

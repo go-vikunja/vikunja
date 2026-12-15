@@ -5,8 +5,9 @@ import {
 } from '@tanstack/vue-query'
 import {
 	caldavTokensList,
-	caldavTokensCreate,
 	caldavTokensDelete,
+	type ApiTokenWritable,
+	type ApiToken,
 	type Token,
 } from '@/client/generated'
 import {
@@ -15,8 +16,9 @@ import {
 	type Paginated,
 } from './pagination'
 import {contextMutationOptions} from './contextMutation'
-import {useSecretMutation} from './secretMutation'
+import {deleteApiTokenMutationOptions} from './apiTokens'
 import {i18n} from '@/i18n'
+import {MILLISECONDS_A_DAY} from '@/constants/date'
 
 export type CaldavTokenPage = Paginated<Token>
 
@@ -39,15 +41,17 @@ export function caldavTokensQuery(page: number) {
 	})
 }
 
-export function createCaldavTokenMutationOptions() {
-	return contextMutationOptions({
-		mutationFn: async () => (await caldavTokensCreate()).data,
-		onSettled: (_input, client) => client.invalidateQueries({queryKey: caldavTokenKeys.all}),
-	})
+// Keep multi-purpose tokens in API settings so deletion can't revoke unrelated access.
+export function isCaldavOnlyToken({permissions}: ApiToken) {
+	return permissions?.caldav?.length === 1 && permissions.caldav[0] === 'access' && Object.keys(permissions).length === 1
 }
 
-export function useCreateCaldavTokenMutation() {
-	return useSecretMutation(createCaldavTokenMutationOptions())
+export function caldavApiToken(): ApiTokenWritable {
+	return {
+		title: i18n.global.t('user.settings.caldav.title'),
+		permissions: {caldav: ['access']},
+		expires_at: new Date(Date.now() + 90 * MILLISECONDS_A_DAY).toISOString(),
+	}
 }
 
 export function deleteCaldavTokenMutationOptions() {
@@ -61,4 +65,12 @@ export function deleteCaldavTokenMutationOptions() {
 
 export function useDeleteCaldavTokenMutation() {
 	return useMutation(deleteCaldavTokenMutationOptions())
+}
+
+export function deleteCaldavApiTokenMutationOptions() {
+	return deleteApiTokenMutationOptions(() => i18n.global.t('user.settings.caldav.deleteSuccess'))
+}
+
+export function useDeleteCaldavApiTokenMutation() {
+	return useMutation(deleteCaldavApiTokenMutationOptions())
 }
