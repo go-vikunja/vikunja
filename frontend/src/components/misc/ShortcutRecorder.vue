@@ -61,8 +61,8 @@ function eventToAccelerator(event: KeyboardEvent): string | null {
 	if (event.altKey) parts.push('Alt')
 	if (event.shiftKey) parts.push('Shift')
 
-	// Need at least one modifier for a global shortcut
-	if (parts.length === 0) return null
+	// The desktop app refuses a shortcut without a non-Shift modifier.
+	if (!event.ctrlKey && !event.metaKey && !event.altKey) return null
 
 	const key = mapKey(event)
 	if (key) parts.push(key)
