@@ -39,6 +39,30 @@ import (
 
 const paginationLimit = 200
 
+// maxPages ends cursor loops against a server that never stops paginating.
+const maxPages = 1000
+
+// cursorGuard rejects a cursor the server already handed out and caps the page count.
+type cursorGuard struct {
+	what string
+	seen map[string]struct{}
+}
+
+func newCursorGuard(what string) *cursorGuard {
+	return &cursorGuard{what: what, seen: map[string]struct{}{}}
+}
+
+func (g *cursorGuard) next(cursor string) error {
+	if _, repeated := g.seen[cursor]; repeated {
+		return fmt.Errorf("todoist returned a repeated cursor for %s", g.what)
+	}
+	if len(g.seen) >= maxPages {
+		return fmt.Errorf("todoist did not finish %s after %d pages", g.what, maxPages)
+	}
+	g.seen[cursor] = struct{}{}
+	return nil
+}
+
 // vars, not consts, so tests can point them at a local server
 var (
 	oauthTokenURL = "https://todoist.com/oauth/access_token" //nolint:gosec // an endpoint, not a credential
@@ -706,6 +730,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	var cursor string
 	doneItems := make(map[string]*doneItem)
 	iteration := 0
+	completedGuard := newCursorGuard("completed tasks")
 
 	for {
 		completedURL := apiPrefix + "tasks/completed?limit=" + strconv.Itoa(paginationLimit)
@@ -760,6 +785,9 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		if completedSyncResponse.NextCursor == "" {
 			break
 		}
+		if err = completedGuard.next(completedSyncResponse.NextCursor); err != nil {
+			return
+		}
 		cursor = completedSyncResponse.NextCursor
 		iteration++
 		log.Debugf("[Todoist Migration] User %d has more than %d done tasks or projects, looping to get more; iteration %d", u.ID, paginationLimit, iteration)
@@ -772,6 +800,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	archivedProjects := []*project{}
 	cursor = "" // reuse cursor variable
 	iteration = 0
+	archivedGuard := newCursorGuard("archived projects")
 
 	for {
 		archivedURL := apiPrefix + "projects/archived"
@@ -794,6 +823,9 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 		if archivedResponse.NextCursor == "" {
 			break
+		}
+		if err = archivedGuard.next(archivedResponse.NextCursor); err != nil {
+			return
 		}
 		cursor = archivedResponse.NextCursor
 		iteration++
