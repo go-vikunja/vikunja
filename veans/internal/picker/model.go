@@ -192,9 +192,9 @@ func (m *model) renderRow(i int) string {
 	case r.isCreate():
 		label = "Create a new project"
 	case r.dimmed:
-		label = dimStyle.Render(r.project.Title + projectSuffix(r.project))
+		label = dimStyle.Render(r.title + projectSuffix(r))
 	default:
-		label = highlight(r.project.Title, r.matches) + dimStyle.Render(projectSuffix(r.project))
+		label = highlight(r.title, r.matches) + dimStyle.Render(projectSuffix(r))
 	}
 
 	return marker + indent + label
@@ -203,10 +203,10 @@ func (m *model) renderRow(i int) string {
 // projectSuffix is the dimmed metadata appended to a project row. Titles aren't
 // unique in Vikunja, so the id (and identifier when set) keeps duplicate-titled
 // projects distinguishable during init.
-func projectSuffix(p *client.Project) string {
-	s := fmt.Sprintf("  #%d", p.ID)
-	if p.Identifier != "" {
-		s += " " + p.Identifier
+func projectSuffix(r row) string {
+	s := fmt.Sprintf("  #%d", r.project.ID)
+	if r.identifier != "" {
+		s += " " + r.identifier
 	}
 	return s
 }
