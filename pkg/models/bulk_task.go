@@ -23,11 +23,11 @@ import (
 )
 
 // MaxTasksPerBulkUpdate is the maximum number of tasks one bulk update request may contain.
+// The maxItems tag on BulkTask.TaskIDs cannot reference it; TestBulkTask_TaskLimitTag pins them together.
 const MaxTasksPerBulkUpdate = 250
 
 // BulkTask represents a bulk task update payload.
 type BulkTask struct {
-	// The maxItems tag cannot reference MaxTasksPerBulkUpdate; TestBulkTask_TaskLimitTag pins them together.
 	TaskIDs []int64  `json:"task_ids" maxItems:"250" doc:"The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
 	Fields  []string `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update."`
 	Values  *Task    `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task."`
