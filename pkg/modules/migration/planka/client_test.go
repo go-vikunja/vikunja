@@ -606,3 +606,26 @@ func TestDownloadCapsSize(t *testing.T) {
 	require.Len(t, reqs, 1)
 	assert.Equal(t, "key", reqs[0].Header.Get("X-Api-Key"))
 }
+
+func TestPlankaIncompletePageConsumesBudget(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		assert.Equal(t, "key", r.Header.Get("X-Api-Key"))
+		if calls == 1 {
+			_, _ = w.Write([]byte(`{"items":[`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := newClient(srv.URL)
+	require.NoError(t, err)
+	c.apiKey = "key"
+	c.decodeBudget = migration.NewImportBudget(20, 20, 100)
+	err = c.get("/api/projects", nil, &projectsResponse{})
+	var budget *migration.ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budget)
+	require.Equal(t, "aggregate response bytes", budget.Exceeded)
+	require.Equal(t, 2, calls)
+}
