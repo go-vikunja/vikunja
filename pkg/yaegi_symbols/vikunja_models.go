@@ -43,6 +43,7 @@ func init() {
 		"DeleteInviteLinkAsAdmin":                          reflect.ValueOf(models.DeleteInviteLinkAsAdmin),
 		"DeleteOrphanedTaskPositions":                      reflect.ValueOf(models.DeleteOrphanedTaskPositions),
 		"DeleteSessionByID":                                reflect.ValueOf(models.DeleteSessionByID),
+		"DeleteTeamShares":                                 reflect.ValueOf(models.DeleteTeamShares),
 		"DeleteUser":                                       reflect.ValueOf(models.DeleteUser),
 		"DeleteUserAsAdmin":                                reflect.ValueOf(models.DeleteUserAsAdmin),
 		"EmptyProjectTrash":                                reflect.ValueOf(models.EmptyProjectTrash),
