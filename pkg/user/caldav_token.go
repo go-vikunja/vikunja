@@ -22,23 +22,6 @@ import (
 	"xorm.io/xorm"
 )
 
-func GenerateNewCaldavToken(u *User) (token *Token, err error) {
-	s := db.NewSession()
-	defer s.Close()
-
-	token, err = generateHashedToken(s, u, TokenCaldavAuth)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err = s.Commit(); err != nil {
-		return nil, err
-	}
-
-	return token, nil
-}
-
 func GetCaldavTokens(u *User) (tokens []*Token, err error) {
 	s := db.NewSession()
 	defer s.Close()

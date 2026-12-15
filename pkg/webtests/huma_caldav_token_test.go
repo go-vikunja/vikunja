@@ -22,8 +22,10 @@ import (
 	"strconv"
 	"testing"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,18 +43,13 @@ func TestHumaCalDAVToken(t *testing.T) {
 
 	user1Token := humaTokenFor(t, &testuser1)
 	user10Token := humaTokenFor(t, &testuser10)
+	insertCaldavTokens(t, testuser1.ID, 1)
 
-	t.Run("Create returns the clear-text token", func(t *testing.T) {
-		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/token/caldav", "", user1Token, "")
-		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
-
-		var created struct {
-			ID    int64  `json:"id"`
-			Token string `json:"token"`
-		}
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created), "body: %s", rec.Body.String())
-		assert.NotZero(t, created.ID)
-		assert.NotEmpty(t, created.Token, "the clear-text token must be returned on create")
+	t.Run("Create is gone in v1 and v2", func(t *testing.T) {
+		v2 := humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/token/caldav", "", user1Token, "")
+		assert.Equal(t, http.StatusMethodNotAllowed, v2.Code, "body: %s", v2.Body.String())
+		v1 := humaRequest(t, e, http.MethodPut, "/api/v1/user/settings/token/caldav", "", user1Token, "")
+		assert.Equal(t, http.StatusMethodNotAllowed, v1.Code, "body: %s", v1.Body.String())
 	})
 
 	t.Run("List omits the token value", func(t *testing.T) {
@@ -60,7 +57,7 @@ func TestHumaCalDAVToken(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
 		ids := caldavTokenIDsFromList(t, rec.Body.Bytes())
-		assert.NotEmpty(t, ids, "the token created above must show up in the list")
+		assert.NotEmpty(t, ids, "the token inserted above must show up in the list")
 		assert.Empty(t, caldavTokenValuesFromList(t, rec.Body.Bytes()),
 			"the clear-text token must never appear in the list; body: %s", rec.Body.String())
 	})
@@ -105,16 +102,7 @@ func TestHumaCalDAVToken_Pagination(t *testing.T) {
 	require.NoError(t, err)
 	token := humaTokenFor(t, &testuser1)
 
-	created := make([]int64, 0, 3)
-	for range 3 {
-		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/token/caldav", "", token, "")
-		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
-		var tk struct {
-			ID int64 `json:"id"`
-		}
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &tk))
-		created = append(created, tk.ID)
-	}
+	created := insertCaldavTokens(t, testuser1.ID, 3)
 
 	pageOne := humaRequest(t, e, http.MethodGet, "/api/v2/user/settings/token/caldav?page=1&per_page=2", "", token, "")
 	require.Equal(t, http.StatusOK, pageOne.Code, "body: %s", pageOne.Body.String())
@@ -131,7 +119,7 @@ func TestHumaCalDAVToken_Pagination(t *testing.T) {
 }
 
 // TestHumaCalDAVToken_LinkShareForbidden ports v1's implicit guard: a link share
-// is not a user, so create / list / delete all refuse it (403).
+// is not a user, so list and delete refuse it (403).
 func TestHumaCalDAVToken_LinkShareForbidden(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
@@ -145,10 +133,6 @@ func TestHumaCalDAVToken_LinkShareForbidden(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	t.Run("create", func(t *testing.T) {
-		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/token/caldav", "", token, "")
-		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
-	})
 	t.Run("list", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodGet, "/api/v2/user/settings/token/caldav", "", token, "")
 		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
@@ -157,6 +141,22 @@ func TestHumaCalDAVToken_LinkShareForbidden(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodDelete, "/api/v2/user/settings/token/caldav/6", "", token, "")
 		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
 	})
+}
+
+// Legacy CalDAV tokens can no longer be created through the API.
+func insertCaldavTokens(t *testing.T, userID int64, n int) []int64 {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	ids := make([]int64, 0, n)
+	for range n {
+		tk := &user.Token{UserID: userID, Kind: user.TokenCaldavAuth, Token: "not-a-real-hash"}
+		_, err := s.Insert(tk)
+		require.NoError(t, err)
+		ids = append(ids, tk.ID)
+	}
+	require.NoError(t, s.Commit())
+	return ids
 }
 
 func caldavTokenIDsFromList(t *testing.T, body []byte) []int64 {

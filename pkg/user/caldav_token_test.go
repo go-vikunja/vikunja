@@ -25,18 +25,18 @@ import (
 
 func TestDeleteCaldavTokenByID(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
-	owner := &User{ID: 1}
-	token, err := GenerateNewCaldavToken(owner)
-	require.NoError(t, err)
+	// Fixture token 6 is user 10's CalDAV token.
+	owner := &User{ID: 10}
+	const tokenID int64 = 6
 
-	require.NoError(t, DeleteCaldavTokenByID(&User{ID: 2}, token.ID))
+	require.NoError(t, DeleteCaldavTokenByID(&User{ID: 2}, tokenID))
 	db.AssertExists(t, "user_tokens", map[string]interface{}{
-		"id":      token.ID,
+		"id":      tokenID,
 		"user_id": owner.ID,
 	}, false)
 
-	require.NoError(t, DeleteCaldavTokenByID(owner, token.ID))
+	require.NoError(t, DeleteCaldavTokenByID(owner, tokenID))
 	db.AssertMissing(t, "user_tokens", map[string]interface{}{
-		"id": token.ID,
+		"id": tokenID,
 	})
 }

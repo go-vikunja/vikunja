@@ -75,7 +75,6 @@ func init() {
 		"ErrorCodeUserEmailExists":             reflect.ValueOf(constant.MakeFromLiteral("1002", token.INT, 0)),
 		"ErrorCodeUsernameExists":              reflect.ValueOf(constant.MakeFromLiteral("1001", token.INT, 0)),
 		"ErrorCodeUsernameReserved":            reflect.ValueOf(constant.MakeFromLiteral("1026", token.INT, 0)),
-		"GenerateNewCaldavToken":               reflect.ValueOf(user.GenerateNewCaldavToken),
 		"GetCaldavTokens":                      reflect.ValueOf(user.GetCaldavTokens),
 		"GetCaldavTokensPage":                  reflect.ValueOf(user.GetCaldavTokensPage),
 		"GetCaldavTokensWithSession":           reflect.ValueOf(user.GetCaldavTokensWithSession),

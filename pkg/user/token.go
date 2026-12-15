@@ -80,21 +80,6 @@ func generateToken(s *xorm.Session, u *User, kind TokenKind) (token *Token, err 
 	return
 }
 
-func generateHashedToken(s *xorm.Session, u *User, kind TokenKind) (token *Token, err error) {
-	token, err = genToken(u, kind)
-	if err != nil {
-		return nil, err
-	}
-	token.ClearTextToken = token.Token
-	token.Token, err = HashPassword(token.ClearTextToken)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = s.Insert(token)
-	return
-}
-
 func getToken(s *xorm.Session, token string, kind TokenKind) (t *Token, err error) {
 	t = &Token{}
 	has, err := s.Where("kind = ? AND token = ?", kind, utils.Sha256Hex(token)).
