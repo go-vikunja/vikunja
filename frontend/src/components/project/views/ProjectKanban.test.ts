@@ -2,9 +2,9 @@ import {shallowMount, flushPromises} from '@vue/test-utils'
 import {describe, expect, it, vi, beforeEach} from 'vitest'
 import {createPinia} from 'pinia'
 import {nextTick} from 'vue'
-import draggable from 'zhyswan-vuedraggable'
-import Sortable from 'sortablejs'
+import {draggableFor} from '@/components/base/Draggable'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
+import Sortable from 'sortablejs'
 
 const sdk = vi.hoisted(() => ({
 	projectViewBucketsTasksList: vi.fn(),
@@ -88,6 +88,8 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 import ProjectKanban from './ProjectKanban.vue'
 import {projectKeys} from '@/client/queries/projects'
+
+const draggable = draggableFor()
 
 let queryClient: QueryClient
 
