@@ -378,42 +378,27 @@ func (c *client) downloadHeaders() http.Header {
 	return h
 }
 
-// getRaw performs an authenticated GET and decodes 2xx responses into out. It returns the status code for
-// non-5xx responses so callers can act on 401/404.
-func (c *client) getRaw(path string, query url.Values, out any) (int, error) {
+func (c *client) get(path string, query url.Values, out any) error {
 	u := c.baseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-
-	resp, err := migration.DoGetWithClient(c.hc, u, c.apiHeaders())
-	if err != nil {
-		return 0, fmt.Errorf("planka request %s failed: %w", path, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return resp.StatusCode, nil
-	}
-	if err := c.decodeBudget.Decode(resp.Body, out); err != nil {
-		return resp.StatusCode, fmt.Errorf("could not decode planka response for %s: %w", path, err)
-	}
-	return resp.StatusCode, nil
-}
-
-// get performs an authenticated GET and fails on any non-2xx status.
-func (c *client) get(path string, query url.Values, out any) error {
-	status, err := c.getRaw(path, query, out)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, u, nil)
 	if err != nil {
 		return err
 	}
-	switch {
-	case status == http.StatusUnauthorized:
-		return &ErrInvalidCredentials{}
-	case status < 200 || status >= 300:
-		return fmt.Errorf("planka request for %s failed: %w", path, migration.NewErrUpstreamRequestFailed("planka", status, ""))
+	for key, value := range c.apiHeaders() {
+		req.Header.Set(key, value)
 	}
-	return nil
+	reader := migration.JSONReader{Do: c.hc.Do}
+	err = reader.FetchReadOnly(req, "planka "+path, func(body io.Reader) error {
+		return c.decodeBudget.Decode(body, out)
+	})
+	var upstream *migration.ErrUpstreamRequestFailed
+	if errors.As(err, &upstream) && upstream.StatusCode == http.StatusUnauthorized {
+		return &ErrInvalidCredentials{}
+	}
+	return err
 }
 
 func maxAttachmentSize() int64 {
