@@ -11,7 +11,6 @@ import {
 	isCaldavOnlyToken,
 } from './caldavTokens'
 import {apiTokenKeys, useCreateApiTokenMutation} from './apiTokens'
-import {MILLISECONDS_A_DAY} from '@/constants/date'
 import {success} from '@/message'
 const sdk = vi.hoisted(() => ({
 	caldavTokensList: vi.fn(),
@@ -32,14 +31,14 @@ function tokenPage(page: number, ids: number[], total: number) {
 	}
 }
 
-it('limits new tokens to CalDAV access for 90 days', () => {
-	const before = Date.now()
-	const body = caldavApiToken()
-	expect(body.title).toBe('CalDAV')
-	expect(body.permissions).toEqual({caldav: ['access']})
-	const expiry = new Date(body.expires_at!).getTime()
-	expect(expiry).toBeGreaterThanOrEqual(before + 90 * MILLISECONDS_A_DAY)
-	expect(expiry).toBeLessThanOrEqual(Date.now() + 90 * MILLISECONDS_A_DAY)
+const expiresAt = '2099-01-01T00:00:00.000Z'
+
+it('limits new tokens to CalDAV access until the selected expiry', () => {
+	expect(caldavApiToken(expiresAt)).toEqual({
+		title: 'CalDAV',
+		permissions: {caldav: ['access']},
+		expires_at: expiresAt,
+	})
 })
 
 it('does not keep the one-time secret in the mutation cache', async () => {
@@ -57,7 +56,7 @@ it('does not keep the one-time secret in the mutation cache', async () => {
 		},
 	})
 
-	expect((await mutation.mutateAsync(caldavApiToken())).token).toBe('one-time-secret')
+	expect((await mutation.mutateAsync(caldavApiToken(expiresAt))).token).toBe('one-time-secret')
 	await new Promise(resolve => setTimeout(resolve))
 
 	expect(client.getMutationCache().getAll()).toEqual([])

@@ -107,6 +107,7 @@
 			{{ $t('user.settings.caldav.wontSeeItAgain') }}
 		</Message>
 
+		<ApiTokenExpiry ref="expiry" />
 		<XButton
 			icon="plus"
 			class="mbe-4"
@@ -128,7 +129,7 @@
 </template>
 
 <script lang="ts" setup>
-import {computed, ref} from 'vue'
+import {computed, ref, useTemplateRef} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useRouteQuery} from '@vueuse/router'
 
@@ -136,6 +137,7 @@ import {CALDAV_DOCS} from '@/urls'
 import {useTitle} from '@/composables/useTitle'
 import {useClampedPage} from '@/composables/useClampedPage'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
+import ApiTokenExpiry from '@/components/token/ApiTokenExpiry.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Message from '@/components/misc/Message.vue'
 import FormField from '@/components/input/FormField.vue'
@@ -188,10 +190,14 @@ const createMutation = useCreateApiTokenMutation()
 const deleteMutation = useDeleteCaldavTokenMutation()
 const deleteApiTokenMutation = useDeleteCaldavApiTokenMutation()
 const newToken = ref<ApiToken>()
+const expiry = useTemplateRef('expiry')
 
 async function createToken() {
+	const expiresAt = expiry.value?.getExpiry()
+	if (!expiresAt) return
 	try {
-		newToken.value = await createMutation.mutateAsync(caldavApiToken())
+		newToken.value = await createMutation.mutateAsync(caldavApiToken(expiresAt))
+		expiry.value?.reset()
 		page.value = 1
 	} catch { return }
 }
