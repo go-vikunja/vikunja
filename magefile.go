@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1901,7 +1902,9 @@ func (Generate) ConfigYAML(commented bool) {
 func (Generate) ScalarBundle() error {
 	const (
 		version = "1.44.20"
-		dest    = "pkg/routes/api/v2/scalar/scalar.standalone.js"
+		// Must be updated together with version.
+		sha256sum = "f349c815d31be09d11e386726da989e3af50c2f1885910764b51f5b0fae9e28e"
+		dest      = "pkg/routes/api/v2/scalar/scalar.standalone.js"
 	)
 	url := fmt.Sprintf("https://unpkg.com/@scalar/api-reference@%s/dist/browser/standalone.js", version)
 
@@ -1925,6 +1928,11 @@ func (Generate) ScalarBundle() error {
 	var buf bytes.Buffer
 	if _, err := io.Copy(&buf, resp.Body); err != nil {
 		return fmt.Errorf("read scalar bundle body: %w", err)
+	}
+
+	sum := sha256.Sum256(buf.Bytes())
+	if got := hex.EncodeToString(sum[:]); got != sha256sum {
+		return fmt.Errorf("scalar bundle checksum mismatch: expected %s, got %s", sha256sum, got)
 	}
 
 	if err := os.WriteFile(dest, buf.Bytes(), 0o600); err != nil {
