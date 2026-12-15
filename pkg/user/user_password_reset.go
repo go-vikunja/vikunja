@@ -70,15 +70,20 @@ func ResetPassword(s *xorm.Session, reset *PasswordReset) (userID int64, err err
 		return
 	}
 
-	if user.Status == StatusAccountLocked || user.Status == StatusEmailConfirmationRequired {
-		user.Status = StatusActive
-	}
 	_, err = s.
-		Cols("password", "status").
+		Cols("password").
 		Where("id = ?", user.ID).
 		Update(user)
 	if err != nil {
 		return
+	}
+
+	// Conditional on the status we read, so a concurrent admin disable stays.
+	if user.Status == StatusAccountLocked || user.Status == StatusEmailConfirmationRequired {
+		_, err = user.setStatusIf(s, user.Status, StatusActive)
+		if err != nil {
+			return
+		}
 	}
 
 	// Dont send a mail if no mailer is configured

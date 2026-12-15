@@ -38,6 +38,17 @@ func lockAccount(user *User, attemptsKey string, n notifications.Notification) {
 	defer s.Close()
 	defer events.CleanupPending(s)
 
+	// Conditional so a concurrent admin disable is not overwritten.
+	locked, err := user.setStatusIf(s, StatusActive, StatusAccountLocked)
+	if err != nil {
+		log.Errorf("Could not lock user %d: %s", user.ID, err)
+		_ = s.Rollback()
+		return
+	}
+	if !locked {
+		_ = s.Rollback()
+		return
+	}
 	if err := RequestUserPasswordResetToken(s, user); err != nil {
 		log.Errorf("Could not issue password reset token for user %d during lockout: %s", user.ID, err)
 		_ = s.Rollback()
@@ -45,11 +56,6 @@ func lockAccount(user *User, attemptsKey string, n notifications.Notification) {
 	}
 	if err := notifications.Notify(user, n, s); err != nil {
 		log.Errorf("Could not send lockout mail to user %d: %s", user.ID, err)
-		_ = s.Rollback()
-		return
-	}
-	if err := user.SetStatus(s, StatusAccountLocked); err != nil {
-		log.Errorf("Could not lock user %d: %s", user.ID, err)
 		_ = s.Rollback()
 		return
 	}
