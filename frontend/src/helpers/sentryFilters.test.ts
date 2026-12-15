@@ -269,6 +269,18 @@ describe('shouldDropEvent on a machine-translated page', () => {
 		expect(shouldDropEvent(new TypeError(message))).toBe(true)
 	})
 
+	it('drops insertBefore when a translator replaced the reference node', () => {
+		translatePage()
+		const message = "Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node."
+		expect(shouldDropEvent(browserDomException(message, 'NotFoundError', 8))).toBe(true)
+	})
+
+	it('keeps other DOM exceptions on a translated page', () => {
+		translatePage()
+		expect(shouldDropEvent(browserDomException("Failed to execute 'insertBefore' on 'Node'", 'HierarchyRequestError', 3))).toBe(false)
+		expect(shouldDropEvent(browserDomException('File not found', 'NotFoundError', 8))).toBe(false)
+	})
+
 	it('keeps the same error on an untranslated page', () => {
 		document.body.innerHTML = '<span>Done</span>'
 		expect(shouldDropEvent(new TypeError('Cannot read properties of null (reading \'nextSibling\')'))).toBe(false)
