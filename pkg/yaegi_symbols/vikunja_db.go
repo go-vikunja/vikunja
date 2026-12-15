@@ -38,6 +38,7 @@ func init() {
 		"NewSession":                     reflect.ValueOf(db.NewSession),
 		"NewWriteSession":                reflect.ValueOf(db.NewWriteSession),
 		"ParadeDBAvailable":              reflect.ValueOf(db.ParadeDBAvailable),
+		"Ping":                           reflect.ValueOf(db.Ping),
 		"RegisterConnectionPoolMetrics":  reflect.ValueOf(db.RegisterConnectionPoolMetrics),
 		"RegisterTables":                 reflect.ValueOf(db.RegisterTables),
 		"RegisteredTableNames":           reflect.ValueOf(db.RegisteredTableNames),
@@ -49,6 +50,7 @@ func init() {
 		"TruncateAllTables":              reflect.ValueOf(db.TruncateAllTables),
 		"Type":                           reflect.ValueOf(db.Type),
 		"UnaccentAvailable":              reflect.ValueOf(db.UnaccentAvailable),
+		"WatchConnectionPools":           reflect.ValueOf(db.WatchConnectionPools),
 		"WipeEverything":                 reflect.ValueOf(db.WipeEverything),
 
 		// type definitions
