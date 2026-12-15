@@ -141,7 +141,7 @@ func labelsCreate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	if err := convertToHTML(ctx, &in.Body.Description); err != nil {
+	if err := convertToHTML(ctx, nil, &in.Body.Description); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
@@ -163,7 +163,7 @@ func labelsUpdate(ctx context.Context, in *struct {
 	}
 	label := &in.Body.Label
 	label.ID = in.ID // URL wins over body
-	if err := convertToHTML(ctx, &label.Description); err != nil {
+	if err := convertToHTML(ctx, nil, &label.Description); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoUpdate(ctx, label, a); err != nil {

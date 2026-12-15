@@ -1036,3 +1036,12 @@ func TestPUTCompletesARepeatingTask(t *testing.T) {
 		})
 	}
 }
+
+func TestPUTDescriptionResolvesMentionsOnlyForProjectUsers(t *testing.T) {
+	e := setupTestEnv(t)
+
+	// user1 is not a member of the calendar's project.
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, taskHref, NewVTodo("uid-caldav-test", "Title").Description("hi @user15 and @user1").Build()).Code)
+
+	assert.Equal(t, `<p>hi <mention-user data-id="user15" data-label="user15">@user15</mention-user> and @user1</p>`, storedTask(t, "uid-caldav-test").Description)
+}

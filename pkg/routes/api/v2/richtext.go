@@ -20,14 +20,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
+	"sync"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/humabridge"
 	"code.vikunja.io/api/pkg/richtext"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 const (
@@ -142,7 +147,7 @@ func convertTasksToMarkdown(ctx context.Context, tasks ...*models.Task) {
 // convertToHTML converts the given Markdown fields to canonical HTML in place,
 // rebuilding @mentions, when the request asked for markdown (no-op otherwise).
 // Write handlers call it on the request body before persisting.
-func convertToHTML(ctx context.Context, fields ...*string) error {
+func convertToHTML(ctx context.Context, scope richtext.MentionScope, fields ...*string) error {
 	if !requestWantsMarkdown(ctx) {
 		return nil
 	}
@@ -155,11 +160,16 @@ func convertToHTML(ctx context.Context, fields ...*string) error {
 	s := db.NewSession()
 	defer s.Close()
 
+	if inner := scope; inner != nil {
+		once := sync.OnceValues(func() ([]int64, error) { return inner(s) })
+		scope = func(*xorm.Session) ([]int64, error) { return once() }
+	}
+
 	for _, field := range fields {
 		if field == nil {
 			continue
 		}
-		htmlDesc, err := richtext.MarkdownToHTMLWithMentions(s, a, *field)
+		htmlDesc, err := richtext.MarkdownToHTMLWithMentions(s, a, scope, *field)
 		if errors.Is(err, richtext.ErrTooManyTableCells) {
 			return models.ErrInvalidData{Message: fmt.Sprintf("Tables may have at most %d cells in total.", richtext.MaxTableCells)}
 		}
@@ -169,4 +179,50 @@ func convertToHTML(ctx context.Context, fields ...*string) error {
 		*field = htmlDesc
 	}
 	return nil
+}
+
+func projectMentionScope(a web.Auth, projectID int64) richtext.MentionScope {
+	return func(s *xorm.Session) ([]int64, error) {
+		return models.VisibleProjectUserIDs(s, projectID, a)
+	}
+}
+
+func taskMentionScope(a web.Auth, taskID int64) richtext.MentionScope {
+	return func(s *xorm.Session) ([]int64, error) {
+		task, err := models.GetTaskByIDSimple(s, taskID)
+		if err != nil {
+			return nil, err
+		}
+		return models.VisibleProjectUserIDs(s, task.ProjectID, a)
+	}
+}
+
+// Intersects the projects' scopes so nobody is resolved in a task they can't see.
+func bulkMentionScope(a web.Auth, taskIDs []int64) richtext.MentionScope {
+	return func(s *xorm.Session) ([]int64, error) {
+		tasks, err := models.GetTasksSimpleByIDs(s, taskIDs)
+		if err != nil {
+			return nil, err
+		}
+		var allowed map[int64]bool
+		done := make(map[int64]bool)
+		for _, task := range tasks {
+			if done[task.ProjectID] {
+				continue
+			}
+			done[task.ProjectID] = true
+			ids, err := models.VisibleProjectUserIDs(s, task.ProjectID, a)
+			if err != nil {
+				return nil, err
+			}
+			next := make(map[int64]bool, len(ids))
+			for _, id := range ids {
+				if allowed == nil || allowed[id] {
+					next[id] = true
+				}
+			}
+			allowed = next
+		}
+		return slices.Collect(maps.Keys(allowed)), nil
+	}
 }

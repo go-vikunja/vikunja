@@ -66,11 +66,14 @@ func ownedRelations(parsed *models.Task) map[models.RelationKind][]string {
 }
 
 // An unchanged markdown keeps the stored HTML, so a no-op write does not move Updated.
-func descriptionToHTML(s *xorm.Session, a web.Auth, storedHTML, markdown string) (string, error) {
+func descriptionToHTML(s *xorm.Session, a web.Auth, projectID int64, storedHTML, markdown string) (string, error) {
 	if !richtext.Changed(storedHTML, markdown) {
 		return storedHTML, nil
 	}
-	return richtext.MarkdownToHTMLWithMentions(s, a, markdown)
+	scope := func(s *xorm.Session) ([]int64, error) {
+		return models.VisibleProjectUserIDs(s, projectID, a)
+	}
+	return richtext.MarkdownToHTMLWithMentions(s, a, scope, markdown)
 }
 
 func labelTitles(labels []*models.Label) []string {

@@ -156,7 +156,7 @@ func taskCommentsCreate(ctx context.Context, in *struct {
 		return nil, err
 	}
 	in.Body.TaskID = in.TaskID // URL wins over body
-	if err := convertToHTML(ctx, &in.Body.Comment); err != nil {
+	if err := convertToHTML(ctx, taskMentionScope(a, in.TaskID), &in.Body.Comment); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
@@ -180,7 +180,7 @@ func taskCommentsUpdate(ctx context.Context, in *struct {
 	comment := &in.Body.TaskComment
 	comment.ID = in.ID         // URL wins over body
 	comment.TaskID = in.TaskID // parent from the path scopes the update
-	if err := convertToHTML(ctx, &comment.Comment); err != nil {
+	if err := convertToHTML(ctx, taskMentionScope(a, in.TaskID), &comment.Comment); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoUpdate(ctx, comment, a); err != nil {

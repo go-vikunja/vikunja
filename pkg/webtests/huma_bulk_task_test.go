@@ -47,6 +47,21 @@ func TestBulkTaskV2(t *testing.T) {
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 2, "title": "bulkupdated"}, false)
 	})
 
+	t.Run("markdown mentions resolve only users visible in every project", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
+
+		// Task 1 is in project 1 (user1 only), task 19 in project 10 (owned by user6, shared with user1).
+		rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk?format=markdown",
+			`{"task_ids":[1,19],"fields":["description"],"values":{"description":"ping @user1 and @user6"}}`, token, "")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+
+		want := `<p>ping <mention-user data-id="user1" data-label="user1">@user1</mention-user> and @user6</p>`
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "description": want}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "description": want}, false)
+	})
+
 	t.Run("label changes preserve other labels and task fields", func(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
