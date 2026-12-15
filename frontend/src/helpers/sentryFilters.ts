@@ -157,7 +157,7 @@ function isPageMachineTranslated(): boolean {
 }
 
 function isTranslatorDomError(e: unknown): boolean {
-	return e instanceof TypeError
+	return (e instanceof TypeError || (e instanceof DOMException && e.name === 'NotFoundError'))
 		&& DETACHED_NODE_ERROR_PATTERN.test(e.message)
 		&& isPageMachineTranslated()
 }
