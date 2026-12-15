@@ -37,6 +37,13 @@ import (
 // Completed tasks paginate forever, one new task per page.
 func fakeTodoist(t *testing.T, syncBody string) {
 	t.Helper()
+	fakeTodoistWith(t, syncBody, func(w http.ResponseWriter, _ *http.Request, page int64) {
+		_, _ = fmt.Fprintf(w, `{"items":[{"task_id":"done%d"}],"next_cursor":"c%d"}`, page, page)
+	})
+}
+
+func fakeTodoistWith(t *testing.T, syncBody string, completed func(w http.ResponseWriter, r *http.Request, page int64)) {
+	t.Helper()
 	prevAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
 	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
 
@@ -48,10 +55,11 @@ func fakeTodoist(t *testing.T, syncBody string) {
 		case r.URL.Path == "/api/v1/sync":
 			_, _ = w.Write([]byte(syncBody))
 		case r.URL.Path == "/api/v1/tasks/completed":
-			n := page.Add(1)
-			_, _ = fmt.Fprintf(w, `{"items":[{"task_id":"done%d"}],"next_cursor":"c%d"}`, n, n)
+			completed(w, r, page.Add(1))
 		case strings.HasPrefix(r.URL.Path, "/api/v1/tasks/"):
 			_, _ = w.Write([]byte(`{"id":"x","content":"done"}`))
+		case r.URL.Path == "/api/v1/projects/archived":
+			_, _ = w.Write([]byte(`{"results":[],"next_cursor":"same"}`))
 		default:
 			_, _ = w.Write([]byte(`{"results":[]}`))
 		}
@@ -74,6 +82,33 @@ func TestMigrateStopsAtItemLimit(t *testing.T) {
 	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
 	var limitErr *migration.ErrImportItemLimitExceeded
 	require.ErrorAs(t, err, &limitErr)
+}
+
+func TestMigrateStopsOnRepeatedCompletedCursor(t *testing.T) {
+	fakeTodoistWith(t, `{"items":[]}`, func(w http.ResponseWriter, _ *http.Request, _ int64) {
+		_, _ = w.Write([]byte(`{"items":[],"next_cursor":"same"}`))
+	})
+
+	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
+	require.ErrorContains(t, err, "repeated cursor")
+}
+
+func TestMigrateStopsOnRepeatedArchivedCursor(t *testing.T) {
+	fakeTodoistWith(t, `{"items":[]}`, func(w http.ResponseWriter, _ *http.Request, _ int64) {
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	})
+
+	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
+	require.ErrorContains(t, err, "repeated cursor")
+}
+
+func TestMigrateStopsAtPageCap(t *testing.T) {
+	fakeTodoistWith(t, `{"items":[]}`, func(w http.ResponseWriter, _ *http.Request, page int64) {
+		_, _ = fmt.Fprintf(w, `{"items":[],"next_cursor":"c%d"}`, page)
+	})
+
+	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
+	require.ErrorContains(t, err, "did not finish")
 }
 
 func TestMigrateRejectsOversizedResponse(t *testing.T) {
