@@ -51,6 +51,10 @@ func authRefreshToken(ctx context.Context, _ *struct{}) (*authTokenBody, error) 
 		return nil, translateDomainError(&models.ErrNoRefreshToken{})
 	}
 
+	if !auth.RefreshOriginAllowed(ec) {
+		return nil, translateDomainError(&models.ErrNoRefreshToken{})
+	}
+
 	cookie, err := ec.Cookie(auth.RefreshTokenCookieName)
 	if err != nil || cookie.Value == "" {
 		return nil, translateDomainError(&models.ErrNoRefreshToken{})
