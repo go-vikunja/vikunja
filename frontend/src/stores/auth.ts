@@ -49,6 +49,7 @@ import router from '@/router'
 import {navigableUrl, useConfigStore} from '@/stores/config'
 import type {IProvider} from '@/types/IProvider'
 import {queryClient} from '@/client/queryClient'
+import {isRequestContextAbort} from '@/client/requestContext'
 
 const ACCOUNT_GONE_ERROR_CODES: readonly number[] = [
 	ERROR_CODE_USER_DOES_NOT_EXIST,
@@ -516,7 +517,7 @@ export const useAuthStore = defineStore('auth', () => {
 
 			return newUser
 		} catch (e) {
-			if (e instanceof CancelledError) return
+			if (e instanceof CancelledError || isRequestContextAbort(e)) return
 
 			const problem = e as VikunjaErrorModel
 			if (
