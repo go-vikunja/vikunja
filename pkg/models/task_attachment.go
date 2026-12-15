@@ -70,6 +70,22 @@ func (*TaskAttachment) TableName() string {
 	return "task_attachments"
 }
 
+// newAttachmentFromFile stores a copy of src's content as ta's file and closes src.
+// Local storage is seekable and streams; S3 bodies are not, so they are buffered.
+func (ta *TaskAttachment) newAttachmentFromFile(s *xorm.Session, src *files.File, a web.Auth) error {
+	defer src.File.Close()
+
+	content, ok := src.File.(io.ReadSeeker)
+	if !ok {
+		buf, err := io.ReadAll(src.File)
+		if err != nil {
+			return err
+		}
+		content = bytes.NewReader(buf)
+	}
+	return ta.NewAttachment(s, content, src.Name, src.Size, a)
+}
+
 // NewAttachment creates a new task attachment
 func (ta *TaskAttachment) NewAttachment(s *xorm.Session, f io.ReadSeeker, realname string, realsize uint64, a web.Auth) error {
 
