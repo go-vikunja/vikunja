@@ -40,12 +40,19 @@ func registerTipTapRules(conv *converter.Converter) {
 	conv.Register.RendererFor("input", converter.TagTypeInline, renderTaskCheckbox, converter.PriorityEarly)
 }
 
+// data-id is client-controlled HTML, so anything but one mention token must not
+// be written out as raw markdown.
+func isMentionUsername(id string) bool {
+	m := mentionTokenRegex.FindStringSubmatch("@" + id)
+	return m != nil && m[1] == id
+}
+
 // renderMentionUser converts <mention-user data-id="username"> to "@username"
-// (label and inner text dropped). Tags without data-id fall through to the
-// default renderer, keeping their inner text.
+// (label and inner text dropped). Tags without a valid data-id fall through to the
+// default renderer.
 func renderMentionUser(_ converter.Context, w converter.Writer, n *html.Node) converter.RenderStatus {
 	username := dom.GetAttributeOr(n, "data-id", "")
-	if username == "" {
+	if !isMentionUsername(username) {
 		return converter.RenderTryNext
 	}
 
@@ -57,8 +64,8 @@ func renderMentionUser(_ converter.Context, w converter.Writer, n *html.Node) co
 }
 
 // ensureMentionContent gives every mention with a data-id a text child if it has
-// none, so the whitespace collapser keeps it (and the surrounding spaces). The
-// child is never rendered — renderMentionUser writes "@data-id" and stops.
+// none, so the whitespace collapser keeps it (and the surrounding spaces). Only
+// a data-id renderMentionUser rejects renders the child, escaped.
 func ensureMentionContent(_ converter.Context, doc *html.Node) {
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
