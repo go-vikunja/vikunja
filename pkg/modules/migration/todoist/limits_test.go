@@ -17,17 +17,20 @@
 package todoist
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,4 +84,32 @@ func TestMigrateRejectsOversizedResponse(t *testing.T) {
 
 	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
 	require.ErrorIs(t, err, migration.ErrResponseTooLarge)
+}
+
+func TestTodoistRetriesReadOnlySync(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/sync", r.URL.Path)
+		assert.Equal(t, "Bearer token", r.Header.Get("Authorization"))
+		assert.Equal(t, "*", r.FormValue("sync_token"))
+		assert.Equal(t, `["all"]`, r.FormValue("resource_types"))
+		assert.Empty(t, r.FormValue("commands"))
+		if attempts.Add(1) == 1 {
+			_, _ = w.Write([]byte(`{"items":[`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[{"id":"one"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	prev := apiPrefix
+	apiPrefix = srv.URL + "/"
+	t.Cleanup(func() { apiPrefix = prev })
+	reader := migration.JSONReader{
+		Do:    srv.Client().Do,
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	}
+	var result sync
+	require.NoError(t, fetchSync(reader, "token", &result))
+	require.Len(t, result.Items, 1)
+	require.EqualValues(t, 2, attempts.Load())
 }
