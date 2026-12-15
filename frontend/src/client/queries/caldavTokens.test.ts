@@ -31,13 +31,13 @@ function tokenPage(page: number, ids: number[], total: number) {
 	}
 }
 
-const expiresAt = '2099-01-01T00:00:00.000Z'
+const draft = {title: 'Work phone', expiresAt: '2099-01-01T00:00:00.000Z'}
 
 it('limits new tokens to CalDAV access until the selected expiry', () => {
-	expect(caldavApiToken(expiresAt)).toEqual({
-		title: 'CalDAV',
+	expect(caldavApiToken(draft)).toEqual({
+		title: draft.title,
 		permissions: {caldav: ['access']},
-		expires_at: expiresAt,
+		expires_at: draft.expiresAt,
 	})
 })
 
@@ -56,7 +56,7 @@ it('does not keep the one-time secret in the mutation cache', async () => {
 		},
 	})
 
-	expect((await mutation.mutateAsync(caldavApiToken(expiresAt))).token).toBe('one-time-secret')
+	expect((await mutation.mutateAsync(caldavApiToken(draft))).token).toBe('one-time-secret')
 	await new Promise(resolve => setTimeout(resolve))
 
 	expect(client.getMutationCache().getAll()).toEqual([])

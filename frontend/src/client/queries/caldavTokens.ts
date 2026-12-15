@@ -45,9 +45,9 @@ export function isCaldavOnlyToken({permissions}: ApiToken) {
 	return permissions?.caldav?.length === 1 && permissions.caldav[0] === 'access' && Object.keys(permissions).length === 1
 }
 
-export function caldavApiToken(expiresAt: string): ApiTokenWritable {
+export function caldavApiToken({title, expiresAt}: {title: string, expiresAt: string}): ApiTokenWritable {
 	return {
-		title: i18n.global.t('user.settings.caldav.title'),
+		title,
 		permissions: {caldav: ['access']},
 		expires_at: expiresAt,
 	}
