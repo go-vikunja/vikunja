@@ -1778,6 +1778,7 @@
     "13001": "This link share requires a password for authentication, but none was provided.",
     "13002": "The provided link share password is invalid.",
     "13003": "The provided link share token is invalid.",
+    "13004": "The link share password must be at least 8 characters long.",
     "14001": "The provided api token is invalid.",
     "14002": "The permission {permission} of group {group} is invalid.",
     "14005": "A migration from this service is already running. Please wait until it is done.",

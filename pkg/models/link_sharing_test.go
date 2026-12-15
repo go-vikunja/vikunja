@@ -67,6 +67,26 @@ func TestLinkSharing_Create(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrInvalidPermission(err))
 	})
+	t.Run("short password is rejected", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		share := &LinkSharing{ProjectID: 1, Permission: PermissionRead, Password: "short77"}
+		err := share.Create(s, doer)
+
+		require.Error(t, err)
+		assert.True(t, IsErrLinkSharePasswordTooShort(err))
+	})
+	t.Run("minimum length password is accepted", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		share := &LinkSharing{ProjectID: 1, Permission: PermissionRead, Password: "exactly8"}
+		require.NoError(t, share.Create(s, doer))
+		require.NoError(t, s.Commit())
+	})
 	t.Run("password should be hashed", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

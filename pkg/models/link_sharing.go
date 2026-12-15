@@ -80,6 +80,9 @@ func (*LinkSharing) TableName() string {
 }
 
 // GetID returns the negated share id (see getUserID)
+// linkSharePasswordMinLength matches the minimum of user passwords.
+const linkSharePasswordMinLength = 8
+
 func (share *LinkSharing) GetID() int64 {
 	return share.getUserID()
 }
@@ -164,6 +167,11 @@ func (share *LinkSharing) Create(s *xorm.Session, a web.Auth) (err error) {
 	err = share.Permission.isValid()
 	if err != nil {
 		return
+	}
+
+	// Empty means no password; bytes, like the user password check.
+	if share.Password != "" && len(share.Password) < linkSharePasswordMinLength {
+		return &ErrLinkSharePasswordTooShort{MinLength: linkSharePasswordMinLength}
 	}
 
 	share.SharedByID = a.GetID()
