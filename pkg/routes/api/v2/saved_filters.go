@@ -103,7 +103,7 @@ func savedFiltersCreate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	if err := convertToHTML(ctx, &in.Body.Description); err != nil {
+	if err := convertToHTML(ctx, nil, &in.Body.Description); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
@@ -125,7 +125,7 @@ func savedFiltersUpdate(ctx context.Context, in *struct {
 	}
 	filter := &in.Body.SavedFilter
 	filter.ID = in.ID // URL wins over body
-	if err := convertToHTML(ctx, &filter.Description); err != nil {
+	if err := convertToHTML(ctx, nil, &filter.Description); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoUpdate(ctx, filter, a); err != nil {

@@ -314,7 +314,7 @@ func (o *objectCreate) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (o *objectCreate) Create(s *xorm.Session, a web.Auth) (err error) {
-	o.Description, err = descriptionToHTML(s, a, "", o.Description)
+	o.Description, err = descriptionToHTML(s, a, o.ProjectID, "", o.Description)
 	if err != nil {
 		return err
 	}
@@ -353,7 +353,7 @@ func (o *objectUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (o *objectUpdate) Update(s *xorm.Session, a web.Auth) (err error) {
-	o.parsed.Description, err = descriptionToHTML(s, a, o.Description, o.parsed.Description)
+	o.parsed.Description, err = descriptionToHTML(s, a, o.ProjectID, o.Description, o.parsed.Description)
 	if err != nil {
 		return err
 	}

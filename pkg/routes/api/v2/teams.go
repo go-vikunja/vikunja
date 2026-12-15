@@ -143,7 +143,7 @@ func teamsCreate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	if err := convertToHTML(ctx, &in.Body.Description); err != nil {
+	if err := convertToHTML(ctx, nil, &in.Body.Description); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
@@ -165,7 +165,7 @@ func teamsUpdate(ctx context.Context, in *struct {
 	}
 	team := &in.Body.Team
 	team.ID = in.ID // URL wins over body
-	if err := convertToHTML(ctx, &team.Description); err != nil {
+	if err := convertToHTML(ctx, nil, &team.Description); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := handler.DoUpdate(ctx, team, a); err != nil {

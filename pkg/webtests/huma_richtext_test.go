@@ -283,6 +283,36 @@ func TestHumaRichText_Write(t *testing.T) {
 	})
 
 	t.Run("mention is rebuilt on markdown write", func(t *testing.T) {
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/1/tasks?format=markdown",
+			`{"title":"w3","description":"ping @user1 and @user2"}`, token, "")
+		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
+		var task struct {
+			ID int64 `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
+
+		rec = humaRequest(t, e, http.MethodGet, fmt.Sprintf("/api/v2/tasks/%d", task.ID), "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		var got struct {
+			Description string `json:"description"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, `<p>ping <mention-user data-id="user1" data-label="user1">@user1</mention-user> and @user2</p>`, got.Description)
+	})
+
+	t.Run("comment mention is rebuilt only for the task's project users", func(t *testing.T) {
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/tasks/1/comments?format=markdown",
+			`{"comment":"ping @user1 and @user2"}`, token, "")
+		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
+		id, _ := decodeField(t, rec.Body.Bytes(), "comment")
+
+		rec = humaRequest(t, e, http.MethodGet, fmt.Sprintf("/api/v2/tasks/1/comments/%d", id), "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		_, comment := decodeField(t, rec.Body.Bytes(), "comment")
+		assert.Equal(t, `<p>ping <mention-user data-id="user1" data-label="user1">@user1</mention-user> and @user2</p>`, comment)
+	})
+
+	t.Run("mention is not rebuilt where no project scopes it", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/labels?format=markdown",
 			`{"title":"w3","description":"ping @user1","hex_color":"112233"}`, token, "")
 		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
@@ -291,7 +321,7 @@ func TestHumaRichText_Write(t *testing.T) {
 		rec = humaRequest(t, e, http.MethodGet, fmt.Sprintf("/api/v2/labels/%d", id), "", token, "")
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 		_, desc := decodeLabel(t, rec.Body.Bytes())
-		assert.Contains(t, desc, `<mention-user data-id="user1"`)
+		assert.Equal(t, "<p>ping @user1</p>", desc)
 	})
 
 	t.Run("markdown round trip is stable", func(t *testing.T) {

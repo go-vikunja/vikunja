@@ -194,26 +194,28 @@ func getProjectAccessForTasks(s *xorm.Session, tasks []*Task) (accessByProject m
 	return accessByProject, userIDs, nil
 }
 
-// ListUsersFromProject returns a list with all users who have access to a project, regardless of the method which gave them access
-func ListUsersFromProject(s *xorm.Session, l *Project, currentUser *user.User, search string) (users []*user.User, err error) {
-	isAdmin, err := (&Project{ID: l.ID}).IsAdmin(s, currentUser)
+// VisibleProjectUserIDs returns the users with access to the project that a can see.
+func VisibleProjectUserIDs(s *xorm.Session, projectID int64, a web.Auth) ([]int64, error) {
+	isAdmin, err := (&Project{ID: projectID}).IsAdmin(s, a)
 	if err != nil {
 		return nil, err
 	}
-
-	var uids []int64
 	if isAdmin {
-		uids, err = getUserIDsWithProjectAccess(s, l.ID)
-	} else {
-		uids, err = getUserIDsWithProjectAccessFiltered(s, l.ID, func(teamID int64) (bool, error) {
-			t := &Team{ID: teamID}
-			canRead, _, err := t.CanRead(s, currentUser)
-			if err != nil || canRead || !config.ServiceEnablePublicTeams.GetBool() {
-				return canRead, err
-			}
-			return s.Where(builder.Eq{"id": teamID, "is_public": true}).Exist(&Team{})
-		})
+		return getUserIDsWithProjectAccess(s, projectID)
 	}
+	return getUserIDsWithProjectAccessFiltered(s, projectID, func(teamID int64) (bool, error) {
+		t := &Team{ID: teamID}
+		canRead, _, err := t.CanRead(s, a)
+		if err != nil || canRead || !config.ServiceEnablePublicTeams.GetBool() {
+			return canRead, err
+		}
+		return s.Where(builder.Eq{"id": teamID, "is_public": true}).Exist(&Team{})
+	})
+}
+
+// ListUsersFromProject returns a list with all users who have access to a project, regardless of the method which gave them access
+func ListUsersFromProject(s *xorm.Session, l *Project, currentUser *user.User, search string) (users []*user.User, err error) {
+	uids, err := VisibleProjectUserIDs(s, l.ID, currentUser)
 	if err != nil {
 		return nil, err
 	}

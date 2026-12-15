@@ -35,9 +35,9 @@ import (
 var mentionTokenRegex = regexp.MustCompile(`@([\p{L}\p{N}_](?:[\p{L}\p{N}._-]*[\p{L}\p{N}_])?)`)
 
 // rebuildMentions replaces "@username" tokens with <mention-user> tags, resolving
-// against real users in one batched query. Unknown handles, other users' bots and
-// tokens inside code/links are left untouched.
-func rebuildMentions(s *xorm.Session, viewer web.Auth, nodes []*html.Node) error {
+// against real users in scope in one batched query. Unknown handles, out-of-scope
+// users, other users' bots and tokens inside code/links are left untouched.
+func rebuildMentions(s *xorm.Session, viewer web.Auth, scope MentionScope, nodes []*html.Node) error {
 	var textNodes []*html.Node
 	for _, n := range nodes {
 		collectMentionTextNodes(n, false, &textNodes)
@@ -66,11 +66,23 @@ func rebuildMentions(s *xorm.Session, viewer web.Auth, nodes []*html.Node) error
 		return fmt.Errorf("looking up mentioned users: %w", err)
 	}
 
+	allowedIDs, err := scope(s)
+	if err != nil {
+		return fmt.Errorf("resolving mentionable users: %w", err)
+	}
+	allowed := make(map[int64]struct{}, len(allowedIDs))
+	for _, id := range allowedIDs {
+		allowed[id] = struct{}{}
+	}
+
 	// Link shares get nil and can't resolve any bot.
 	viewerUser, _ := viewer.(*user.User)
 
 	usersByName := make(map[string]*user.User, len(usersByID))
 	for _, u := range usersByID {
+		if _, ok := allowed[u.ID]; !ok {
+			continue
+		}
 		if u.IsBot() && (viewerUser == nil || !u.IsBotOwnedBy(viewerUser)) {
 			continue
 		}

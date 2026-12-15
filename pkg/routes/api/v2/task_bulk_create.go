@@ -59,7 +59,7 @@ func tasksBulkCreate(ctx context.Context, in *struct {
 			descriptions = append(descriptions, &t.Description)
 		}
 	}
-	if err := convertToHTML(ctx, descriptions...); err != nil {
+	if err := convertToHTML(ctx, projectMentionScope(a, in.Project), descriptions...); err != nil {
 		return nil, translateDomainError(err)
 	}
 
