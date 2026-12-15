@@ -3257,10 +3257,6 @@ export type TimeEntryReadBody = {
 
 export type Token = {
     /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    /**
      * A timestamp when this token was created. You cannot change this value.
      */
     readonly created?: string;
@@ -12991,31 +12987,6 @@ export type CaldavTokensListResponses = {
 };
 
 export type CaldavTokensListResponse = CaldavTokensListResponses[keyof CaldavTokensListResponses];
-
-export type CaldavTokensCreateData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/user/settings/token/caldav';
-};
-
-export type CaldavTokensCreateErrors = {
-    /**
-     * Error
-     */
-    default: VikunjaErrorModel;
-};
-
-export type CaldavTokensCreateError = CaldavTokensCreateErrors[keyof CaldavTokensCreateErrors];
-
-export type CaldavTokensCreateResponses = {
-    /**
-     * Created
-     */
-    201: Token;
-};
-
-export type CaldavTokensCreateResponse = CaldavTokensCreateResponses[keyof CaldavTokensCreateResponses];
 
 export type CaldavTokensDeleteData = {
     body?: never;
