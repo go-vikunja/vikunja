@@ -114,6 +114,7 @@ func init() {
 		"MailerAuthType":                             reflect.ValueOf(config.MailerAuthType),
 		"MailerEnabled":                              reflect.ValueOf(config.MailerEnabled),
 		"MailerForceSSL":                             reflect.ValueOf(config.MailerForceSSL),
+		"MailerForceStartTLS":                        reflect.ValueOf(config.MailerForceStartTLS),
 		"MailerFromEmail":                            reflect.ValueOf(config.MailerFromEmail),
 		"MailerHost":                                 reflect.ValueOf(config.MailerHost),
 		"MailerPassword":                             reflect.ValueOf(config.MailerPassword),
