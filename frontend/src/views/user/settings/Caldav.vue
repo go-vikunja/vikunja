@@ -53,27 +53,31 @@
 
 		<div
 			v-if="tokens.length > 0"
-			class="loader-container"
+			class="loader-container has-horizontal-overflow"
 			:class="{'is-loading': tokenQuery.isPlaceholderData.value}"
 		>
 			<table class="table">
 				<tr>
 					<th>{{ $t('misc.id') }}</th>
+					<th>{{ $t('user.settings.apiTokens.attributes.title') }}</th>
 					<th>{{ $t('misc.created') }}</th>
+					<th>{{ $t('user.settings.apiTokens.attributes.expiresAt') }}</th>
 					<th class="has-text-end">
 						{{ $t('misc.actions') }}
 					</th>
 				</tr>
 				<tr
-					v-for="tk in tokens"
-					:key="tk.id"
+					v-for="row in tokens"
+					:key="`${row.kind}-${row.token.id}`"
 				>
-					<td>{{ tk.id }}</td>
-					<td>{{ formatDateShort(tk.created) }}</td>
+					<td>{{ row.token.id }}</td>
+					<td>{{ row.kind === 'api' ? row.token.title : '—' }}</td>
+					<td>{{ formatDateShort(row.token.created) }}</td>
+					<td>{{ row.kind === 'api' ? formatDateShort(row.token.expires_at) : '—' }}</td>
 					<td class="has-text-end">
 						<XButton
 							variant="secondary"
-							@click="deleteToken(tk)"
+							@click="deleteToken(row)"
 						>
 							{{ $t('misc.delete') }}
 						</XButton>
@@ -137,10 +141,17 @@ import Message from '@/components/misc/Message.vue'
 import FormField from '@/components/input/FormField.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import {useQuery} from '@tanstack/vue-query'
-import {caldavTokensQuery, useCreateCaldavTokenMutation, useDeleteCaldavTokenMutation} from '@/client/queries/caldavTokens'
+import {
+	caldavTokensQuery,
+	isCaldavOnlyToken,
+	caldavApiToken,
+	useDeleteCaldavApiTokenMutation,
+	useDeleteCaldavTokenMutation,
+} from '@/client/queries/caldavTokens'
+import {allApiTokensQuery, useCreateApiTokenMutation} from '@/client/queries/apiTokens'
 import {normalizePageNumber} from '@/client/queries/pagination'
 import { formatDateShort } from '@/helpers/time/formatDate'
-import type {Token} from '@/client/generated'
+import type {ApiToken, Token} from '@/client/generated'
 import {useConfigStore} from '@/stores/config'
 import {useAuthStore} from '@/stores/auth'
 
@@ -157,24 +168,44 @@ const tokenQuery = useQuery(computed(() => ({
 	...caldavTokensQuery(page.value),
 	enabled: caldav_enabled.value,
 })))
-const tokens = computed(() => tokenQuery.data.value?.items ?? [])
+const apiTokenQuery = useQuery(computed(() => ({
+	...allApiTokensQuery(),
+	enabled: caldav_enabled.value,
+})))
 const totalPages = computed(() => tokenQuery.data.value?.total_pages ?? 0)
+
+type TokenRow = {kind: 'legacy', token: Token} | {kind: 'api', token: ApiToken}
+
+// Only the legacy list is paged by the server.
+const tokens = computed<TokenRow[]>(() => [
+	...(tokenQuery.data.value?.items ?? []).map(token => ({kind: 'legacy' as const, token})),
+	...(page.value === 1
+		? (apiTokenQuery.data.value ?? []).filter(isCaldavOnlyToken).map(token => ({kind: 'api' as const, token}))
+		: []),
+])
 useClampedPage(page, tokenQuery)
-const createMutation = useCreateCaldavTokenMutation()
+const createMutation = useCreateApiTokenMutation()
 const deleteMutation = useDeleteCaldavTokenMutation()
-const newToken = ref<Token>()
+const deleteApiTokenMutation = useDeleteCaldavApiTokenMutation()
+const newToken = ref<ApiToken>()
 
 async function createToken() {
 	try {
-		newToken.value = await createMutation.mutateAsync()
+		newToken.value = await createMutation.mutateAsync(caldavApiToken())
+		page.value = 1
 	} catch { return }
 }
 
-async function deleteToken(token: Token) {
-	if (!token.id) return
+async function deleteToken(row: TokenRow) {
+	const id = row.token.id
+	if (!id) return
 	try {
-		await deleteMutation.mutateAsync(token.id)
-		if (newToken.value?.id === token.id) newToken.value = undefined
+		if (row.kind === 'legacy') {
+			await deleteMutation.mutateAsync(id)
+			return
+		}
+		await deleteApiTokenMutation.mutateAsync(id)
+		if (newToken.value?.id === id) newToken.value = undefined
 	} catch { return }
 }
 
