@@ -69,6 +69,11 @@ test('commit after changes requested is waiting for review', () => {
 	assert.equal(decideTurnLabel(pr([changesRequested(T.t1), commit(T.t2)])), REVIEW);
 });
 
+test('future-dated commit does not count as an answer', () => {
+	const future = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
+	assert.equal(decideTurnLabel(pr([changesRequested(T.t1), commit(future)])), REPLY);
+});
+
 test('force push after changes requested is waiting for review', () => {
 	assert.equal(decideTurnLabel(pr([changesRequested(T.t1), forcePush(T.t2)])), REVIEW);
 });
