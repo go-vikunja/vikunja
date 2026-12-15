@@ -30,6 +30,7 @@ import (
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/ThreeDotsLabs/watermill/message"
 	"xorm.io/builder"
@@ -468,7 +469,7 @@ func registerEventsForAuditLogging() {
 			Reason:  "not an instance admin",
 			Metadata: map[string]any{
 				"method": e.Method,
-				"path":   e.Path,
+				"path":   utils.TruncateUTF8(e.Path, audit.MaxPathLength),
 			},
 		}
 	})
