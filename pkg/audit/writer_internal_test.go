@@ -19,9 +19,13 @@ package audit
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/events"
+
+	"github.com/ThreeDotsLabs/watermill/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,4 +52,14 @@ func TestRotateLogFileKeepsExistingRotations(t *testing.T) {
 		contents = append(contents, string(b))
 	}
 	assert.ElementsMatch(t, []string{"first", "second", "third"}, contents)
+}
+
+func TestEnrichFromMetadataCapsRequestID(t *testing.T) {
+	meta := message.Metadata{}
+	meta.Set(events.MetadataKeyRequestID, strings.Repeat("a", 5000))
+
+	entry := &Entry{}
+	enrichFromMetadata(entry, meta)
+
+	assert.Len(t, entry.RequestID, MaxRequestIDLength)
 }
