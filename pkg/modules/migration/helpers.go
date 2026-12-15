@@ -117,52 +117,6 @@ func DoPost(url string, form url.Values) (resp *http.Response, err error) {
 	return DoPostWithHeaders(url, form, map[string]string{})
 }
 
-// DoGetWithHeaders makes an HTTP GET request with custom headers
-func DoGetWithHeaders(urlStr string, headers map[string]string) (resp *http.Response, err error) {
-	return DoGetWithClient(utils.NewSSRFSafeHTTPClient(), urlStr, headers)
-}
-
-// DoGetWithClient is DoGetWithHeaders with a caller-provided client, e.g. one with a redirect policy
-// so credential headers are not replayed across hosts.
-func DoGetWithClient(hc *http.Client, urlStr string, headers map[string]string) (resp *http.Response, err error) {
-	err = utils.RetryWithBackoff("HTTP GET "+urlStr, func() error {
-		req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, urlStr, nil)
-		if reqErr != nil {
-			return reqErr
-		}
-
-		for key, value := range headers {
-			req.Header.Add(key, value)
-		}
-
-		resp, err = hc.Do(req) //nolint:bodyclose,gosec // Caller is responsible for closing on success, URL is from migration provider API
-		if err != nil {
-			return err
-		}
-
-		// Log 4xx errors for debugging
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
-			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyReadLimit))
-			resp.Body.Close()
-			// Re-create the body, capped, so the caller can still decode it
-			resp.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-			log.Debugf("[Migration] HTTP GET %s returned %d: %s", urlStr, resp.StatusCode, truncateForLog(bodyBytes))
-			return nil // Don't retry on 4xx
-		}
-
-		// Retry on 5xx status codes, include response body in error
-		if resp.StatusCode >= 500 {
-			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyLogLimit))
-			resp.Body.Close()
-			return NewErrUpstreamRequestFailed("upstream", resp.StatusCode, string(bodyBytes))
-		}
-
-		return nil
-	})
-
-	return resp, err
-}
-
 // DoPostWithHeaders does an api request and allows to pass in arbitrary headers
 func DoPostWithHeaders(urlStr string, form url.Values, headers map[string]string) (resp *http.Response, err error) {
 	hc := utils.NewSSRFSafeHTTPClient()
