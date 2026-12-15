@@ -187,3 +187,25 @@ func TestSendMailQueueFullTimesOut(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestForceStartTLSRefusesPlaintextServer(t *testing.T) {
+	port, _ := startSMTPSink(t)
+
+	dial := func(t *testing.T) error {
+		c, err := getClient()
+		require.NoError(t, err)
+		defer c.Close()
+		return c.DialWithContext(t.Context())
+	}
+
+	t.Run("opportunistic by default", func(t *testing.T) {
+		setupMailerConfig(t, "127.0.0.1", port)
+		require.NoError(t, dial(t))
+	})
+
+	t.Run("mandatory when forced", func(t *testing.T) {
+		setupMailerConfig(t, "127.0.0.1", port)
+		config.MailerForceStartTLS.Set(true)
+		require.Error(t, dial(t))
+	})
+}

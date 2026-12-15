@@ -384,6 +384,11 @@
                     "key": "forcessl",
                     "default_value": "false",
                     "comment": "By default, Vikunja uses starttls if the mail server offers it and falls back to plaintext otherwise. Enable this to always connect with implicit TLS (usually port 465) and refuse unencrypted connections."
+                },
+                {
+                    "key": "forcestarttls",
+                    "default_value": "false",
+                    "comment": "Require starttls: fail to send if the mail server does not offer it, instead of falling back to plaintext. Use this with a submission port like 587. Has no extra effect when forcessl is enabled."
                 }
             ]
         },
