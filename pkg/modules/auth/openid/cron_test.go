@@ -46,4 +46,22 @@ func TestRemoveEmptySSOTeams(t *testing.T) {
 		db.AssertMissing(t, "team_projects", map[string]interface{}{"team_id": team.ID})
 		db.AssertMissing(t, "user_invite_link_teams", map[string]interface{}{"team_id": team.ID})
 	})
+
+	t.Run("keeps empty local teams", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		local := &models.Team{Name: "empty local team"}
+		_, err := s.Insert(local)
+		require.NoError(t, err)
+		_, err = s.Insert(&models.TeamProject{TeamID: local.ID, ProjectID: 1})
+		require.NoError(t, err)
+
+		require.NoError(t, RemoveEmptySSOTeams(s))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "teams", map[string]interface{}{"id": local.ID}, false)
+		db.AssertExists(t, "team_projects", map[string]interface{}{"team_id": local.ID}, false)
+	})
 }
