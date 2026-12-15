@@ -62,22 +62,12 @@ func (c *Client) ListProjectTasks(ctx context.Context, projectID int64, opts *Ta
 		per = 50
 	}
 	path := fmt.Sprintf("/projects/%d/tasks", projectID)
-	var all []*Task
-	page := 1
-	for {
+	return pageAll(func(page int) ([]*Task, int, error) {
 		o := *opts
 		o.Page = page
 		o.PerPage = per
-		batch, totalPages, err := doList[*Task](ctx, c, path, o.values())
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, batch...)
-		if page >= totalPages {
-			return all, nil
-		}
-		page++
-	}
+		return doList[*Task](ctx, c, path, o.values())
+	})
 }
 
 // GetTask fetches a single task by numeric ID. expand=buckets is requested
