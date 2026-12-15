@@ -49,8 +49,11 @@ func RemoveEmptySSOTeams(s *xorm.Session) (err error) {
 
 	log.Debugf("Deleting empty teams: %v", teamIDs)
 
-	_, err = s.In("id", teamIDs).Delete(&models.Team{})
-	return err
+	if _, err = s.In("id", teamIDs).Delete(&models.Team{}); err != nil {
+		return err
+	}
+
+	return models.DeleteTeamShares(s, teamIDs)
 }
 
 func RegisterEmptyOpenIDTeamCleanupCron() {
