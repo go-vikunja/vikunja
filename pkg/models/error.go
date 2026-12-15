@@ -1019,6 +1019,33 @@ func (err ErrBulkTasksNeedAtLeastOne) HTTPError() web.HTTPError {
 	return web.HTTPError{HTTPCode: http.StatusBadRequest, Code: ErrCodeBulkTasksNeedAtLeastOne, Message: "Need at least one tasks to do bulk editing."}
 }
 
+// ErrBulkTaskUpdateTooManyTasks represents an error where a bulk task update names more tasks than allowed.
+type ErrBulkTaskUpdateTooManyTasks struct {
+	Count int
+}
+
+// IsErrBulkTaskUpdateTooManyTasks checks if an error is ErrBulkTaskUpdateTooManyTasks.
+func IsErrBulkTaskUpdateTooManyTasks(err error) bool {
+	_, ok := err.(ErrBulkTaskUpdateTooManyTasks)
+	return ok
+}
+
+func (err ErrBulkTaskUpdateTooManyTasks) Error() string {
+	return fmt.Sprintf("Too many tasks in bulk update. [Count: %d]", err.Count)
+}
+
+// ErrCodeBulkTaskUpdateTooManyTasks holds the unique world-error code of this error.
+const ErrCodeBulkTaskUpdateTooManyTasks = 4043
+
+// HTTPError holds the http error description.
+func (err ErrBulkTaskUpdateTooManyTasks) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBulkTaskUpdateTooManyTasks,
+		Message:  fmt.Sprintf("A bulk task update can contain at most %d tasks, got %d.", MaxTasksPerBulkUpdate, err.Count),
+	}
+}
+
 // ErrBulkTaskFieldsRequired represents an error where a bulk task update names no fields to update.
 type ErrBulkTaskFieldsRequired struct{}
 

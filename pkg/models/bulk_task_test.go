@@ -18,6 +18,8 @@ package models
 
 import (
 	"context"
+	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -386,5 +388,70 @@ func TestBulkTask_Update(t *testing.T) {
 		require.Error(t, err)
 		var expectedErr ErrInvalidTaskColumn
 		assert.ErrorAs(t, err, &expectedErr)
+	})
+}
+
+func TestBulkTask_TaskLimitTag(t *testing.T) {
+	field, has := reflect.TypeOf(BulkTask{}).FieldByName("TaskIDs")
+	require.True(t, has)
+
+	maxItems, err := strconv.Atoi(field.Tag.Get("maxItems"))
+	require.NoError(t, err)
+	assert.Equal(t, MaxTasksPerBulkUpdate, maxItems)
+}
+
+func TestBulkTask_TaskLimit(t *testing.T) {
+	u := &user.User{ID: 1}
+	ids := func(n int) []int64 {
+		out := make([]int64, n)
+		for i := range out {
+			out[i] = 1
+		}
+		return out
+	}
+
+	t.Run("field update at the limit", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		bt := &BulkTask{TaskIDs: ids(MaxTasksPerBulkUpdate), Fields: []string{"title"}}
+		can, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		assert.True(t, can)
+	})
+	t.Run("field update over the limit", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		bt := &BulkTask{TaskIDs: ids(MaxTasksPerBulkUpdate + 1), Fields: []string{"title"}}
+		can, err := bt.CanUpdate(s, u)
+		require.Error(t, err)
+		assert.True(t, IsErrBulkTaskUpdateTooManyTasks(err))
+		assert.False(t, can)
+	})
+	t.Run("label change at the limit", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		bt := &BulkTaskUpdate{
+			BulkTask:     BulkTask{TaskIDs: ids(MaxTasksPerBulkUpdate)},
+			LabelChanges: &BulkTaskLabelChanges{Add: []int64{4}},
+		}
+		can, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		assert.True(t, can)
+	})
+	t.Run("label change over the limit", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		bt := &BulkTaskUpdate{
+			BulkTask:     BulkTask{TaskIDs: ids(MaxTasksPerBulkUpdate + 1)},
+			LabelChanges: &BulkTaskLabelChanges{Add: []int64{4}},
+		}
+		can, err := bt.CanUpdate(s, u)
+		require.Error(t, err)
+		assert.True(t, IsErrBulkTaskUpdateTooManyTasks(err))
+		assert.False(t, can)
 	})
 }
