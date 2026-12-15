@@ -1341,3 +1341,52 @@ func TestGetUserBotOwner(t *testing.T) {
 		assert.NotEqual(t, "mutated", owner.Name)
 	})
 }
+
+func TestStatusWritesKeepConcurrentDisable(t *testing.T) {
+	statusOf := func(t *testing.T, id int64) Status {
+		s := db.NewSession()
+		defer s.Close()
+		u := &User{}
+		has, err := s.ID(id).Get(u)
+		require.NoError(t, err)
+		require.True(t, has)
+		return u.Status
+	}
+	disable := func(t *testing.T, id int64) {
+		s := db.NewSession()
+		defer s.Close()
+		require.NoError(t, SetUserStatus(s, &User{ID: id}, StatusDisabled))
+		require.NoError(t, s.Commit())
+	}
+
+	t.Run("lockAccount does not overwrite a disabled account", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		stale := &User{ID: 1, Username: "user1", Email: "user1@example.com", Status: StatusActive}
+		key := stale.GetFailedPasswordAttemptsKey()
+		disable(t, 1)
+
+		lockAccount(stale, key, &AccountLockedAfterInvalidPasswordNotification{User: stale})
+
+		assert.Equal(t, StatusDisabled, statusOf(t, 1))
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{"user_id": 1, "kind": TokenPasswordReset})
+	})
+	t.Run("lockAccount locks an active account", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		u := &User{ID: 1, Username: "user1", Email: "user1@example.com", Status: StatusActive}
+
+		lockAccount(u, u.GetFailedPasswordAttemptsKey(), &AccountLockedAfterInvalidPasswordNotification{User: u})
+
+		assert.Equal(t, StatusAccountLocked, statusOf(t, 1))
+	})
+	t.Run("password reset unlocks a locked account", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		require.NoError(t, (&User{ID: 3}).SetStatus(s, StatusAccountLocked))
+		_, err := ResetPassword(s, &PasswordReset{Token: "passwordresettesttoken", NewPassword: "12345678"})
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, StatusActive, statusOf(t, 3))
+	})
+}
