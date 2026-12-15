@@ -18,6 +18,8 @@ package todoist
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -633,6 +635,30 @@ func getAccessTokenFromAuthToken(authToken string) (accessToken string, err erro
 	return token.AccessToken, err
 }
 
+func fetchTodoist(reader migration.JSONReader, token, operation, endpoint string, out any) error {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	return reader.FetchReadOnly(req, "todoist "+operation, migration.DecodeResponse(out))
+}
+
+func fetchSync(reader migration.JSONReader, token string, out *sync) error {
+	// This sync request has no commands, so it only reads the snapshot.
+	form := url.Values{
+		"sync_token":     []string{"*"},
+		"resource_types": []string{"[\"all\"]"},
+	}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, apiPrefix+"sync", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Authorization", "Bearer "+token)
+	return reader.FetchReadOnly(req, "todoist sync", migration.DecodeResponse(out))
+}
+
 // Migrate gets all tasks from todoist for a user and puts them into vikunja
 // @Summary Migrate all lists, tasks etc. from todoist
 // @Description Migrates all projects, tasks, notes, reminders, subtasks and files from todoist to vikunja.
@@ -662,23 +688,9 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	log.Debugf("[Todoist Migration] Got user token for user %d", u.ID)
 	log.Debugf("[Todoist Migration] Getting todoist data for user %d", u.ID)
 
-	// Get everything with the sync api
-	form := url.Values{
-		"sync_token":     []string{"*"},
-		"resource_types": []string{"[\"all\"]"},
-	}
-	bearerHeader := map[string]string{
-		"Authorization": "Bearer " + token,
-	}
-
-	resp, err := migration.DoPostWithHeaders(apiPrefix+"sync", form, bearerHeader)
-	if err != nil {
-		return
-	}
-	defer resp.Body.Close()
-
+	reader := migration.JSONReader{Do: utils.NewSSRFSafeHTTPClient().Do}
 	syncResponse := &sync{}
-	err = migration.DecodeJSONLimited(resp.Body, syncResponse, migration.MaxResponseBytes)
+	err = fetchSync(reader, token, syncResponse)
 	if err != nil {
 		return
 	}
@@ -701,14 +713,8 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 			completedURL += "&cursor=" + url.QueryEscape(cursor)
 		}
 
-		resp, err = migration.DoGetWithHeaders(completedURL, bearerHeader)
-		if err != nil {
-			return
-		}
-
 		completedSyncResponse := &paginatedCompletedTasks{}
-		err = migration.DecodeJSONLimited(resp.Body, completedSyncResponse, migration.MaxResponseBytes)
-		resp.Body.Close()
+		err = fetchTodoist(reader, token, "completed tasks", completedURL, completedSyncResponse)
 		if err != nil {
 			return
 		}
@@ -736,26 +742,13 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 				return
 			}
 
-			// need to get done item data using v1 API
-			resp, err = migration.DoGetWithHeaders(apiPrefix+"tasks/"+i.TaskID, bearerHeader)
-			if err != nil {
-				return
-			}
-
-			if resp.StatusCode == http.StatusNotFound {
-				// Done items of deleted projects may show up here but since the project is already deleted
-				// we can't show them individually and the api returns a 404.
-				buf := bytes.Buffer{}
-				_, _ = buf.ReadFrom(resp.Body)
-				resp.Body.Close()
-				log.Debugf("[Todoist Migration] Could not retrieve task details for task %s: %s", i.TaskID, buf.String())
+			doneI := &item{}
+			err = fetchTodoist(reader, token, "task details", apiPrefix+"tasks/"+i.TaskID, doneI)
+			var upstream *migration.ErrUpstreamRequestFailed
+			if errors.As(err, &upstream) && upstream.StatusCode == http.StatusNotFound {
+				// Completions can outlive their deleted projects.
 				continue
 			}
-
-			// The v1 API returns the task directly, not wrapped
-			doneI := &item{}
-			err = migration.DecodeJSONLimited(resp.Body, doneI, migration.MaxResponseBytes)
-			resp.Body.Close()
 			if err != nil {
 				return
 			}
@@ -786,14 +779,8 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 			archivedURL += "?cursor=" + url.QueryEscape(cursor)
 		}
 
-		resp, err = migration.DoGetWithHeaders(archivedURL, bearerHeader)
-		if err != nil {
-			return
-		}
-
 		archivedResponse := &paginatedProjects{}
-		err = migration.DecodeJSONLimited(resp.Body, archivedResponse, migration.MaxResponseBytes)
-		resp.Body.Close()
+		err = fetchTodoist(reader, token, "archived projects", archivedURL, archivedResponse)
 		if err != nil {
 			return
 		}
@@ -820,14 +807,8 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 	// Project data is not included in the regular sync for archived projects, so we need to get all of those by hand
 	for _, p := range archivedProjects {
-		resp, err = migration.DoGetWithHeaders(apiPrefix+"projects/"+p.ID+"/full", bearerHeader)
-		if err != nil {
-			return
-		}
-
 		archivedProjectData := &sync{}
-		err = migration.DecodeJSONLimited(resp.Body, archivedProjectData, migration.MaxResponseBytes)
-		resp.Body.Close()
+		err = fetchTodoist(reader, token, "project details", apiPrefix+"projects/"+p.ID+"/full", archivedProjectData)
 		if err != nil {
 			return
 		}
