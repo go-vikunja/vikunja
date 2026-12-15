@@ -22,8 +22,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"text/template"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -114,7 +116,32 @@ func buildPrimeContext(ctx context.Context, cfg *config.Config, gate *trust.Gate
 		TaskIDExample:     cfg.FormatTaskID(1),
 		TaskURLExample:    cfg.TaskURL(123),
 		UntrustedServer:   untrusted,
-	}
+	}.sanitized()
+}
+
+// sanitized makes the fields the template prints raw (config- and server-derived)
+// single-line and free of <, > and backticks, so they can't close the authority
+// tag or a code span. ProjectTitle is left alone: the template runs it through json.
+func (c primeContext) sanitized() primeContext {
+	c.Server = inlineSafe(c.Server)
+	c.ProjectIdentifier = inlineSafe(c.ProjectIdentifier)
+	c.BotUsername = inlineSafe(c.BotUsername)
+	c.TaskIDExample = inlineSafe(c.TaskIDExample)
+	c.TaskURLExample = inlineSafe(c.TaskURLExample)
+	c.UntrustedServer = inlineSafe(c.UntrustedServer)
+	return c
+}
+
+func inlineSafe(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '<' || r == '>' || r == '`':
+			return -1
+		case unicode.IsControl(r) || r == '\u2028' || r == '\u2029':
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 // json keeps remote values on one line with <> escaped, so they can't close the code fence or authority tag.
