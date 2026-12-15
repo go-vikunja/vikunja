@@ -164,7 +164,7 @@
 									:handle="taskDragHandle"
 									:delay="isTouchDevice ? 300 : 1000"
 									:model-value="bucket.tasks"
-									:group="{name: 'tasks', put: shouldAcceptDrop(bucket) && !dragBucket}"
+									:group="{name: 'tasks', put: shouldAcceptDrop(bucket) ? ['tasks'] : false}"
 									:disabled="!canWrite"
 									:data-bucket-index="bucketIndex"
 									tag="ul"
