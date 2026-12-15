@@ -4,9 +4,11 @@ import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 import {nextTick} from 'vue'
 import {createRouter, createMemoryHistory} from 'vue-router'
 import {createPinia} from 'pinia'
-import draggable from 'zhyswan-vuedraggable'
+import {draggableFor} from '@/components/base/Draggable'
 
 import type {Task as ITask} from '@/client/generated'
+
+const draggable = draggableFor<ITask>()
 
 const sdk = vi.hoisted(() => ({
 	tasksPositionUpdate: vi.fn(),
