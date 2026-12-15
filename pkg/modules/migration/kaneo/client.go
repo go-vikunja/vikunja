@@ -21,14 +21,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"code.vikunja.io/api/pkg/log"
 
 	"code.dny.dev/ssrf"
 	"code.vikunja.io/api/pkg/modules/migration"
@@ -80,7 +78,46 @@ func newClient(rawURL, token string) (*client, error) {
 	hc := utils.NewSSRFSafeHTTPClient()
 	hc.CheckRedirect = migration.RedirectPolicy(u)
 	// The recorded fixtures decode 72 entities for 87 items; 4 per item leaves headroom (a comment alone is 2).
-	return &client{now: time.Now, sleep: sleepContext, limitKey: utils.Sha256Hex(u.String() + "\x00" + token), baseURL: u.String(), assetPath: u.Path + "/asset/", token: token, http: hc, budget: migration.NewImportBudget(4<<20, 128<<20, migration.MaxItems()*4)}, nil
+	return &client{
+		now:       time.Now,
+		sleep:     migration.SleepContext,
+		limitKey:  utils.Sha256Hex(u.String() + "\x00" + token),
+		baseURL:   u.String(),
+		assetPath: u.Path + "/asset/",
+		token:     token,
+		http:      hc,
+		budget:    migration.NewImportBudget(4<<20, 128<<20, migration.MaxItems()*4),
+	}, nil
+}
+
+func (c *client) do(req *http.Request) (*http.Response, error) {
+	if err := c.wait(req.Context()); err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Api-Key", c.token)
+	resp, err := c.http.Do(req) //nolint:gosec // Uses the SSRF-safe transport.
+	if err != nil {
+		switch {
+		case req.Context().Err() != nil:
+			return nil, req.Context().Err()
+		case errors.Is(err, ssrf.ErrProhibitedIP):
+			return nil, ErrHostNotAllowed
+		case errors.Is(err, migration.ErrRedirectRefused):
+			return nil, ErrNoKaneo
+		default:
+			return nil, err
+		}
+	}
+	switch resp.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		resp.Body.Close()
+		return nil, ErrInvalidCredentials
+	case http.StatusTooManyRequests:
+		if delay := migration.RetryAfter(resp.Header.Get("Retry-After")); delay > 0 {
+			c.block(delay)
+		}
+	}
+	return resp, nil
 }
 
 func (c *client) request(ctx context.Context, path string) (*http.Response, error) {
@@ -88,42 +125,18 @@ func (c *client) request(ctx context.Context, path string) (*http.Response, erro
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-Api-Key", c.token)
 	for failures, throttled := 0, 0; ; {
-		if err := c.wait(ctx); err != nil {
-			return nil, err
-		}
-		resp, err := c.http.Do(req) //nolint:gosec // Uses the SSRF-safe transport.
+		resp, err := c.do(req)
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			if errors.Is(err, ssrf.ErrProhibitedIP) {
-				return nil, ErrHostNotAllowed
-			}
-			if errors.Is(err, migration.ErrRedirectRefused) {
-				return nil, ErrNoKaneo
-			}
-			return nil, ErrUnreachable
-		}
-		if resp.StatusCode == http.StatusTooManyRequests {
-			resp.Body.Close()
-			throttled++
-			delay, ok := rateDelay(resp.Header)
-			if !ok || throttled > 5 {
-				return nil, migration.NewErrUpstreamRequestFailed("kaneo", http.StatusTooManyRequests, "")
-			}
-			log.Debugf("[Kaneo Migration] Rate limit reached, waiting %s", delay)
-			c.block(delay)
-			continue
+			return nil, err
 		}
 		if resp.StatusCode == http.StatusOK {
 			return resp, nil
 		}
 		resp.Body.Close()
 		switch {
-		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-			return nil, ErrInvalidCredentials
+		case resp.StatusCode == http.StatusTooManyRequests && throttled < 5 && migration.RetryAfter(resp.Header.Get("Retry-After")) > 0:
+			throttled++
 		case resp.StatusCode >= 500 && failures < 3:
 			if err := c.sleep(ctx, time.Second<<failures); err != nil {
 				return nil, err
@@ -175,32 +188,24 @@ func (c *client) block(d time.Duration) {
 	}
 }
 
-func sleepContext(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func rateDelay(h http.Header) (time.Duration, bool) {
-	n, err := strconv.ParseInt(h.Get("Retry-After"), 10, 64)
-	if err != nil || n <= 0 {
-		return 0, false
-	}
-	return time.Duration(min(n, int64(kaneoWindow/time.Second))) * time.Second, true
-}
-
 func (c *client) get(ctx context.Context, path string, out any) error {
-	resp, err := c.request(ctx, path)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	return c.budget.Decode(resp.Body, out)
+	reader := migration.JSONReader{
+		Do:    c.do,
+		Sleep: c.sleep,
+	}
+	endpoint, _, _ := strings.Cut(path, "?")
+	err = reader.FetchReadOnly(req, "kaneo "+endpoint, func(body io.Reader) error {
+		return c.budget.Decode(body, out)
+	})
+	var network net.Error
+	if errors.As(err, &network) && ctx.Err() == nil {
+		return ErrUnreachable
+	}
+	return err
 }
 
 func (c *client) workspaces(ctx context.Context) ([]workspace, error) {
