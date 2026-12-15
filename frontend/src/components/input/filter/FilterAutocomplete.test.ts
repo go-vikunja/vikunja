@@ -1,5 +1,65 @@
-import {describe, it, expect} from 'vitest'
-import {calculateReplacementRange} from './FilterAutocomplete'
+import {h} from 'vue'
+import {Editor} from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import {afterEach, beforeEach, describe, it, expect, vi} from 'vitest'
+import {searchProjectUsers} from '@/client/queries/userSearch'
+import FilterAutocomplete, {calculateReplacementRange} from './FilterAutocomplete'
+
+vi.mock('@/composables/useLabels', () => ({useLabels: () => ({})}))
+vi.mock('@/composables/useProjects', () => ({useProjects: () => ({})}))
+vi.mock('@/client/queries/userSearch', () => ({searchProjectUsers: vi.fn()}))
+vi.mock('./FilterCommandsList.vue', () => ({default: {render: () => h('div')}}))
+
+describe('filter suggestions', () => {
+	let editor: Editor
+
+	beforeEach(() => {
+		vi.useFakeTimers()
+		vi.mocked(searchProjectUsers).mockReset()
+		editor = new Editor({
+			extensions: [StarterKit, FilterAutocomplete.configure({projectId: 1})],
+		})
+	})
+
+	afterEach(() => {
+		editor.destroy()
+		vi.useRealTimers()
+	})
+
+	it('discards user suggestions if the query was cleared during the search', async () => {
+		const search = Promise.withResolvers<Awaited<ReturnType<typeof searchProjectUsers>>>()
+		vi.mocked(searchProjectUsers).mockReturnValueOnce(search.promise)
+		const coords = vi.spyOn(editor.view, 'coordsAtPos')
+		editor.commands.insertContent('assignees =')
+		await vi.advanceTimersByTimeAsync(300)
+		expect(searchProjectUsers).toHaveBeenCalledWith(1, '')
+
+		editor.commands.clearContent()
+		search.resolve([{id: 1, username: 'alice'}])
+		await vi.advanceTimersByTimeAsync(0)
+
+		expect(coords).not.toHaveBeenCalled()
+		expect(document.getElementById('filter-autocomplete-popup')).toBeNull()
+	})
+
+	it('shows matching suggestions while the query is still current', async () => {
+		vi.mocked(searchProjectUsers).mockResolvedValueOnce([{id: 1, username: 'alice'}])
+		vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({top: 0, bottom: 0, left: 0, right: 0})
+		editor.commands.insertContent('assignees =')
+		await vi.advanceTimersByTimeAsync(300)
+
+		expect(editor.view.coordsAtPos).toHaveBeenCalledWith(12)
+		expect(document.getElementById('filter-autocomplete-popup')?.style.display).toBe('block')
+	})
+
+	it('cancels a queued search when the editor is destroyed', async () => {
+		editor.commands.insertContent('assignees =')
+		editor.destroy()
+		await vi.advanceTimersByTimeAsync(300)
+
+		expect(searchProjectUsers).not.toHaveBeenCalled()
+	})
+})
 
 describe('FilterAutocomplete', () => {
 	describe('calculateReplacementRange', () => {
