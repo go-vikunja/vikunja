@@ -22,9 +22,13 @@ import (
 	"xorm.io/xorm"
 )
 
+// MaxTasksPerBulkUpdate is the maximum number of tasks one bulk update request may contain.
+const MaxTasksPerBulkUpdate = 250
+
 // BulkTask represents a bulk task update payload.
 type BulkTask struct {
-	TaskIDs []int64  `json:"task_ids" doc:"The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
+	// The maxItems tag cannot reference MaxTasksPerBulkUpdate; TestBulkTask_TaskLimitTag pins them together.
+	TaskIDs []int64  `json:"task_ids" maxItems:"250" doc:"The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
 	Fields  []string `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update."`
 	Values  *Task    `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task."`
 	Tasks   []*Task  `json:"tasks,omitempty" readOnly:"true" doc:"The updated tasks, returned in the response."`
@@ -44,6 +48,10 @@ func (bt *BulkTask) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (bt *BulkTask) canWriteTasks(s *xorm.Session, a web.Auth) (bool, error) {
+	if len(bt.TaskIDs) > MaxTasksPerBulkUpdate {
+		return false, ErrBulkTaskUpdateTooManyTasks{Count: len(bt.TaskIDs)}
+	}
+
 	tasks, err := GetTasksSimpleByIDs(s, bt.TaskIDs)
 	if err != nil {
 		return false, err
