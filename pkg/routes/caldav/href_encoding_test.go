@@ -188,16 +188,28 @@ type multigetResponse struct {
 	CalendarData string `xml:"propstat>prop>calendar-data"`
 }
 
-func multigetResponses(t *testing.T, href string) []multigetResponse {
+func multigetResponses(t *testing.T, hrefs ...string) []multigetResponse {
 	t.Helper()
 	rec, err := callCaldavHandler(t, collectionReport, caldavFilterUser, "REPORT", projectPath(caldavHrefProjectID),
-		multiget([]string{`<C:calendar-data/>`}, href), projectParams(caldavHrefProjectID))
+		multiget([]string{`<C:calendar-data/>`}, hrefs...), projectParams(caldavHrefProjectID))
 	requireHTTPStatus(t, http.StatusMultiStatus, rec, err)
 	var ms struct {
 		Responses []multigetResponse `xml:"response"`
 	}
 	require.NoError(t, xml.Unmarshal(rec.Body.Bytes(), &ms))
 	return ms.Responses
+}
+
+func TestMultigetAnswersAliasedHrefsOnce(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+
+	responses := multigetResponses(t,
+		"/dav/projects/36/uid-caldav-test.ics",
+		"/dav/projects/36/uid%2Dcaldav-test.ics",
+		"/dav/projects/36/uid-caldav%2Dtest.ics")
+	require.Len(t, responses, 1)
+	assert.Equal(t, "/dav/projects/36/uid-caldav-test.ics", responses[0].Href)
+	assert.Contains(t, responses[0].CalendarData, "UID:uid-caldav-test")
 }
 
 func TestMultigetMalformedEscape(t *testing.T) {
