@@ -17,6 +17,8 @@
 package trello
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -139,10 +141,57 @@ func downloadAttachment(spool *migration.SpooledFiles, url, token, name, mime st
 	return spool.DownloadAttachment(hc, url, headers, name, mime)
 }
 
+// The SDK hides response headers and drops errors from GetAttachments.
+func trelloGet(client *trello.Client, path string, args trello.Arguments, out any) error {
+	query := args.ToURLValues()
+	query.Set("key", client.Key)
+	query.Set("token", client.Token)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, client.BaseURL+"/"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.URL.RawQuery = query.Encode()
+	reader := migration.JSONReader{Do: func(req *http.Request) (*http.Response, error) {
+		client.Throttle()
+		return client.Client.Do(req) //nolint:gosec // Uses the SSRF-safe transport.
+	}}
+	return reader.FetchReadOnly(req, "trello "+path, migration.DecodeResponse(out))
+}
+
+var errCardPagination = errors.New("trello card pagination did not advance")
+
+func getBoardCards(client *trello.Client, boardID string) ([]*trello.Card, error) {
+	args := trello.Arguments{"fields": "all"}
+	var cards []*trello.Card
+	for {
+		var page []*trello.Card
+		if err := trelloGet(client, "boards/"+boardID+"/cards", args, &page); err != nil {
+			return nil, err
+		}
+		if len(page) == 0 {
+			return cards, nil
+		}
+		var oldest string
+		for _, card := range page {
+			if card == nil || card.ID == "" {
+				return nil, errCardPagination
+			}
+			if oldest == "" || card.ID < oldest {
+				oldest = card.ID
+			}
+		}
+		if before := args["before"]; before != "" && oldest >= before {
+			return nil, errCardPagination
+		}
+		args["before"] = oldest
+		cards = append(cards, page...)
+	}
+}
+
 func getTrelloBoards(client *trello.Client) (trelloData []*trello.Board, err error) {
 	log.Debugf("[Trello Migration] Getting boards...")
 
-	trelloData, err = client.GetMyBoards(trello.Defaults())
+	err = trelloGet(client, "members/me/boards", nil, &trelloData)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +227,7 @@ func fillCardData(client *trello.Client, board *trello.Board) (err error) {
 
 	log.Debugf("[Trello Migration] Getting projects for board %s", board.ID)
 
-	board.Lists, err = board.GetLists(trello.Defaults())
+	err = trelloGet(client, "boards/"+board.ID+"/lists", nil, &board.Lists)
 	if err != nil {
 		return err
 	}
@@ -192,7 +241,7 @@ func fillCardData(client *trello.Client, board *trello.Board) (err error) {
 
 	log.Debugf("[Trello Migration] Getting cards for board %s", board.ID)
 
-	cards, err := board.GetCards(allArg)
+	cards, err := getBoardCards(client, board.ID)
 	if err != nil {
 		return
 	}
@@ -206,14 +255,14 @@ func fillCardData(client *trello.Client, board *trello.Board) (err error) {
 		}
 
 		if card.Badges.Attachments > 0 {
-			card.Attachments, err = card.GetAttachments(allArg)
+			err = trelloGet(client, "cards/"+card.ID+"/attachments", allArg, &card.Attachments)
 			if err != nil {
 				return
 			}
 		}
 
 		if card.Badges.Comments > 0 {
-			card.Actions, err = card.GetCommentActions()
+			err = trelloGet(client, "cards/"+card.ID+"/actions", trello.Arguments{"filter": "commentCard"}, &card.Actions)
 			if err != nil {
 				return
 			}
@@ -221,13 +270,14 @@ func fillCardData(client *trello.Client, board *trello.Board) (err error) {
 
 		if len(card.IDCheckLists) > 0 {
 			for _, checkListID := range card.IDCheckLists {
-				checklist, err := client.GetChecklist(checkListID, allArg)
+				checklist := &trello.Checklist{}
+				err = trelloGet(client, "checklists/"+checkListID, allArg, checklist)
 				if err != nil {
 					return err
 				}
 
 				checklist.CheckItems = []trello.CheckItem{}
-				err = client.Get("checklists/"+checkListID+"/checkItems", allArg, &checklist.CheckItems)
+				err = trelloGet(client, "checklists/"+checkListID+"/checkItems", allArg, &checklist.CheckItems)
 				if err != nil {
 					return err
 				}
@@ -429,7 +479,8 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 								if cached, ok := actionMemberCache[action.IDMemberCreator]; ok {
 									action.MemberCreator = cached
 								} else {
-									member, err := client.GetMember(action.IDMemberCreator)
+									var member *trello.Member
+									err := trelloGet(client, "members/"+action.IDMemberCreator, nil, &member)
 									if err != nil {
 										log.Errorf("[Trello Migration] Could not get member %s for card %s", action.IDMemberCreator, card.ID)
 									}
@@ -487,7 +538,6 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	log.Debugf("[Trello Migration] Getting all trello data for user %d", u.ID)
 
 	client := trello.NewClient(config.MigrationTrelloKey.GetString(), m.Token)
-	client.Logger = log.GetLogger()
 	client.Client = utils.NewSSRFSafeHTTPClient()
 
 	boards, err := getTrelloBoards(client)
@@ -512,7 +562,8 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		log.Debugf("[Trello Migration] Getting organization with id %s for user %d", organizationID, u.ID)
 		orgName := organizationID
 		if organizationID != "Personal" {
-			organization, err := client.GetOrganization(organizationID, trello.Defaults())
+			organization := &trello.Organization{}
+			err := trelloGet(client, "organizations/"+organizationID, nil, organization)
 			if err != nil {
 				return err
 			}
@@ -532,7 +583,8 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 		log.Debugf("[Trello Migration] Start converting trello data for user %d for organization %s", u.ID, organizationID)
 
-		currentMember, err := client.GetMyMember(trello.Defaults())
+		currentMember := &trello.Member{}
+		err = trelloGet(client, "members/me", nil, currentMember)
 		if err != nil {
 			return err
 		}
