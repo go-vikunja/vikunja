@@ -710,7 +710,6 @@ var baseUserUpdateColumns = [...]string{
 	"email",
 	"avatar_provider",
 	"avatar_file_id",
-	"status",
 	"name",
 	"email_reminders_enabled",
 	"discoverable_by_name",

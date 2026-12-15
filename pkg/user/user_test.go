@@ -1389,4 +1389,16 @@ func TestStatusWritesKeepConcurrentDisable(t *testing.T) {
 
 		assert.Equal(t, StatusActive, statusOf(t, 3))
 	})
+	t.Run("UpdateUser does not write a stale status", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		disable(t, 1)
+
+		s := db.NewSession()
+		defer s.Close()
+		_, err := UpdateUser(s, &User{ID: 1, Name: "renamed", Status: StatusActive}, false)
+		require.True(t, err == nil || IsErrUserStatusError(err))
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, StatusDisabled, statusOf(t, 1))
+	})
 }
