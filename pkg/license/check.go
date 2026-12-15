@@ -45,6 +45,8 @@ var licenseServers = []string{
 const (
 	maxRetries     = 3
 	requestTimeout = 10 * time.Second
+	// A truncated body fails to decode, which counts as a failed check.
+	maxResponseBytes = 64 * 1024
 )
 
 var errRedirectNotFollowed = errors.New("license server redirect not followed")
@@ -168,7 +170,7 @@ func doRequest(serverURL string, body []byte) (*Response, error) {
 	}
 
 	var licenseResp Response
-	if err := json.NewDecoder(resp.Body).Decode(&licenseResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&licenseResp); err != nil {
 		return nil, fmt.Errorf("decoding response: %w", err)
 	}
 
