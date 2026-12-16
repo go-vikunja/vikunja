@@ -128,3 +128,11 @@ func (c *Client) UpdateTask(ctx context.Context, id int64, patch *TaskPatch) (*T
 	}
 	return &out, nil
 }
+
+func (c *Client) UpsertTaskReference(ctx context.Context, taskID int64, ref *TaskReference) (*TaskReference, error) {
+	var out TaskReference
+	if err := c.Do(ctx, "PUT", fmt.Sprintf("/tasks/%d/references", taskID), nil, ref, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
