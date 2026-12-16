@@ -82,12 +82,19 @@ func teamMembersAdd(ctx context.Context, in *struct {
 func teamMembersRemove(ctx context.Context, in *struct {
 	TeamID   int64  `path:"team"`
 	Username string `path:"user" doc:"The username of the member to remove."`
+	AccessRemovalParams
 }) (*emptyBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	tm := &models.TeamMember{TeamID: in.TeamID, Username: in.Username}
+	tm := &models.TeamMember{
+		TeamID:   in.TeamID,
+		Username: in.Username,
+		AccessLossCleanup: models.AccessLossCleanup{
+			KeepWebhooks: !in.DeleteWebhooks,
+		},
+	}
 	if err := handler.DoDelete(ctx, tm, a); err != nil {
 		return nil, translateDomainError(err)
 	}
