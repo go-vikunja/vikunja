@@ -19,10 +19,14 @@ package webtests
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/user"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -198,5 +202,74 @@ func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
 		rec := apiTokenReq(e, http.MethodDelete, path, userJWT(t, 1), "")
 		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
+	})
+}
+
+func TestProjectMoveCleanupOptions(t *testing.T) {
+	setup := func(t *testing.T) (child *models.Project, f *accessLossV2Fixture) {
+		t.Helper()
+		s := db.NewSession()
+		defer s.Close()
+		owner := &user.User{ID: 6}
+		parent := &models.Project{Title: "move parent"}
+		require.NoError(t, parent.Create(s, owner))
+		parentID := parent.ID
+		child = &models.Project{
+			Title:           "move child",
+			ParentProjectID: &parentID,
+		}
+		require.NoError(t, child.Create(s, owner))
+		_, err := s.Insert(&models.ProjectUser{
+			ProjectID:  parent.ID,
+			UserID:     1,
+			Permission: models.PermissionWrite,
+		})
+		require.NoError(t, err)
+		f = &accessLossV2Fixture{
+			webhook: &models.Webhook{
+				TargetURL:   "https://example.com/move",
+				Events:      []string{"task.updated"},
+				ProjectID:   child.ID,
+				CreatedByID: 1,
+				OwnerID:     1,
+				IsEnabled:   true,
+			},
+			linkShare: &models.LinkSharing{
+				Hash:        "access-loss-move",
+				ProjectID:   child.ID,
+				SharingType: models.SharingTypeWithoutPassword,
+				SharedByID:  1,
+			},
+		}
+		_, err = s.Insert(f.webhook)
+		require.NoError(t, err)
+		_, err = s.Insert(f.linkShare)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		return child, f
+	}
+	patch := func(t *testing.T, e *echo.Echo, child *models.Project, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		return humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/projects/%d", child.ID), body, humaTokenFor(t, &user.User{ID: 6}), "application/merge-patch+json")
+	}
+
+	t.Run("without options a move deletes webhooks and keeps link shares", func(t *testing.T) {
+		for _, method := range []string{http.MethodPatch, http.MethodPut} {
+			t.Run(method, func(t *testing.T) {
+				e, err := setupTestEnv()
+				require.NoError(t, err)
+				child, f := setup(t)
+
+				var rec *httptest.ResponseRecorder
+				if method == http.MethodPatch {
+					rec = patch(t, e, child, `{"parent_project_id":0}`)
+				} else {
+					rec = humaRequest(t, e, http.MethodPut, fmt.Sprintf("/api/v2/projects/%d", child.ID), `{"title":"move child","parent_project_id":0}`, humaTokenFor(t, &user.User{ID: 6}), "application/json")
+				}
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
+				db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
+			})
+		}
 	})
 }
