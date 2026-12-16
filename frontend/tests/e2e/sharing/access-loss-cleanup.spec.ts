@@ -1,6 +1,9 @@
 import type {APIRequestContext} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
 import {UserFactory} from '../../factories/user'
+import {TeamFactory} from '../../factories/team'
+import {TeamMemberFactory} from '../../factories/team_member'
+import {TeamProjectFactory} from '../../factories/team_project'
 import {UserProjectFactory} from '../../factories/users_project'
 import {LinkShareFactory} from '../../factories/link_sharing'
 import {WebhookFactory} from '../../factories/webhook'
@@ -112,5 +115,42 @@ test.describe('Removing project access', () => {
 			owner: 1,
 		}])
 		await expect.poll(() => linkShareNames(apiContext, userToken, 1)).toEqual(['Owner link'])
+	})
+
+	test('removes a team member and revokes their link shares', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		const [, member] = await UserFactory.create(2)
+		await createProjects(1)
+		await TeamFactory.create(1, {
+			id: 1,
+			name: 'Sharing Team',
+		})
+		await TeamMemberFactory.create(1, {
+			team_id: 1,
+			user_id: 1,
+			admin: true,
+		})
+		await TeamMemberFactory.create(1, {
+			team_id: 1,
+			user_id: member.id,
+		}, false)
+		await TeamProjectFactory.create(1, {
+			team_id: 1,
+			project_id: 1,
+			permission: 2,
+		})
+		await createMemberData(1, member.id)
+		await page.goto('/teams/1/edit')
+		const row = page.getByRole('row').filter({hasText: member.username})
+		await row.getByRole('button', {name: 'Remove a user from the team'}).click()
+		const dialog = page.getByRole('dialog', {name: 'Remove a user from the team'})
+		await dialog.getByRole('checkbox', {name: REVOKE_LINK_SHARES}).check()
+		await dialog.getByRole('button', {name: 'Do it!'}).click()
+		await expect(row).toHaveCount(0)
+		await expect.poll(() => linkShareNames(apiContext, userToken, 1)).toEqual(['Owner link'])
+		await expect.poll(() => webhookUsers(apiContext, userToken, 1)).toEqual([])
 	})
 })
