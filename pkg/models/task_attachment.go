@@ -27,6 +27,7 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -70,20 +71,37 @@ func (*TaskAttachment) TableName() string {
 	return "task_attachments"
 }
 
-// newAttachmentFromFile stores a copy of src's content as ta's file and closes src.
-// Local storage is seekable and streams; S3 bodies are not, so they are buffered.
-func (ta *TaskAttachment) newAttachmentFromFile(s *xorm.Session, src *files.File, a web.Auth) error {
-	defer src.File.Close()
+// DuplicateTo links an already authorized attachment to a new task.
+func (ta *TaskAttachment) DuplicateTo(s *xorm.Session, taskID int64, a web.Auth) (*TaskAttachment, error) {
+	file := &files.File{ID: ta.FileID}
+	if err := file.LoadFileMetaByID(lockingSession(s)); err != nil {
+		return nil, err
+	}
+	duplicate := &TaskAttachment{TaskID: taskID}
+	return duplicate, duplicate.attachFile(s, file, a)
+}
 
-	content, ok := src.File.(io.ReadSeeker)
-	if !ok {
-		buf, err := io.ReadAll(src.File)
+func duplicateTaskAttachments(s *xorm.Session, newTaskIDs, covers map[int64]int64, a web.Auth) error {
+	var attachments []*TaskAttachment
+	if err := s.In("task_id", slices.Collect(maps.Keys(newTaskIDs))).Asc("file_id").Find(&attachments); err != nil {
+		return err
+	}
+	for _, src := range attachments {
+		taskID := newTaskIDs[src.TaskID]
+		duplicate, err := src.DuplicateTo(s, taskID, a)
+		if files.IsErrFileDoesNotExist(err) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
-		content = bytes.NewReader(buf)
+		if covers[src.TaskID] == src.ID {
+			if _, err := s.ID(taskID).Cols("cover_image_attachment_id").Update(&Task{CoverImageAttachmentID: duplicate.ID}); err != nil {
+				return err
+			}
+		}
 	}
-	return ta.NewAttachment(s, content, src.Name, src.Size, a)
+	return nil
 }
 
 // NewAttachment creates a new task attachment
@@ -97,31 +115,28 @@ func (ta *TaskAttachment) NewAttachment(s *xorm.Session, f io.ReadSeeker, realna
 		}
 		return err
 	}
-	ta.File = file
-
-	// Add an entry to the db
-	ta.FileID = file.ID
-
-	ta.CreatedBy, err = GetUserOrLinkShareUser(s, a)
-	if err == nil {
-		// After the upload, so a slow upload doesn't hold the task row lock.
-		_, err = lockTaskForWrite(s, a, ta.TaskID)
-	}
-	if err != nil {
-		// remove the  uploaded file if adding it to the db fails
-		if err2 := file.Delete(s); err2 != nil {
-			return err2
+	// After the upload, so a slow upload doesn't hold the task row lock.
+	if err = ta.attachFile(s, file, a); err != nil && ta.ID == 0 {
+		if cleanupErr := file.Delete(s); cleanupErr != nil {
+			return cleanupErr
 		}
+	}
+	return err
+}
+
+func (ta *TaskAttachment) attachFile(s *xorm.Session, file *files.File, a web.Auth) error {
+	ta.File = file
+	ta.FileID = file.ID
+	creator, err := GetUserOrLinkShareUser(s, a)
+	if err != nil {
 		return err
 	}
-	ta.CreatedByID = ta.CreatedBy.ID
-
-	_, err = s.Insert(ta)
-	if err != nil {
-		// remove the  uploaded file if adding it to the db fails
-		if err2 := file.Delete(s); err2 != nil {
-			return err2
-		}
+	ta.CreatedBy = creator
+	ta.CreatedByID = creator.ID
+	if _, err = lockTaskForWrite(s, a, ta.TaskID); err != nil {
+		return err
+	}
+	if _, err = s.Insert(ta); err != nil {
 		return err
 	}
 
@@ -613,22 +628,17 @@ func (ta *TaskAttachment) Delete(s *xorm.Session, a web.Auth) error {
 		return err
 	}
 
-	// Delete it
-	_, err = s.
-		Where("task_id = ? AND id = ?", ta.TaskID, ta.ID).
-		Delete(ta)
+	file, err := lockAttachmentFile(s, ta.FileID)
 	if err != nil {
 		return err
 	}
-
-	// Delete the underlying file
-	err = ta.File.Delete(s)
-	// If the file does not exist, we don't want to error out
-	if err != nil && files.IsErrFileDoesNotExist(err) {
-		return nil
-	}
-	if err != nil {
+	if _, err = s.Where("id = ? AND task_id = ?", ta.ID, ta.TaskID).Delete(&TaskAttachment{}); err != nil {
 		return err
+	}
+	if file != nil {
+		if err = deleteFileIfUnreferenced(s, file); err != nil {
+			return err
+		}
 	}
 
 	doer := doerFromAuth(s, a)
@@ -694,4 +704,26 @@ func getTaskAttachmentsByTaskIDs(s *xorm.Session, taskIDs []int64) (attachments 
 	}
 
 	return
+}
+
+// lockAttachmentFile returns nil if the file row is already gone.
+func lockAttachmentFile(s *xorm.Session, fileID int64) (*files.File, error) {
+	file := &files.File{ID: fileID}
+	err := file.LoadFileMetaByID(lockingSession(s))
+	if files.IsErrFileDoesNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return file, nil
+}
+
+func deleteFileIfUnreferenced(s *xorm.Session, file *files.File) error {
+	// A locking read sees the latest references even under MySQL repeatable read.
+	shared, err := lockingSession(s).Where("file_id = ?", file.ID).Cols("id").Get(&TaskAttachment{})
+	if err != nil || shared {
+		return err
+	}
+	return file.DeleteOnCommit(s)
 }

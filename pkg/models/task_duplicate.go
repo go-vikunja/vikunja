@@ -17,7 +17,6 @@
 package models
 
 import (
-	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
@@ -113,43 +112,10 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 		}
 	}
 
-	// Duplicate attachments (copy underlying files)
-	attachments, err := getTaskAttachmentsByTaskIDs(s, []int64{td.TaskID})
-	if err != nil {
+	newTaskIDs := map[int64]int64{td.TaskID: newTask.ID}
+	covers := map[int64]int64{td.TaskID: originalTask.CoverImageAttachmentID}
+	if err := duplicateTaskAttachments(s, newTaskIDs, covers, doer); err != nil {
 		return err
-	}
-	oldToNewAttachmentIDs := make(map[int64]int64)
-	for _, attachment := range attachments {
-		oldAttachmentID := attachment.ID
-		attachment.ID = 0
-		attachment.TaskID = newTask.ID
-		attachment.File = &files.File{ID: attachment.FileID}
-		if err := attachment.File.LoadFileMetaByID(s); err != nil {
-			if files.IsErrFileDoesNotExist(err) {
-				continue
-			}
-			return err
-		}
-		if err := attachment.File.LoadFileByID(); err != nil {
-			return err
-		}
-
-		if err := attachment.newAttachmentFromFile(s, attachment.File, doer); err != nil {
-			return err
-		}
-		oldToNewAttachmentIDs[oldAttachmentID] = attachment.ID
-	}
-
-	// Re-set the cover image if the original task had one
-	if originalTask.CoverImageAttachmentID != 0 {
-		if newAttachmentID, ok := oldToNewAttachmentIDs[originalTask.CoverImageAttachmentID]; ok {
-			newTask.CoverImageAttachmentID = newAttachmentID
-			if _, err := s.Where("id = ?", newTask.ID).
-				Cols("cover_image_attachment_id").
-				Update(newTask); err != nil {
-				return err
-			}
-		}
 	}
 
 	// Create "copied from/to" relation

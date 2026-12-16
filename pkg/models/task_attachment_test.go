@@ -168,7 +168,7 @@ func TestTaskAttachment_ReadAll(t *testing.T) {
 func TestTaskAttachment_Delete(t *testing.T) {
 	u := &user.User{ID: 1}
 
-	t.Run("Normal", func(t *testing.T) {
+	t.Run("a still-referenced file survives", func(t *testing.T) {
 		files.InitTestFileFixtures(t)
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -177,12 +177,15 @@ func TestTaskAttachment_Delete(t *testing.T) {
 		ta := &TaskAttachment{ID: 1}
 		err := ta.Delete(s, u)
 		require.NoError(t, err)
-		// Check if the file itself was deleted
-		_, err = files.FileStat(ta.File) // The new file has the id 2 since it's the second attachment
-		require.Error(t, err)
-		assert.True(t, os.IsNotExist(err))
+		require.NoError(t, s.Commit())
+		db.AssertMissing(t, "task_attachments", map[string]interface{}{"id": 1})
+		db.AssertExists(t, "task_attachments", map[string]interface{}{"id": 3}, false)
+		events.DispatchPending(t.Context(), s)
+		_, err = files.FileStat(ta.File)
+		require.NoError(t, err)
+		db.AssertExists(t, "files", map[string]interface{}{"id": ta.FileID}, false)
 	})
-	t.Run("removes the previews", func(t *testing.T) {
+	t.Run("only the last reference removes the previews", func(t *testing.T) {
 		files.InitTestFileFixtures(t)
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -196,7 +199,18 @@ func TestTaskAttachment_Delete(t *testing.T) {
 		require.NoError(t, preview.Close())
 		storedPreview(t, ta.FileID, PreviewMedium)
 
+		duplicate, err := ta.DuplicateTo(s, 2, u)
+		require.NoError(t, err)
 		require.NoError(t, ta.Delete(s, u))
+		require.NoError(t, s.Commit())
+		events.DispatchPending(t.Context(), s)
+		storedPreview(t, duplicate.FileID, PreviewMedium)
+
+		last := db.NewSession()
+		defer last.Close()
+		require.NoError(t, duplicate.Delete(last, u))
+		require.NoError(t, last.Commit())
+		events.DispatchPending(t.Context(), last)
 
 		_, _, err = ta.File.OpenPreview(PreviewMedium)
 		require.ErrorIs(t, err, fs.ErrNotExist)
