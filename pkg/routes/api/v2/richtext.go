@@ -198,9 +198,13 @@ func taskMentionScope(a web.Auth, taskID int64) richtext.MentionScope {
 }
 
 // Intersects the projects' scopes so nobody is resolved in a task they can't see.
-func bulkMentionScope(a web.Auth, taskIDs []int64) richtext.MentionScope {
+func bulkMentionScope(a web.Auth, bt *models.BulkTaskUpdate) richtext.MentionScope {
+	// A selector's tasks resolve later; its project (not subprojects or pseudo projects) scopes them.
+	if sel := bt.Selector; sel != nil && sel.ProjectID > 0 {
+		return projectMentionScope(a, sel.ProjectID)
+	}
 	return func(s *xorm.Session) ([]int64, error) {
-		tasks, err := models.GetTasksSimpleByIDs(s, taskIDs)
+		tasks, err := models.GetTasksSimpleByIDs(s, bt.TaskIDs)
 		if err != nil {
 			return nil, err
 		}
