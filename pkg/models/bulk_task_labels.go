@@ -52,7 +52,7 @@ func (bt *BulkTaskUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (bt *BulkTaskUpdate) Update(s *xorm.Session, a web.Auth) error {
-	return bt.update(s, a, bt.LabelChanges)
+	return bt.update(s, a, bt.LabelChanges, true)
 }
 
 func (changes *BulkTaskLabelChanges) empty() bool {
