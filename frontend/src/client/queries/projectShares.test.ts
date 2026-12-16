@@ -79,6 +79,7 @@ describe('project shares', () => {
 			projectId: 1,
 			username: 'sam',
 			cleanup: defaultAccessLossCleanup(),
+			isOwnShare: false,
 		})
 		await client.getMutationCache().build(client, deleteProjectTeamShareMutationOptions()).execute({
 			projectId: 1,
@@ -104,6 +105,7 @@ describe('project shares', () => {
 			projectId: 1,
 			username: 'sam',
 			cleanup,
+			isOwnShare: false,
 		})
 		expect(sdk.projectUsersDelete).toHaveBeenCalledExactlyOnceWith({
 			path: {
