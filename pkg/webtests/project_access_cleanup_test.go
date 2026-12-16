@@ -17,6 +17,7 @@
 package webtests
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -253,6 +254,49 @@ func TestProjectMoveCleanupOptions(t *testing.T) {
 		return humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/projects/%d", child.ID), body, humaTokenFor(t, &user.User{ID: 6}), "application/merge-patch+json")
 	}
 
+	t.Run("ask returns counts without changes then applies choices", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		child, f := setup(t)
+
+		rec := patch(t, e, child, `{"parent_project_id":0,"ask_before_access_loss":true}`)
+		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		var body struct {
+			Code       int               `json:"code"`
+			I18nParams map[string]string `json:"i18n_params"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		assert.Equal(t, models.ErrCodeAccessLossNeedsConfirmation, body.Code)
+		assert.Equal(t, map[string]string{
+			"webhooks":    "1",
+			"link_shares": "1",
+		}, body.I18nParams)
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":                child.ID,
+			"parent_project_id": *child.ParentProjectID,
+		}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":       f.webhook.ID,
+			"owner_id": 1,
+		}, false)
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
+
+		rec = patch(t, e, child, `{"parent_project_id":0,"delete_webhooks":false,"revoke_link_shares":true}`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "delete_webhooks")
+		assert.NotContains(t, rec.Body.String(), "ask_before_access_loss")
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":                child.ID,
+			"parent_project_id": nil,
+		}, false)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhook.ID,
+			"owner_id":      6,
+			"created_by_id": 1,
+			"is_enabled":    true,
+		}, false)
+		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID})
+	})
 	t.Run("without options a move deletes webhooks and keeps link shares", func(t *testing.T) {
 		for _, method := range []string{http.MethodPatch, http.MethodPut} {
 			t.Run(method, func(t *testing.T) {
