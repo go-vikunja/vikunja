@@ -282,6 +282,21 @@ func TestVikunjaFileLimits(t *testing.T) {
 		db.AssertExists(t, "files", map[string]interface{}{"name": "blob.bin", "size": 5}, false)
 	})
 
+	t.Run("shared attachments consume storage once", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		quota := existingStorage(t) + int64(len("hello"))
+		setLimits(t, "256MB", fmt.Sprintf("%dB", quota), 10000)
+		data := strings.Replace(testLimitsDataJSON, `"comments": []`, `"comments": []
+		}, {
+			"id": 2, "title": "second task",
+			"attachments": [{"id": 2, "file": {"id": 1, "name": "blob.bin"}}]`, 1)
+		export := buildExportWithFiles(t, data, []struct {
+			name    string
+			content []byte
+		}{{"files/1", []byte("hello")}})
+		require.NoError(t, runMigrate(t, export))
+	})
+
 	t.Run("a queued import upload does not consume the storage quota", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		quota := existingStorage(t) + int64(len("hello"))
@@ -326,7 +341,7 @@ func TestVikunjaFileLimits(t *testing.T) {
 		db.AssertMissing(t, "projects", map[string]interface{}{"title": "background quota project"})
 	})
 
-	t.Run("reused entries debit storage on every open", func(t *testing.T) {
+	t.Run("reused entries with different filenames debit storage separately", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		setLimits(t, "256MB", fmt.Sprintf("%dB", existingStorage(t)+1000), 10000)
 		data := `[{

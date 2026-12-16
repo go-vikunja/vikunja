@@ -69,6 +69,11 @@ func TestExportImportRoundTripRelations(t *testing.T) {
 		require.NoError(t, (&models.TaskRelation{TaskID: other.ID, OtherTaskID: big.ID, RelationKind: models.RelationKindRelated}).Create(s, exporter))
 	}
 
+	attachment := &models.TaskAttachment{TaskID: parent.ID}
+	require.NoError(t, attachment.NewAttachment(s, strings.NewReader("shared"), "shared.txt", 6, exporter))
+	_, err = attachment.DuplicateTo(s, big.ID, exporter)
+	require.NoError(t, err)
+
 	_, err = models.ExportUserData(s, exporter)
 	require.NoError(t, err)
 	exportFile, err := models.GetUserDataExportFile(s, exporter)
@@ -126,6 +131,13 @@ func TestExportImportRoundTripRelations(t *testing.T) {
 		}
 		assert.Equal(t, description, imported[big.Title].Description)
 		assert.NotEqual(t, imported[parent.Title].ProjectID, imported[big.Title].ProjectID)
+
+		var refs []models.TaskAttachment
+		require.NoError(t, s.In("task_id", imported[parent.Title].ID, imported[big.Title].ID).Find(&refs))
+		require.Len(t, refs, 2)
+		assert.NotEqual(t, refs[0].TaskID, refs[1].TaskID)
+		assert.Equal(t, refs[0].FileID, refs[1].FileID)
+		assert.NotEqual(t, attachment.FileID, refs[0].FileID)
 
 		assertRelation := func(from, to string, kind models.RelationKind) {
 			db.AssertExists(t, "task_relations", map[string]interface{}{

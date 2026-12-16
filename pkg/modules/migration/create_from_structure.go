@@ -45,6 +45,16 @@ type FileProvider interface {
 	OpenBackground(project *models.ProjectWithTasksAndBuckets) (io.ReadSeekCloser, int64, error)
 }
 
+// File names are stored on the shared file row.
+type attachmentKey struct {
+	entry string
+	name  string
+}
+
+type sharedAttachmentProvider interface {
+	AttachmentKey(*models.TaskAttachment) string
+}
+
 type backgroundFileStorageCounter interface {
 	CountBackgroundFile(size int64) error
 }
@@ -136,7 +146,10 @@ func insertFromStructure(s *xorm.Session, str []*models.ProjectWithTasksAndBucke
 	}
 
 	archivedProjects := []int64{}
-	imported := &importedTasks{byOldID: make(map[int64]*models.Task)}
+	imported := &importedTasks{
+		byOldID:     make(map[int64]*models.Task),
+		attachments: make(map[attachmentKey]*models.TaskAttachment),
+	}
 
 	childRelations := make(map[int64][]int64)          // old id is the key, slice of old children ids
 	projectsByOldID := make(map[int64]*models.Project) // old id is the key
@@ -235,8 +248,9 @@ func seedMissingTaskPositions(tasks []*models.TaskWithComments) {
 
 // importedTasks collects the tasks of all projects, so relations can point across projects.
 type importedTasks struct {
-	all     []*models.Task
-	byOldID map[int64]*models.Task
+	attachments map[attachmentKey]*models.TaskAttachment
+	all         []*models.Task
+	byOldID     map[int64]*models.Task
 	// References without a title to tasks of other projects, resolved once every project exists.
 	pending []pendingRelation
 }
@@ -581,7 +595,7 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 		}
 		for _, a := range t.Attachments {
 			if provider != nil {
-				err = createAttachmentFromProvider(s, t, a, user, provider, createdFiles)
+				err = imported.createAttachmentFromProvider(s, t, a, user, provider, createdFiles)
 				if err != nil {
 					return
 				}
@@ -772,20 +786,48 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 	return nil
 }
 
-// Oversized provider files retain the preloaded path's skip behavior.
-func createAttachmentFromProvider(s *xorm.Session, t *models.Task, a *models.TaskAttachment, user *user.User, provider FileProvider, createdFiles *[]int64) (err error) {
+func (imp *importedTasks) createAttachmentFromProvider(s *xorm.Session, t *models.Task, a *models.TaskAttachment, user *user.User, provider FileProvider, createdFiles *[]int64) error {
 	oldID := a.ID
+	var key attachmentKey
+	if shared, ok := provider.(sharedAttachmentProvider); ok {
+		key = attachmentKey{entry: shared.AttachmentKey(a), name: a.File.Name}
+	}
+	if src := imp.attachments[key]; src != nil {
+		duplicate, err := src.DuplicateTo(s, t.ID, user)
+		if err != nil {
+			return err
+		}
+		*a = *duplicate
+	} else {
+		created, err := uploadProviderAttachment(s, t, a, user, provider)
+		if err != nil || !created {
+			return err
+		}
+		*createdFiles = append(*createdFiles, a.File.ID)
+		if key.entry != "" {
+			imp.attachments[key] = a
+		}
+	}
 
+	if oldID != 0 && t.CoverImageAttachmentID == oldID {
+		t.CoverImageAttachmentID = a.ID
+		return t.Update(s, user)
+	}
+	return nil
+}
+
+// Oversized provider files retain the preloaded path's skip behavior.
+func uploadProviderAttachment(s *xorm.Session, t *models.Task, a *models.TaskAttachment, user *user.User, provider FileProvider) (bool, error) {
 	content, size, err := provider.OpenAttachment(a)
 	if err != nil {
 		if files.IsErrFileIsTooLarge(err) {
 			log.Warningf("[creating structure] Attachment %s is too large, skipping: %v", a.File.Name, err)
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
 	if content == nil {
-		return nil
+		return false, nil
 	}
 	defer func() {
 		_ = content.Close()
@@ -799,21 +841,11 @@ func createAttachmentFromProvider(s *xorm.Session, t *models.Task, a *models.Tas
 	if err != nil {
 		if models.IsErrTaskAttachmentIsTooLarge(err) {
 			log.Warningf("[creating structure] Attachment %s is too large (%d bytes), skipping: %v", a.File.Name, size, err)
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
-	*createdFiles = append(*createdFiles, a.File.ID)
-	log.Debugf("[creating structure] Created new attachment %d", a.ID)
-
-	if oldID != 0 && t.CoverImageAttachmentID == oldID {
-		t.CoverImageAttachmentID = a.ID
-		err = t.Update(s, user)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return true, nil
 }
 
 // Foreign assignee IDs are invalid; only the importer can be matched by email or username.
