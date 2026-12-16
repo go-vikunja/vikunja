@@ -582,6 +582,7 @@ func TestWebhookListener_ParentReceivesChildPurged(t *testing.T) {
 			Events:      []string{"project.purged"},
 			ProjectID:   25,
 			CreatedByID: createdByID,
+			OwnerID:     createdByID,
 		}
 		_, err := s.Insert(w)
 		require.NoError(t, err)
