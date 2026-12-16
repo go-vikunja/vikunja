@@ -475,6 +475,10 @@ var userDeleteCmd = &cobra.Command{
 				_ = s.Rollback()
 				log.Fatalf("Could not request user deletion: %s", err)
 			}
+			if u.IsGuest {
+				_ = s.Rollback()
+				log.Fatalf("Guests can only be deleted with --now.")
+			}
 			err := user.RequestDeletion(s, u)
 			if err != nil {
 				_ = s.Rollback()
