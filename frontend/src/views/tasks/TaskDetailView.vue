@@ -528,7 +528,7 @@ import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
 import {getHexColor} from '@/helpers/task'
-import {createTaskDraft, mergeTask, parseRepeatAfter} from '@/helpers/task'
+import {createTaskDraft, mergeTask, parseRepeatAfter, shouldInitEndDateFromDueDate} from '@/helpers/task'
 
 import type {Task as ITask} from '@/client/generated'
 import type {ProjectResponse} from '@/client/queries/projects'
@@ -1068,13 +1068,8 @@ async function saveTask(
 
 	currentTask.hex_color = taskColor.value
 
-	// If no end date is being set, but a start date and due date,
-	// use the due date as the end date
-	if (
-		!parseDateOrNull(currentTask.end_date) &&
-		Boolean(parseDateOrNull(currentTask.start_date)) &&
-		Boolean(parseDateOrNull(currentTask.due_date))
-	) {
+	const saved = taskQuery.task.value
+	if (saved && shouldInitEndDateFromDueDate(currentTask, saved)) {
 		currentTask.end_date = currentTask.due_date
 	}
 
