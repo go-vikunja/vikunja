@@ -106,6 +106,31 @@ func TestProjectUserRemovalCleanupOptions(t *testing.T) {
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
 		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
 	})
+	t.Run("non-owner admin receives kept webhooks and revokes link shares", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		f := insertUser1DataInProject10(t)
+
+		s := db.NewSession()
+		defer s.Close()
+		_, err = s.Insert(&models.ProjectUser{
+			ProjectID:  10,
+			UserID:     3,
+			Permission: models.PermissionAdmin,
+		})
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		rec := apiTokenReq(e, http.MethodDelete, "/api/v2/projects/10/users/user1?delete_webhooks=false&revoke_link_shares=true", userJWT(t, 3), "")
+		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            f.webhook.ID,
+			"owner_id":      3,
+			"created_by_id": 1,
+			"target_url":    f.webhook.TargetURL,
+		}, false)
+		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID})
+	})
 }
 
 func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
@@ -141,6 +166,27 @@ func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 		return f, team
+	}
+
+	for name, path := range map[string]func(team *models.Team) string{
+		"remove member":     func(team *models.Team) string { return fmt.Sprintf("/api/v2/teams/%d/members/user1", team.ID) },
+		"remove team share": func(team *models.Team) string { return fmt.Sprintf("/api/v2/projects/10/teams/%d", team.ID) },
+		"delete team":       func(team *models.Team) string { return fmt.Sprintf("/api/v2/teams/%d", team.ID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			f, team := setup(t)
+
+			rec := apiTokenReq(e, http.MethodDelete, path(team)+"?delete_webhooks=false&revoke_link_shares=true", userJWT(t, 6), "")
+			assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":            f.webhook.ID,
+				"owner_id":      6,
+				"created_by_id": 1,
+			}, false)
+			db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID})
+		})
 	}
 
 	t.Run("a member leaving cannot keep their webhooks", func(t *testing.T) {

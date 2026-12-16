@@ -45,7 +45,7 @@ func RegisterTeamMemberRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "teams-members-remove",
 		Summary:     "Remove a member from a team",
-		Description: "Removes a user from a team, revoking the access the team granted them. A team admin may remove anyone; a member may remove themselves. The last member of a team cannot be removed.",
+		Description: "Removes a user from a team, revoking the access the team granted them. A team admin may remove anyone; a member may remove themselves. The last member of a team cannot be removed. Users who lose access to a project or its child projects lose their task assignments and subscriptions there; delete_webhooks and revoke_link_shares decide what happens to their webhooks and link shares.",
 		Method:      http.MethodDelete,
 		Path:        "/teams/{team}/members/{user}",
 		Tags:        tags,
@@ -92,7 +92,8 @@ func teamMembersRemove(ctx context.Context, in *struct {
 		TeamID:   in.TeamID,
 		Username: in.Username,
 		AccessLossCleanup: models.AccessLossCleanup{
-			KeepWebhooks: !in.DeleteWebhooks,
+			KeepWebhooks:     !in.DeleteWebhooks,
+			RevokeLinkShares: in.RevokeLinkShares,
 		},
 	}
 	if err := handler.DoDelete(ctx, tm, a); err != nil {

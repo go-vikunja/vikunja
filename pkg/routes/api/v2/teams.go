@@ -76,7 +76,7 @@ func RegisterTeamRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "teams-delete",
 		Summary:     "Delete a team",
-		Description: "Deletes a team and revokes the access it granted to all of its members. Only a team admin may delete it.",
+		Description: "Deletes a team and revokes the access it granted to all of its members. Only a team admin may delete it. Users who lose access to a project or its child projects lose their task assignments and subscriptions there; delete_webhooks and revoke_link_shares decide what happens to their webhooks and link shares.",
 		Method:      http.MethodDelete,
 		Path:        "/teams/{id}",
 		Tags:        tags,
@@ -186,7 +186,8 @@ func teamsDelete(ctx context.Context, in *struct {
 	team := &models.Team{
 		ID: in.ID,
 		AccessLossCleanup: models.AccessLossCleanup{
-			KeepWebhooks: !in.DeleteWebhooks,
+			KeepWebhooks:     !in.DeleteWebhooks,
+			RevokeLinkShares: in.RevokeLinkShares,
 		},
 	}
 	if err := handler.DoDelete(ctx, team, a); err != nil {

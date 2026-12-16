@@ -111,5 +111,6 @@ type emptyBody struct{}
 
 // AccessRemovalParams carries the cleanup options for operations that revoke project access.
 type AccessRemovalParams struct {
-	DeleteWebhooks bool `query:"delete_webhooks" default:"true" doc:"Delete the webhooks owned by users who lose access. Set to false to keep them: they transfer to you with the same destination if you can write to the project; otherwise they are disabled. Your own webhooks are deleted if you lose access."`
+	DeleteWebhooks   bool `query:"delete_webhooks" default:"true" doc:"Delete the webhooks owned by users who lose access. Set to false to keep them: they transfer to you with the same destination if you can write to the project; otherwise they are disabled. Your own webhooks are deleted if you lose access."`
+	RevokeLinkShares bool `query:"revoke_link_shares" doc:"Delete the link shares created by users who lose access. By default they keep working."`
 }
