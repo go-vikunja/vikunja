@@ -17,6 +17,7 @@
 package webtests
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -58,4 +59,98 @@ func TestProjectUserRemovalDeletesWebhooks(t *testing.T) {
 			db.AssertExists(t, "webhooks", map[string]interface{}{"id": 3}, false)
 		})
 	}
+}
+
+type accessLossV2Fixture struct {
+	webhook   *models.Webhook
+	linkShare *models.LinkSharing
+}
+
+// user1 has write access to project 10, owned by user6.
+func insertUser1DataInProject10(t *testing.T) *accessLossV2Fixture {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	f := &accessLossV2Fixture{
+		webhook: &models.Webhook{
+			TargetURL:   "https://example.com/removed-user",
+			Events:      []string{"task.updated"},
+			ProjectID:   10,
+			CreatedByID: 1,
+			OwnerID:     1,
+			IsEnabled:   true,
+		},
+		linkShare: &models.LinkSharing{
+			Hash:        "access-loss-v2",
+			ProjectID:   10,
+			SharingType: models.SharingTypeWithoutPassword,
+			SharedByID:  1,
+		},
+	}
+	_, err := s.Insert(f.webhook)
+	require.NoError(t, err)
+	_, err = s.Insert(f.linkShare)
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	return f
+}
+
+func TestProjectUserRemovalCleanupOptions(t *testing.T) {
+	t.Run("defaults delete webhooks and keep link shares", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		f := insertUser1DataInProject10(t)
+
+		rec := apiTokenReq(e, http.MethodDelete, "/api/v2/projects/10/users/user1", userJWT(t, 6), "")
+		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
+		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
+	})
+}
+
+func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
+	setup := func(t *testing.T) (*accessLossV2Fixture, *models.Team) {
+		t.Helper()
+		f := insertUser1DataInProject10(t)
+		s := db.NewSession()
+		defer s.Close()
+		team := &models.Team{
+			Name:        "access loss v2",
+			CreatedByID: 6,
+		}
+		_, err := s.Insert(team)
+		require.NoError(t, err)
+		_, err = s.Insert(&models.TeamMember{
+			TeamID: team.ID,
+			UserID: 6,
+			Admin:  true,
+		})
+		require.NoError(t, err)
+		_, err = s.Insert(&models.TeamMember{
+			TeamID: team.ID,
+			UserID: 1,
+		})
+		require.NoError(t, err)
+		_, err = s.Insert(&models.TeamProject{
+			TeamID:     team.ID,
+			ProjectID:  10,
+			Permission: models.PermissionWrite,
+		})
+		require.NoError(t, err)
+		_, err = s.Where("project_id = 10 AND user_id = 1").Delete(&models.ProjectUser{})
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		return f, team
+	}
+
+	t.Run("a member leaving cannot keep their webhooks", func(t *testing.T) {
+		e, err := setupTestEnv()
+		require.NoError(t, err)
+		f, team := setup(t)
+
+		path := fmt.Sprintf("/api/v2/teams/%d/members/user1?delete_webhooks=false", team.ID)
+		rec := apiTokenReq(e, http.MethodDelete, path, userJWT(t, 1), "")
+		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
+	})
 }

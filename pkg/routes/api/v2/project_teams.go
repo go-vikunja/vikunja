@@ -131,12 +131,19 @@ func projectTeamsUpdate(ctx context.Context, in *struct {
 func projectTeamsDelete(ctx context.Context, in *struct {
 	ProjectID int64 `path:"project"`
 	TeamID    int64 `path:"team"`
+	AccessRemovalParams
 }) (*emptyBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := handler.DoDelete(ctx, &models.TeamProject{ProjectID: in.ProjectID, TeamID: in.TeamID}, a); err != nil {
+	if err := handler.DoDelete(ctx, &models.TeamProject{
+		ProjectID: in.ProjectID,
+		TeamID:    in.TeamID,
+		AccessLossCleanup: models.AccessLossCleanup{
+			KeepWebhooks: !in.DeleteWebhooks,
+		},
+	}, a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	return &emptyBody{}, nil

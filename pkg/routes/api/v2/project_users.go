@@ -132,12 +132,19 @@ func projectUsersUpdate(ctx context.Context, in *struct {
 func projectUsersDelete(ctx context.Context, in *struct {
 	ProjectID int64  `path:"project"`
 	Username  string `path:"user"`
+	AccessRemovalParams
 }) (*emptyBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := handler.DoDelete(ctx, &models.ProjectUser{ProjectID: in.ProjectID, Username: in.Username}, a); err != nil {
+	if err := handler.DoDelete(ctx, &models.ProjectUser{
+		ProjectID: in.ProjectID,
+		Username:  in.Username,
+		AccessLossCleanup: models.AccessLossCleanup{
+			KeepWebhooks: !in.DeleteWebhooks,
+		},
+	}, a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	return &emptyBody{}, nil
