@@ -122,7 +122,7 @@ const botBadgeLabel = computed(() => props.user.bot_owner
 	min-block-size: 10px;
 	max-inline-size: 16px;
 	max-block-size: 16px;
-	background: var(--info);
+	background: var(--warning);
 	border: 2px solid var(--white);
 	border-radius: 100%;
 }
