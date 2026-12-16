@@ -455,3 +455,32 @@ func TestBulkTask_TaskLimit(t *testing.T) {
 		assert.False(t, can)
 	})
 }
+
+func TestBulkTask_Selector(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	t.Run("honours the view's own filter", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		// The fixture filter matches every task through include-nulls; narrow it.
+		_, err := s.ID(161).Cols("filter").Update(&ProjectView{Filter: &TaskCollection{Filter: "done = true"}})
+		require.NoError(t, err)
+
+		bt := &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"priority"},
+				Values: &Task{Priority: 4},
+			},
+			Selector: &BulkTaskSelector{
+				ProjectID:     1,
+				ProjectViewID: 161,
+			},
+		}
+		allowed, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		require.True(t, allowed)
+		assert.ElementsMatch(t, []int64{2}, bt.TaskIDs)
+	})
+}

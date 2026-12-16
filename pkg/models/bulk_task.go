@@ -26,9 +26,12 @@ import (
 // The maxItems tag on BulkTask.TaskIDs cannot reference it; TestBulkTask_TaskLimitTag pins them together.
 const MaxTasksPerBulkUpdate = 250
 
+// MaxTasksPerBulkSelectorUpdate is the maximum number of tasks a bulk update selector may resolve to.
+const MaxTasksPerBulkSelectorUpdate = 1000
+
 // BulkTask represents a bulk task update payload.
 type BulkTask struct {
-	TaskIDs []int64  `json:"task_ids" maxItems:"250" doc:"The ids of the tasks to update. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
+	TaskIDs []int64  `json:"task_ids" maxItems:"250" doc:"The ids of the tasks to update. Exactly one of task_ids and selector is required. The user needs write access to every project these tasks belong to, or the whole request is rejected."`
 	Fields  []string `json:"fields" doc:"The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update."`
 	Values  *Task    `json:"values" doc:"The task carrying the values to set. Only the fields named in fields are read from it and applied to every task."`
 	Tasks   []*Task  `json:"tasks,omitempty" readOnly:"true" doc:"The updated tasks, returned in the response."`
@@ -39,17 +42,24 @@ type BulkTask struct {
 
 // CanUpdate checks if the user can update all provided tasks.
 func (bt *BulkTask) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
+	return bt.canUpdate(s, a, MaxTasksPerBulkUpdate)
+}
+
+func (bt *BulkTask) canUpdate(s *xorm.Session, a web.Auth, maxTasks int) (bool, error) {
 	// Without fields, updateSingleTask would replace every task wholesale with values.
 	if len(bt.Fields) == 0 {
 		return false, ErrBulkTaskFieldsRequired{}
 	}
 
-	return bt.canWriteTasks(s, a)
+	return bt.canWriteTasks(s, a, maxTasks)
 }
 
-func (bt *BulkTask) canWriteTasks(s *xorm.Session, a web.Auth) (bool, error) {
-	if len(bt.TaskIDs) > MaxTasksPerBulkUpdate {
-		return false, ErrBulkTaskUpdateTooManyTasks{Count: len(bt.TaskIDs)}
+func (bt *BulkTask) canWriteTasks(s *xorm.Session, a web.Auth, maxTasks int) (bool, error) {
+	if len(bt.TaskIDs) > maxTasks {
+		return false, ErrBulkTaskUpdateTooManyTasks{
+			Count: len(bt.TaskIDs),
+			Max:   maxTasks,
+		}
 	}
 
 	tasks, err := GetTasksSimpleByIDs(s, bt.TaskIDs)
