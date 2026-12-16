@@ -99,6 +99,10 @@ func notifyUserOfDeletion(user *User, number int) error {
 
 // RequestDeletion creates a user deletion confirm token and sends a notification to the user
 func RequestDeletion(s *xorm.Session, user *User) (err error) {
+	if user.IsGuest {
+		return ErrGuestCannotRequestDeletion{UserID: user.ID}
+	}
+
 	err = removeTokens(s, user, TokenAccountDeletion)
 	if err != nil {
 		return err
@@ -117,6 +121,10 @@ func RequestDeletion(s *xorm.Session, user *User) (err error) {
 
 // ConfirmDeletion ConformDeletion checks a token and schedules the user for deletion
 func ConfirmDeletion(s *xorm.Session, user *User, token string) (err error) {
+	if user.IsGuest {
+		return ErrGuestCannotRequestDeletion{UserID: user.ID}
+	}
+
 	tk, err := getToken(s, token, TokenAccountDeletion)
 	if err != nil {
 		return err

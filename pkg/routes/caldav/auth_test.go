@@ -168,7 +168,7 @@ func TestBasicAuthCredentials(t *testing.T) {
 	})
 
 	t.Run("rejects disabled and locked users with the correct password", func(t *testing.T) {
-		for _, username := range []string{"user17", "user18"} {
+		for _, username := range []string{"user17", "user18", "guest_disabled"} {
 			c := newAuthContext()
 			ok, err := BasicAuth(c, username, "12345678")
 			require.NoError(t, err)

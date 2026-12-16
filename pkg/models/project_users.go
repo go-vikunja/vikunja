@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -58,6 +59,7 @@ func (*ProjectUser) TableName() string {
 type UserWithPermission struct {
 	user.User  `xorm:"extends"`
 	Permission Permission `json:"permission" readOnly:"true" doc:"The permission this user has on the project. 0 = Read only, 1 = Read & Write, 2 = Admin."`
+	Pending    bool       `xorm:"-" json:"pending" readOnly:"true" doc:"Whether this is a guest who has not accepted the invite yet."`
 }
 
 // Create creates a new project <-> user relation
@@ -94,6 +96,10 @@ func (lu *ProjectUser) Create(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 	lu.UserID = u.ID
+
+	if u.IsGuest {
+		return ErrGuestSingleProject{UserID: u.ID, ProjectID: lu.ProjectID}
+	}
 
 	// Check if the user already has access or is owner of that project
 	// We explicitly DONT check for teams here
@@ -138,7 +144,7 @@ func (lu *ProjectUser) Create(s *xorm.Session, a web.Auth) (err error) {
 // @Failure 404 {object} web.HTTPError "user or project does not exist."
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{projectID}/users/{userID} [delete]
-func (lu *ProjectUser) Delete(s *xorm.Session, _ web.Auth) (err error) {
+func (lu *ProjectUser) Delete(s *xorm.Session, a web.Auth) (err error) {
 
 	// Check if the user exists
 	u, err := user.GetUserByUsername(s, lu.Username)
@@ -168,6 +174,16 @@ func (lu *ProjectUser) Delete(s *xorm.Session, _ web.Auth) (err error) {
 	err = cleanupAfterProjectAccessLoss(s, lu.UserID, []int64{lu.ProjectID})
 	if err != nil {
 		return err
+	}
+
+	if u.IsGuest {
+		project, err := GetProjectSimpleByID(s, lu.ProjectID)
+		if err != nil {
+			return err
+		}
+		if err := unbindGuest(s, doerFromAuth(s, a), lu.UserID, project); err != nil {
+			return err
+		}
 	}
 
 	err = updateProjectLastUpdated(s, &Project{ID: lu.ProjectID})
@@ -221,9 +237,16 @@ func (lu *ProjectUser) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		return nil, 0, 0, err
 	}
 
-	// Obfuscate all user emails
+	// Obfuscate all user emails. Project admins see a guest's, which has no name before it accepts.
+	canSeeGuestEmails, err := l.IsAdmin(s, a)
+	if err != nil {
+		return nil, 0, 0, err
+	}
 	for _, u := range all {
-		u.Email = ""
+		u.Pending = u.IsPendingGuest()
+		if !canSeeGuestEmails || !u.IsGuest {
+			u.Email = ""
+		}
 	}
 
 	numberOfTotalItems, err = s.
@@ -264,6 +287,10 @@ func (lu *ProjectUser) Update(s *xorm.Session, _ web.Auth) (err error) {
 	}
 	lu.UserID = u.ID
 
+	if u.IsGuest && lu.Permission == PermissionAdmin {
+		return ErrGuestCannotBeProjectAdmin{UserID: u.ID, ProjectID: lu.ProjectID}
+	}
+
 	_, err = s.
 		Where("project_id = ? AND user_id = ?", lu.ProjectID, lu.UserID).
 		Cols("permission").
@@ -274,4 +301,9 @@ func (lu *ProjectUser) Update(s *xorm.Session, _ web.Auth) (err error) {
 
 	err = updateProjectLastUpdated(s, &Project{ID: lu.ProjectID})
 	return
+}
+
+// A guest's single share is only created by the invite flow.
+func excludeGuestShares() builder.Cond {
+	return builder.NotIn("user_id", builder.Select("id").From("users").Where(builder.Eq{"is_guest": true}))
 }

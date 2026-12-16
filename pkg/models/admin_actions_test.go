@@ -407,7 +407,7 @@ func TestListUsersAsAdmin_RelevanceOrder(t *testing.T) {
 	_, err = s.Insert(exact)
 	require.NoError(t, err)
 
-	users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "relq", 1, 20)
+	users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "relq", false, 1, 20)
 	require.NoError(t, err)
 	assert.EqualValues(t, 23, total)
 	require.Len(t, users, 20)
@@ -429,21 +429,21 @@ func TestListUsersAsAdmin_CaseInsensitive(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("upper case query finds lower case username", func(t *testing.T) {
-		users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "USER10", 1, 20)
+		users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "USER10", false, 1, 20)
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, total)
 		require.Len(t, users, 1)
 		assert.Equal(t, "user10", users[0].Username)
 	})
 	t.Run("lower case query finds mixed case username", func(t *testing.T) {
-		users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "mixedcaseadmin", 1, 20)
+		users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "mixedcaseadmin", false, 1, 20)
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, total)
 		require.Len(t, users, 1)
 		assert.Equal(t, mixed.ID, users[0].ID)
 	})
 	t.Run("lower case query finds mixed case email", func(t *testing.T) {
-		users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "mixed.case@example", 1, 20)
+		users, total, err := ListUsersAsAdmin(s, &user.User{ID: 1}, "mixed.case@example", false, 1, 20)
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, total)
 		require.Len(t, users, 1)

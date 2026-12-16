@@ -976,3 +976,109 @@ func (err ErrTooManyReauthAttempts) HTTPError() web.HTTPError {
 		Message:  "Too many failed attempts. Please wait a few minutes and try again.",
 	}
 }
+
+// ErrGuestCannotBeAdmin represents an error where a guest would become instance admin.
+type ErrGuestCannotBeAdmin struct {
+	UserID int64
+}
+
+// IsErrGuestCannotBeAdmin checks if an error is ErrGuestCannotBeAdmin.
+func IsErrGuestCannotBeAdmin(err error) bool {
+	_, ok := err.(ErrGuestCannotBeAdmin)
+	return ok
+}
+
+func (err ErrGuestCannotBeAdmin) Error() string {
+	return fmt.Sprintf("A guest cannot be instance admin [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestCannotBeAdmin holds the unique world-error code of this error
+const ErrCodeGuestCannotBeAdmin = 1042
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotBeAdmin) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeGuestCannotBeAdmin,
+		Message:  "A guest cannot be instance admin. Promote the guest to a regular user first.",
+	}
+}
+
+// ErrAccountIsGuest represents an error where an external identity tried to log in as a guest.
+type ErrAccountIsGuest struct {
+	UserID int64
+}
+
+// IsErrAccountIsGuest checks if an error is a ErrAccountIsGuest.
+func IsErrAccountIsGuest(err error) bool {
+	_, ok := err.(*ErrAccountIsGuest)
+	return ok
+}
+
+func (err *ErrAccountIsGuest) Error() string {
+	return fmt.Sprintf("Account is a guest [UserID: %d]", err.UserID)
+}
+
+// ErrCodeAccountIsGuest holds the unique world-error code of this error
+const ErrCodeAccountIsGuest = 1043
+
+// HTTPError holds the http error description
+func (err *ErrAccountIsGuest) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeAccountIsGuest,
+		Message:  "This account is a guest and cannot log in through an external provider.",
+	}
+}
+
+// ErrInvalidGuestInviteToken represents an error where a guest invite token is unknown or expired.
+type ErrInvalidGuestInviteToken struct{}
+
+// IsErrInvalidGuestInviteToken checks if an error is ErrInvalidGuestInviteToken.
+func IsErrInvalidGuestInviteToken(err error) bool {
+	_, ok := err.(ErrInvalidGuestInviteToken)
+	return ok
+}
+
+func (err ErrInvalidGuestInviteToken) Error() string {
+	return "Invalid or expired guest invite token"
+}
+
+// ErrCodeInvalidGuestInviteToken holds the unique world-error code of this error
+const ErrCodeInvalidGuestInviteToken = 1044
+
+// HTTPError holds the http error description
+func (err ErrInvalidGuestInviteToken) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeInvalidGuestInviteToken,
+		Message:  "This invitation is invalid or has expired. Ask the person who invited you to send it again.",
+	}
+}
+
+// ErrGuestCannotRequestDeletion represents an error where a guest tried to start its own account deletion.
+type ErrGuestCannotRequestDeletion struct {
+	UserID int64
+}
+
+// IsErrGuestCannotRequestDeletion checks if an error is ErrGuestCannotRequestDeletion.
+func IsErrGuestCannotRequestDeletion(err error) bool {
+	_, ok := err.(ErrGuestCannotRequestDeletion)
+	return ok
+}
+
+func (err ErrGuestCannotRequestDeletion) Error() string {
+	return fmt.Sprintf("A guest cannot request its own deletion [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestCannotRequestDeletion holds the unique world-error code of this error
+const ErrCodeGuestCannotRequestDeletion = 1045
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotRequestDeletion) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeGuestCannotRequestDeletion,
+		Message:  "Guests cannot delete their own account. An administrator has to delete it directly.",
+	}
+}

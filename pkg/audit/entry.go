@@ -138,6 +138,13 @@ const (
 	ActionTeamMemberAdded   = "team.member.added"
 	ActionTeamMemberRemoved = "team.member.removed"
 
+	ActionGuestInvited        = "guest.invited"
+	ActionGuestInviteResent   = "guest.invite.resent"
+	ActionGuestInviteAccepted = "guest.invite.accepted"
+	ActionGuestReactivated    = "guest.reactivated"
+	ActionGuestUnbound        = "guest.unbound"
+	ActionGuestPromoted       = "guest.promoted"
+
 	ActionAdminInviteLinkCreated     = "admin.invite_link.created"
 	ActionAdminInviteLinkDeleted     = "admin.invite_link.deleted"
 	ActionAdminUserCreated           = "admin.user.created"

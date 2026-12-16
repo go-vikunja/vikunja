@@ -432,8 +432,8 @@ const hintText = computed(() => {
 const availableCmds = computed(() => {
 	return [
 		commands.value.newTask,
-		commands.value.newProject,
-		commands.value.newTeam,
+		...(authStore.isGuest ? [] : [commands.value.newProject]),
+		...(authStore.isGuest ? [] : [commands.value.newTeam]),
 	]
 })
 
@@ -531,7 +531,7 @@ function searchTasks() {
 
 const teamSearches = refDebounced(computed(() => parsedQuery.value.assignees), 150)
 const teamQueries = useQueries({
-	queries: computed(() => active.value && query.value !== '' && selectedCmd.value === null &&
+	queries: computed(() => active.value && !authStore.isGuest && query.value !== '' && selectedCmd.value === null &&
 		(searchMode.value === SEARCH_MODE.ALL || searchMode.value === SEARCH_MODE.TEAMS)
 		? teamSearches.value.map(search => teamSearchQuery(search)) : []),
 })

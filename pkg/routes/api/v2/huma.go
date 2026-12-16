@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/modules/humabridge"
 	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/version"
@@ -165,4 +166,15 @@ func withUploadLimits(op huma.Operation) huma.Operation {
 	op.MaxBodyBytes = (int64(config.GetMaxFileSizeInMBytes()) + 2) * 1024 * 1024
 	op.BodyReadTimeout = 15 * time.Minute
 	return op
+}
+
+// Middleware because license state changes at runtime.
+func featureGate(api huma.API, feature license.Feature) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		if !license.IsFeatureEnabled(feature) {
+			_ = huma.WriteErr(api, ctx, http.StatusNotFound, "Not Found")
+			return
+		}
+		next(ctx)
+	}
 }

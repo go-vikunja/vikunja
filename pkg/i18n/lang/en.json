@@ -12,6 +12,21 @@
             "requested": "Someone requested to change the email address of your account to %[1]s. Your current address stays active until the new one is confirmed.",
             "warning": "If this wasn't you, change your password immediately and cancel the pending change in your account settings."
         },
+        "guest_invite": {
+            "subject": "%[1]s invited you to %[2]s on Vikunja",
+            "invitation": "%[1]s invited you to collaborate on the project %[2]s as a guest.",
+            "instructions": "To accept the invitation, choose your name and password using the link below:",
+            "valid_duration": "This link will be valid for 7 days."
+        },
+        "guest_reactivated": {
+            "subject": "You have access to %[1]s on Vikunja again",
+            "message": "%[1]s gave your guest account access to the project %[2]s."
+        },
+        "guest_unbound": {
+            "subject": "Your access to %[1]s on Vikunja was removed",
+            "message": "You no longer have access to the project %[1]s. Your guest account is disabled and will be deleted in 30 days.",
+            "reactivation": "If you get invited to a project again before then, you can keep using your account."
+        },
         "identity": {
             "linked": {
                 "subject": "%[1]s was linked to your Vikunja account",
@@ -177,6 +192,7 @@
                 "reset_password": "Reset your password",
                 "go_to_settings": "Go to settings",
                 "confirm_email": "Confirm your email address",
+                "accept_invitation": "Accept the invitation",
                 "abort_deletion": "Abort the deletion",
                 "confirm_account_deletion": "Confirm the deletion of my account",
                 "change_notification_settings_link": "You can change your notification settings [here](%[1]s).",

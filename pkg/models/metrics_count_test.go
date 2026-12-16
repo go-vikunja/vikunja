@@ -38,7 +38,7 @@ func TestMetricsCountFromDatabase(t *testing.T) {
 	}{
 		metrics.UserCountKey: {
 			table:    "users",
-			expected: 25,
+			expected: 28,
 		},
 		metrics.ProjectCountKey: {
 			table:    "projects",

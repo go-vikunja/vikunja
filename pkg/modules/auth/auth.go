@@ -192,6 +192,7 @@ func NewUserJWTAuthtoken(u *user.User, sessionID string) (token string, err erro
 	claims["id"] = u.ID
 	claims["username"] = u.Username
 	claims["is_admin"] = u.IsAdmin
+	claims["is_guest"] = u.IsGuest
 	// The frontend derives its clock offset from iat, so exp is judged by server time.
 	claims["iat"] = now.Unix()
 	claims["exp"] = now.Add(time.Second * ttl).Unix()

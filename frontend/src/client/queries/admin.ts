@@ -8,6 +8,7 @@ import {
 	adminUsersSetPassword,
 	adminUsersPasswordResetEmail,
 	adminUsersDelete,
+	adminUsersPromoteGuest,
 	adminProjectsList,
 	adminProjectsPatchOwner,
 	adminInviteLinksList,
@@ -39,7 +40,7 @@ export const adminKeys = {
 	all: ['admin'] as const,
 	overview: ['admin', 'overview'] as const,
 	users: ['admin', 'users'] as const,
-	usersPage: (q: string, page: number) => ['admin', 'users', q, page] as const,
+	usersPage: (q: string, page: number, guests = false) => ['admin', 'users', q, page, guests] as const,
 	userSettings: (id: number) => ['admin', 'userSettings', id] as const,
 	userSearches: ['admin', 'userSearch'] as const,
 	userSearch: (q: string) => [...adminKeys.userSearches, q] as const,
@@ -57,10 +58,10 @@ export function adminOverviewQuery() {
 	})
 }
 
-export function adminUsersQuery(q = '', page = 1) {
+export function adminUsersQuery(q = '', page = 1, guests = false) {
 	return queryOptions({
-		queryKey: adminKeys.usersPage(q, page),
-		queryFn: async ({signal}) => (await adminUsersList({query: {q, page}, signal})).data,
+		queryKey: adminKeys.usersPage(q, page, guests),
+		queryFn: async ({signal}) => (await adminUsersList({query: {q, page, guests: guests || undefined}, signal})).data,
 	})
 }
 
@@ -157,6 +158,15 @@ export function updateAdminUserMutationOptions() {
 	})
 }
 
+export function promoteAdminGuestMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({id}: {id: number}) => (await adminUsersPromoteGuest({path: {id}})).data,
+		onSuccess: (updated, _input, client) => patchUser(client, updated),
+		onSettled: (_input, client) => invalidateUsers(client),
+		successMessage: data => i18n.global.t('admin.users.promoteSuccess', {username: data.username}),
+	})
+}
+
 export function setAdminUserPasswordMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({id, password}: {id: number, password: string}) => (await adminUsersSetPassword({
@@ -238,6 +248,7 @@ export function deleteAdminInviteMutationOptions() {
 
 export function useCreateAdminUserMutation() { return useSecretMutation(createAdminUserMutationOptions()) }
 export function useUpdateAdminUserMutation() { return useMutation(updateAdminUserMutationOptions()) }
+export function usePromoteAdminGuestMutation() { return useMutation(promoteAdminGuestMutationOptions()) }
 export function useSetAdminUserPasswordMutation() { return useSecretMutation(setAdminUserPasswordMutationOptions()) }
 export function useUpdateAdminUserSettingsMutation() { return useMutation(updateAdminUserSettingsMutationOptions()) }
 export function useResetAdminUserPasswordMutation() { return useMutation(resetAdminUserPasswordMutationOptions()) }

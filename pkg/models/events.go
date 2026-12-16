@@ -670,3 +670,51 @@ type AdminInviteLinkDeletedEvent struct {
 }
 
 func (e *AdminInviteLinkDeletedEvent) Name() string { return "admin.invite_link.deleted" }
+
+type GuestInvitedEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestInvitedEvent) Name() string { return "guest.invited" }
+
+type GuestInviteResentEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestInviteResentEvent) Name() string { return "guest.invite.resent" }
+
+type GuestInviteAcceptedEvent struct {
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestInviteAcceptedEvent) Name() string { return "guest.invite.accepted" }
+
+type GuestReactivatedEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestReactivatedEvent) Name() string { return "guest.reactivated" }
+
+// Doer is nil for the system.
+type GuestUnboundEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestUnboundEvent) Name() string { return "guest.unbound" }
+
+type GuestPromotedEvent struct {
+	Doer      *user.User `json:"doer"`
+	Guest     *user.User `json:"guest"`
+	ProjectID int64      `json:"project_id"`
+}
+
+func (e *GuestPromotedEvent) Name() string { return "guest.promoted" }

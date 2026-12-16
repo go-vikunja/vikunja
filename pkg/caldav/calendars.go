@@ -136,6 +136,10 @@ func canSetColor(s *xorm.Session, cal Calendar, a web.Auth) (bool, error) {
 	if err := checkRead(s, cal, a); err != nil {
 		return false, err
 	}
+	// CalDAV skips the guest route gate, which is what keeps projects read-only for guests.
+	if u, ok := a.(*user.User); ok && u.IsGuest {
+		return false, nil
+	}
 	return cal.CanUpdate(s, a)
 }
 

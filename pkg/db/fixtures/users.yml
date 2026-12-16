@@ -233,3 +233,38 @@
   bot_owner_id: 21
   updated: 2018-12-02 15:13:12
   created: 2018-12-01 15:13:12
+# Guests: bound to project 41 (child 42), see users_projects.yml.
+# Accepted guest with write access.
+- id: 26
+  username: 'guest_accepted'
+  password: '$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6' # 12345678
+  email: 'guest_accepted@example.com'
+  issuer: local
+  is_guest: true
+  default_project_id: 41
+  bot_owner_id: 0
+  updated: 2018-12-02 15:13:12
+  created: 2018-12-01 15:13:12
+# Invited guest which has not accepted yet.
+- id: 27
+  username: 'guest_pending'
+  email: 'guest_pending@example.com'
+  status: 1
+  issuer: local
+  is_guest: true
+  default_project_id: 41
+  bot_owner_id: 0
+  updated: 2018-12-02 15:13:12
+  created: 2018-12-01 15:13:12
+# Unbound guest inside the 30-day window; has no users_projects row.
+- id: 28
+  username: 'guest_disabled'
+  password: '$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6' # 12345678
+  email: 'guest_disabled@example.com'
+  status: 2
+  issuer: local
+  is_guest: true
+  deletion_scheduled_at: 2099-01-01 00:00:00
+  bot_owner_id: 0
+  updated: 2018-12-02 15:13:12
+  created: 2018-12-01 15:13:12

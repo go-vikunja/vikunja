@@ -61,6 +61,7 @@ type offlineClaims struct {
 	Customer  string    `json:"customer"`
 	Features  []Feature `json:"features"`
 	MaxUsers  int64     `json:"max_users"`
+	MaxGuests *int64    `json:"max_guests"`
 }
 
 func isOfflineToken(key string) bool {
@@ -141,6 +142,7 @@ func initOffline(token string) {
 		Valid:     true,
 		Features:  claims.Features,
 		MaxUsers:  claims.MaxUsers,
+		MaxGuests: claims.MaxGuests,
 		ExpiresAt: claims.ExpiresAt,
 	})
 	log.Infof("Offline license for %s valid until %s.", claims.Customer, claims.ExpiresAt.Format(time.RFC3339))

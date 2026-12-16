@@ -455,6 +455,8 @@ func licenseFeaturesForRoute(path string) []license.Feature {
 		return []license.Feature{license.FeatureAdminPanel, license.FeatureUserInvites}
 	case strings.HasPrefix(path, "/api/v1/admin/"), strings.HasPrefix(path, "/api/v2/admin/"):
 		return []license.Feature{license.FeatureAdminPanel}
+	case strings.HasPrefix(path, "/api/v2/projects/") && strings.Contains(path, "/guests"):
+		return []license.Feature{license.FeatureGuests}
 	case strings.Contains(path, "/time-entries"):
 		return []license.Feature{license.FeatureTimeTracking}
 	}

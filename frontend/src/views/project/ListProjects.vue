@@ -12,8 +12,12 @@
 				{{ $t('project.showArchived') }}
 			</FancyCheckbox>
 
-			<div class="action-buttons">
+			<div
+				v-if="isRouteAllowed(authStore.info, 'project.create')"
+				class="action-buttons"
+			>
 				<XButton
+					v-if="isRouteAllowed(authStore.info, 'filters.create')"
 					:to="{name: 'filters.create'}"
 					icon="filter"
 				>
@@ -48,9 +52,12 @@ import {useStorage} from '@vueuse/core'
 
 import {useProjects} from '@/composables/useProjects'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {useAuthStore} from '@/stores/auth'
+import {isRouteAllowed} from '@/helpers/capabilities'
 
 const {t} = useI18n()
 const projectList = useProjects()
+const authStore = useAuthStore()
 
 useTitle(() => t('project.title'))
 const showArchived = useStorage('showArchived', false)

@@ -21,7 +21,13 @@
 			</BaseButton>
 			<!-- Must stay outside the link: Vivaldi cancels native drags that start inside an <a> (#4653) -->
 			<span
-				v-if="canEditOrder && project.id > 0 && typeof project.max_permission === 'number' && project.max_permission > PERMISSIONS.READ"
+				v-if="
+					canEditOrder &&
+						!authStore.isGuest &&
+						project.id > 0 &&
+						typeof project.max_permission === 'number' &&
+						project.max_permission > PERMISSIONS.READ
+				"
 				class="icon menu-item-icon handle drag-handle"
 				@mousedown.stop
 				@click.stop.prevent
@@ -111,6 +117,7 @@ import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useTaskDragState} from '@/composables/useTaskDragState'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {useAuthStore} from '@/stores/auth'
 import {useStorage} from '@vueuse/core'
 
 import type {ProjectResponse} from '@/client/queries/projects'
@@ -193,6 +200,7 @@ const isDropTarget = computed(() => {
 })
 
 const projectList = useProjects()
+const authStore = useAuthStore()
 const projectFavoriteMutation = usePatchProjectFavoriteMutation()
 const savedFilterFavoriteMutation = usePatchSavedFilterFavoriteMutation()
 const {currentProject} = useCurrentProject()
@@ -219,7 +227,7 @@ const canToggleFavorite = computed(() => {
 	// Allow favorite toggle for:
 	// 1. Regular projects (id > 0) with write permission
 	// 2. Saved filters (id < -1) - user owns their own filters
-	if (isFavoritesPseudoProject(props.project)) return false
+	if (isFavoritesPseudoProject(props.project) || authStore.isGuest) return false
 	if (props.project.id > 0) {
 		return typeof props.project.max_permission === 'number' &&
 			props.project.max_permission > PERMISSIONS.READ
