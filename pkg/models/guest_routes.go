@@ -94,9 +94,6 @@ var GuestAllowedRoutes = map[string][]string{
 	"/api/v2/user/export":                    {"GET"},
 	"/api/v2/user/export/request":            {"POST"},
 	"/api/v2/user/export/download":           {"POST"},
-	"/api/v2/user/deletion/request":          {"POST"},
-	"/api/v2/user/deletion/confirm":          {"POST"},
-	"/api/v2/user/deletion/cancel":           {"POST"},
 }
 
 // IsGuestRouteAllowed takes the registered route path, not the request URL.

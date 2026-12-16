@@ -83,7 +83,13 @@ test('guests only see their project tree and no hidden entries', async ({page, a
 	await expect(page.getByTestId('show-archived-check')).toBeVisible()
 	await expect(page.getByTestId('new-project')).toHaveCount(0)
 
-	for (const path of ['/teams', '/projects/new', `/projects/${BOUND_PROJECT}/settings/share`, '/trash']) {
+	for (const path of [
+		'/teams',
+		'/projects/new',
+		`/projects/${BOUND_PROJECT}/settings/share`,
+		'/trash',
+		'/user/settings/deletion',
+	]) {
 		await page.goto(path)
 		await expect(page).toHaveURL(new RegExp(`/projects/${BOUND_PROJECT}(/|$)`))
 		await expect(page).not.toHaveURL(/settings|teams|new|trash/)

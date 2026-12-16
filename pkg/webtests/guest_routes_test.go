@@ -108,8 +108,7 @@ func TestGuestRouteSweep(t *testing.T) {
 	require.NotEmpty(t, v2)
 	// Routes that revoke the session go last; a revoked session 401s before the gate.
 	revokesSession := func(p string) bool {
-		return p == "/api/v2/logout" || p == "/api/v2/user/password" ||
-			strings.HasPrefix(p, "/api/v2/user/sessions") || strings.HasPrefix(p, "/api/v2/user/deletion")
+		return p == "/api/v2/logout" || p == "/api/v2/user/password" || strings.HasPrefix(p, "/api/v2/user/sessions")
 	}
 	sort.SliceStable(v2, func(i, j int) bool { return !revokesSession(v2[i].Path) && revokesSession(v2[j].Path) })
 
@@ -236,6 +235,28 @@ func TestGuestPermissions(t *testing.T) {
 	t.Run("project edits are denied by the gate, also through PATCH", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPatch, "/api/v2/projects/41", `{"title":"x"}`, writer, "application/merge-patch+json")
 		assert.True(t, isGuestForbidden(rec), rec.Body.String())
+	})
+}
+
+func TestGuestCannotUseAccountDeletion(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, guestFixtureUser(t, guestWriteUserID))
+
+	for path, body := range map[string]string{
+		"/api/v2/user/deletion/request": `{"password":"12345678"}`,
+		"/api/v2/user/deletion/confirm": `{"token":"x"}`,
+		"/api/v2/user/deletion/cancel":  `{"password":"12345678"}`,
+	} {
+		t.Run(path, func(t *testing.T) {
+			rec := humaRequest(t, e, http.MethodPost, path, body, token, "")
+			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			assert.True(t, isGuestForbidden(rec), rec.Body.String())
+		})
+	}
+	db.AssertMissing(t, "user_tokens", map[string]interface{}{
+		"user_id": guestWriteUserID,
+		"kind":    user.TokenAccountDeletion,
 	})
 }
 

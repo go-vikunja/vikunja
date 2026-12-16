@@ -57,7 +57,7 @@ func unbindGuest(s *xorm.Session, doer *user.User, guestID int64, project *Proje
 
 	wasPending := guest.IsPendingGuest()
 	deletion := time.Now().Add(guestUnbindLifetime)
-	// An earlier deletion, e.g. one the guest requested, wins.
+	// A pending guest's invite may expire sooner.
 	if !guest.DeletionScheduledAt.IsZero() && guest.DeletionScheduledAt.Before(deletion) {
 		deletion = guest.DeletionScheduledAt
 	}

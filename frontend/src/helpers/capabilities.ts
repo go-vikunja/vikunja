@@ -29,6 +29,7 @@ const GUEST_HIDDEN_ROUTES: ReadonlySet<string> = new Set([
 	'user.settings.mcp',
 	'user.settings.feeds',
 	'user.settings.linked-accounts',
+	'user.settings.deletion',
 	'migrate.start',
 	'migrate.csv',
 	'migrate.service',

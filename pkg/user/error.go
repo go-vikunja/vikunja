@@ -1055,3 +1055,30 @@ func (err ErrInvalidGuestInviteToken) HTTPError() web.HTTPError {
 		Message:  "This invitation is invalid or has expired. Ask the person who invited you to send it again.",
 	}
 }
+
+// ErrGuestCannotRequestDeletion represents an error where a guest tried to start its own account deletion.
+type ErrGuestCannotRequestDeletion struct {
+	UserID int64
+}
+
+// IsErrGuestCannotRequestDeletion checks if an error is ErrGuestCannotRequestDeletion.
+func IsErrGuestCannotRequestDeletion(err error) bool {
+	_, ok := err.(ErrGuestCannotRequestDeletion)
+	return ok
+}
+
+func (err ErrGuestCannotRequestDeletion) Error() string {
+	return fmt.Sprintf("A guest cannot request its own deletion [UserID: %d]", err.UserID)
+}
+
+// ErrCodeGuestCannotRequestDeletion holds the unique world-error code of this error
+const ErrCodeGuestCannotRequestDeletion = 1045
+
+// HTTPError holds the http error description
+func (err ErrGuestCannotRequestDeletion) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusForbidden,
+		Code:     ErrCodeGuestCannotRequestDeletion,
+		Message:  "Guests cannot delete their own account. An administrator has to delete it directly.",
+	}
+}

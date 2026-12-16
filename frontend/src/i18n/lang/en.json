@@ -1726,6 +1726,7 @@
     "1042": "A guest cannot be instance admin. Promote the guest to a regular user first.",
     "1043": "This account is a guest and cannot log in through an external provider.",
     "1044": "This invitation is invalid or has expired. Ask the person who invited you to send it again.",
+    "1045": "Guests cannot delete their own account. An administrator has to delete it directly.",
     "2001": "ID cannot be empty or 0.",
     "2002": "Some of the request data was invalid.",
     "2003": "The timezone '{timezone}' is invalid.",

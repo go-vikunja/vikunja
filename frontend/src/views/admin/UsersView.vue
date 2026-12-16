@@ -327,7 +327,9 @@
 					:title="$t('admin.users.confirmDeleteTitle')"
 				>
 					<p>{{ $t('admin.users.confirmDeleteIntro', {username: pendingDelete.username}) }}</p>
-					<p>{{ $t('admin.users.deleteModeScheduledHelp') }}</p>
+					<p v-if="!pendingDelete.is_guest">
+						{{ $t('admin.users.deleteModeScheduledHelp') }}
+					</p>
 					<p>{{ $t('admin.users.deleteModeNowHelp') }}</p>
 
 					<template #footer>
@@ -338,6 +340,7 @@
 							{{ $t('misc.cancel') }}
 						</XButton>
 						<XButton
+							v-if="!pendingDelete.is_guest"
 							variant="secondary"
 							:loading="deleting && deleteMode === 'scheduled'"
 							:disabled="showDeleting"

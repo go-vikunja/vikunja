@@ -70,16 +70,16 @@ func TestGuestUnbind_Removal(t *testing.T) {
 		assertGuestUnbound(t, s, 27)
 		notifications.AssertNotSent(t, &GuestUnboundNotification{})
 	})
-	t.Run("an earlier self-deletion date is kept", func(t *testing.T) {
+	t.Run("a pending guest's earlier invite expiry is kept", func(t *testing.T) {
 		s, admin := guestInviteEnv(t)
 		soon := time.Now().Add(48 * time.Hour).Truncate(time.Second)
-		_, err := s.ID(26).Cols("deletion_scheduled_at").Update(&user.User{DeletionScheduledAt: soon})
+		_, err := s.ID(27).Cols("deletion_scheduled_at").Update(&user.User{DeletionScheduledAt: soon})
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 
-		removeGuestFromProject(t, s, admin, "guest_accepted")
+		removeGuestFromProject(t, s, admin, "guest_pending")
 
-		u := loadUserRow(t, s, "guest_accepted")
+		u := loadUserRow(t, s, "guest_pending")
 		assert.WithinDuration(t, soon, u.DeletionScheduledAt, time.Second)
 		assert.Equal(t, user.StatusDisabled, u.Status)
 	})

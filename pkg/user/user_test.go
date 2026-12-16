@@ -1118,6 +1118,45 @@ func TestConfirmDeletion(t *testing.T) {
 	})
 }
 
+func TestGuestCannotRequestDeletion(t *testing.T) {
+	t.Run("request issues no token", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		guest, err := GetUserByID(s, 26)
+		require.NoError(t, err)
+		require.True(t, guest.IsGuest)
+
+		err = RequestDeletion(s, guest)
+		require.ErrorAs(t, err, &ErrGuestCannotRequestDeletion{})
+		require.NoError(t, s.Commit())
+
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{
+			"user_id": 26,
+			"kind":    TokenAccountDeletion,
+		})
+	})
+	t.Run("confirm with a valid token schedules nothing", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		guest, err := GetUserByID(s, 26)
+		require.NoError(t, err)
+		tk, err := generateToken(s, guest, TokenAccountDeletion)
+		require.NoError(t, err)
+
+		err = ConfirmDeletion(s, guest, tk.ClearTextToken)
+		require.ErrorAs(t, err, &ErrGuestCannotRequestDeletion{})
+		require.NoError(t, s.Commit())
+
+		stored, err := GetUserByID(s, 26)
+		require.NoError(t, err)
+		assert.True(t, stored.DeletionScheduledAt.IsZero())
+	})
+}
+
 func TestGetUserByID_DisabledUser(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	s := db.NewSession()
