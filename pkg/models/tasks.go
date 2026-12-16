@@ -2428,25 +2428,28 @@ func hardDeleteTask(s *xorm.Session, t *Task) (err error) {
 		return
 	}
 
-	// Not attachment.Delete: it resolves the (now soft-deleted) task and
-	// dispatches per-attachment events.
-	attachments, err := getTaskAttachmentsByTaskIDs(s, []int64{t.ID})
-	if err != nil {
+	// Not TaskAttachment.Delete: it resolves the soft-deleted task and dispatches per-attachment events.
+	var fileIDs []int64
+	if err = s.Table("task_attachments").Where("task_id = ?", t.ID).Distinct("file_id").Asc("file_id").Find(&fileIDs); err != nil {
 		return err
 	}
-	for _, attachment := range attachments {
-		if attachment.File == nil {
-			continue
-		}
-		err = attachment.File.DeleteOnCommit(s)
-		if err != nil && !files.IsErrFileDoesNotExist(err) {
+	lockedFiles := make([]*files.File, 0, len(fileIDs))
+	for _, fileID := range fileIDs {
+		var file *files.File
+		if file, err = lockAttachmentFile(s, fileID); err != nil {
 			return err
 		}
+		if file != nil {
+			lockedFiles = append(lockedFiles, file)
+		}
 	}
-
-	_, err = s.Where("task_id = ?", t.ID).Delete(&TaskAttachment{})
-	if err != nil {
+	if _, err = s.Where("task_id = ?", t.ID).Delete(&TaskAttachment{}); err != nil {
 		return err
+	}
+	for _, file := range lockedFiles {
+		if err = deleteFileIfUnreferenced(s, file); err != nil {
+			return err
+		}
 	}
 
 	commentIDs := []int64{}
