@@ -542,6 +542,22 @@ func TestHumaAdminDeleteUser(t *testing.T) {
 		assert.True(t, has, "scheduled deletion must not remove the user row")
 	})
 
+	t.Run("mode=scheduled refuses a guest with 403", func(t *testing.T) {
+		res := adminReq(t, e, http.MethodDelete, "/api/v2/admin/users/26?mode=scheduled", admin, "")
+		require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
+		assert.Equal(t, user.ErrCodeGuestCannotRequestDeletion, errorCode(t, res.Body.Bytes()))
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{
+			"user_id": 26,
+			"kind":    user.TokenAccountDeletion,
+		})
+	})
+
+	t.Run("mode=now deletes a guest with 204", func(t *testing.T) {
+		res := adminReq(t, e, http.MethodDelete, "/api/v2/admin/users/26?mode=now", admin, "")
+		assert.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
+		db.AssertMissing(t, "users", map[string]interface{}{"id": 26})
+	})
+
 	t.Run("default (no mode) is scheduled", func(t *testing.T) {
 		res := adminReq(t, e, http.MethodDelete, "/api/v2/admin/users/2", admin, "")
 		assert.Equal(t, http.StatusNoContent, res.Code)
