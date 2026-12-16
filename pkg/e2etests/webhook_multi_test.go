@@ -86,6 +86,7 @@ func TestWebhookFailingSiblingDoesNotBlockOthers(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	_, err = s.Insert(&models.Webhook{
@@ -95,6 +96,7 @@ func TestWebhookFailingSiblingDoesNotBlockOthers(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
@@ -157,6 +159,7 @@ func TestWebhookGoodDeliveredOnceDespiteSiblingRetries(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	_, err = s.Insert(&models.Webhook{
@@ -165,6 +168,7 @@ func TestWebhookGoodDeliveredOnceDespiteSiblingRetries(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
@@ -234,6 +238,7 @@ func TestWebhookFlakyRetriesSucceed(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())

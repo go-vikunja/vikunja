@@ -563,6 +563,7 @@ func TestOverdueEventsWithListeners(t *testing.T) {
 			UserID:      1,
 			CreatedByID: 1,
 			OwnerID:     1,
+			IsEnabled:   true,
 		})
 		require.NoError(t, err)
 

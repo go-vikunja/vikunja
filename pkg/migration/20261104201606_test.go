@@ -39,6 +39,7 @@ type webhookAfter20261104201606 struct {
 	UserID      int64
 	TargetURL   string
 	CreatedByID int64
+	IsEnabled   bool
 	OwnerID     int64
 }
 
@@ -76,6 +77,7 @@ func TestWebhookEnabledOwnerMigration20261104201606(t *testing.T) {
 			if newTable.Name != "webhooks" {
 				continue
 			}
+			require.NotNil(t, newTable.GetColumn("is_enabled"))
 			require.NotNil(t, newTable.GetColumn("owner_id"))
 			for _, column := range oldTable.ColumnsSeq() {
 				require.NotNil(t, newTable.GetColumn(column))
@@ -89,6 +91,7 @@ func TestWebhookEnabledOwnerMigration20261104201606(t *testing.T) {
 	found, err := x.ID(1).Get(stored)
 	require.NoError(t, err)
 	require.True(t, found)
+	require.True(t, stored.IsEnabled)
 	require.Equal(t, int64(7), stored.OwnerID)
 	require.Equal(t, int64(7), stored.CreatedByID)
 	require.Equal(t, int64(42), stored.ProjectID)

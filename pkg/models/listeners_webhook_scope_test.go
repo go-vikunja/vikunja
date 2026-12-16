@@ -53,6 +53,7 @@ func TestProjectWebhooksForEvent_RequiresConfiguredProjectAccess(t *testing.T) {
 		ProjectID:   parent.ID,
 		CreatedByID: owner.ID,
 		OwnerID:     hookOwner.ID,
+		IsEnabled:   true,
 	}
 	_, err := s.Insert(hook)
 	require.NoError(t, err)

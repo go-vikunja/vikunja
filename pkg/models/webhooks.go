@@ -56,6 +56,8 @@ type Webhook struct {
 	TargetURL string `xorm:"not null" valid:"required,url" json:"target_url" doc:"The target URL where the POST request with the webhook payload will be made."`
 	// The webhook events which should fire this webhook target
 	Events []string `xorm:"JSON not null" valid:"required" json:"events" doc:"The webhook events which should fire this webhook target. Get the available events from /api/v1/webhooks/events."`
+	// Disabled webhooks do not deliver events.
+	IsEnabled bool `xorm:"not null default true" json:"is_enabled" readOnly:"true" doc:"Disabled webhooks do not deliver events. Only the server disables a webhook; enable it again with the enable action."`
 	// The project ID of the project this webhook target belongs to
 	ProjectID int64 `xorm:"bigint null index" json:"project_id" param:"project" readOnly:"true" doc:"The id of the project this webhook target belongs to."`
 	// The user ID if this is a user-level webhook (mutually exclusive with ProjectID)
@@ -206,6 +208,7 @@ func (w *Webhook) Create(s *xorm.Session, a web.Auth) (err error) {
 
 	w.CreatedByID = a.GetID()
 	w.OwnerID = w.CreatedByID
+	w.IsEnabled = true
 	w.ID = 0
 	_, err = s.Insert(w)
 	if err != nil {

@@ -46,6 +46,7 @@ func TestProjectUserRemovalDeletesWebhooks(t *testing.T) {
 				ProjectID:   10,
 				CreatedByID: 1,
 				OwnerID:     1,
+				IsEnabled:   true,
 			}
 			_, err = s.Insert(w)
 			require.NoError(t, err)
