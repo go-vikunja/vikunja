@@ -1058,6 +1058,7 @@ func (err ErrBulkTasksNeedAtLeastOne) HTTPError() web.HTTPError {
 // ErrBulkTaskUpdateTooManyTasks represents an error where a bulk task update names more tasks than allowed.
 type ErrBulkTaskUpdateTooManyTasks struct {
 	Count int
+	Max   int
 }
 
 // IsErrBulkTaskUpdateTooManyTasks checks if an error is ErrBulkTaskUpdateTooManyTasks.
@@ -1078,7 +1079,7 @@ func (err ErrBulkTaskUpdateTooManyTasks) HTTPError() web.HTTPError {
 	return web.HTTPError{
 		HTTPCode: http.StatusBadRequest,
 		Code:     ErrCodeBulkTaskUpdateTooManyTasks,
-		Message:  fmt.Sprintf("A bulk task update can contain at most %d tasks, got %d.", MaxTasksPerBulkUpdate, err.Count),
+		Message:  fmt.Sprintf("A bulk task update can contain at most %d tasks, got %d.", err.Max, err.Count),
 	}
 }
 
@@ -1101,6 +1102,31 @@ const ErrCodeBulkTaskFieldsRequired = 4036
 // HTTPError holds the http error description
 func (err ErrBulkTaskFieldsRequired) HTTPError() web.HTTPError {
 	return web.HTTPError{HTTPCode: http.StatusBadRequest, Code: ErrCodeBulkTaskFieldsRequired, Message: "Need at least one field to do bulk editing."}
+}
+
+// ErrBulkTaskSelectionConflict represents an error where a bulk task update names both task ids and a selector.
+type ErrBulkTaskSelectionConflict struct{}
+
+// IsErrBulkTaskSelectionConflict checks if an error is a ErrBulkTaskSelectionConflict.
+func IsErrBulkTaskSelectionConflict(err error) bool {
+	_, ok := err.(ErrBulkTaskSelectionConflict)
+	return ok
+}
+
+func (err ErrBulkTaskSelectionConflict) Error() string {
+	return "Bulk editing takes either task ids or a selector, not both"
+}
+
+// ErrCodeBulkTaskSelectionConflict holds the unique world-error code of this error
+const ErrCodeBulkTaskSelectionConflict = 4044
+
+// HTTPError holds the http error description
+func (err ErrBulkTaskSelectionConflict) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBulkTaskSelectionConflict,
+		Message:  "Provide either task ids or a selector to do bulk editing, not both.",
+	}
 }
 
 // ErrNoPermissionToSeeTask represents an error where a user does not have the permission to see a task
