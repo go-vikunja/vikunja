@@ -28,7 +28,7 @@ import (
 
 // AccessLossCleanup's zero value deletes webhooks and keeps link shares.
 type AccessLossCleanup struct {
-	// Kept webhooks move to an acting user with write access.
+	// Kept webhooks move to an acting user with write access; otherwise they are disabled.
 	KeepWebhooks bool
 }
 
@@ -135,9 +135,12 @@ func deleteLostUserData(s *xorm.Session, userID int64, lost, deletedIDs []int64,
 
 func retainLostUserWebhooks(s *xorm.Session, userID, doerID int64, lost []int64, doerAccess map[int64]Permission) error {
 	transferIDs := []int64{}
+	disableIDs := []int64{}
 	for _, projectID := range lost {
 		if doerAccess[projectID] >= PermissionWrite {
 			transferIDs = append(transferIDs, projectID)
+		} else {
+			disableIDs = append(disableIDs, projectID)
 		}
 	}
 	if len(transferIDs) > 0 {
@@ -150,7 +153,15 @@ func retainLostUserWebhooks(s *xorm.Session, userID, doerID int64, lost []int64,
 			return err
 		}
 	}
-	return nil
+	if len(disableIDs) == 0 {
+		return nil
+	}
+	_, err := s.In("project_id", disableIDs).
+		And("owner_id = ?", userID).
+		Cols("is_enabled").
+		NoAutoTime().
+		Update(&Webhook{IsEnabled: false})
+	return err
 }
 
 // A user can read the projects present in their map.
