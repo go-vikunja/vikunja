@@ -35,7 +35,7 @@ func RegisterSavedFilterRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "filters-read",
 		Summary:     "Get a saved filter",
-		Description: "Returns a single saved filter. Only the owner may see it. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified.",
+		Description: "Returns a single saved filter to its owner and to the users it is shared with, who may only read it. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified.",
 		Method:      http.MethodGet,
 		Path:        "/filters/{filter}",
 		Tags:        tags,
@@ -73,7 +73,7 @@ func init() { AddRouteRegistrar(RegisterSavedFilterRoutes) }
 
 type savedFilterReadBody struct {
 	models.SavedFilter
-	MaxPermission models.Permission `json:"max_permission" readOnly:"true" doc:"The maximum permission the requesting user has on this saved filter (0=read, 1=read/write, 2=admin). Filters are owner-only, so this is always 2 for a successful read."`
+	MaxPermission models.Permission `json:"max_permission" readOnly:"true" doc:"The maximum permission the requesting user has on this saved filter (0=read, 1=read/write, 2=admin). 2 for its owner, 0 for a user it is shared with."`
 }
 
 func savedFiltersRead(ctx context.Context, in *struct {

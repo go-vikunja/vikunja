@@ -24,6 +24,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"time"
 
 	"code.vikunja.io/api/pkg/cron"
@@ -466,6 +467,8 @@ func exportSavedFilters(s *xorm.Session, u *user.User, wr *zip.Writer) (err erro
 	if err != nil {
 		return err
 	}
+	// An import makes every exported filter the importer's own, so leave out the ones only shared with them.
+	filters = slices.DeleteFunc(filters, func(sf *SavedFilter) bool { return sf.OwnerID != u.ID })
 
 	data, err := json.Marshal(filters)
 	if err != nil {

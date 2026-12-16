@@ -77,6 +77,7 @@ func SetupTests() {
 		"users_projects",
 		"buckets",
 		"saved_filters",
+		"saved_filter_users",
 		"subscriptions",
 		"favorites",
 		"api_tokens",

@@ -79,6 +79,10 @@ func (tp *TaskPosition) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	if err != nil || !fits {
 		return false, err
 	}
+	// The order in a saved filter's views is its owner's; users the filter is shared with only read it.
+	if GetSavedFilterIDFromProjectID(view.ProjectID) > 0 {
+		return view.CanUpdate(s, a)
+	}
 	canRead, _, err := view.CanRead(s, a)
 	if err != nil {
 		return false, err

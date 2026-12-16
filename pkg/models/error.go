@@ -2490,6 +2490,63 @@ func (err ErrSavedFilterNotAvailableForLinkShare) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrSavedFilterAlreadySharedWithUser represents an error where a saved filter is shared with a user
+// who already has it, through an earlier share or as its owner.
+type ErrSavedFilterAlreadySharedWithUser struct {
+	SavedFilterID int64
+	UserID        int64
+}
+
+// IsErrSavedFilterAlreadySharedWithUser checks if an error is ErrSavedFilterAlreadySharedWithUser.
+func IsErrSavedFilterAlreadySharedWithUser(err error) bool {
+	_, ok := err.(ErrSavedFilterAlreadySharedWithUser)
+	return ok
+}
+
+func (err ErrSavedFilterAlreadySharedWithUser) Error() string {
+	return fmt.Sprintf("Saved filter is already shared with this user [SavedFilterID: %d, UserID: %d]", err.SavedFilterID, err.UserID)
+}
+
+// ErrCodeSavedFilterAlreadySharedWithUser holds the unique world-error code of this error
+const ErrCodeSavedFilterAlreadySharedWithUser = 11003
+
+// HTTPError holds the http error description
+func (err ErrSavedFilterAlreadySharedWithUser) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeSavedFilterAlreadySharedWithUser,
+		Message:  "This user already has access to this saved filter.",
+	}
+}
+
+// ErrSavedFilterNotSharedWithUser represents an error where a saved filter is not shared with a user.
+type ErrSavedFilterNotSharedWithUser struct {
+	SavedFilterID int64
+	UserID        int64
+}
+
+// IsErrSavedFilterNotSharedWithUser checks if an error is ErrSavedFilterNotSharedWithUser.
+func IsErrSavedFilterNotSharedWithUser(err error) bool {
+	_, ok := err.(ErrSavedFilterNotSharedWithUser)
+	return ok
+}
+
+func (err ErrSavedFilterNotSharedWithUser) Error() string {
+	return fmt.Sprintf("Saved filter is not shared with this user [SavedFilterID: %d, UserID: %d]", err.SavedFilterID, err.UserID)
+}
+
+// ErrCodeSavedFilterNotSharedWithUser holds the unique world-error code of this error
+const ErrCodeSavedFilterNotSharedWithUser = 11004
+
+// HTTPError holds the http error description
+func (err ErrSavedFilterNotSharedWithUser) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusNotFound,
+		Code:     ErrCodeSavedFilterNotSharedWithUser,
+		Message:  "This saved filter is not shared with this user.",
+	}
+}
+
 // =============
 // Subscriptions
 // =============
