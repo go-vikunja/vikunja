@@ -18,10 +18,12 @@ package webtests
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/routes"
 
@@ -186,4 +188,39 @@ func TestHumaUserWebhook_DisabledByConfig(t *testing.T) {
 	token := humaTokenFor(t, &testuser1)
 	rec := humaRequest(t, e, http.MethodGet, "/api/v2/user/settings/webhooks", "", token, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, "route must be absent when webhooks are disabled; body: %s", rec.Body.String())
+}
+
+func TestHumaUserWebhook_Enable(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+
+	t.Run("own webhook", func(t *testing.T) {
+		disableWebhook(t, 8)
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/webhooks/8/enable", "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"is_enabled":true`)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         8,
+			"is_enabled": true,
+			"owner_id":   1,
+		}, false)
+	})
+	for _, tc := range []struct {
+		name string
+		id   int64
+	}{
+		{name: "another user's webhook", id: 6},
+		{name: "project webhook", id: 1},
+	} {
+		t.Run(tc.name+" is forbidden", func(t *testing.T) {
+			disableWebhook(t, tc.id)
+			rec := humaRequest(t, e, http.MethodPost, fmt.Sprintf("/api/v2/user/settings/webhooks/%d/enable", tc.id), "", token, "")
+			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":         tc.id,
+				"is_enabled": false,
+			}, false)
+		})
+	}
 }

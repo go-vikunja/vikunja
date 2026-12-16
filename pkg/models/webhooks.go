@@ -337,6 +337,32 @@ func (w *Webhook) Update(s *xorm.Session, _ web.Auth) (err error) {
 	return
 }
 
+// Enable lets a disabled webhook deliver again and makes the doer its owner.
+// Enabling an enabled webhook changes nothing.
+func (w *Webhook) Enable(s *xorm.Session, a web.Auth) error {
+	_, err := s.Where("id = ? AND is_enabled = ?", w.ID, false).
+		Cols("is_enabled", "owner_id").
+		Update(&Webhook{IsEnabled: true, OwnerID: a.GetID()})
+	if err != nil {
+		return err
+	}
+
+	stored := &Webhook{}
+	has, err := s.ID(w.ID).Get(stored)
+	if err != nil {
+		return err
+	}
+	if !has {
+		return fmt.Errorf("webhook %d does not exist", w.ID)
+	}
+	*w = *stored
+	if err := addWebhookUsers(s, []*Webhook{w}); err != nil {
+		return err
+	}
+	w.maskCredentials()
+	return nil
+}
+
 // Delete deletes a webhook target
 // @Summary Deletes an existing webhook target
 // @Description Delete any of the project's webhook targets.
