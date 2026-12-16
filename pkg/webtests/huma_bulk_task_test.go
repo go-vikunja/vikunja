@@ -20,13 +20,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/builder"
 )
 
 // TestBulkTaskV2 covers PUT /tasks/bulk. It drives the Echo+Huma stack directly
@@ -202,4 +205,188 @@ func TestBulkTaskV2(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("selector", func(t *testing.T) {
+		put := func(t *testing.T, body string) (*httptest.ResponseRecorder, bulkResponse) {
+			t.Helper()
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body, humaTokenFor(t, &testuser1), "")
+			var res bulkResponse
+			if rec.Code == http.StatusOK {
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+			}
+			return rec, res
+		}
+
+		t.Run("updates the tasks matching filter and search", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			token := humaTokenFor(t, &testuser1)
+			want := []int64{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 33, 47}
+
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"selector":{"project_id":1,"project_view_id":1,"filter":"done=false","s":"task"},"fields":["title"],"values":{"title":"bulkupdated"}}`, token, "")
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+			var res bulkResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+			got := []int64{}
+			for _, tk := range res.Tasks {
+				got = append(got, tk.ID)
+			}
+			assert.ElementsMatch(t, want, got)
+			for _, id := range want {
+				db.AssertExists(t, "tasks", map[string]interface{}{"id": id, "title": "bulkupdated"}, false)
+			}
+			db.AssertMissing(t, "tasks", map[string]interface{}{"id": 2, "title": "bulkupdated"})
+		})
+
+		t.Run("markdown mentions resolve users of the selector's project", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			token := humaTokenFor(t, &testuser1)
+
+			// Project 10 is owned by user6 and shared with user1.
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk?format=markdown",
+				`{"selector":{"project_id":10,"project_view_id":37,"filter":"id = 19"},"fields":["description"],"values":{"description":"ping @user6"}}`, token, "")
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+
+			want := `<p>ping <mention-user data-id="user6" data-label="user6">@user6</mention-user></p>`
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "description": want}, false)
+		})
+
+		t.Run("task_ids together with a selector is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"task_ids":[1],"selector":{"project_id":1,"project_view_id":1},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeBulkTaskSelectionConflict))
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("selector matching nothing is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":1,"filter":"id = 99999"},"fields":["title"],"values":{"title":"bulkupdated"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeBulkTasksNeedAtLeastOne))
+		})
+
+		t.Run("zero project and view ids are rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":0,"project_view_id":0},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":2002`)
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("saved filter project is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":-2,"project_view_id":1},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeInvalidData))
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("forbidden without read access on the selector's project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":2,"project_view_id":5},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("forbidden with read-only access on the selector's project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":3,"project_view_id":9},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("view of another project is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":37},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusNotFound, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":3014`, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("include_subprojects is forbidden when a subproject is read-only", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			s := db.NewSession()
+			// testuser1 has write on project 10, so 43 inherits write until this read-only grant.
+			_, err = s.Insert(&models.ProjectUser{
+				UserID:     testuser1.ID,
+				ProjectID:  43,
+				Permission: models.PermissionRead,
+			})
+			require.NoError(t, err)
+			_, err = s.Insert(&models.Task{
+				Title:       "task in readonly subproject",
+				ProjectID:   43,
+				Index:       1,
+				CreatedByID: 6,
+			})
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
+			require.NoError(t, s.Close())
+
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"selector":{"project_id":10,"project_view_id":37,"s":"task","include_subprojects":true},"fields":["title"],"values":{"title":"shouldnothappen"}}`,
+				humaTokenFor(t, &testuser1), "")
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "title": "task #19"}, false)
+		})
+
+		t.Run("move is forbidden without write on the target project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":1,"filter":"id = 1"},"fields":["project_id"],"values":{"project_id":3}}`)
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 1}, false)
+		})
+
+		t.Run("move succeeds with write on the target project", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":1,"filter":"id = 1"},"fields":["project_id"],"values":{"project_id":10}}`)
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 10}, false)
+		})
+
+		seedCapFillers := func(t *testing.T, n int) *echo.Echo {
+			t.Helper()
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			tasks := make([]*models.Task, 0, n)
+			for i := range n {
+				tasks = append(tasks, &models.Task{
+					Title:       "cap filler",
+					ProjectID:   1,
+					Index:       int64(1000 + i),
+					CreatedByID: testuser1.ID,
+				})
+			}
+			s := db.NewSession()
+			_, err = s.Insert(tasks)
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
+			require.NoError(t, s.Close())
+			return e
+		}
+
+		t.Run("selector matching up to 1000 tasks updates all of them", func(t *testing.T) {
+			e := seedCapFillers(t, 1000)
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"selector":{"project_id":1,"project_view_id":1,"s":"cap filler"},"fields":["priority"],"values":{"priority":4}}`,
+				humaTokenFor(t, &testuser1), "")
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+			db.AssertCount(t, "tasks", builder.Eq{"title": "cap filler", "priority": 4}, 1000)
+		})
+
+		t.Run("selector matching more than 1000 tasks is rejected", func(t *testing.T) {
+			e := seedCapFillers(t, 1001)
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"selector":{"project_id":1,"project_view_id":1,"s":"cap filler"},"fields":["priority"],"values":{"priority":4}}`,
+				humaTokenFor(t, &testuser1), "")
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":4043`)
+			assert.Contains(t, rec.Body.String(), `A bulk task update can contain at most 1000 tasks, got 1001.`)
+			db.AssertCount(t, "tasks", builder.Eq{"title": "cap filler", "priority": 4}, 0)
+		})
+	})
+}
+
+type bulkResponse struct {
+	Tasks []struct {
+		ID int64 `json:"id"`
+	} `json:"tasks"`
 }
