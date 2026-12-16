@@ -204,7 +204,7 @@ export const adminUsersCreate = <ThrowOnError extends boolean = true>(options: O
 /**
  * Delete a user (admin)
  *
- * Deletes a user. With mode=now the user is removed immediately. With mode=scheduled (the default) the user is scheduled for deletion through the email-confirmation self-deletion flow. Deleting the last remaining admin is refused with 400.
+ * Deletes a user. With mode=now the user is removed immediately. With mode=scheduled (the default) the user is scheduled for deletion through the email-confirmation self-deletion flow. Deleting the last remaining admin is refused with 400. Guests can only be deleted with mode=now; mode=scheduled is refused with 403 and error code 1045.
  */
 export const adminUsersDelete = <ThrowOnError extends boolean = true>(options: Options<AdminUsersDeleteData, ThrowOnError>): RequestResult<AdminUsersDeleteResponses, AdminUsersDeleteErrors, ThrowOnError> => (options.client ?? client).delete<AdminUsersDeleteResponses, AdminUsersDeleteErrors, ThrowOnError>({
     security: [{
