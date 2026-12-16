@@ -473,6 +473,7 @@ func init() {
 		"UploadTaskAttachments":                            reflect.ValueOf(models.UploadTaskAttachments),
 		"ValidateTokenAndGetOwner":                         reflect.ValueOf(models.ValidateTokenAndGetOwner),
 		"VerifyLinkSharePassword":                          reflect.ValueOf(models.VerifyLinkSharePassword),
+		"VisibleProjectUserIDs":                            reflect.ValueOf(models.VisibleProjectUserIDs),
 
 		// type definitions
 		"APIPermissions":                               reflect.ValueOf((*models.APIPermissions)(nil)),
