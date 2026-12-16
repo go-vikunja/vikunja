@@ -154,6 +154,17 @@ func (f *accessLossFixture) assertWebhooksTransferredTo(t *testing.T, u *user.Us
 	}
 }
 
+func (f *accessLossFixture) assertWebhooksDisabledFor(t *testing.T, owner *user.User) {
+	t.Helper()
+	for _, id := range []int64{f.webhookP, f.webhookC} {
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         id,
+			"owner_id":   owner.ID,
+			"is_enabled": false,
+		}, false)
+	}
+}
+
 func (f *accessLossFixture) assertWebhooksKept(t *testing.T) {
 	t.Helper()
 	require.NoError(t, f.s.Commit())
@@ -355,6 +366,54 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		require.NoError(t, removeShare(t, f, AccessLossCleanup{KeepWebhooks: true}))
 		require.NoError(t, f.s.Commit())
 		f.assertWebhooksTransferredTo(t, f.owner)
+	})
+	t.Run("team deletion deletes the doer's hooks and disables other members' hooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		doer, doersWebhook := f.addOtherMemberWithWebhook(t, team)
+		_, err := f.s.Where("team_id = ? AND user_id = ?", team.ID, doer.ID).Cols("admin").Update(&TeamMember{Admin: true})
+		require.NoError(t, err)
+		canDelete, err := team.CanDelete(f.s, doer)
+		require.NoError(t, err)
+		require.True(t, canDelete)
+		team.AccessLossCleanup = AccessLossCleanup{KeepWebhooks: true}
+
+		require.NoError(t, team.Delete(f.s, doer))
+		require.NoError(t, f.s.Commit())
+		f.assertWebhooksDisabledFor(t, f.member)
+		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": doersWebhook})
+	})
+	t.Run("team deletion by a doer who can only read disables kept webhooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		doer := &user.User{ID: 3, Username: "user3"}
+		_, err := f.s.Insert(&TeamMember{TeamID: team.ID, UserID: doer.ID, Admin: true})
+		require.NoError(t, err)
+		require.NoError(t, (&ProjectUser{ProjectID: f.parent.ID, Username: doer.Username, Permission: PermissionRead}).Create(f.s, f.owner))
+		team.AccessLossCleanup = AccessLossCleanup{KeepWebhooks: true}
+
+		require.NoError(t, team.Delete(f.s, doer))
+		require.NoError(t, f.s.Commit())
+		f.assertWebhooksDisabledFor(t, f.member)
+	})
+	t.Run("removing your own team from the project cannot keep your webhooks", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+		other, othersWebhook := f.addOtherMemberWithWebhook(t, team)
+
+		tp := &TeamProject{
+			TeamID:            team.ID,
+			ProjectID:         f.parent.ID,
+			AccessLossCleanup: AccessLossCleanup{KeepWebhooks: true},
+		}
+		require.NoError(t, tp.Delete(f.s, f.member))
+		require.NoError(t, f.s.Commit())
+		f.assertWebhooksDeleted(t)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         othersWebhook,
+			"owner_id":   other.ID,
+			"is_enabled": false,
+		}, false)
 	})
 }
 
