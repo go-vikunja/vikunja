@@ -5248,6 +5248,10 @@ export type ProjectDuplicateWritable = {
 
 export type ProjectReadBodyWritable = {
     /**
+     * Only read when the update moves the project. Delete the webhooks owned by users who lose access. Set to false to keep them: they transfer to you with the same destination if you can write to the project; otherwise they are disabled. Your own webhooks are deleted if you lose access.
+     */
+    delete_webhooks?: boolean;
+    /**
      * The description of the project.
      */
     description?: string;
@@ -5275,6 +5279,10 @@ export type ProjectReadBodyWritable = {
      * The position of this project when listing all projects. See the tasks.position property for how positions work.
      */
     position?: number;
+    /**
+     * Only read when the update moves the project. Delete the link shares created by users who lose access. By default they keep working.
+     */
+    revoke_link_shares?: boolean;
     /**
      * The title of the project. You'll see this in the overview.
      */
