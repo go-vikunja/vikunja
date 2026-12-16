@@ -131,6 +131,7 @@ describe('ApiTokenForm', () => {
 				tasks: {update: {}, delete: {}},
 				projects: {tasks_by_index: {}, views_buckets_tasks_update: {}, delete: {}},
 				tasks_attachments: {create: {}, delete: {}},
+				tasks_references: {update: {}, delete: {}},
 				teams: {read_all: {}},
 			},
 		})
@@ -146,6 +147,7 @@ describe('ApiTokenForm', () => {
 					tasks: ['update'],
 					projects: ['tasks_by_index', 'views_buckets_tasks_update'],
 					tasks_attachments: ['create'],
+					tasks_references: ['update'],
 				},
 			}),
 		}))

@@ -37,6 +37,7 @@ func TestPrime_RendersWithProjectAndBot(t *testing.T) {
 		cfg.Bot.Username,
 		"Refs:",
 		"veans claim",
+		"veans reference",
 		"Todo",
 		"In Progress",
 		"In Review",
