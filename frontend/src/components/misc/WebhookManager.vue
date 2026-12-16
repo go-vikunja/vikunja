@@ -274,7 +274,7 @@ function doDelete() {
 					<th>{{ $t('project.webhooks.targetUrl') }}</th>
 					<th>{{ $t('project.webhooks.events') }}</th>
 					<th>{{ $t('misc.created') }}</th>
-					<th>{{ $t('misc.createdBy') }}</th>
+					<th>{{ $t('misc.owner') }}</th>
 					<th />
 				</tr>
 			</thead>
@@ -291,7 +291,7 @@ function doDelete() {
 					<td>
 						<User
 							:avatar-size="25"
-							:user="w.created_by ?? {}"
+							:user="w.owner ?? {}"
 						/>
 					</td>
 
