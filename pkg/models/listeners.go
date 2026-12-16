@@ -1376,21 +1376,21 @@ func getProjectIDForEvent(s *xorm.Session, event map[string]interface{}) (int64,
 	return getProjectIDFromAnyEvent(event), nil
 }
 
-// Loads as the webhook creator since ReadOne never checks what relations, buckets and the subscription expose.
-func reloadTaskInEvent(s *xorm.Session, event map[string]interface{}, creatorID int64) (canRead bool, err error) {
+// Loads as the webhook owner since ReadOne never checks what relations, buckets and the subscription expose.
+func reloadTaskInEvent(s *xorm.Session, event map[string]interface{}, ownerID int64) (canRead bool, err error) {
 	id := getTaskIDFromEvent(event)
 	if id <= 0 {
 		return true, nil
 	}
 
-	creator := &user.User{ID: creatorID}
+	owner := &user.User{ID: ownerID}
 	fullTask := Task{
 		ID: id,
 		Expand: []TaskCollectionExpandable{
 			TaskCollectionExpandBuckets,
 		},
 	}
-	canRead, _, err = fullTask.CanRead(s, creator)
+	canRead, _, err = fullTask.CanRead(s, owner)
 	if IsErrTaskDoesNotExist(err) || IsErrTaskIsInTrash(err) {
 		// Already gone (task.deleted), keep the event's copy.
 		return true, nil
@@ -1399,7 +1399,7 @@ func reloadTaskInEvent(s *xorm.Session, event map[string]interface{}, creatorID 
 		return false, err
 	}
 
-	err = fullTask.ReadOne(s, creator)
+	err = fullTask.ReadOne(s, owner)
 	if err != nil {
 		return false, err
 	}
@@ -1549,7 +1549,7 @@ func getProjectIncludingTrash(s *xorm.Session, projectID int64) (*Project, error
 	return project, err
 }
 
-// Skips webhooks whose creator is inactive or can no longer read the project.
+// Skips webhooks whose owner is inactive or can no longer read the project.
 // purgedAncestorIDs stands in for the closure rows a purge already deleted.
 func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string, purgedAncestorIDs []int64) ([]*Webhook, error) {
 	matchingWebhooks := []*Webhook{}
@@ -1572,17 +1572,17 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 	}
 
 	candidates := []*Webhook{}
-	creatorIDs := []int64{}
+	ownerIDs := []int64{}
 	for _, w := range ws {
 		if slices.Contains(w.Events, eventName) {
 			candidates = append(candidates, w)
-			creatorIDs = append(creatorIDs, w.CreatedByID)
+			ownerIDs = append(ownerIDs, w.OwnerID)
 		}
 	}
 	if len(candidates) == 0 {
 		return matchingWebhooks, nil
 	}
-	creators, err := user.GetUsersByIDs(s, creatorIDs)
+	owners, err := user.GetUsersByIDs(s, ownerIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -1598,12 +1598,12 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 	}
 
 	for _, w := range candidates {
-		creator, exists := creators[w.CreatedByID]
-		if !exists || creator.Status != user.StatusActive {
+		owner, exists := owners[w.OwnerID]
+		if !exists || owner.Status != user.StatusActive {
 			continue
 		}
 		if configured := parents[w.ProjectID]; configured != nil && w.ProjectID != projectID {
-			canRead, err := webhookCreatorCanRead(s, configured, creator)
+			canRead, err := webhookOwnerCanRead(s, configured, owner)
 			if err != nil {
 				return nil, err
 			}
@@ -1612,7 +1612,7 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 			}
 		}
 		if project != nil {
-			canRead, err := webhookCreatorCanRead(s, project, creator)
+			canRead, err := webhookOwnerCanRead(s, project, owner)
 			if err != nil {
 				return nil, err
 			}
@@ -1625,26 +1625,26 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 	return matchingWebhooks, nil
 }
 
-func webhookCreatorCanRead(s *xorm.Session, project *Project, creator *user.User) (bool, error) {
+func webhookOwnerCanRead(s *xorm.Session, project *Project, owner *user.User) (bool, error) {
 	if !project.DeletedAt.IsZero() {
-		_, _, err := getReadableTrashedProject(s, creator, project.ID)
+		_, _, err := getReadableTrashedProject(s, owner, project.ID)
 		if IsErrProjectDoesNotExist(err) {
 			return false, nil
 		}
 		return err == nil, err
 	}
-	canRead, _, err := project.CanRead(s, creator)
+	canRead, _, err := project.CanRead(s, owner)
 	return canRead, err
 }
 
-func attachWebhookProject(s *xorm.Session, event map[string]interface{}, projectID, creatorID int64) error {
+func attachWebhookProject(s *xorm.Session, event map[string]interface{}, projectID, ownerID int64) error {
 	project := &Project{ID: projectID}
-	creator := &user.User{ID: creatorID}
-	canRead, permission, err := project.CanRead(s, creator)
+	owner := &user.User{ID: ownerID}
+	canRead, permission, err := project.CanRead(s, owner)
 	if err != nil || !canRead {
 		return err
 	}
-	if err := project.ReadOne(s, creator); err != nil {
+	if err := project.ReadOne(s, owner); err != nil {
 		return err
 	}
 	project.MaxPermission = Ptr(Permission(permission))
@@ -1726,7 +1726,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 
 		// Doer-less events (reminders, overdue) carry a server-built task and were never reloaded.
 		if doerID != 0 {
-			canRead, err := reloadTaskInEvent(s, perWebhookEvent, webhook.CreatedByID)
+			canRead, err := reloadTaskInEvent(s, perWebhookEvent, webhook.OwnerID)
 			if err != nil {
 				log.Errorf("Could not load task for webhook %d: %s", webhook.ID, err)
 				continue
@@ -1737,7 +1737,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 		}
 
 		if _, has := perWebhookEvent["project"]; !has && webhook.ProjectID > 0 {
-			err := attachWebhookProject(s, perWebhookEvent, projectID, webhook.CreatedByID)
+			err := attachWebhookProject(s, perWebhookEvent, projectID, webhook.OwnerID)
 			if err != nil && !IsErrProjectDoesNotExist(err) && !IsErrProjectIsInTrash(err) {
 				log.Errorf("Could not load project for webhook %d: %s", webhook.ID, err)
 			}
