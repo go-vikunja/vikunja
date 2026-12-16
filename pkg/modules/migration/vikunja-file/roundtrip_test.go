@@ -63,15 +63,20 @@ func TestExportImportRoundTripRelations(t *testing.T) {
 	require.NoError(t, child.Create(s, exporter))
 	big := &models.Task{Title: "roundtrip big", ProjectID: second.ID, Description: description}
 	require.NoError(t, big.Create(s, exporter))
+	copied := &models.Task{Title: "roundtrip copied", ProjectID: second.ID}
+	require.NoError(t, copied.Create(s, exporter))
 
 	require.NoError(t, (&models.TaskRelation{TaskID: parent.ID, OtherTaskID: child.ID, RelationKind: models.RelationKindSubtask}).Create(s, exporter))
 	for _, other := range []*models.Task{parent, child} {
 		require.NoError(t, (&models.TaskRelation{TaskID: other.ID, OtherTaskID: big.ID, RelationKind: models.RelationKindRelated}).Create(s, exporter))
 	}
+	require.NoError(t, (&models.TaskRelation{TaskID: big.ID, OtherTaskID: copied.ID, RelationKind: models.RelationKindCopiedFrom}).Create(s, exporter))
 
 	attachment := &models.TaskAttachment{TaskID: parent.ID}
 	require.NoError(t, attachment.NewAttachment(s, strings.NewReader("shared"), "shared.txt", 6, exporter))
-	_, err = attachment.DuplicateTo(s, big.ID, exporter)
+	cover, err := attachment.DuplicateTo(s, big.ID, exporter)
+	require.NoError(t, err)
+	_, err = s.ID(big.ID).Cols("cover_image_attachment_id").Update(&models.Task{CoverImageAttachmentID: cover.ID})
 	require.NoError(t, err)
 
 	_, err = models.ExportUserData(s, exporter)
@@ -112,7 +117,7 @@ func TestExportImportRoundTripRelations(t *testing.T) {
 				}
 			}
 		}
-		assert.Equal(t, 6, refs)
+		assert.Equal(t, 8, refs)
 	})
 
 	t.Run("relations survive the import", func(t *testing.T) {
@@ -123,7 +128,7 @@ func TestExportImportRoundTripRelations(t *testing.T) {
 		defer s.Close()
 
 		imported := map[string]*models.Task{}
-		for _, title := range []string{parent.Title, child.Title, big.Title} {
+		for _, title := range []string{parent.Title, child.Title, big.Title, copied.Title} {
 			tasks := []*models.Task{}
 			require.NoError(t, s.Where("title = ? AND created_by_id = ?", title, importer.ID).Find(&tasks))
 			require.Len(t, tasks, 1, "task %q", title)
@@ -138,6 +143,11 @@ func TestExportImportRoundTripRelations(t *testing.T) {
 		assert.NotEqual(t, refs[0].TaskID, refs[1].TaskID)
 		assert.Equal(t, refs[0].FileID, refs[1].FileID)
 		assert.NotEqual(t, attachment.FileID, refs[0].FileID)
+		bigRef := refs[0]
+		if bigRef.TaskID != imported[big.Title].ID {
+			bigRef = refs[1]
+		}
+		assert.Equal(t, bigRef.ID, imported[big.Title].CoverImageAttachmentID)
 
 		assertRelation := func(from, to string, kind models.RelationKind) {
 			db.AssertExists(t, "task_relations", map[string]interface{}{
@@ -151,5 +161,7 @@ func TestExportImportRoundTripRelations(t *testing.T) {
 		assertRelation(parent.Title, big.Title, models.RelationKindRelated)
 		assertRelation(child.Title, big.Title, models.RelationKindRelated)
 		assertRelation(big.Title, parent.Title, models.RelationKindRelated)
+		assertRelation(big.Title, copied.Title, models.RelationKindCopiedFrom)
+		assertRelation(copied.Title, big.Title, models.RelationKindCopiedTo)
 	})
 }
