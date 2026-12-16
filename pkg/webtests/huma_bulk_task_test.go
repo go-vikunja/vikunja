@@ -383,6 +383,81 @@ func TestBulkTaskV2(t *testing.T) {
 			db.AssertCount(t, "tasks", builder.Eq{"title": "cap filler", "priority": 4}, 0)
 		})
 	})
+
+	t.Run("move into a bucket", func(t *testing.T) {
+		// Bucket 2 is full (limit 3).
+		put := func(t *testing.T, body string) *httptest.ResponseRecorder {
+			t.Helper()
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			return humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body, humaTokenFor(t, &testuser1), "")
+		}
+		addBucket := func(t *testing.T, viewID int64) int64 {
+			t.Helper()
+			s := db.NewSession()
+			defer s.Close()
+			b := &models.Bucket{
+				Title:         "landing",
+				ProjectViewID: viewID,
+				CreatedByID:   1,
+				Position:      100,
+			}
+			_, err := s.Insert(b)
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
+			return b.ID
+		}
+		body := func(ids string, bucketID int64) string {
+			return fmt.Sprintf(`{"task_ids":%s,"fields":["project_id","bucket_id"],"values":{"project_id":1,"bucket_id":%d}}`, ids, bucketID)
+		}
+		assertNotMoved := func(t *testing.T) {
+			t.Helper()
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "project_id": 10}, false)
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 20, "project_id": 11}, false)
+			db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": 40, "bucket_id": 10}, false)
+			db.AssertMissing(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": 4})
+			db.AssertMissing(t, "task_buckets", map[string]interface{}{"task_id": 20, "project_view_id": 4})
+			db.AssertCount(t, "task_buckets", builder.Eq{"bucket_id": 2}, 3)
+		}
+
+		t.Run("lands in the chosen bucket", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			bucketID := addBucket(t, 4)
+
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body("[19,20]", bucketID), humaTokenFor(t, &testuser1), "")
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+			for _, id := range []int64{19, 20} {
+				db.AssertExists(t, "tasks", map[string]interface{}{"id": id, "project_id": 1}, false)
+				db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": id, "project_view_id": 4, "bucket_id": bucketID}, false)
+			}
+		})
+
+		t.Run("limit overrun is 412 and changes nothing", func(t *testing.T) {
+			rec := put(t, body("[19,20]", 2))
+			require.Equal(t, http.StatusPreconditionFailed, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":10004`)
+			assertNotMoved(t)
+		})
+
+		t.Run("bucket of another project is 404 and changes nothing", func(t *testing.T) {
+			rec := put(t, body("[19,20]", 4))
+			require.Equal(t, http.StatusNotFound, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":10001`)
+			assertNotMoved(t)
+		})
+
+		t.Run("bucket in a list view is 400 and changes nothing", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			bucketID := addBucket(t, 1)
+
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body("[19,20]", bucketID), humaTokenFor(t, &testuser1), "")
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":10008`)
+			assertNotMoved(t)
+		})
+	})
 }
 
 type bulkResponse struct {
