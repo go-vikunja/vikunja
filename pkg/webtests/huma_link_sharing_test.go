@@ -103,19 +103,26 @@ func TestHumaLinkSharing(t *testing.T) {
 			}
 		})
 		t.Run("Password is write-only", func(t *testing.T) {
-			rec, err := onProjectAs("11").testCreateWithUser(nil, nil, `{"permission":0,"password":"hunter2-long"}`)
+			rec, err := onProjectAs("11").testCreateWithUser(nil, nil, `{"permission":0,"password":"exactly8"}`)
 			require.NoError(t, err)
 			assert.Equal(t, http.StatusCreated, rec.Code)
 			// The plaintext password must never be echoed back, and the share
 			// type must flip to with-password (2).
-			assert.NotContains(t, rec.Body.String(), `hunter2`)
+			assert.NotContains(t, rec.Body.String(), `exactly8`)
 			assert.Contains(t, rec.Body.String(), `"sharing_type":2`)
 		})
+		t.Run("Empty password", func(t *testing.T) {
+			rec, err := onProjectAs("11").testCreateWithUser(nil, nil, `{"permission":0,"password":""}`)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"sharing_type":1`)
+		})
 		t.Run("Short password", func(t *testing.T) {
-			_, err := onProjectAs("11").testCreateWithUser(nil, nil, `{"permission":0,"password":"short"}`)
+			rec, err := onProjectAs("11").testCreateWithUser(nil, nil, `{"permission":0,"password":"short77"}`)
 			require.Error(t, err)
-			assert.Equal(t, http.StatusBadRequest, getHTTPErrorCode(err))
-			assertHandlerErrorCode(t, err, models.ErrCodeLinkSharePasswordTooShort)
+			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
+			assertHandlerErrorCode(t, err, models.ErrCodeInvalidData)
+			assert.Contains(t, rec.Body.String(), `"location":"body.password"`)
+			assert.NotContains(t, rec.Body.String(), "short77")
 		})
 		t.Run("Nonexisting project", func(t *testing.T) {
 			_, err := onProjectAs("9999999").testCreateWithUser(nil, nil, `{"permission":0}`)

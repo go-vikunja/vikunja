@@ -2660,33 +2660,6 @@ func (err *ErrLinkShareTokenInvalid) HTTPError() web.HTTPError {
 	}
 }
 
-// ErrLinkSharePasswordTooShort represents an error where a link share password is shorter than the minimum length
-type ErrLinkSharePasswordTooShort struct {
-	MinLength int
-}
-
-// IsErrLinkSharePasswordTooShort checks if an error is ErrLinkSharePasswordTooShort.
-func IsErrLinkSharePasswordTooShort(err error) bool {
-	_, ok := err.(*ErrLinkSharePasswordTooShort)
-	return ok
-}
-
-func (err *ErrLinkSharePasswordTooShort) Error() string {
-	return fmt.Sprintf("Link Share password is shorter than %d characters", err.MinLength)
-}
-
-// ErrCodeLinkSharePasswordTooShort holds the unique world-error code of this error
-const ErrCodeLinkSharePasswordTooShort = 13004
-
-// HTTPError holds the http error description
-func (err *ErrLinkSharePasswordTooShort) HTTPError() web.HTTPError {
-	return web.HTTPError{
-		HTTPCode: http.StatusBadRequest,
-		Code:     ErrCodeLinkSharePasswordTooShort,
-		Message:  fmt.Sprintf("The link share password must be at least %d characters long.", err.MinLength),
-	}
-}
-
 // ================
 // API Token Errors
 // ================
