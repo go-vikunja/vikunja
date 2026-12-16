@@ -11016,6 +11016,18 @@ const docTemplate = `{
                     "description": "The generated ID of this webhook target",
                     "type": "integer"
                 },
+                "is_enabled": {
+                    "description": "Disabled webhooks do not deliver events.",
+                    "type": "boolean"
+                },
+                "owner": {
+                    "description": "The user whose access controls delivery.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/user.User"
+                        }
+                    ]
+                },
                 "project_id": {
                     "description": "The project ID of the project this webhook target belongs to",
                     "type": "integer"

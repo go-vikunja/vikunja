@@ -1441,6 +1441,13 @@ definitions:
       id:
         description: The generated ID of this webhook target
         type: integer
+      is_enabled:
+        description: Disabled webhooks do not deliver events.
+        type: boolean
+      owner:
+        allOf:
+        - $ref: '#/definitions/user.User'
+        description: The user whose access controls delivery.
       project_id:
         description: The project ID of the project this webhook target belongs to
         type: integer
