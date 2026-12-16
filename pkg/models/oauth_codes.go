@@ -36,6 +36,7 @@ type OAuthCode struct {
 	CodeChallengeMethod string    `xorm:"varchar(10) not null" json:"-"`
 	Scope               string    `xorm:"varchar(255) null" json:"-"`
 	Resource            string    `xorm:"text null" json:"-"`
+	TokenTitle          string    `xorm:"varchar(255) null" json:"-"`
 	Created             time.Time `xorm:"created not null" json:"created"`
 }
 

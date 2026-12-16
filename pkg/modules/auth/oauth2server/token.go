@@ -150,6 +150,14 @@ func (srv *Server) exchangeAuthorizationCode(ctx context.Context, req *TokenRequ
 	if oauthCode.Scope != "" {
 		return srv.issueScopedToken(oauthCode)
 	}
+	id, err := parseClientID(oauthCode.ClientID)
+	if err != nil {
+		return nil, err
+	}
+	// Authorize never stores an unscoped code for such a client; the session must not depend on that alone.
+	if _, scopedOnly := id.(metadataClientID); scopedOnly {
+		return nil, &models.ErrOAuthInvalidScope{}
+	}
 
 	s := db.NewSession()
 	defer s.Close()
@@ -217,7 +225,7 @@ func (srv *Server) issueScopedToken(oauthCode *models.OAuthCode) (*TokenResponse
 	}
 
 	token := &models.APIToken{
-		Title:          oauthCode.ClientID,
+		Title:          oauthCode.TokenTitle,
 		APIPermissions: permissions,
 		ExpiresAt:      time.Now().Add(oauthAPITokenTTL),
 		OwnerID:        oauthCode.UserID,
