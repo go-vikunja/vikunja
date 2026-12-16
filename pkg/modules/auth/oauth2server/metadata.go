@@ -45,7 +45,7 @@ const (
 	// draft-ietf-oauth-client-id-metadata-document §10.11.
 	maxMetadataDocumentBytes = 5 << 10
 	metadataFetchTimeout     = 5 * time.Second
-	// Outlives an authorization code, so the token exchange reuses the document the user consented to.
+
 	minMetadataCacheTTL     = 10 * time.Minute
 	defaultMetadataCacheTTL = time.Hour
 	maxMetadataCacheTTL     = 24 * time.Hour
@@ -57,9 +57,6 @@ const (
 
 // fetchBudget is charged before fetching a document that is not cached.
 type fetchBudget func() error
-
-// The token exchange re-resolves a client only after consuming a valid code, which a fetch already paid for.
-func unmeteredFetch() error { return nil }
 
 func userFetchBudget(userID int64) fetchBudget {
 	return func() error {

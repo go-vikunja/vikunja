@@ -40,6 +40,8 @@ func (testResource) ResourceURL() string { return "https://vikunja.example/api/v
 
 func (testResource) ScopePermissions(Scope) models.APIPermissions { return nil }
 
+func unmeteredFetch() error { return nil }
+
 // metadataHost serves documents over TLS; tests reach it through its own trusted client.
 type metadataHost struct {
 	server   *httptest.Server

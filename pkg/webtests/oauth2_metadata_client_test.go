@@ -258,6 +258,29 @@ func TestOAuthMetadataDocumentClient(t *testing.T) {
 	})
 }
 
+func TestOAuthMetadataDocumentClientKeepsApprovedTitle(t *testing.T) {
+	e, clientID, host := metadataClientEnv(t)
+	authz := scopedAuthorize(t, e, "v2", map[string]string{
+		"client_id":    clientID,
+		"redirect_uri": metadataClientRedirect,
+	})
+	require.Equal(t, http.StatusOK, authz.code, string(authz.body))
+	var authorized oauth2server.AuthorizeResponse
+	require.NoError(t, json.Unmarshal(authz.body, &authorized))
+
+	host.Close()
+	require.NoError(t, keyvalue.DelPrefix("oauth_client_metadata_"))
+
+	tok := scopedExchange(t, e, "v2", authorized.Code, url.Values{
+		"client_id":    {clientID},
+		"redirect_uri": {metadataClientRedirect},
+	})
+	require.Equal(t, http.StatusOK, tok.code, string(tok.body))
+	var token oauth2server.TokenResponse
+	require.NoError(t, json.Unmarshal(tok.body, &token))
+	assert.Equal(t, metadataClientName, storedToken(t, token.AccessToken).Title)
+}
+
 // countingMetadataEnv serves a valid document at every path and counts the fetches.
 func countingMetadataEnv(t *testing.T) (*echo.Echo, *httptest.Server, *atomic.Int32) {
 	t.Helper()
@@ -290,8 +313,6 @@ func TestOAuthMetadataDocumentFetchBudget(t *testing.T) {
 
 	authz := scopedAuthorize(t, e, "v2", params(clientID))
 	require.Equal(t, http.StatusOK, authz.code, string(authz.body))
-	var authorized oauth2server.AuthorizeResponse
-	require.NoError(t, json.Unmarshal(authz.body, &authorized))
 
 	var limited *httpResult
 	for i := 0; i < 1000 && limited == nil; i++ {
@@ -323,17 +344,6 @@ func TestOAuthMetadataDocumentFetchBudget(t *testing.T) {
 	t.Run("budget is per user", func(t *testing.T) {
 		res := authorizePreview(t, e, humaTokenFor(t, &testuser2), params(host.URL+"/one-more.json"))
 		assert.Equal(t, http.StatusOK, res.code, string(res.body))
-	})
-
-	t.Run("the token exchange still re-resolves the client", func(t *testing.T) {
-		require.NoError(t, keyvalue.DelPrefix("oauth_client_metadata_"))
-		before := requests.Load()
-		tok := scopedExchange(t, e, "v2", authorized.Code, url.Values{
-			"client_id":    {clientID},
-			"redirect_uri": {metadataClientRedirect},
-		})
-		require.Equal(t, http.StatusOK, tok.code, string(tok.body))
-		assert.Equal(t, before+1, requests.Load())
 	})
 }
 
