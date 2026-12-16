@@ -96,9 +96,12 @@ func TestWebhookListener_SkipsDisabledDeletedProject(t *testing.T) {
 
 func TestWebhookListener_TeamReinstatementDoesNotEnable(t *testing.T) {
 	f := setupAccessLoss(t)
-	_, err := f.s.In("id", f.webhookP, f.webhookC).Cols("is_enabled").Update(&Webhook{IsEnabled: false})
-	require.NoError(t, err)
-	f.shareViaTeam(t)
+	team := f.shareViaTeam(t)
+	require.NoError(t, removeUserFromTeamsByIDs(f.s, f.member, []int64{team.ID}))
+	require.NoError(t, (&TeamMember{
+		TeamID:   team.ID,
+		Username: f.member.Username,
+	}).Create(f.s, f.owner))
 	require.NoError(t, f.s.Commit())
 
 	events.ClearDispatchedEvents()
