@@ -94,7 +94,8 @@ type Project struct {
 
 	LastPurgedAt time.Time `xorm:"null" json:"-"`
 
-	AccessLossCleanup AccessLossCleanup `xorm:"-" json:"-"`
+	AccessLossCleanup   AccessLossCleanup `xorm:"-" json:"-"`
+	AskBeforeAccessLoss bool              `xorm:"-" json:"-"`
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`

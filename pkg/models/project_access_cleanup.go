@@ -69,13 +69,14 @@ func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, doer web.Auth, userI
 		}
 	}
 
-	return cleanupProjectAccessLoss(s, doer, userIDs, existing, deletedIDs, nil, cleanup)
+	return cleanupProjectAccessLoss(s, doer, userIDs, existing, deletedIDs, nil, cleanup, false)
 }
 
-func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing map[int64]*Project, deletedIDs []int64, before projectPermissions, cleanup AccessLossCleanup) error {
-	// Revoked link shares are other users' data a link share can't access.
+func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing map[int64]*Project, deletedIDs []int64, before projectPermissions, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
+	// Affected counts and revoked link shares are other users' data a link share can't access.
 	if _, isLinkShare := doer.(*LinkSharing); isLinkShare {
 		cleanup = AccessLossCleanup{}
+		askBeforeAccessLoss = false
 	}
 
 	doerID := int64(0)
@@ -91,6 +92,12 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 		return err
 	}
 	lostByUser := lostProjectAccess(userIDs, existing, before, access)
+
+	if askBeforeAccessLoss {
+		if err := checkAccessLossNeedsConfirmation(s, lostByUser); err != nil {
+			return err
+		}
+	}
 
 	for _, userID := range userIDs {
 		userCleanup := cleanup
@@ -198,6 +205,56 @@ func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects ma
 	return access, nil
 }
 
+func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int64][]int64) error {
+	userIDs := make([]int64, 0, len(projectIDsByUser))
+	projectIDs := []int64{}
+	for userID, ids := range projectIDsByUser {
+		if len(ids) == 0 {
+			continue
+		}
+		userIDs = append(userIDs, userID)
+		projectIDs = append(projectIDs, ids...)
+	}
+	if len(userIDs) == 0 {
+		return nil
+	}
+	slices.Sort(projectIDs)
+	projectIDs = slices.Compact(projectIDs)
+
+	webhooks := []*Webhook{}
+	err := s.Cols("owner_id", "project_id").
+		In("project_id", projectIDs).
+		In("owner_id", userIDs).
+		Find(&webhooks)
+	if err != nil {
+		return err
+	}
+	linkShares := []*LinkSharing{}
+	err = s.Cols("shared_by_id", "project_id").
+		In("project_id", projectIDs).
+		In("shared_by_id", userIDs).
+		Find(&linkShares)
+	if err != nil {
+		return err
+	}
+
+	affected := &ErrAccessLossNeedsConfirmation{}
+	for _, w := range webhooks {
+		if slices.Contains(projectIDsByUser[w.OwnerID], w.ProjectID) {
+			affected.Webhooks++
+		}
+	}
+	for _, share := range linkShares {
+		if slices.Contains(projectIDsByUser[share.SharedByID], share.ProjectID) {
+			affected.LinkShares++
+		}
+	}
+	if affected.Webhooks > 0 || affected.LinkShares > 0 {
+		return affected
+	}
+	return nil
+}
+
 type projectMoveAccess struct {
 	userIDs  []int64
 	projects map[int64]*Project
@@ -282,7 +339,7 @@ func moveProjectWithAccessCleanup(s *xorm.Session, doer web.Auth, project *Proje
 		return err
 	}
 
-	return cleanupProjectAccessLoss(s, doer, before.userIDs, before.projects, nil, before.access, project.AccessLossCleanup)
+	return cleanupProjectAccessLoss(s, doer, before.userIDs, before.projects, nil, before.access, project.AccessLossCleanup, project.AskBeforeAccessLoss)
 }
 
 // Keep in sync with ProjectAccessCleanupList.vue.
