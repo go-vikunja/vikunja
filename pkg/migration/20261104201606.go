@@ -22,7 +22,8 @@ import (
 )
 
 type webhooks20261104201606 struct {
-	OwnerID int64 `xorm:"bigint not null default 0 index"`
+	IsEnabled bool  `xorm:"not null default true"`
+	OwnerID   int64 `xorm:"bigint not null default 0 index"`
 }
 
 func (webhooks20261104201606) TableName() string {

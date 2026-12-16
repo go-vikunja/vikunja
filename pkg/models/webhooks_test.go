@@ -111,7 +111,7 @@ func TestWebhook_ProjectReadNeedsWrite(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		_, err := s.Insert(&Webhook{TargetURL: "https://example.com/archived", Events: []string{"task.updated"}, ProjectID: 22, CreatedByID: 1, OwnerID: 1})
+		_, err := s.Insert(&Webhook{TargetURL: "https://example.com/archived", Events: []string{"task.updated"}, ProjectID: 22, CreatedByID: 1, OwnerID: 1, IsEnabled: true})
 		require.NoError(t, err)
 		result, _, _, err := (&Webhook{ProjectID: 22}).ReadAll(s, u, "", 1, 50)
 		require.NoError(t, err)
@@ -205,6 +205,7 @@ func TestWebhook_CreateSetsOwner(t *testing.T) {
 	assert.Equal(t, int64(1), w.Owner.ID)
 	db.AssertExists(t, "webhooks", map[string]interface{}{
 		"id":            w.ID,
+		"is_enabled":    true,
 		"owner_id":      1,
 		"created_by_id": 1,
 	}, false)

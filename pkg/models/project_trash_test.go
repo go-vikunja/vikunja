@@ -583,6 +583,7 @@ func TestWebhookListener_ParentReceivesChildPurged(t *testing.T) {
 			ProjectID:   25,
 			CreatedByID: createdByID,
 			OwnerID:     createdByID,
+			IsEnabled:   true,
 		}
 		_, err := s.Insert(w)
 		require.NoError(t, err)

@@ -4316,6 +4316,10 @@ export type Webhook = {
      */
     readonly id?: number;
     /**
+     * Disabled webhooks do not deliver events. Only the server disables a webhook; enable it again with the enable action.
+     */
+    readonly is_enabled?: boolean;
+    /**
      * The user whose access controls delivery. Changes when the webhook is transferred or enabled by another user.
      */
     readonly owner?: User;

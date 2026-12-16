@@ -775,6 +775,7 @@ func TestWebhookDeliveryListenerSkipsErrorReporting(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	}
 	_, err := s.Insert(webhook)
 	require.NoError(t, err)
@@ -920,6 +921,7 @@ func TestWebhookListener_TaskPayloadUsesCreatorAccess(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 15,
 		OwnerID:     15,
+		IsEnabled:   true,
 	}
 	_, err = s.Insert(readerHook)
 	require.NoError(t, err)
@@ -962,6 +964,7 @@ func TestWebhookListener_DeliversTaskDeletedForTrashedTask(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	}
 	_, err := s.Insert(hook)
 	require.NoError(t, err)
@@ -999,6 +1002,7 @@ func TestWebhookListener_DeliversTaskPurged(t *testing.T) {
 			ProjectID:   1,
 			CreatedByID: 1,
 			OwnerID:     1,
+			IsEnabled:   true,
 		}
 		_, err := s.Insert(hook)
 		require.NoError(t, err)

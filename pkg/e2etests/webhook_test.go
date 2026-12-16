@@ -68,6 +68,7 @@ func TestTaskUpdateWebhookE2E(t *testing.T) {
 		ProjectID:   1,
 		CreatedByID: 1,
 		OwnerID:     1,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
