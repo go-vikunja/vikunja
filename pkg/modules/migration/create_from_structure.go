@@ -624,7 +624,7 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 
 				if oldID != 0 && t.CoverImageAttachmentID == oldID {
 					t.CoverImageAttachmentID = a.ID
-					err = t.Update(s, user)
+					_, err = s.ID(t.ID).Cols("cover_image_attachment_id").Update(&models.Task{CoverImageAttachmentID: a.ID})
 					if err != nil {
 						return
 					}
@@ -811,7 +811,8 @@ func (imp *importedTasks) createAttachmentFromProvider(s *xorm.Session, t *model
 
 	if oldID != 0 && t.CoverImageAttachmentID == oldID {
 		t.CoverImageAttachmentID = a.ID
-		return t.Update(s, user)
+		_, err := s.ID(t.ID).Cols("cover_image_attachment_id").Update(&models.Task{CoverImageAttachmentID: a.ID})
+		return err
 	}
 	return nil
 }
