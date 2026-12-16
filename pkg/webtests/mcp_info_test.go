@@ -73,7 +73,9 @@ func TestMCPInfo(t *testing.T) {
 			var typed map[string][]string
 			require.NoError(t, json.Unmarshal(info.Presets["typed"], &typed))
 			crud := []string{"create", "delete", "read_all", "read_one", "update"}
-			assert.Len(t, typed, 7)
+			assert.Len(t, typed, 8)
+			assert.Contains(t, info.Routes["tasks_references"], "update")
+			assert.Equal(t, []string{"update"}, typed["tasks_references"])
 			for _, group := range []string{"labels", "tasks_comments"} {
 				assert.ElementsMatch(t, crud, typed[group], group)
 			}
