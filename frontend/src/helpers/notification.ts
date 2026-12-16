@@ -10,6 +10,7 @@ export const NOTIFICATION_NAMES = {
 	'TASK_CREATED': 'task.created',
 	'TASK_REMINDER': 'task.reminder',
 	'PROJECT_CREATED': 'project.created',
+	'PROJECT_OWNER_TRANSFERRED': 'project.owner_transferred',
 	'TEAM_MEMBER_ADDED': 'team.member.added',
 	'TASK_MENTIONED': 'task.mentioned',
 } as const
@@ -49,6 +50,8 @@ export function notificationText(n: DatabaseNotification, user: Pick<User, 'id'>
 			return `created ${getTaskIdentifier(task)}`
 		case NOTIFICATION_NAMES.PROJECT_CREATED:
 			return `created ${project.title}`
+		case NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED:
+			return `transferred ownership of ${project.title} to you`
 		case NOTIFICATION_NAMES.TEAM_MEMBER_ADDED:
 			who = `${getDisplayName(member)}`
 
@@ -79,9 +82,9 @@ export function notificationRoute(n: DatabaseNotification): RouteLocationRaw | n
 		const id = record(payload.task).id
 		return typeof id === 'number' && id > 0 ? {name: 'task.detail', params: {id}} : null
 	}
-	if (n.name === NOTIFICATION_NAMES.PROJECT_CREATED) {
+	if (n.name === NOTIFICATION_NAMES.PROJECT_CREATED || n.name === NOTIFICATION_NAMES.PROJECT_OWNER_TRANSFERRED) {
 		const projectId = record(payload.project).id
-		return typeof projectId === 'number' && projectId > 0 ? {name: 'task.index', params: {projectId}} : null
+		return typeof projectId === 'number' && projectId > 0 ? {name: 'project.index', params: {projectId}} : null
 	}
 	if (n.name === NOTIFICATION_NAMES.TEAM_MEMBER_ADDED) {
 		const id = record(payload.team).id

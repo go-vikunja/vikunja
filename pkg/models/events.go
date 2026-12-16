@@ -310,6 +310,19 @@ func (p *ProjectDeletedEvent) Name() string {
 // Sharing Events //
 ////////////////////
 
+// ProjectOwnerTransferredEvent represents an owner handing a project over to another user
+type ProjectOwnerTransferredEvent struct {
+	Project    *Project   `json:"project"`
+	Doer       *user.User `json:"doer"`
+	OldOwnerID int64      `json:"old_owner_id"`
+	NewOwnerID int64      `json:"new_owner_id"`
+}
+
+// Name defines the name for ProjectOwnerTransferredEvent
+func (e *ProjectOwnerTransferredEvent) Name() string {
+	return "project.owner.transferred"
+}
+
 // ProjectSharedWithUserEvent represents an event where a project has been shared with a user
 type ProjectSharedWithUserEvent struct {
 	Project *Project   `json:"project"`

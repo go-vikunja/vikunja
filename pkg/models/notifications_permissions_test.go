@@ -167,6 +167,7 @@ func TestDatabaseNotifications_ReadAll_ProjectPermissions(t *testing.T) {
 func TestNotificationScopeClassification(t *testing.T) {
 	projectScoped := []string{
 		"project.created",
+		"project.owner_transferred",
 		"task.assigned",
 		"task.comment",
 		"task.created",

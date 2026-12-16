@@ -76,6 +76,10 @@
 							v-if="userIsAdmin"
 							class="actions"
 						>
+							<slot
+								name="actions"
+								:share="share"
+							/>
 							<div class="select">
 								<select
 									v-model="selectedPermission[share.id]"
@@ -172,6 +176,7 @@ const search = defineModel<string>('search', {required: true})
 defineSlots<{
 	candidate(props: {candidate: Identified<Candidate>}): unknown
 	share(props: {share: Identified<Share>}): unknown
+	actions?(props: {share: Identified<Share>}): unknown
 }>()
 
 function hasId<T extends {id?: number}>(item: T): item is Identified<T> {

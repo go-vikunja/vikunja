@@ -40,6 +40,7 @@ func init() {
 	notifications.Register(func() notifications.PersistedNotification { return &TaskDeletedNotification{} })
 	notifications.Register(func() notifications.PersistedNotification { return &TaskCreatedNotification{} })
 	notifications.Register(func() notifications.PersistedNotification { return &ProjectCreatedNotification{} })
+	notifications.Register(func() notifications.PersistedNotification { return &ProjectOwnerTransferredNotification{} })
 	notifications.Register(func() notifications.PersistedNotification { return &TeamMemberAddedNotification{} })
 	notifications.Register(func() notifications.PersistedNotification { return &UserMentionedInTaskNotification{} })
 }
@@ -335,6 +336,34 @@ func (n *ProjectCreatedNotification) ToDB() interface{} {
 // Name returns the name of the notification
 func (n *ProjectCreatedNotification) Name() string {
 	return "project.created"
+}
+
+// ProjectOwnerTransferredNotification tells the new owner that a project was handed over to them
+type ProjectOwnerTransferredNotification struct {
+	Doer    *user.User `json:"doer"`
+	Project *Project   `json:"project"`
+}
+
+// ToTitle returns the translated one-line title for ProjectOwnerTransferredNotification
+func (n *ProjectOwnerTransferredNotification) ToTitle(lang string) string {
+	return i18n.T(lang, "notifications.project.owner_transferred", n.Doer.GetName(), n.Project.Title)
+}
+
+// ToMail returns the mail notification for ProjectOwnerTransferredNotification
+func (n *ProjectOwnerTransferredNotification) ToMail(lang string) *notifications.Mail {
+	return notifications.NewMail().
+		Line(i18n.T(lang, "notifications.project.owner_transferred", notifications.EscapeMarkdown(n.Doer.GetName()), notifications.EscapeMarkdown(n.Project.Title))).
+		Action(i18n.T(lang, "notifications.common.actions.open_project"), config.ServicePublicURL.GetString()+"projects/"+strconv.FormatInt(n.Project.ID, 10))
+}
+
+// ToDB returns the ProjectOwnerTransferredNotification notification in a format which can be saved in the db
+func (n *ProjectOwnerTransferredNotification) ToDB() interface{} {
+	return n
+}
+
+// Name returns the name of the notification
+func (n *ProjectOwnerTransferredNotification) Name() string {
+	return "project.owner_transferred"
 }
 
 // TeamMemberAddedNotification represents a TeamMemberAddedNotification notification

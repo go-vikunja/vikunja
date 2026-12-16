@@ -7,6 +7,8 @@
 			<UserSharing
 				:project-id="project.id"
 				:user-is-admin="userIsAdmin"
+				:can-transfer-owner="canTransferOwner"
+				:project-title="project.title"
 			/>
 			<TeamSharing
 				:project-id="project.id"
@@ -37,6 +39,7 @@ import LinkSharing from '@/components/sharing/LinkSharing.vue'
 import TeamSharing from '@/components/sharing/TeamSharing.vue'
 import UserSharing from '@/components/sharing/UserSharing.vue'
 
+import {useAuthStore} from '@/stores/auth'
 import {useBaseStore} from '@/stores/base'
 import {useConfigStore} from '@/stores/config'
 import {projectQuery} from '@/client/queries/projects'
@@ -57,6 +60,14 @@ useTitle(title)
 const configStore = useConfigStore()
 
 const userIsAdmin = computed(() => project.value?.max_permission === PERMISSIONS.ADMIN)
+
+const authStore = useAuthStore()
+const canTransferOwner = computed(() => {
+	const p = project.value
+	return !!p && !p.is_archived
+		&& !authStore.isLinkShareAuth
+		&& p.owner?.id === authStore.info?.id
+})
 
 const baseStore = useBaseStore()
 watchEffect(() => {
