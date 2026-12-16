@@ -40,16 +40,17 @@ var promptTemplate string
 
 // primeContext is the data passed into the agent prompt template.
 type primeContext struct {
-	Server            string
-	ProjectID         int64
-	ProjectTitle      string
-	ProjectIdentifier string
-	ViewID            int64
-	Buckets           config.Buckets
-	BotUsername       string
-	TaskIDExample     string
-	TaskURLExample    string
-	UntrustedServer   string
+	Server               string
+	ProjectID            int64
+	ProjectTitle         string
+	ProjectIdentifier    string
+	ViewID               int64
+	Buckets              config.Buckets
+	BotUsername          string
+	TaskIDExample        string
+	TaskURLExample       string
+	UntrustedServer      string
+	CanSetTaskReferences bool
 }
 
 func newPrimeCmd() *cobra.Command {
@@ -92,6 +93,7 @@ func buildPrimeContext(ctx context.Context, cfg *config.Config, gate *trust.Gate
 	// Best-effort; the 10s cap keeps a wedged server from holding the SessionStart hook hostage.
 	projectTitle := "(unknown)"
 	var untrusted string
+	var canSetTaskReferences bool
 	rt, err := newRuntime(ctx, cfg, gate, store)
 	switch {
 	case err == nil:
@@ -100,22 +102,24 @@ func buildPrimeContext(ctx context.Context, cfg *config.Config, gate *trust.Gate
 		if p, err := rt.client.GetProject(ctx, cfg.ProjectID); err == nil {
 			projectTitle = p.Title
 		}
+		canSetTaskReferences = rt.client.CanSetTaskReferences(ctx)
 		cancel()
 	case errors.Is(err, trust.ErrUntrusted):
 		untrusted, _ = trust.Origin(cfg.Server)
 	}
 
 	return primeContext{
-		Server:            cfg.Server,
-		ProjectID:         cfg.ProjectID,
-		ProjectTitle:      projectTitle,
-		ProjectIdentifier: cfg.ProjectIdentifier,
-		ViewID:            cfg.ViewID,
-		Buckets:           cfg.Buckets,
-		BotUsername:       cfg.Bot.Username,
-		TaskIDExample:     cfg.FormatTaskID(1),
-		TaskURLExample:    cfg.TaskURL(123),
-		UntrustedServer:   untrusted,
+		Server:               cfg.Server,
+		ProjectID:            cfg.ProjectID,
+		ProjectTitle:         projectTitle,
+		ProjectIdentifier:    cfg.ProjectIdentifier,
+		ViewID:               cfg.ViewID,
+		Buckets:              cfg.Buckets,
+		BotUsername:          cfg.Bot.Username,
+		TaskIDExample:        cfg.FormatTaskID(1),
+		TaskURLExample:       cfg.TaskURL(123),
+		UntrustedServer:      untrusted,
+		CanSetTaskReferences: canSetTaskReferences,
 	}.sanitized()
 }
 

@@ -118,6 +118,7 @@ const defaultPresets: ApiTokenPreset[] = [
 			projects_views: ['read_one', 'read_all'],
 			labels: ['read_one', 'read_all', 'create', 'update', 'delete'],
 			tasks_comments: ['read_one', 'read_all', 'create', 'update', 'delete'],
+			tasks_references: ['update'],
 			tasks_relations: ['create', 'delete'],
 			tasks_assignees: ['read_all', 'create', 'delete', 'update_bulk'],
 			tasks_labels: ['create', 'delete', 'read_all', 'update_bulk'],
