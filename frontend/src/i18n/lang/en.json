@@ -553,12 +553,15 @@
         "others": {
           "assignments": "their task assignments",
           "subscriptions": "their subscriptions to tasks and projects",
-          "webhooks": "webhooks they created"
+          "deleteWebhooks": "Delete webhooks they own",
+          "keptWebhooksHelp": "Kept webhooks move to you and keep sending to the same address. If you can't edit the project, they are disabled until someone who can enables them.",
+          "revokeLinkShares": "Revoke link shares they created"
         },
         "self": {
           "assignments": "your task assignments",
           "subscriptions": "your subscriptions to tasks and projects",
-          "webhooks": "webhooks you created"
+          "webhooks": "webhooks you own",
+          "revokeLinkShares": "Revoke link shares you created"
         }
       },
       "permission": {
