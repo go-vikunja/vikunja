@@ -222,7 +222,6 @@ func (srv *Server) issueScopedToken(oauthCode *models.OAuthCode) (*TokenResponse
 		ExpiresAt:      time.Now().Add(oauthAPITokenTTL),
 		OwnerID:        oauthCode.UserID,
 		OAuthClientID:  oauthCode.ClientID,
-		OAuthResource:  oauthCode.Resource,
 	}
 	if err := token.CreateForOAuthClient(s); err != nil {
 		_ = s.Rollback()

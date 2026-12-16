@@ -158,7 +158,6 @@ func TestAPIToken_CreateForOAuthClient(t *testing.T) {
 			ExpiresAt:      time.Now().Add(time.Hour),
 			OwnerID:        1,
 			OAuthClientID:  "client",
-			OAuthResource:  "https://vikunja.example/api/v2/mcp",
 		}
 	}
 

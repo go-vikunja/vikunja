@@ -32,7 +32,7 @@ import (
 
 const mcpResourceURL = "https://localhost/api/v2/mcp"
 
-func insertOAuthToken(t *testing.T, resource string, permissions models.APIPermissions) string {
+func insertOAuthToken(t *testing.T, permissions models.APIPermissions) string {
 	t.Helper()
 	token := &models.APIToken{
 		Title:          "oauth client",
@@ -40,7 +40,6 @@ func insertOAuthToken(t *testing.T, resource string, permissions models.APIPermi
 		ExpiresAt:      time.Now().Add(time.Hour),
 		OwnerID:        1,
 		OAuthClientID:  "test-client",
-		OAuthResource:  resource,
 	}
 	s := db.NewSession()
 	defer s.Close()
@@ -72,7 +71,7 @@ func serveWithToken(e *echo.Echo, method, path, token string) *httptest.Response
 func TestMCP_OAuthTokenOnlyWorksForMCP(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
-	token := insertOAuthToken(t, mcpResourceURL, projectsReadPermissions())
+	token := insertOAuthToken(t, projectsReadPermissions())
 
 	for _, path := range []string{
 		"/api/v2/projects",
@@ -95,23 +94,4 @@ func TestMCP_HandMadeTokenStillWorksOnREST(t *testing.T) {
 	require.NoError(t, err)
 	rec := serveWithToken(e, http.MethodGet, "/api/v2/projects", mcpProjectsReadToken)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-}
-
-func TestMCP_OAuthTokenAudience(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-
-	for resource, want := range map[string]int{
-		mcpResourceURL:                     http.StatusOK,
-		"HTTPS://LOCALHOST/api/v2/mcp/":    http.StatusOK,
-		"https://other.example/api/v2/mcp": http.StatusUnauthorized,
-		"https://localhost/api/v2/other":   http.StatusUnauthorized,
-	} {
-		token := insertOAuthToken(t, resource, projectsReadPermissions())
-		req := mcpRequest(http.MethodPost, initializeBody)
-		req.Header.Set(echo.HeaderAuthorization, "Bearer "+token)
-		rec := httptest.NewRecorder()
-		e.ServeHTTP(rec, req)
-		assert.Equal(t, want, rec.Code, "%s: %s", resource, rec.Body.String())
-	}
 }

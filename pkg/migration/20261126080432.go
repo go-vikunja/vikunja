@@ -23,7 +23,6 @@ import (
 
 type apiTokens20261126080432 struct {
 	OAuthClientID string `xorm:"text null 'oauth_client_id'"`
-	OAuthResource string `xorm:"text null 'oauth_resource'"`
 }
 
 func (apiTokens20261126080432) TableName() string {

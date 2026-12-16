@@ -95,7 +95,6 @@ func TestAddOAuthGrantColumns20261126080432(t *testing.T) {
 	added := map[string][]string{
 		"api_tokens": {
 			"oauth_client_id",
-			"oauth_resource",
 		},
 		"oauth_codes": {
 			"scope",

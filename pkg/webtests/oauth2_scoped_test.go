@@ -145,7 +145,6 @@ func TestOAuthScopedGrant(t *testing.T) {
 
 		stored := storedToken(t, token.AccessToken)
 		assert.Equal(t, scopedClientID, stored.OAuthClientID)
-		assert.Equal(t, mcpResourceURL, stored.OAuthResource)
 		assert.Equal(t, int64(1), stored.OwnerID)
 		assert.True(t, stored.HasMCPAccess())
 		assert.True(t, stored.HasPermission("projects", "read_all"))
@@ -168,11 +167,10 @@ func TestOAuthScopedGrant(t *testing.T) {
 	})
 
 	t.Run("resource without scope grants read and write", func(t *testing.T) {
-		authorized, token, _ := scopedGrant(t, e, map[string]string{
+		authorized, _, _ := scopedGrant(t, e, map[string]string{
 			"resource": "HTTPS://LOCALHOST/api/v2/mcp/",
 		})
 		assert.Equal(t, "mcp:read mcp:write", authorized.Scope)
-		assert.Equal(t, mcpResourceURL, storedToken(t, token.AccessToken).OAuthResource)
 	})
 
 	t.Run("token request may repeat the resource", func(t *testing.T) {
@@ -374,7 +372,7 @@ func TestAPITokenCreateCannotSetOAuthFields(t *testing.T) {
 		{
 			method: http.MethodPut,
 			path:   "/api/v1/tokens",
-			body:   "{" + fields + `,"oauth_resource":"https://localhost/api/v2/mcp"}`,
+			body:   "{" + fields + "}",
 		},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
@@ -386,26 +384,19 @@ func TestAPITokenCreateCannotSetOAuthFields(t *testing.T) {
 
 			stored := storedToken(t, created.Token)
 			assert.False(t, stored.IsOAuthGrant())
-			assert.Empty(t, stored.OAuthResource)
 
 			list := humaRequest(t, e, http.MethodGet, "/api/v2/projects", "", created.Token, "")
 			assert.Equal(t, http.StatusOK, list.Code, list.Body.String())
 		})
 	}
-
-	t.Run("v2 rejects oauth_resource as unknown", func(t *testing.T) {
-		rec := humaRequest(t, e, http.MethodPost, "/api/v2/tokens", "{"+fields+`,"oauth_resource":"https://localhost/api/v2/mcp"}`, humaTokenFor(t, &testuser1), "")
-		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
-	})
 }
 
 func TestAPITokenListExposesOAuthClientID(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
-	insertOAuthToken(t, mcpResourceURL, projectsReadPermissions())
+	insertOAuthToken(t, projectsReadPermissions())
 
 	rec := humaRequest(t, e, http.MethodGet, "/api/v2/tokens?per_page=100", "", humaTokenFor(t, &testuser1), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"oauth_client_id":"test-client"`)
-	assert.NotContains(t, rec.Body.String(), "oauth_resource")
 }

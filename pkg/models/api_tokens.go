@@ -67,9 +67,8 @@ type APIToken struct {
 	// to the bot's ID. If omitted, defaults to the authenticated user.
 	OwnerID int64 `xorm:"bigint not null" json:"owner_id,omitempty" query:"owner_id" doc:"The user ID of the token owner. When creating a token for a bot user, set this to the bot's ID; the bot must be owned by the authenticated user. If omitted, defaults to the authenticated user."`
 
-	// Set only by the OAuth token endpoint; Create clears both.
+	// Set only by the OAuth token endpoint; Create clears it.
 	OAuthClientID string `xorm:"text null 'oauth_client_id'" json:"oauth_client_id,omitempty" readOnly:"true" doc:"The OAuth client this token was issued to. Empty for tokens created by hand. Such tokens only work on the MCP endpoint."`
-	OAuthResource string `xorm:"text null 'oauth_resource'" json:"-"`
 
 	web.Permissions `xorm:"-" json:"-"`
 	web.CRUDable    `xorm:"-" json:"-"`
@@ -140,7 +139,6 @@ func (t *APIToken) Create(s *xorm.Session, a web.Auth) (err error) {
 	}
 
 	t.OAuthClientID = ""
-	t.OAuthResource = ""
 
 	if t.OwnerID == 0 {
 		t.OwnerID = caller.ID
