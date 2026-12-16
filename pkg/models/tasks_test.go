@@ -1043,7 +1043,7 @@ func TestUpdateTasksHelper(t *testing.T) {
 
 	u := &user.User{ID: 1}
 	updates := &Task{Title: "helper"}
-	updated, err := updateTasks(s, u, updates, []int64{10}, []string{"title"}, nil)
+	updated, err := updateTasks(s, u, updates, []int64{10}, []string{"title"}, nil, false)
 	require.NoError(t, err)
 	require.Len(t, updated, 1)
 	assert.Equal(t, "helper", updated[0].Title)
