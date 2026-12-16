@@ -22,6 +22,7 @@ import (
 
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
+	"code.vikunja.io/api/pkg/modules/humabridge"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -29,7 +30,8 @@ import (
 // tokenTestBody is the response for the token-check endpoints.
 type tokenTestBody struct {
 	Body struct {
-		Message string `json:"message" readOnly:"true" doc:"A static confirmation message."`
+		Permissions models.APIPermissions `json:"permissions,omitempty" readOnly:"true" doc:"Scopes granted to the calling API token. Omitted for JWTs."`
+		Message     string                `json:"message" readOnly:"true" doc:"A static confirmation message."`
 	}
 }
 
@@ -76,7 +78,7 @@ func RegisterTokenMetaRoutes(api huma.API) {
 		Path:          "/token/test",
 		DefaultStatus: http.StatusOK,
 		Tags:          tags,
-	}, tokenCheck)
+	}, tokenTest)
 
 	Register(api, huma.Operation{
 		OperationID: "token-routes",
@@ -98,15 +100,14 @@ func RegisterTokenMetaRoutes(api huma.API) {
 	}, tokenRenew)
 }
 
-func tokenTest(_ context.Context, _ *struct{}) (*tokenTestBody, error) {
+func tokenTest(ctx context.Context, _ *struct{}) (*tokenTestBody, error) {
 	out := &tokenTestBody{}
 	out.Body.Message = "ok"
-	return out, nil
-}
-
-func tokenCheck(_ context.Context, _ *struct{}) (*tokenTestBody, error) {
-	out := &tokenTestBody{}
-	out.Body.Message = "ok"
+	if ec := humabridge.EchoContextFrom(ctx); ec != nil {
+		if token, ok := ec.Get("api_token").(*models.APIToken); ok {
+			out.Body.Permissions = token.APIPermissions
+		}
+	}
 	return out, nil
 }
 

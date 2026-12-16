@@ -3492,6 +3492,12 @@ export type TokenTestBodyBody = {
      * A static confirmation message.
      */
     readonly message?: string;
+    /**
+     * Scopes granted to the calling API token. Omitted for JWTs.
+     */
+    readonly permissions?: {
+        [key: string]: Array<string> | null;
+    };
 };
 
 export type TotpDisableBodyBody = {
