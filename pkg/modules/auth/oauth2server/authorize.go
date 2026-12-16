@@ -145,7 +145,7 @@ func (srv *Server) Preview(ctx context.Context, req *AuthorizeRequest, userID in
 // authenticated user and creates a single-use authorization code, independent
 // of the HTTP layer. Callers own request binding and resolving the user.
 func (srv *Server) Authorize(ctx context.Context, req *AuthorizeRequest, userID int64) (*AuthorizeResponse, error) {
-	_, scopes, resource, err := srv.validate(ctx, req, userID)
+	client, scopes, resource, err := srv.validate(ctx, req, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -168,6 +168,7 @@ func (srv *Server) Authorize(ctx context.Context, req *AuthorizeRequest, userID 
 		CodeChallengeMethod: req.CodeChallengeMethod,
 		Scope:               scope,
 		Resource:            resource,
+		TokenTitle:          client.tokenTitle(),
 	})
 	if err != nil {
 		_ = s.Rollback()
