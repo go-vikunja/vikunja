@@ -99,36 +99,6 @@ func SetRefreshTokenCookie(c *echo.Context, token string, maxAge int) {
 	}
 }
 
-// RefreshOriginAllowed reports whether a cookie refresh may proceed for the
-// request's Origin. An origin that is allowed only through a wildcard-port CORS
-// pattern (the localhost defaults) is rejected unless it is the instance's own
-// origin: another local web page must not be able to use the cookie.
-func RefreshOriginAllowed(c *echo.Context) bool {
-	origin := c.Request().Header.Get("Origin")
-	if origin == "" || origin == c.Scheme()+"://"+c.Request().Host {
-		return true
-	}
-	if publicURL, err := url.Parse(config.ServicePublicURL.GetString()); err == nil &&
-		publicURL.Host != "" && origin == publicURL.Scheme+"://"+publicURL.Host {
-		return true
-	}
-	if !config.CorsEnable.GetBool() {
-		return true
-	}
-
-	viaWildcard := false
-	for _, pattern := range config.CorsOrigins.GetStringSlice() {
-		if origin == pattern {
-			return true
-		}
-		if prefix, ok := strings.CutSuffix(pattern, ":*"); ok &&
-			(origin == prefix || strings.HasPrefix(origin, prefix+":")) {
-			viaWildcard = true
-		}
-	}
-	return !viaWildcard
-}
-
 // ClearRefreshTokenCookie removes the refresh token cookie.
 func ClearRefreshTokenCookie(c *echo.Context) {
 	SetRefreshTokenCookie(c, "", -1)

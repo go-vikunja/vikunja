@@ -56,6 +56,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -97,32 +98,52 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 )
 
-// matchCORSOrigin checks if an origin matches any of the allowed origin patterns.
+// matchCORSPattern checks if an origin matches any of the allowed origin patterns.
 // It supports wildcards in the port position (e.g., "http://127.0.0.1:*").
-func matchCORSOrigin(origin string, allowedOrigins []string) (string, bool, error) {
+// wildcardPort is true when the origin matched only through such a pattern.
+func matchCORSPattern(origin string, allowedOrigins []string) (matched, wildcardPort bool) {
 	for _, pattern := range allowedOrigins {
-		// Exact match
-		if origin == pattern {
-			return origin, true, nil
-		}
-		// Allow all
-		if pattern == "*" {
-			return origin, true, nil
+		// Exact match or allow all
+		if origin == pattern || pattern == "*" {
+			return true, false
 		}
 		// Handle wildcard port patterns like "http://127.0.0.1:*" or "http://localhost:*"
-		if strings.HasSuffix(pattern, ":*") {
-			prefix := strings.TrimSuffix(pattern, ":*")
-			// Check if the origin starts with the prefix and has a port after
-			if strings.HasPrefix(origin, prefix+":") {
-				return origin, true, nil
-			}
+		if prefix, ok := strings.CutSuffix(pattern, ":*"); ok &&
 			// Also match if origin has no port but pattern allows any port
-			if origin == prefix {
-				return origin, true, nil
-			}
+			(strings.HasPrefix(origin, prefix+":") || origin == prefix) {
+			wildcardPort = true
 		}
 	}
+	return wildcardPort, wildcardPort
+}
+
+func matchCORSOrigin(origin string, allowedOrigins []string) (string, bool, error) {
+	if matched, _ := matchCORSPattern(origin, allowedOrigins); matched {
+		return origin, true, nil
+	}
 	return "", false, nil
+}
+
+// refreshOriginGuard refuses the cookie refresh when the request Origin is
+// allowed only by a wildcard-port CORS pattern (the localhost defaults), so
+// another local web page can't use the refresh cookie. The instance's own
+// origin, service.publicurl and exact cors.origins entries pass.
+func refreshOriginGuard() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			origin := c.Request().Header.Get("Origin")
+			if origin == "" || !config.CorsEnable.GetBool() || origin == c.Scheme()+"://"+c.Request().Host {
+				return next(c)
+			}
+			if u, err := url.Parse(config.ServicePublicURL.GetString()); err == nil && u.Host != "" && origin == u.Scheme+"://"+u.Host {
+				return next(c)
+			}
+			if _, wildcardPort := matchCORSPattern(origin, config.CorsOrigins.GetStringSlice()); wildcardPort {
+				return &models.ErrNoRefreshToken{}
+			}
+			return next(c)
+		}
+	}
 }
 
 func corsOriginAllowed(origin string) bool {
@@ -474,6 +495,7 @@ func registerAPIRoutesV2(e *echo.Echo, a *echo.Group, noAuthRateLimit, refreshRa
 	a.Use(apiv2.PatchFormatQueryAsHeader())
 	a.Use(SetupTokenMiddleware())
 	a.Use(pathScoped(v2SessionRenewalPaths.has, refreshRateLimit))
+	a.Use(pathScoped(func(p string) bool { return p == auth.RefreshTokenPathV2 }, refreshOriginGuard()))
 	a.Use(pathScoped(v2CredentialPaths.has, noAuthRateLimit))
 	// Match the authenticated v1 group: rate limiting and route metrics
 	// apply to v2 resource endpoints too.
@@ -556,7 +578,7 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 
 	// Refresh token endpoint — unauthenticated because it uses the refresh
 	// token cookie instead of a JWT bearer token.
-	tr.POST("/user/token/refresh", apiv1.RefreshToken)
+	tr.POST("/user/token/refresh", apiv1.RefreshToken, refreshOriginGuard())
 
 	// OAuth 2.0 token endpoint — unauthenticated because it validates
 	// credentials (authorization code or refresh token) itself.

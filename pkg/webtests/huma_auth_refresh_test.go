@@ -22,6 +22,7 @@ import (
 	"strings"
 	"testing"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/modules/auth"
 
 	"github.com/labstack/echo/v5"
@@ -110,4 +111,25 @@ func TestHumaRefreshToken(t *testing.T) {
 			assert.Empty(t, c.Value, "cookie for path %s must be emptied", c.Path)
 		}
 	})
+}
+
+func TestRefreshRejectsWildcardPortOrigin(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	origEnable, origOrigins := config.CorsEnable.GetBool(), config.CorsOrigins.GetStringSlice()
+	t.Cleanup(func() {
+		config.CorsEnable.Set(origEnable)
+		config.CorsOrigins.Set(origOrigins)
+	})
+	config.CorsEnable.Set(true)
+	config.CorsOrigins.Set([]string{"http://localhost:*"})
+
+	for _, path := range []string{"/api/v1/user/token/refresh", "/api/v2/user/token/refresh"} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(""))
+		req.Header.Set("Origin", "http://localhost:1234")
+		req.AddCookie(&http.Cookie{Name: auth.RefreshTokenCookieName, Value: "testtoken_session1"})
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, path)
+	}
 }

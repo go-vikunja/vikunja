@@ -127,10 +127,6 @@ func RenewToken(c *echo.Context) (err error) {
 // @Failure 401 {object} web.HTTPError "Invalid, expired or already-used refresh token, or no refresh token cookie sent (codes 16002-16005)."
 // @Router /user/token/refresh [post]
 func RefreshToken(c *echo.Context) (err error) {
-	if !auth.RefreshOriginAllowed(c) {
-		return &models.ErrNoRefreshToken{}
-	}
-
 	cookie, err := c.Cookie(auth.RefreshTokenCookieName)
 	if err != nil || cookie.Value == "" {
 		return &models.ErrNoRefreshToken{}
