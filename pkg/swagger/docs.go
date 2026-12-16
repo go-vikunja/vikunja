@@ -6204,7 +6204,7 @@ const docTemplate = `{
                         "JWTKeyAuth": []
                     }
                 ],
-                "description": "Copies a task with all its properties (labels, assignees, attachments, reminders) into the same project. Creates a \"copied from\" relation between the new and original task.",
+                "description": "Copies a task with all its properties (labels, assignees, attachments, references, reminders) into the same project. Creates a \"copied from\" relation between the new and original task.",
                 "consumes": [
                     "application/json"
                 ],

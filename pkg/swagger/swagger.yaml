@@ -6375,8 +6375,8 @@ paths:
       consumes:
       - application/json
       description: Copies a task with all its properties (labels, assignees, attachments,
-        reminders) into the same project. Creates a "copied from" relation between
-        the new and original task.
+        references, reminders) into the same project. Creates a "copied from" relation
+        between the new and original task.
       parameters:
       - description: The task ID to duplicate
         in: path
