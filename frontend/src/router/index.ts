@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import type { RouteLocation } from 'vue-router'
+import type { RouteLocation, RouteLocationNormalized } from 'vue-router'
 import {saveLastVisited} from '@/helpers/saveLastVisited'
 import {getSensitiveParam} from '@/helpers/sensitiveQueryParams'
 
@@ -661,15 +661,20 @@ export async function getAuthForRoute(to: RouteLocation, authStore: {
 	}
 }
 
+function getGuestRedirect(to: RouteLocationNormalized, authStore: ReturnType<typeof useAuthStore>) {
+	if (!authStore.authUser || !authStore.isGuest) {
+		return
+	}
+	return guestRedirect(authStore.info, to.name, authStore.settings.default_project_id)
+}
+
 router.beforeEach(async (to, from) => {
 	const authStore = useAuthStore()
 
 	await authStore.checkAuth()
 
-	if (authStore.authUser && authStore.isGuest) {
-		const redirect = guestRedirect(authStore.info, to.name, authStore.settings.default_project_id)
-		if (redirect) return redirect
-	}
+	const guestRoute = getGuestRedirect(to, authStore)
+	if (guestRoute) return guestRoute
 
 	if (to.meta?.requiresAdminPanel) {
 		// Also awaits config hydration, so the license check doesn't race the empty default.
@@ -698,7 +703,7 @@ router.beforeEach(async (to, from) => {
 		}
 	}
 
-	if(from.hash && from.hash.startsWith(LINK_SHARE_HASH_PREFIX)) {
+	if(from.hash.startsWith(LINK_SHARE_HASH_PREFIX)) {
 		to.hash = from.hash
 	}
 
