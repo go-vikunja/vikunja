@@ -55,50 +55,70 @@ func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, userIDs []int64, pro
 	}
 
 	deletedIDs := make([]int64, 0, len(candidates))
-	liveIDs := make([]int64, 0, len(existing))
-	trashedIDs := []int64{}
 	for _, id := range candidates {
-		project, has := existing[id]
-		switch {
-		case !has:
+		if _, has := existing[id]; !has {
 			deletedIDs = append(deletedIDs, id)
-		case project.DeletedAt.IsZero():
-			liveIDs = append(liveIDs, id)
-		default:
-			trashedIDs = append(trashedIDs, id)
 		}
 	}
+
+	return cleanupProjectAccessLoss(s, userIDs, existing, deletedIDs)
+}
+
+func cleanupProjectAccessLoss(s *xorm.Session, userIDs []int64, existing map[int64]*Project, deletedIDs []int64) error {
+	access, err := getProjectPermissionsForUsers(s, userIDs, existing)
+	if err != nil {
+		return err
+	}
+	lostByUser := lostProjectAccess(userIDs, existing, access)
 
 	for _, userID := range userIDs {
-		permissions, err := checkReadPermissionsForProjects(s, &user.User{ID: userID}, liveIDs)
-		if err != nil {
-			return err
-		}
-		lost := slices.Clone(deletedIDs)
-		for id, permission := range permissions {
-			if !permission.canRead {
-				lost = append(lost, id)
-			}
-		}
-
-		if len(trashedIDs) > 0 {
-			access, err := getProjectAccessIncludingTrash(s, userID)
-			if err != nil {
-				return err
-			}
-			for _, id := range trashedIDs {
-				if _, has := access.permission(id); !has {
-					lost = append(lost, id)
-				}
-			}
-		}
-
-		if err := deleteUserDataInProjects(s, userID, lost); err != nil {
+		if err := deleteLostUserData(s, userID, lostByUser[userID], deletedIDs); err != nil {
 			return err
 		}
 	}
-
 	return nil
+}
+
+func lostProjectAccess(userIDs []int64, existing map[int64]*Project, access projectPermissions) map[int64][]int64 {
+	lostByUser := make(map[int64][]int64, len(userIDs))
+	for _, userID := range userIDs {
+		for id := range existing {
+			if _, canRead := access[userID][id]; !canRead {
+				lostByUser[userID] = append(lostByUser[userID], id)
+			}
+		}
+	}
+	return lostByUser
+}
+
+func deleteLostUserData(s *xorm.Session, userID int64, lost, deletedIDs []int64) error {
+	return deleteUserDataInProjects(s, userID, slices.Concat(lost, deletedIDs))
+}
+
+// A user can read the projects present in their map.
+type projectPermissions map[int64]map[int64]Permission
+
+func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects map[int64]*Project) (projectPermissions, error) {
+	access := make(projectPermissions, len(userIDs))
+	for _, userID := range userIDs {
+		access[userID] = make(map[int64]Permission, len(projects))
+		if isInstanceAdmin(s, &user.User{ID: userID}) {
+			for id := range projects {
+				access[userID][id] = PermissionAdmin
+			}
+			continue
+		}
+		pa, err := getProjectAccessIncludingTrash(s, userID)
+		if err != nil {
+			return nil, err
+		}
+		for id := range projects {
+			if permission, has := pa.permission(id); has {
+				access[userID][id] = permission
+			}
+		}
+	}
+	return access, nil
 }
 
 // Keep in sync with ProjectAccessCleanupList.vue.
