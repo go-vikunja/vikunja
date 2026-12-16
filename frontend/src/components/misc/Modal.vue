@@ -1,5 +1,5 @@
 <template>
-	<Teleport to="body">
+	<Teleport :to="teleportTo">
 		<dialog
 			v-if="showDialog"
 			ref="dialogRef"
@@ -100,12 +100,14 @@ const props = withDefaults(defineProps<{
 	wide?: boolean,
 	variant?: 'default' | 'hint-modal' | 'scrolling' | 'top' | 'fullscreen' | 'sheet',
 	title?: string,
+	teleportTo?: string | HTMLElement,
 }>(), {
 	enabled: true,
 	overflow: false,
 	wide: false,
 	variant: 'default',
 	title: '',
+	teleportTo: 'body',
 })
 
 defineEmits(['close', 'submit'])
