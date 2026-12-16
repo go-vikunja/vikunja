@@ -17,6 +17,7 @@
 package models
 
 import (
+	"fmt"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -38,6 +39,8 @@ type accessLossFixture struct {
 	task     *Task
 	webhookP int64
 	webhookC int64
+	shareP   int64
+	shareC   int64
 }
 
 func setupAccessLoss(t *testing.T) *accessLossFixture {
@@ -69,6 +72,21 @@ func setupAccessLoss(t *testing.T) *accessLossFixture {
 
 	f.webhookP = f.insertWebhook(t, f.parent.ID, f.member.ID)
 	f.webhookC = f.insertWebhook(t, f.child.ID, f.member.ID)
+
+	insertLinkShare := func(projectID int64) int64 {
+		share := &LinkSharing{
+			Hash:        fmt.Sprintf("access-loss-%d", projectID),
+			ProjectID:   projectID,
+			Permission:  PermissionRead,
+			SharingType: SharingTypeWithoutPassword,
+			SharedByID:  f.member.ID,
+		}
+		_, err := s.Insert(share)
+		require.NoError(t, err)
+		return share.ID
+	}
+	f.shareP = insertLinkShare(f.parent.ID)
+	f.shareC = insertLinkShare(f.child.ID)
 	return f
 }
 
@@ -135,6 +153,8 @@ func (f *accessLossFixture) assertCleanedUp(t *testing.T) {
 	db.AssertMissing(t, "task_assignees", map[string]interface{}{"task_id": f.task.ID, "user_id": f.member.ID})
 	db.AssertMissing(t, "subscriptions", map[string]interface{}{"entity_type": SubscriptionEntityTask, "entity_id": f.task.ID, "user_id": f.member.ID})
 	db.AssertMissing(t, "subscriptions", map[string]interface{}{"entity_type": SubscriptionEntityProject, "entity_id": f.parent.ID, "user_id": f.member.ID})
+	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
+	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
 }
 
 func (f *accessLossFixture) assertWebhooksDeleted(t *testing.T) {
