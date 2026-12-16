@@ -18,16 +18,20 @@
 				class="bot-badge"
 				:aria-label="botBadgeLabel"
 			>B</span>
+			<span
+				v-if="user.is_guest"
+				v-cy="'guest-badge'"
+				v-tooltip="t('misc.guest')"
+				class="guest-dot"
+				role="img"
+				:aria-label="t('misc.guest')"
+			/>
 		</span>
 		<span
 			v-if="showUsername"
 			class="username"
 		>
 			{{ displayName }}
-			<GuestBadge
-				v-if="user.is_guest"
-				class="mis-2"
-			/>
 		</span>
 	</div>
 </template>
@@ -37,7 +41,6 @@ import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import UserAvatar from '@/components/misc/UserAvatar.vue'
-import GuestBadge from '@/components/misc/GuestBadge.vue'
 import {getDisplayName} from '@/helpers/user'
 import type {User as IUser} from '@/client/generated'
 
@@ -107,5 +110,20 @@ const botBadgeLabel = computed(() => props.user.bot_owner
 	border-radius: 100%;
 	text-transform: uppercase;
 	pointer-events: auto;
+}
+
+.guest-dot {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-start: 0;
+	inline-size: 30%;
+	block-size: 30%;
+	min-inline-size: 10px;
+	min-block-size: 10px;
+	max-inline-size: 16px;
+	max-block-size: 16px;
+	background: var(--info);
+	border: 2px solid var(--white);
+	border-radius: 100%;
 }
 </style>
