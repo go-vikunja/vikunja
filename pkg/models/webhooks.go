@@ -69,6 +69,9 @@ type Webhook struct {
 	// The user who initially created the webhook target.
 	CreatedBy   *user.User `xorm:"-" json:"created_by" valid:"-" readOnly:"true" doc:"The user who initially created the webhook target."`
 	CreatedByID int64      `xorm:"bigint not null" json:"-"`
+	// The user whose access controls delivery.
+	Owner   *user.User `xorm:"-" json:"owner" valid:"-" readOnly:"true" doc:"The user whose access controls delivery. Changes when the webhook is transferred or enabled by another user."`
+	OwnerID int64      `xorm:"bigint not null default 0 index" json:"-"`
 
 	// A timestamp when this webhook target was created. You cannot change this value.
 	Created time.Time `xorm:"created not null" json:"created" readOnly:"true" doc:"A timestamp when this webhook target was created. You cannot change this value."`
@@ -202,6 +205,7 @@ func (w *Webhook) Create(s *xorm.Session, a web.Auth) (err error) {
 	}
 
 	w.CreatedByID = a.GetID()
+	w.OwnerID = w.CreatedByID
 	w.ID = 0
 	_, err = s.Insert(w)
 	if err != nil {
@@ -212,6 +216,7 @@ func (w *Webhook) Create(s *xorm.Session, a web.Auth) (err error) {
 	if err != nil {
 		return err
 	}
+	w.Owner = w.CreatedBy
 
 	w.maskCredentials()
 	return
@@ -270,24 +275,32 @@ func (w *Webhook) ReadAll(s *xorm.Session, a web.Auth, _ string, page int, perPa
 		return
 	}
 
+	if err := addWebhookUsers(s, ws); err != nil {
+		return nil, 0, 0, err
+	}
+	for _, webhook := range ws {
+		webhook.maskCredentials()
+	}
+
+	return ws, len(ws), total, err
+}
+
+func addWebhookUsers(s *xorm.Session, ws []*Webhook) error {
 	userIDs := []int64{}
 	for _, webhook := range ws {
-		userIDs = append(userIDs, webhook.CreatedByID)
+		userIDs = append(userIDs, webhook.CreatedByID, webhook.OwnerID)
 	}
 
 	users, err := user.GetUsersByIDs(s, userIDs)
 	if err != nil {
-		return nil, 0, 0, err
+		return err
 	}
 
 	for _, webhook := range ws {
-		webhook.maskCredentials()
-		if createdBy, has := users[webhook.CreatedByID]; has {
-			webhook.CreatedBy = createdBy
-		}
+		webhook.CreatedBy = users[webhook.CreatedByID]
+		webhook.Owner = users[webhook.OwnerID]
 	}
-
-	return ws, len(ws), total, err
+	return nil
 }
 
 // Update updates a webhook target

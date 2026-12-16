@@ -13,6 +13,7 @@ export class WebhookFactory extends Factory {
 			target_url: faker.internet.url(),
 			events: JSON.stringify(['task.created']),
 			created_by_id: 1,
+			owner_id: 1,
 			created: now.toISOString(),
 			updated: now.toISOString(),
 		}

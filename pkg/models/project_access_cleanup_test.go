@@ -73,6 +73,7 @@ func setupAccessLoss(t *testing.T) *accessLossFixture {
 			Events:      []string{"task.updated"},
 			ProjectID:   projectID,
 			CreatedByID: f.member.ID,
+			OwnerID:     f.member.ID,
 		}
 		_, err := s.Insert(w)
 		require.NoError(t, err)
@@ -147,6 +148,7 @@ func TestProjectAccessLossCleanup(t *testing.T) {
 			Events:      []string{"task.updated"},
 			ProjectID:   f.child.ID,
 			CreatedByID: other.ID,
+			OwnerID:     other.ID,
 		}
 		_, err := f.s.Insert(othersWebhook)
 		require.NoError(t, err)
@@ -313,6 +315,7 @@ func TestWebhookListener_SkipsCreatorWithoutAccess(t *testing.T) {
 		Events:      []string{"task.updated"},
 		ProjectID:   f.child.ID,
 		CreatedByID: f.owner.ID,
+		OwnerID:     f.owner.ID,
 	})
 	require.NoError(t, err)
 	detached := int64(0)
@@ -337,6 +340,7 @@ func TestWebhookListener_SkipsCreatorWithoutAccessToTrashedProject(t *testing.T)
 		Events:      []string{"project.deleted"},
 		ProjectID:   f.child.ID,
 		CreatedByID: f.owner.ID,
+		OwnerID:     f.owner.ID,
 	}
 	_, err := f.s.Insert(owners)
 	require.NoError(t, err)
@@ -372,6 +376,7 @@ func TestWebhookListener_TrashedRootReceivesChildDeleted(t *testing.T) {
 		Events:      []string{"project.deleted"},
 		ProjectID:   f.parent.ID,
 		CreatedByID: f.owner.ID,
+		OwnerID:     f.owner.ID,
 	}
 	_, err := f.s.Insert(onRoot)
 	require.NoError(t, err)
@@ -409,6 +414,7 @@ func TestWebhookListener_SkipsInactiveCreator(t *testing.T) {
 				Events:      []string{"task.updated"},
 				ProjectID:   f.child.ID,
 				CreatedByID: f.owner.ID,
+				OwnerID:     f.owner.ID,
 			}
 			_, err := f.s.Insert(owners)
 			require.NoError(t, err)

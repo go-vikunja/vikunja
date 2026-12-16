@@ -52,6 +52,7 @@ func TestProjectWebhooksForEvent_RequiresConfiguredProjectAccess(t *testing.T) {
 		Events:      []string{"task.updated"},
 		ProjectID:   parent.ID,
 		CreatedByID: creator.ID,
+		OwnerID:     creator.ID,
 	}
 	_, err := s.Insert(hook)
 	require.NoError(t, err)

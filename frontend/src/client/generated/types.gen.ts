@@ -4316,6 +4316,10 @@ export type Webhook = {
      */
     readonly id?: number;
     /**
+     * The user whose access controls delivery. Changes when the webhook is transferred or enabled by another user.
+     */
+    readonly owner?: User;
+    /**
      * The id of the project this webhook target belongs to.
      */
     readonly project_id?: number;

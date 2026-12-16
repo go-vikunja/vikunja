@@ -774,6 +774,7 @@ func TestWebhookDeliveryListenerSkipsErrorReporting(t *testing.T) {
 		Events:      []string{"task.updated"},
 		ProjectID:   1,
 		CreatedByID: 1,
+		OwnerID:     1,
 	}
 	_, err := s.Insert(webhook)
 	require.NoError(t, err)
@@ -918,6 +919,7 @@ func TestWebhookListener_TaskPayloadUsesCreatorAccess(t *testing.T) {
 		Events:      []string{"task.updated"},
 		ProjectID:   1,
 		CreatedByID: 15,
+		OwnerID:     15,
 	}
 	_, err = s.Insert(readerHook)
 	require.NoError(t, err)
@@ -959,6 +961,7 @@ func TestWebhookListener_DeliversTaskDeletedForTrashedTask(t *testing.T) {
 		Events:      []string{"task.deleted"},
 		ProjectID:   1,
 		CreatedByID: 1,
+		OwnerID:     1,
 	}
 	_, err := s.Insert(hook)
 	require.NoError(t, err)
@@ -995,6 +998,7 @@ func TestWebhookListener_DeliversTaskPurged(t *testing.T) {
 			Events:      []string{"task.purged"},
 			ProjectID:   1,
 			CreatedByID: 1,
+			OwnerID:     1,
 		}
 		_, err := s.Insert(hook)
 		require.NoError(t, err)
