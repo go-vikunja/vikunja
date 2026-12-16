@@ -157,6 +157,13 @@ type lazyFileProvider struct {
 	storage     *storageBudget
 }
 
+func (p *lazyFileProvider) AttachmentKey(attachment *models.TaskAttachment) string {
+	if entry := p.attachments[attachment]; entry != nil {
+		return entry.Name
+	}
+	return ""
+}
+
 func (p *lazyFileProvider) OpenAttachment(attachment *models.TaskAttachment) (io.ReadSeekCloser, int64, error) {
 	f, has := p.attachments[attachment]
 	if !has {

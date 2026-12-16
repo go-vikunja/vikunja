@@ -445,6 +445,9 @@ func exportTaskAttachments(s *xorm.Session, wr *zip.Writer, taskIDs []int64) (er
 
 	attachmentFiles := make(map[int64]io.ReadCloser)
 	for _, ta := range tas {
+		if _, exists := attachmentFiles[ta.FileID]; exists || ta.File == nil {
+			continue
+		}
 		err = ta.File.LoadFileByID()
 		if err != nil {
 			if files.IsErrFileDoesNotExist(err) {
