@@ -22,6 +22,7 @@ import (
 	"strings"
 	"testing"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
@@ -113,10 +114,15 @@ func TestAuth(t *testing.T) {
 
 		t.Run("CalDAV token of a user without TOTP", func(t *testing.T) {
 			e := setupTestEnv(t)
-			token, err := user.GenerateNewCaldavToken(&testuser1)
+			hash, err := user.HashPassword("legacycaldavtoken")
 			require.NoError(t, err)
+			s := db.NewSession()
+			defer s.Close()
+			_, err = s.Insert(&user.Token{UserID: testuser1.ID, Kind: user.TokenCaldavAuth, Token: hash})
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
 
-			assert.Equal(t, http.StatusMultiStatus, principal(t, e, testuser1.Username, token.ClearTextToken))
+			assert.Equal(t, http.StatusMultiStatus, principal(t, e, testuser1.Username, "legacycaldavtoken"))
 		})
 
 		t.Run("API token with caldav permission", func(t *testing.T) {

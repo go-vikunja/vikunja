@@ -113,6 +113,9 @@ func BasicAuth(c *echo.Context, username, password string) (bool, error) {
 	return true, nil
 }
 
+// Each checked token costs one bcrypt compare per login attempt.
+const maxCheckedCaldavTokens = 20
+
 // Returns nil rather than rejecting: every failure has to reach
 // CheckUserCredentials, the only timing-equalised check.
 func checkUserCaldavTokens(s *xorm.Session, login *user.Login) (*user.User, error) {
@@ -129,7 +132,7 @@ func checkUserCaldavTokens(s *xorm.Session, login *user.Login) (*user.User, erro
 		log.Errorf("Error while retrieving user for caldav auth: %v", err)
 		return nil, err
 	}
-	tokens, err := user.GetCaldavTokensWithSession(s, usr)
+	tokens, err := user.GetNewestCaldavTokens(s, usr, maxCheckedCaldavTokens)
 	if err != nil {
 		log.Errorf("Error while getting tokens for caldav auth: %v", err)
 		return nil, err

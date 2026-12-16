@@ -17,9 +17,11 @@
 package caldav
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
@@ -27,6 +29,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -203,5 +206,43 @@ func TestBasicAuthEmailUnconfirmedUser(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, ok)
 		assert.Nil(t, c.Get("userBasicAuth"))
+	})
+}
+
+func TestCheckUserCaldavTokensChecksNewestOnly(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+
+	insert := func(password string, created time.Time) {
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+		require.NoError(t, err)
+		s := db.NewSession()
+		defer s.Close()
+		_, err = s.NoAutoTime().Insert(&user.Token{UserID: 1, Kind: user.TokenCaldavAuth, Token: string(hash), Created: created})
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+	}
+	check := func(password string) *user.User {
+		s := db.NewSession()
+		defer s.Close()
+		u, err := checkUserCaldavTokens(s, &user.Login{Username: "user1", Password: password})
+		require.NoError(t, err)
+		return u
+	}
+
+	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range maxCheckedCaldavTokens {
+		insert(fmt.Sprintf("token-%d", i), base.Add(time.Duration(i+1)*time.Hour))
+	}
+	// Inserted last, so ordering by id alone would still check it.
+	insert("oldest", base)
+
+	t.Run("20th newest token authenticates", func(t *testing.T) {
+		u := check("token-0")
+		require.NotNil(t, u)
+		assert.Equal(t, int64(1), u.ID)
+	})
+
+	t.Run("21st newest token is not checked", func(t *testing.T) {
+		assert.Nil(t, check("oldest"))
 	})
 }

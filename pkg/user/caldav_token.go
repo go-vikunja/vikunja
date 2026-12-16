@@ -22,23 +22,6 @@ import (
 	"xorm.io/xorm"
 )
 
-func GenerateNewCaldavToken(u *User) (token *Token, err error) {
-	s := db.NewSession()
-	defer s.Close()
-
-	token, err = generateHashedToken(s, u, TokenCaldavAuth)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err = s.Commit(); err != nil {
-		return nil, err
-	}
-
-	return token, nil
-}
-
 func GetCaldavTokens(u *User) (tokens []*Token, err error) {
 	s := db.NewSession()
 	defer s.Close()
@@ -60,11 +43,14 @@ func GetCaldavTokensPage(u *User, page, perPage int) (tokens []*Token, total int
 	return
 }
 
-// GetCaldavTokensWithSession is like GetCaldavTokens but uses an existing
-// database session instead of creating a new one. This avoids nested sessions
-// which cause deadlocks with SQLite's single-writer model.
-func GetCaldavTokensWithSession(s *xorm.Session, u *User) (tokens []*Token, err error) {
-	return getTokensForKind(s, u, TokenCaldavAuth)
+func GetNewestCaldavTokens(s *xorm.Session, u *User, limit int) (tokens []*Token, err error) {
+	tokens = []*Token{}
+	err = s.
+		Where("kind = ? AND user_id = ?", TokenCaldavAuth, u.ID).
+		OrderBy("created DESC, id DESC").
+		Limit(limit).
+		Find(&tokens)
+	return
 }
 
 func DeleteCaldavTokenByID(u *User, id int64) error {

@@ -33,27 +33,14 @@ type caldavTokenListBody struct {
 	Body Paginated[*user.Token]
 }
 
-type caldavTokenBody struct {
-	Body *user.Token
-}
-
 // RegisterCalDAVTokenRoutes wires the current user's CalDAV token operations onto the Huma API.
 func RegisterCalDAVTokenRoutes(api huma.API) {
 	tags := []string{"user"}
 
 	Register(api, huma.Operation{
-		OperationID: "caldav-tokens-create",
-		Summary:     "Generate a CalDAV token",
-		Description: "Generates a CalDAV token for the authenticated user. The clear-text token is returned only in this response and can never be retrieved again. Link shares cannot have CalDAV tokens.",
-		Method:      http.MethodPost,
-		Path:        "/user/settings/token/caldav",
-		Tags:        tags,
-	}, caldavTokensCreate)
-
-	Register(api, huma.Operation{
 		OperationID: "caldav-tokens-list",
 		Summary:     "List CalDAV tokens",
-		Description: "Returns the authenticated user's CalDAV tokens, oldest first. Only the id and creation date are returned — never the token value, which is shown once on creation.",
+		Description: "Returns the authenticated user's legacy CalDAV tokens, oldest first. Only the id and creation date are returned, never the token value. New legacy tokens can no longer be created; use an API token with the caldav access permission instead.",
 		Method:      http.MethodGet,
 		Path:        "/user/settings/token/caldav",
 		Tags:        tags,
@@ -70,22 +57,6 @@ func RegisterCalDAVTokenRoutes(api huma.API) {
 }
 
 func init() { AddRouteRegistrar(RegisterCalDAVTokenRoutes) }
-
-func caldavTokensCreate(ctx context.Context, _ *struct{}) (*caldavTokenBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	u, err := user.GetFromAuth(a)
-	if err != nil {
-		return nil, translateDomainError(err)
-	}
-	token, err := user.GenerateNewCaldavToken(u)
-	if err != nil {
-		return nil, translateDomainError(err)
-	}
-	return &caldavTokenBody{Body: token}, nil
-}
 
 func caldavTokensList(ctx context.Context, in *ListParams) (*caldavTokenListBody, error) {
 	a, err := authFromCtx(ctx)
