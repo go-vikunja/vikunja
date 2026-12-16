@@ -126,6 +126,16 @@ func TestLinkSharing(t *testing.T) {
 				assert.Contains(t, req.Body.String(), `"hash":`)
 			})
 		})
+		t.Run("Short password", func(t *testing.T) {
+			_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "11"}, `{"permission":0,"password":"short77"}`)
+			var validationErr models.ValidationHTTPError
+			require.ErrorAs(t, err, &validationErr)
+			assert.Equal(t, http.StatusPreconditionFailed, validationErr.HTTPCode)
+			assert.Equal(t, models.ErrCodeInvalidData, validationErr.Code)
+			require.Len(t, validationErr.InvalidFields, 1)
+			assert.Contains(t, validationErr.InvalidFields[0], "password:")
+			assert.NotContains(t, validationErr.InvalidFields[0], "short77")
+		})
 		t.Run("ReadOne requires project admin", func(t *testing.T) {
 			// A by-ID read discloses the access-bearing hash (GHSA-qfwc-vx6f-3g6g).
 			insertTestShare(t, 7, 9)

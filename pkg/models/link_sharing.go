@@ -59,7 +59,7 @@ type LinkSharing struct {
 	SharingType SharingType `xorm:"bigint INDEX not null default 0" json:"sharing_type" valid:"length(0|2)" maximum:"2" default:"0" readOnly:"true" doc:"The kind of this link, derived from whether a password was set: 0 = undefined, 1 = without password, 2 = with password."`
 
 	// The password of this link share. You can only set it, not retrieve it after the link share has been created.
-	Password string `xorm:"text null" json:"password" writeOnly:"true" doc:"The password protecting this link share. Write-only: it can be set on create but is never returned."`
+	Password string `xorm:"text null" json:"password" valid:"bcrypt_password~Password must be between 8 and 72 bytes." writeOnly:"true" doc:"Optional password for this link share (8 to 72 bytes). Set on creation and never returned."`
 
 	// The user who shared this project
 	SharedBy   *user.User `xorm:"-" json:"shared_by" readOnly:"true" doc:"The user who created this link share."`
