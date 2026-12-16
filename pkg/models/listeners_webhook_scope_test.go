@@ -31,7 +31,7 @@ func TestProjectWebhooksForEvent_RequiresConfiguredProjectAccess(t *testing.T) {
 	defer s.Close()
 
 	owner := &user.User{ID: 1}
-	creator := &user.User{
+	hookOwner := &user.User{
 		ID:       2,
 		Username: "user2",
 	}
@@ -44,15 +44,15 @@ func TestProjectWebhooksForEvent_RequiresConfiguredProjectAccess(t *testing.T) {
 	require.NoError(t, child.Create(s, owner))
 	require.NoError(t, (&ProjectUser{
 		ProjectID:  child.ID,
-		Username:   creator.Username,
+		Username:   hookOwner.Username,
 		Permission: PermissionRead,
 	}).Create(s, owner))
 	hook := &Webhook{
 		TargetURL:   "https://example.com/parent",
 		Events:      []string{"task.updated"},
 		ProjectID:   parent.ID,
-		CreatedByID: creator.ID,
-		OwnerID:     creator.ID,
+		CreatedByID: owner.ID,
+		OwnerID:     hookOwner.ID,
 	}
 	_, err := s.Insert(hook)
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func TestProjectWebhooksForEvent_RequiresConfiguredProjectAccess(t *testing.T) {
 
 	require.NoError(t, (&ProjectUser{
 		ProjectID:  parent.ID,
-		Username:   creator.Username,
+		Username:   hookOwner.Username,
 		Permission: PermissionRead,
 	}).Create(s, owner))
 	matching, err = projectWebhooksForEvent(s, child.ID, "task.updated", nil)
