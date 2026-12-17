@@ -148,8 +148,8 @@ describe('KanbanCard', () => {
 		vi.useRealTimers()
 	})
 
-	it('announces a completed recurring task to the board', async () => {
-		sdk.patchTasksRead.mockResolvedValue({data: {...recurringTask, done: true}})
+	it('announces a recurring completion even though the task reopens', async () => {
+		sdk.patchTasksRead.mockResolvedValue({data: recurringTask})
 		const wrapper = mountCard(recurringTask)
 
 		await wrapper.get('h3 a').trigger('click', {metaKey: true})
