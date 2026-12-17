@@ -369,6 +369,7 @@ func init() {
 		"IsErrUserIdentityLinkedToOtherUser":               reflect.ValueOf(models.IsErrUserIdentityLinkedToOtherUser),
 		"IsErrUserIdentityProviderAlreadyLinked":           reflect.ValueOf(models.IsErrUserIdentityProviderAlreadyLinked),
 		"IsErrUserIsMemberOfTeam":                          reflect.ValueOf(models.IsErrUserIsMemberOfTeam),
+		"IsInstanceAdmin":                                  reflect.ValueOf(models.IsInstanceAdmin),
 		"IsPseudoProjectID":                                reflect.ValueOf(models.IsPseudoProjectID),
 		"IsUserDirectedEvent":                              reflect.ValueOf(models.IsUserDirectedEvent),
 		"ListAllProjects":                                  reflect.ValueOf(models.ListAllProjects),
