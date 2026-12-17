@@ -169,7 +169,7 @@ func userShow(ctx context.Context, _ *struct{}) (*singleBody[userInfoBody], erro
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := models.GetUserOrLinkShareUser(s, a)
+	u, err := models.GetUserOrLinkShareUserWithEmail(s, a)
 	if err != nil {
 		return nil, translateDomainError(err)
 	}

@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 
 	"github.com/stretchr/testify/assert"
@@ -43,9 +44,7 @@ func TestHumaUserShow(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, `"id":1`)
 	assert.Contains(t, body, `"username":"user1"`)
-	// Like v1, /user does not disclose the email (GetUserByID strips it); the
-	// json:"email,omitempty" tag then drops the field entirely.
-	assert.NotContains(t, body, `"email":""`)
+	assert.Contains(t, body, `"email":"user1@example.com"`)
 	// Computed account facts v1 returned alongside the user object.
 	assert.Contains(t, body, `"auth_provider":"local"`)
 	assert.Contains(t, body, `"is_local_user":true`)
@@ -58,6 +57,11 @@ func TestHumaUserShow(t *testing.T) {
 	t.Run("Unauthenticated", func(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodGet, "/api/v2/user", "", "", "")
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	})
+	t.Run("Link share does not see the sharer's email", func(t *testing.T) {
+		rec := humaRequest(t, e, http.MethodGet, "/api/v2/user", "", linkShareToken(t, 1, "test", 1, models.PermissionRead), "")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "@example.com")
 	})
 }
 

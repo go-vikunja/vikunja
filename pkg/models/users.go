@@ -67,6 +67,25 @@ func GetUserOrLinkShareUser(s *xorm.Session, a web.Auth) (uu *user.User, err err
 	return
 }
 
+// GetUserOrLinkShareUserWithEmail is GetUserOrLinkShareUser, but keeps a user's email.
+// Only use it where the principal reads their own account.
+func GetUserOrLinkShareUserWithEmail(s *xorm.Session, a web.Auth) (*user.User, error) {
+	uu, err := GetUserOrLinkShareUser(s, a)
+	if err != nil {
+		return nil, err
+	}
+	if _, is := a.(*user.User); !is {
+		return uu, nil
+	}
+
+	withEmail, err := user.GetUserWithEmail(s, &user.User{ID: uu.ID})
+	if err != nil {
+		return nil, err
+	}
+	uu.Email = withEmail.Email
+	return uu, nil
+}
+
 // Returns all users or pseudo link shares from a slice of ids. ids < 0 are considered to be a link share in that case.
 func getUsersOrLinkSharesFromIDs(s *xorm.Session, ids []int64) (users map[int64]*user.User, err error) {
 	users = make(map[int64]*user.User)
