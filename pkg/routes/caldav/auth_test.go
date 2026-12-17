@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
 
@@ -146,6 +147,20 @@ func TestBasicAuthUsernameEnumeration(t *testing.T) {
 
 func TestBasicAuthCredentials(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
+
+	t.Run("tokens still work without local password login", func(t *testing.T) {
+		defer config.AuthLocalEnabled.Set(config.AuthLocalEnabled.GetBool())
+		config.AuthLocalEnabled.Set(false)
+		ok, err := BasicAuth(newAuthContext(), "user1", "12345678")
+		require.NoError(t, err)
+		require.False(t, ok)
+		ok, err = BasicAuth(newAuthContext(), "user10", "caldavtesttoken")
+		require.NoError(t, err)
+		require.True(t, ok)
+		ok, err = BasicAuth(newAuthContext(), "user15", caldavTokenUser15Valid)
+		require.NoError(t, err)
+		require.True(t, ok)
+	})
 
 	t.Run("accepts valid password", func(t *testing.T) {
 		c := newAuthContext()
