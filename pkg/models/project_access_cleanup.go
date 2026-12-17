@@ -186,7 +186,7 @@ func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects ma
 	access := make(projectPermissions, len(userIDs))
 	for _, userID := range userIDs {
 		access[userID] = make(map[int64]Permission, len(projects))
-		if isInstanceAdmin(s, &user.User{ID: userID}) {
+		if IsInstanceAdmin(s, &user.User{ID: userID}) {
 			for id := range projects {
 				access[userID][id] = PermissionAdmin
 			}
