@@ -473,6 +473,7 @@ func getLinkedUser(s *xorm.Session, idToken *oidc.IDToken) (*user.User, bool, er
 
 func getOrCreateUser(s *xorm.Session, cl *claims, provider *Provider, idToken *oidc.IDToken) (u *user.User, linked bool, err error) {
 
+	cl.Name = user.TruncateDisplayName(cl.Name)
 	// set defaults
 	fallbackMatchFound := false
 	alreadyCreatedFromIssuer := false

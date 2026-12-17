@@ -88,7 +88,7 @@ type User struct {
 	// The unique, numeric id of this user.
 	ID int64 `xorm:"bigint autoincr not null unique pk" json:"id" param:"bot" readOnly:"true" doc:"The unique, numeric id of this user."`
 	// The full name of the user.
-	Name string `xorm:"text null" json:"name" doc:"The full name of the user."`
+	Name string `xorm:"text null" json:"name" valid:"runelength(0|250)" maxLength:"250" doc:"The full name of the user."`
 	// The username of the user. Is always unique.
 	Username string `xorm:"varchar(250) not null unique" json:"username" valid:"length(1|250)" minLength:"1" maxLength:"250" doc:"The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix."`
 	Password string `xorm:"varchar(250) null" json:"-"`
@@ -968,4 +968,15 @@ func (u *User) SetStatus(s *xorm.Session, status Status) (err error) {
 		return err
 	}
 	return InvalidateSessionAuthCacheOnCommit(s, u.ID)
+}
+
+func TruncateDisplayName(name string) string {
+	count := 0
+	for i := range name {
+		if count == 250 {
+			return name[:i]
+		}
+		count++
+	}
+	return name
 }
