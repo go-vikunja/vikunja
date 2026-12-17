@@ -568,10 +568,12 @@ func (Test) E2E(ctx context.Context, args string) error {
 		os.RemoveAll(tmpDir)
 	}()
 
+	frontendBase := fmt.Sprintf("http://127.0.0.1:%d", frontendPort)
+
 	fmt.Println("\n--- Starting API servers ---")
 	apiURLs := make([]string, 0, workers)
 	for i, port := range apiPorts {
-		stop, apiBase, err := startE2EAPI(ctx, port, filepath.Join(tmpDir, strconv.Itoa(i)), testingToken)
+		stop, apiBase, err := startE2EAPI(ctx, port, filepath.Join(tmpDir, strconv.Itoa(i)), testingToken, frontendBase)
 		if err != nil {
 			return err
 		}
@@ -608,7 +610,6 @@ func (Test) E2E(ctx context.Context, args string) error {
 	}()
 
 	// Wait for frontend to be ready
-	frontendBase := fmt.Sprintf("http://127.0.0.1:%d", frontendPort)
 	fmt.Printf("Waiting for frontend at %s ...\n", frontendBase)
 	if err := waitForHTTP(ctx, frontendBase, 60*time.Second); err != nil {
 		return fmt.Errorf("frontend failed to start: %w", err)
@@ -644,7 +645,7 @@ func (Test) E2E(ctx context.Context, args string) error {
 
 // startE2EAPI starts one API with an in-memory database and waits until it answers.
 // rootDir holds its uploads, so instances never share files.
-func startE2EAPI(ctx context.Context, port int, rootDir, testingToken string) (stop func(), apiBase string, err error) {
+func startE2EAPI(ctx context.Context, port int, rootDir, testingToken, frontendOrigin string) (stop func(), apiBase string, err error) {
 	filesDir := filepath.Join(rootDir, "files")
 	if err := os.MkdirAll(filesDir, 0o755); err != nil {
 		return nil, "", fmt.Errorf("failed to create files dir: %w", err)
@@ -664,6 +665,9 @@ func startE2EAPI(ctx context.Context, port int, rootDir, testingToken string) (s
 		"VIKUNJA_MAILER_ENABLED=false",
 		"VIKUNJA_REDIS_ENABLED=false",
 		"VIKUNJA_RATELIMIT_NOAUTHLIMIT=1000",
+		// Token refresh rejects origins matched only by the wildcard-port default.
+		"VIKUNJA_CORS_ENABLE=true",
+		fmt.Sprintf("VIKUNJA_CORS_ORIGINS=%s", frontendOrigin),
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
