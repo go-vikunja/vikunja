@@ -25,7 +25,7 @@
 					:model-value="task.done ?? false"
 					:disabled="isArchived || disabled || !canMarkAsDone"
 					:aria-label="$t('task.detail.markAsDone', {task: task.title})"
-					@update:modelValue="markAsDone"
+					@update:modelValue="setDone(task, $event)"
 					@click.stop
 				/>
 			</span>
@@ -140,7 +140,7 @@
 						<Icon icon="align-left" />
 					</span>
 					<span
-						v-if="isRepeating"
+						v-if="isRecurringTask(task)"
 						class="project-task-icon"
 					>
 						<Icon icon="history" />
@@ -210,9 +210,8 @@
 
 <script setup lang="ts">
 import {ref, watch, onMounted, computed} from 'vue'
-import {useI18n} from 'vue-i18n'
 
-import {getHexColor} from '@/helpers/task'
+import {getHexColor, isRecurringTask} from '@/helpers/task'
 import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
@@ -231,16 +230,14 @@ import Popup from '@/components/misc/Popup.vue'
 
 
 import {formatDisplayDate, formatISO, formatDateLong} from '@/helpers/time/formatDate'
-import {success} from '@/message'
 
 import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
-import {useUpdateTaskMutation, useFavoriteTaskMutation} from '@/client/queries/taskMutations'
+import {useFavoriteTaskMutation} from '@/client/queries/taskMutations'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 import {useIntervalFn} from '@vueuse/core'
-import {playPopSound} from '@/helpers/playPop'
+import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
-import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import type {ListViewTaskNode} from '@/helpers/listViewTaskTree'
@@ -267,18 +264,16 @@ const emit = defineEmits<{
 	'taskUpdated': [task: ITask],
 }>()
 
-const {t} = useI18n({useScope: 'global'})
-
 const task = computed(() => props.theTask)
 
-const isRepeating = computed(() => (task.value.repeat_after ?? 0) > 0
-	|| ((task.value.repeat_after ?? 0) === 0
-		&& task.value.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH))
-
 const projectList = useProjects()
-const updateTask = useUpdateTaskMutation(true)
+const {setDone, isPending} = useTaskCompletion({
+	optimistic: true,
+	animationMs: 300,
+	onUpdated: updated => emit('taskUpdated', updated),
+})
 const favoriteTask = useFavoriteTaskMutation()
-const isLoading = useDelayedLoading(() => updateTask.isPending.value || favoriteTask.isPending.value)
+const isLoading = useDelayedLoading(() => isPending.value || favoriteTask.isPending.value)
 
 const project = computed(() => projectList.projects[task.value.project_id ?? 0])
 const projectColor = computed(() => project.value?.hex_color ?? '')
@@ -319,57 +314,6 @@ const isOverdue = computed(() => (
 	new Date(task.value.due_date ?? 0).getTime() > 0 &&
 	new Date(task.value.due_date ?? 0).getTime() <= now.value.getTime()
 ))
-
-let oldTask: ITask
-
-async function markAsDone(checked: boolean, wasReverted: boolean = false) {
-	if (!wasReverted) oldTask = {...task.value}
-
-	// Fire the request immediately and with the intended done value snapshotted, so a re-render or
-	// teardown during the animation delay can neither drop the save nor make it send a stale state.
-	const source = wasReverted && isRepeating.value ? oldTask : task.value
-	const updatePromise = updateTask.mutateAsync({
-		...source,
-		id: source.id!,
-		done: checked,
-	}).catch(() => undefined)
-
-	const finish = async () => {
-		const newTask = await updatePromise
-		if (!newTask) return
-
-		updateDueDate()
-
-		if (wasReverted) {
-			return
-		}
-
-		if (checked) {
-			playPopSound()
-		}
-		emit('taskUpdated', newTask)
-
-		let message = t('task.doneSuccess')
-		if (!task.value.done && !isRepeating.value) {
-			message = t('task.undoneSuccess')
-		}
-
-		success({message}, [{
-			title: t('task.undo'),
-			callback: () => undoDone(checked),
-		}])
-	}
-
-	if (checked) {
-		setTimeout(finish, 300) // Delay only the follow-up to show the animation when marking a task as done
-	} else {
-		await finish() // Don't delay it when un-marking it as it doesn't have an animation the other way around
-	}
-}
-
-function undoDone(checked: boolean) {
-	markAsDone(!checked, true)
-}
 
 async function toggleFavorite() {
 	const updated = await favoriteTask.mutateAsync({...task.value, id: task.value.id!})

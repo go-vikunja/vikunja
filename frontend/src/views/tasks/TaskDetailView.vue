@@ -524,6 +524,7 @@ import {ref, reactive, computed, watch, nextTick, onBeforeUnmount, onMounted, us
 import {useRouter, useRoute, type RouteLocation, onBeforeRouteLeave} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {unrefElement, useDebounceFn, useElementSize, useIntersectionObserver, useMutationObserver} from '@vueuse/core'
+import isEqual from 'fast-deep-equal'
 import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
@@ -574,7 +575,6 @@ import {scrollIntoView} from '@/helpers/scrollIntoView'
 import {getScrollParent} from '@/helpers/getScrollParent'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
-import {playPopSound} from '@/helpers/playPop'
 import {isTypingTarget, matchesKey, parseKey} from '@/helpers/shortcut'
 import {taskLoadErrorAction} from './taskDetailError'
 import TaskInTrashNotice from '@/components/tasks/partials/TaskInTrashNotice.vue'
@@ -593,11 +593,11 @@ import {useBaseStore} from '@/stores/base'
 import {useConfigStore} from '@/stores/config'
 
 import {useTitle} from '@/composables/useTitle'
+import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {useTaskDetailShortcuts} from '@/composables/useTaskDetailShortcuts'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
 import {error, success} from '@/message'
-import type {Action as MessageAction} from '@/message'
 import {useSetTaskSubscriptionMutation} from '@/client/queries/subscriptions'
 import {useRestoreTaskMutation} from '@/client/queries/trash'
 import {useFocusAfterRemoval} from '@/composables/useFocusAfterRemoval'
@@ -617,6 +617,7 @@ const {t} = useI18n({useScope: 'global'})
 
 const projectList = useProjects()
 const updateTask = useUpdateTaskMutation()
+const completion = useTaskCompletion()
 const deleteTaskMutation = useDeleteTaskMutation()
 const restoreTaskMutation = useRestoreTaskMutation()
 const favoriteTask = useFavoriteTaskMutation()
@@ -625,6 +626,7 @@ const markTaskRead = useMarkTaskReadMutation()
 const subscriptionMutation = useSetTaskSubscriptionMutation()
 const taskMutating = computed(() => [
 	updateTask,
+	completion,
 	deleteTaskMutation,
 	favoriteTask,
 	duplicateTask,
@@ -648,16 +650,17 @@ const taskQuery = useTask(
 const task = ref(createTaskDraft())
 
 // Only fields edited here stay local; the rest follows the cache.
-function followServerFields(loaded: ITask) {
+function followServerFields(loaded: ITask, previous: ITask) {
 	const {priority, percent_done, due_date, start_date, end_date, reminders, repeat_after, repeat_mode} = task.value
+	const draft = createTaskDraft(klona(loaded))
 	task.value = {
-		...createTaskDraft(klona(loaded)),
+		...draft,
 		priority,
 		percent_done,
-		due_date,
-		start_date,
-		end_date,
-		reminders,
+		due_date: due_date === previous.due_date ? loaded.due_date : due_date,
+		start_date: start_date === previous.start_date ? loaded.start_date : start_date,
+		end_date: end_date === previous.end_date ? loaded.end_date : end_date,
+		reminders: isEqual(reminders, previous.reminders) ? draft.reminders : reminders,
 		repeat_after,
 		repeat_mode,
 	}
@@ -945,7 +948,7 @@ watch(taskQuery.task, async (loaded, previous) => {
 		seedTask(loaded)
 		resetSections()
 	} else {
-		followServerFields(loaded)
+		followServerFields(loaded, previous)
 		revealSectionsWithData()
 	}
 	if (loaded.is_unread) markTaskRead.mutateAsync(loaded.id).catch(() => {})
@@ -1054,10 +1057,7 @@ function openAttachments() {
 	})
 }
 
-async function saveTask(
-	currentTask: ITask | null = null,
-	undoCallback?: () => void,
-) {
+async function saveTask(currentTask: ITask | null = null) {
 	if (currentTask === null) {
 		currentTask = klona(task.value)
 	}
@@ -1077,15 +1077,7 @@ async function saveTask(
 	const {title, description, ...body} = currentTask
 	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...body, id: currentTask.id!})))
 	revealSectionsWithData()
-
-	let actions: MessageAction[] = []
-	if (undoCallback) {
-		actions = [{
-			title: t('task.undo'),
-			callback: undoCallback,
-		}]
-	}
-	success({message: t('task.detail.updateSuccess')}, actions)
+	success({message: t('task.detail.updateSuccess')})
 }
 
 useTaskDetailShortcuts({
@@ -1127,68 +1119,15 @@ async function deleteTask() {
 }
 
 async function toggleTaskDone() {
-	if (!canWrite.value || updateTask.isPending.value) {
-		return
-	}
-
-	const newTask = {
-		...task.value,
-		done: !task.value.done,
-	}
-
-	if (newTask.done) {
-		playPopSound()
-	}
-
-	const recurring = newTask.done && ((newTask.repeat_after ?? 0) > 0
-		|| newTask.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH)
-	if (!recurring) {
-		await saveTask(newTask, toggleTaskDone)
-		return
-	}
-
-	const {id, start_date, end_date, due_date, reminders, description} = klona(task.value)
-	let undoing = false
-	await saveTask(newTask, async () => {
-		if (undoing || updateTask.isPending.value) {
-			return
-		}
-
-		undoing = true
-		try {
-			const restored = await updateTask.mutateAsync({
-				id: id!,
-				done: false,
-				start_date,
-				end_date,
-				due_date,
-				reminders,
-				description,
-			})
-			if (task.value.id === id) {
-				seedTask(mergeTask(task.value, restored))
-				revealSectionsWithData()
-			}
-		} catch {
-			// The task mutation reports the save error.
-			undoing = false
-		}
-	})
+	const saved = taskQuery.task.value
+	if (!saved || !canWrite.value || updateTask.isPending.value) return
+	return completion.setDone(saved, !saved.done)
 }
 
 async function markDoneAndGoBack() {
-	if (!canWrite.value || task.value.done) {
-		return
+	if (!task.value.done && await toggleTaskDone()) {
+		goBack()
 	}
-
-	// Keydown handlers bypass Vue's errorHandler, so surface save errors here.
-	try {
-		await toggleTaskDone()
-	} catch (e) {
-		error(e)
-		return
-	}
-	goBack()
 }
 
 function goBack() {

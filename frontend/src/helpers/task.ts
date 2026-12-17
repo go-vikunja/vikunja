@@ -62,6 +62,10 @@ export function getHexColor(color?: string): string | undefined {
 	return color.startsWith('#') ? color : `#${color}`
 }
 
+export function isRecurringTask(task: Task): boolean {
+	return (task.repeat_after ?? 0) > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
+}
+
 export function parseRepeatAfter(seconds = 0): IRepeatAfter {
 	const {unit, amount} = secondsToPeriod(seconds)
 	return {type: unit, amount}
