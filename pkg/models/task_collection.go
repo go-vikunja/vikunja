@@ -17,6 +17,7 @@
 package models
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -336,47 +337,81 @@ func bucketFilterGroup(bucket *ProjectViewBucketConfiguration, join taskFilterCo
 	return &taskFilter{value: filters, join: join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}, nil
 }
 
-// Repeated refs must not multiply parse work or bypass the filter size cap.
+type bucketFilterReplacer struct {
+	view        *ProjectView
+	timezone    string
+	filterBytes int
+	parsed      map[int64][]*taskFilter
+}
+
 func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone string, filterBytes int) error {
-	parsed := map[int64][]*taskFilter{}
-	var replace func([]*taskFilter) error
-	replace = func(filters []*taskFilter) error {
-		for i, f := range filters {
-			if nested, is := f.value.([]*taskFilter); is {
-				if err := replace(nested); err != nil {
-					return err
-				}
-				continue
-			}
-
-			if f.field != taskPropertyBucketID || f.comparator != taskFilterComparatorEquals {
-				continue
-			}
-			id := f.value.(int64)
-			if id < 0 || id >= int64(len(view.BucketConfiguration)) {
-				continue
-			}
-			bucket := view.BucketConfiguration[id]
-
-			filterBytes += len(bucket.Filter.Filter)
-			if err := validateFilterComplexity(filterBytes); err != nil {
-				return err
-			}
-
-			bucketFilters, has := parsed[id]
-			if !has {
-				var err error
-				bucketFilters, err = getTaskFiltersFromFilterString(bucket.Filter.Filter, timezone)
-				if err != nil {
-					return err
-				}
-				parsed[id] = bucketFilters
-			}
-			filters[i] = &taskFilter{value: cloneTaskFilters(bucketFilters), join: f.join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}
-		}
-		return nil
+	r := &bucketFilterReplacer{
+		view:        view,
+		timezone:    timezone,
+		filterBytes: filterBytes,
+		parsed:      map[int64][]*taskFilter{},
 	}
-	return replace(filters)
+	_, err := r.replaceLevel(filters)
+	return err
+}
+
+func (r *bucketFilterReplacer) replaceLevel(filters []*taskFilter) (allEmpty bool, err error) {
+	empty := make([]bool, len(filters))
+	for i, f := range filters {
+		if nested, is := f.value.([]*taskFilter); is {
+			empty[i], err = r.replaceLevel(nested)
+		} else {
+			empty[i], err = r.replaceNode(filters, i)
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return checkEmptyUnderOr(filters, empty)
+}
+
+// Repeated refs must not multiply parse work or bypass the filter size cap.
+func (r *bucketFilterReplacer) replaceNode(filters []*taskFilter, i int) (empty bool, err error) {
+	f := filters[i]
+	if f.field != taskPropertyBucketID || f.comparator != taskFilterComparatorEquals {
+		return false, nil
+	}
+	id := f.value.(int64)
+	if id < 0 || id >= int64(len(r.view.BucketConfiguration)) {
+		return false, nil
+	}
+	bucket := r.view.BucketConfiguration[id]
+
+	r.filterBytes += len(bucket.Filter.Filter)
+	if err := validateFilterComplexity(r.filterBytes); err != nil {
+		return false, err
+	}
+
+	bucketFilters, has := r.parsed[id]
+	if !has {
+		bucketFilters, err = getTaskFiltersFromFilterString(bucket.Filter.Filter, r.timezone)
+		if err != nil {
+			return false, err
+		}
+		r.parsed[id] = bucketFilters
+	}
+	filters[i] = &taskFilter{value: cloneTaskFilters(bucketFilters), join: f.join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}
+	return len(bucketFilters) == 0, nil
+}
+
+func checkEmptyUnderOr(filters []*taskFilter, empty []bool) (allEmpty bool, err error) {
+	allEmpty = true
+	for i, f := range filters {
+		if !empty[i] {
+			allEmpty = false
+			continue
+		}
+		// The SQL builder drops empty groups, so an OR would lose its match-all side.
+		if f.join == filterConcatOr || i+1 < len(filters) && filters[i+1].join == filterConcatOr {
+			return false, &ErrInvalidFilterExpression{ExpressionError: errors.New("a bucket with an empty filter cannot be combined with ||")}
+		}
+	}
+	return allEmpty, nil
 }
 
 // ReadAll gets all tasks for a collection
