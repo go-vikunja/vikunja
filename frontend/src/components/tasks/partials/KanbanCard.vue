@@ -12,8 +12,8 @@
 		:data-task-id="task.id"
 		:data-is-overdue="isOverdue || undefined"
 		@click.exact="openTaskDetail()"
-		@click.ctrl.prevent="setDone(task, !task.done)"
-		@click.meta.prevent="setDone(task, !task.done)"
+		@click.ctrl.prevent="toggleTaskDone()"
+		@click.meta.prevent="toggleTaskDone()"
 	>
 		<img
 			v-if="coverImageBlobUrl"
@@ -159,6 +159,7 @@ import {ApiError} from '@/client/problem'
 
 import {formatDateLong, formatDateSince, formatDisplayDate, formatISO} from '@/helpers/time/formatDate'
 import {colorIsDark} from '@/helpers/color/colorIsDark'
+import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
@@ -178,13 +179,7 @@ const emit = defineEmits<{
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
 const authStore = useAuthStore()
-const {setDone, isPending: loadingInternal} = useTaskCompletion({
-	onUpdated(updated) {
-		if (isRecurringTask(updated)) {
-			emit('taskCompletedRecurring', updated)
-		}
-	},
-})
+const {setDone, isPending: loadingInternal} = useTaskCompletion()
 const showLoading = useDelayedLoading(loadingInternal)
 
 const color = computed(() => getHexColor(props.task.hex_color))
@@ -224,6 +219,14 @@ const updatedTooltip = computed(() => {
 	}
 	return `${t('task.detail.updated', [formatDateLong(props.task.updated)])}\n${created}`
 })
+
+async function toggleTaskDone() {
+	const result = await setDone(props.task, !props.task.done)
+	if (!result) return
+	notifyTaskCompletion(result, updated => {
+		if (isRecurringTask(updated)) emit('taskCompletedRecurring', updated)
+	})
+}
 
 function openTaskDetail() {
 	router.push({

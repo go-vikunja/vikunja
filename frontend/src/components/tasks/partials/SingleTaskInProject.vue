@@ -25,7 +25,7 @@
 					:model-value="task.done ?? false"
 					:disabled="isArchived || disabled || !canMarkAsDone"
 					:aria-label="$t('task.detail.markAsDone', {task: task.title})"
-					@update:modelValue="setDone(task, $event)"
+					@update:modelValue="markAsDone"
 					@click.stop
 				/>
 			</span>
@@ -233,9 +233,10 @@ import {formatDisplayDate, formatISO, formatDateLong} from '@/helpers/time/forma
 
 import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
-import {useFavoriteTaskMutation} from '@/client/queries/taskMutations'
+import {useFavoriteTaskMutation, useUpdateTaskMutation} from '@/client/queries/taskMutations'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 import {useIntervalFn} from '@vueuse/core'
+import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {useGlobalNow} from '@/composables/useGlobalNow'
@@ -267,11 +268,7 @@ const emit = defineEmits<{
 const task = computed(() => props.theTask)
 
 const projectList = useProjects()
-const {setDone, isPending} = useTaskCompletion({
-	optimistic: true,
-	animationMs: 300,
-	onUpdated: updated => emit('taskUpdated', updated),
-})
+const {setDone, isPending} = useTaskCompletion(useUpdateTaskMutation(true))
 const favoriteTask = useFavoriteTaskMutation()
 const isLoading = useDelayedLoading(() => isPending.value || favoriteTask.isPending.value)
 
@@ -314,6 +311,15 @@ const isOverdue = computed(() => (
 	new Date(task.value.due_date ?? 0).getTime() > 0 &&
 	new Date(task.value.due_date ?? 0).getTime() <= now.value.getTime()
 ))
+
+async function markAsDone(done: boolean) {
+	// Start the save immediately and let the checkbox animation finish before refreshing the list.
+	const [result] = await Promise.all([
+		setDone(task.value, done),
+		done && new Promise(resolve => setTimeout(resolve, 300)),
+	])
+	if (result) notifyTaskCompletion(result, updated => emit('taskUpdated', updated))
+}
 
 async function toggleFavorite() {
 	const updated = await favoriteTask.mutateAsync({...task.value, id: task.value.id!})

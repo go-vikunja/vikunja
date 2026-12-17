@@ -124,7 +124,7 @@
 						<FancyCheckbox
 							:model-value="task.done ?? false"
 							class="task-done-checkbox"
-							@update:modelValue="setDone(task, $event)"
+							@update:modelValue="markAsDone(task, $event)"
 						/>
 						<RouterLink
 							:to="{ name: route.name as string, params: { id: task.id }, state: { backdropView: route.fullPath } }"
@@ -209,6 +209,7 @@ import {error} from '@/message'
 import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useProjects} from '@/composables/useProjects'
 import {useAuthStore} from '@/stores/auth'
+import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
 
 const props = withDefaults(defineProps<{
@@ -223,7 +224,7 @@ const props = withDefaults(defineProps<{
 })
 
 const {createNewTask} = useQuickAddTask()
-const {setDone} = useTaskCompletion({related: true})
+const {setDone} = useTaskCompletion()
 const projectList = useProjects()
 const authStore = useAuthStore()
 const route = useRoute()
@@ -361,6 +362,11 @@ async function removeTaskRelation() {
 	} finally {
 		relationToDelete.value = undefined
 	}
+}
+
+async function markAsDone(task: ITask, done: boolean) {
+	const result = await setDone(task, done, {related: true})
+	if (result) notifyTaskCompletion(result)
 }
 
 async function createAndRelateTask(title: string) {
