@@ -205,11 +205,7 @@ func (share *LinkSharing) Create(s *xorm.Session, a web.Auth) (err error) {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{project}/shares/{share} [get]
 func (share *LinkSharing) ReadOne(s *xorm.Session, _ web.Auth) (err error) {
-	query := s.Where("id = ?", share.ID)
-	if share.ProjectID != 0 {
-		query = query.And("project_id = ?", share.ProjectID)
-	}
-	exists, err := query.Get(share)
+	exists, err := s.Where("id = ? AND project_id = ?", share.ID, share.ProjectID).Get(share)
 	if err != nil {
 		return err
 	}
