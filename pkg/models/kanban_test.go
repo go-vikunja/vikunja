@@ -17,6 +17,7 @@
 package models
 
 import (
+	"strings"
 	"testing"
 
 	"xorm.io/xorm"
@@ -283,6 +284,32 @@ func TestBucket_ReadAll(t *testing.T) {
 		result, _, _, err = single.ReadAll(s, testuser, "", -1, 0)
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []int64{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 33, 47, 48}, taskIDs(result.([]*Task)))
+	})
+	t.Run("repeated bucket_id refs count toward the filter size cap", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		testuser := &user.User{ID: 1}
+		bucketFilter := strings.Repeat("priority > 0 || ", 64) + "priority > 0"
+		view := &ProjectView{
+			ID:                      4,
+			ProjectID:               1,
+			Title:                   "Kanban",
+			ViewKind:                ProjectViewKindKanban,
+			BucketConfigurationMode: BucketConfigurationModeFilter,
+			BucketConfiguration: []*ProjectViewBucketConfiguration{
+				{Title: "Long", Filter: &TaskCollection{Filter: bucketFilter}},
+			},
+		}
+		require.NoError(t, view.Update(s, testuser))
+
+		filter := strings.Repeat("bucket_id = 0 || ", maxFilterBytes/len(bucketFilter)) + "bucket_id = 0"
+		require.Less(t, len(filter), maxFilterBytes)
+
+		tc := &TaskCollection{ProjectViewID: 4, ProjectID: 1, Filter: filter}
+		_, _, _, err := tc.ReadAll(s, testuser, "", -1, 0)
+		assert.True(t, IsErrFilterTooComplex(err))
 	})
 	t.Run("bucket list leaves count empty without expand", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)

@@ -336,30 +336,47 @@ func bucketFilterGroup(bucket *ProjectViewBucketConfiguration, join taskFilterCo
 	return &taskFilter{value: filters, join: join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}, nil
 }
 
-func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone string) error {
-	for i, f := range filters {
-		if nested, is := f.value.([]*taskFilter); is {
-			if err := replaceBucketIDFilter(nested, view, timezone); err != nil {
+// Repeated refs must not multiply parse work or bypass the filter size cap.
+func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone string, filterBytes int) error {
+	parsed := map[int64][]*taskFilter{}
+	var replace func([]*taskFilter) error
+	replace = func(filters []*taskFilter) error {
+		for i, f := range filters {
+			if nested, is := f.value.([]*taskFilter); is {
+				if err := replace(nested); err != nil {
+					return err
+				}
+				continue
+			}
+
+			if f.field != taskPropertyBucketID || f.comparator != taskFilterComparatorEquals {
+				continue
+			}
+			id := f.value.(int64)
+			if id < 0 || id >= int64(len(view.BucketConfiguration)) {
+				continue
+			}
+			bucket := view.BucketConfiguration[id]
+
+			filterBytes += len(bucket.Filter.Filter)
+			if err := validateFilterComplexity(filterBytes); err != nil {
 				return err
 			}
-			continue
-		}
 
-		if f.field != taskPropertyBucketID || f.comparator != taskFilterComparatorEquals {
-			continue
+			bucketFilters, has := parsed[id]
+			if !has {
+				var err error
+				bucketFilters, err = getTaskFiltersFromFilterString(bucket.Filter.Filter, timezone)
+				if err != nil {
+					return err
+				}
+				parsed[id] = bucketFilters
+			}
+			filters[i] = &taskFilter{value: cloneTaskFilters(bucketFilters), join: f.join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}
 		}
-		id := f.value.(int64)
-		if id < 0 || id >= int64(len(view.BucketConfiguration)) {
-			continue
-		}
-
-		group, err := bucketFilterGroup(view.BucketConfiguration[id], f.join, timezone)
-		if err != nil {
-			return err
-		}
-		filters[i] = group
+		return nil
 	}
-	return nil
+	return replace(filters)
 }
 
 // ReadAll gets all tasks for a collection
@@ -490,7 +507,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	}
 
 	if filteringForBucket && view.BucketConfigurationMode == BucketConfigurationModeFilter {
-		err = replaceBucketIDFilter(opts.parsedFilters, view, opts.filterTimezone)
+		err = replaceBucketIDFilter(opts.parsedFilters, view, opts.filterTimezone, len(opts.filter))
 		if err != nil {
 			return nil, 0, 0, err
 		}
