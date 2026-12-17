@@ -232,16 +232,6 @@ export function isReportableResourceUrl(url: string, pageUrl: string): boolean {
 }
 
 
-export function stripNavigationFragment<T>(span: T): T {
-	if (!span || typeof span !== 'object' || !('op' in span) || typeof span.op !== 'string' ||
-		!('description' in span) || typeof span.description !== 'string' ||
-		!(span.op.startsWith('browser.') || span.op.startsWith('navigation.'))) {
-		return span
-	}
-	// Navigation timings retain the initial fragment after history.replaceState.
-	return {...span, description: span.description.split('#')[0]}
-}
-
 // Streamed spans (Sentry v11) keep the document URL on url.full instead of the description.
 export function stripSpanNavigationFragment<T extends {attributes?: Record<string, unknown>}>(span: T): T {
 	const op = span.attributes?.['sentry.op']

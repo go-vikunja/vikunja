@@ -2,7 +2,7 @@ import {afterEach, describe, it, expect} from 'vitest'
 import {reactive} from 'vue'
 
 import {ApiError} from '@/client/problem'
-import {isReportableResourceUrl, redactSensitiveParams, shouldDropEvent, stripNavigationFragment, stripSpanNavigationFragment} from './sentryFilters'
+import {isReportableResourceUrl, redactSensitiveParams, shouldDropEvent, stripSpanNavigationFragment} from './sentryFilters'
 
 // Object.assign instead of `new Error(msg, {cause})`: the vitest tsconfig
 // targets a lib without the two-argument Error constructor.
@@ -294,18 +294,6 @@ describe('shouldDropEvent on a machine-translated page', () => {
 	it('keeps an unrelated error on a translated page', () => {
 		translatePage()
 		expect(shouldDropEvent(new TypeError('Cannot read properties of undefined (reading \'id\')'))).toBe(false)
-	})
-})
-
-describe('stripNavigationFragment', () => {
-	it.each(['browser.request', 'browser.domContentLoadedEvent', 'navigation.navigate', 'navigation.reload', 'navigation.back_forward'])('removes the original fragment from %s while preserving timing data', op => {
-		const span = {op, description: 'https://example.com/register?lang=en#invite-link=secret', startTimestamp: 1, endTimestamp: 2}
-		expect(stripNavigationFragment(span)).toEqual({...span, description: 'https://example.com/register?lang=en'})
-		expect(span.description).toContain('#invite-link=secret')
-	})
-
-	it.each([null, undefined, {op: 'navigation.navigate'}, {op: 'resource.script', description: 'https://example.com/app.js#hash'}])('preserves other recording data: %j', span => {
-		expect(stripNavigationFragment(span)).toBe(span)
 	})
 })
 
