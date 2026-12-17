@@ -6,7 +6,7 @@ allowBuilds:
   puppeteer: true
   vue-demi: true
 catalog:
-  rollup: 4.70.2
+  rollup: 5.0.1
 overrides:
   minimatch: 11.0.12
   rollup: 'catalog:'
