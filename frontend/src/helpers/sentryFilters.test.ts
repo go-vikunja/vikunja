@@ -390,6 +390,10 @@ describe('redactSensitiveParams', () => {
 		['#share-auth-token=secret', '#share-auth-token=[Filtered]'],
 		['%23share-auth-token%3Dsecret', '%23share-auth-token%3D[Filtered]'],
 		['/projects/12/shares/34', '/projects/12/shares/34'],
+		['/auth/openid/keycloak?code=c0de&state=5tate&redirectToProvider=true', '/auth/openid/keycloak?code=[Filtered]&state=[Filtered]&redirectToProvider=true'],
+		['/migrate/trello?state=5tate#token=t0ken', '/migrate/trello?state=[Filtered]#token=[Filtered]'],
+		['/login#redirect=%2Fmigrate%2Ftodoist%3Fcode%3Dc0de%26state%3D5tate', '/login#redirect=%2Fmigrate%2Ftodoist%3Fcode%3D[Filtered]'],
+		['/tasks/1?error_code=abc&postal_code=abc&estate=abc&code_challenge=abc', '/tasks/1?error_code=abc&postal_code=abc&estate=abc&code_challenge=abc'],
 	])('redacts %s', (input, expected) => {
 		expect(redactSensitiveParams(input)).toBe(expected)
 	})
@@ -443,6 +447,9 @@ describe('redactSensitiveParams', () => {
 			'query.userPasswordReset': 'a1b2c3d4e5',
 			'query.userEmailConfirm': 'a1b2c3d4e5',
 			'query.accountDeletionConfirm': 'a1b2c3d4e5',
+			'query.code': 'a1b2c3d4e5',
+			'query.state': 'a1b2c3d4e5',
+			'query.token': 'a1b2c3d4e5',
 			'params.projectId': '12',
 		}
 		const span = redactSensitiveParams(stripSpanNavigationFragment({name: 'link-share.auth', attributes: routerAttributes}))
@@ -457,6 +464,8 @@ describe('redactSensitiveParams', () => {
 			expect(data['params.share']).toBe('[Filtered]')
 			expect(data['url.path.parameter.share']).toBe('[Filtered]')
 			expect(data['query.userPasswordReset']).toBe('[Filtered]')
+			expect(data['query.code']).toBe('[Filtered]')
+			expect(data['query.token']).toBe('[Filtered]')
 			expect(data['params.projectId']).toBe('12')
 		}
 	})
