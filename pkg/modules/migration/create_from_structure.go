@@ -289,7 +289,6 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 	// to be able to still loop over them aftere the project was created.
 	tasks := project.Tasks
 	originalBuckets := project.Buckets
-	originalBackgroundInformation := project.BackgroundInformation
 	needsDefaultBucket := false
 	oldViews := project.Views
 
@@ -317,22 +316,7 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 
 	log.Debugf("[creating structure] Created project %d", project.ID)
 
-	bf, is := originalBackgroundInformation.(*bytes.Buffer)
-	if is {
-
-		backgroundFile := bytes.NewReader(bf.Bytes())
-
-		log.Debugf("[creating structure] Creating a background file for project %d", project.ID)
-
-		_, err = saveBackground(s, user, &project.Project, backgroundFile)
-		if err != nil {
-			log.Errorf("[creating structure] Could not create background for project %d, error was %v", project.ID, err)
-		} else {
-			*createdFiles = append(*createdFiles, project.Project.BackgroundFileID)
-		}
-
-		log.Debugf("[creating structure] Created a background file for project %d", project.ID)
-	} else if provider != nil {
+	if provider != nil {
 		backgroundFile, _, perr := provider.OpenBackground(project)
 		if perr != nil {
 			return perr
@@ -340,23 +324,25 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 		if backgroundFile != nil {
 			log.Debugf("[creating structure] Creating a background file for project %d", project.ID)
 
-			var storedSize int64
-			storedSize, err = saveBackground(s, user, &project.Project, backgroundFile)
+			bg, prepErr := handler.PrepareBackground(context.Background(), backgroundFile, "")
 			closeErr := backgroundFile.Close()
-			if err != nil {
-				return err
-			}
-			*createdFiles = append(*createdFiles, project.Project.BackgroundFileID)
-			if counter, ok := provider.(backgroundFileStorageCounter); ok {
-				if err = counter.CountBackgroundFile(storedSize); err != nil {
+			if prepErr != nil {
+				log.Warningf("[creating structure] Could not prepare the background for project %d, skipping it: %v", project.ID, prepErr)
+			} else {
+				if err = handler.SaveBackground(s, user, &project.Project, bg); err != nil {
 					return err
 				}
+				*createdFiles = append(*createdFiles, project.Project.BackgroundFileID)
+				if counter, ok := provider.(backgroundFileStorageCounter); ok {
+					if err = counter.CountBackgroundFile(bg.Size()); err != nil {
+						return err
+					}
+				}
+				log.Debugf("[creating structure] Created a background file for project %d", project.ID)
 			}
 			if closeErr != nil {
 				return closeErr
 			}
-
-			log.Debugf("[creating structure] Created a background file for project %d", project.ID)
 		}
 	}
 
@@ -862,15 +848,4 @@ func remapAssignees(assignees []*user.User, importer *user.User) []*user.User {
 		}
 	}
 	return nil
-}
-
-func saveBackground(s *xorm.Session, u *user.User, project *models.Project, src io.ReadSeeker) (storedSize int64, err error) {
-	bg, err := handler.PrepareBackground(context.Background(), src, "")
-	if err != nil {
-		return 0, err
-	}
-	if err := handler.SaveBackground(s, u, project, bg); err != nil {
-		return 0, err
-	}
-	return bg.Size(), nil
 }

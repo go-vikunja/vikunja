@@ -56,10 +56,6 @@ func MaxDownloadSize() int64 {
 	return config.MaxFileReadSize()
 }
 
-func DownloadFile(url string) (*bytes.Buffer, error) {
-	return DownloadFileWithHeadersLimited(utils.NewSSRFSafeHTTPClient(), url, nil, MaxDownloadSize())
-}
-
 // Pass a client with a redirect policy when the headers carry credentials: go replays them across hosts.
 func DownloadFileWithHeadersLimited(hc *http.Client, url string, headers http.Header, maxBytes int64) (*bytes.Buffer, error) {
 	buf := &bytes.Buffer{}

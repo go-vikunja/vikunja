@@ -542,7 +542,6 @@ func addDetailsToProject(l *models.ProjectWithTasksAndBuckets, storedFiles map[i
 			backgroundFileID = int64(bgidFloat)
 		}
 	}
-	// Preserve the map so the insert does not mistake it for preloaded bytes.
 	if b, exists := storedFiles[backgroundFileID]; exists {
 		provider.backgrounds[l] = b
 	}

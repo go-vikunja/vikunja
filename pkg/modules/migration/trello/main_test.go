@@ -35,7 +35,6 @@ func TestMain(m *testing.M) {
 	log.InitLogger()
 	config.ServicePublicURL.Set("https://localhost")
 	config.InitConfig()
-	// Spools read the storage quota.
 	files.InitTests()
 	x, err := db.CreateTestEngine()
 	if err != nil {
