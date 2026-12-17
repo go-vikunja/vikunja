@@ -21,19 +21,6 @@
 			v-if="currentProject?.id"
 			class="project-title-wrapper"
 		>
-			<span class="project-title">
-				{{ currentProject.title === '' ? $t('misc.loading') : getProjectTitle(currentProject) }}
-			</span>
-
-			<BaseButton
-				v-if="!isEditorContentEmpty(currentProject.description)"
-				:to="{ name: 'project.info', params: { projectId: currentProject.id } }"
-				class="project-title-button"
-			>
-				<span class="is-sr-only">{{ $t('project.description') }}</span>
-				<Icon icon="circle-info" />
-			</BaseButton>
-
 			<ProjectSettingsDropdown
 				v-if="canWriteCurrentProject && currentProject.id !== -1"
 				class="project-title-dropdown"
@@ -45,14 +32,28 @@
 						:aria-expanded="open"
 						@click="toggleOpen"
 					>
+						<span class="project-title">{{ projectTitle }}</span>
 						<span class="is-sr-only">{{ $t('project.openSettingsMenu') }}</span>
 						<Icon
-							icon="ellipsis-h"
-							class="icon"
+							icon="chevron-down"
+							class="dropdown-icon"
 						/>
 					</BaseButton>
 				</template>
 			</ProjectSettingsDropdown>
+			<span
+				v-else
+				class="project-title"
+			>{{ projectTitle }}</span>
+
+			<BaseButton
+				v-if="!isEditorContentEmpty(currentProject.description)"
+				:to="{ name: 'project.info', params: { projectId: currentProject.id } }"
+				class="project-info-button"
+			>
+				<span class="is-sr-only">{{ $t('project.description') }}</span>
+				<Icon icon="circle-info" />
+			</BaseButton>
 		</div>
 
 		<div
@@ -81,12 +82,7 @@
 							class="avatar"
 						/>
 						<span class="username">{{ authStore.userDisplayName }}</span>
-						<span
-							class="mis-1 dropdown-icon icon is-small"
-							:style="{
-								transform: open ? 'rotate(180deg)' : 'rotate(0)',
-							}"
-						>
+						<span class="mis-1 dropdown-icon icon is-small">
 							<Icon icon="chevron-down" />
 						</span>
 					</BaseButton>
@@ -150,8 +146,12 @@ import { useAuthStore } from '@/stores/auth'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useLegalLinks} from '@/composables/useLegalLinks'
 
+const { t } = useI18n()
 const baseStore = useBaseStore()
 const {currentProject} = useCurrentProject()
+const projectTitle = computed(() => currentProject.value?.title
+	? getProjectTitle(currentProject.value)
+	: t('misc.loading'))
 const background = computed(() => baseStore.background)
 const canWriteCurrentProject = computed(() =>
 	currentProject.value?.max_permission !== null &&
@@ -162,7 +162,6 @@ const menuActive = computed(() => baseStore.menuActive)
 
 // Standalone pages (no project) surface their route's title in the header.
 const route = useRoute()
-const { t } = useI18n()
 const pageTitle = computed(() => {
 	const title = route.meta.title as string | undefined
 	return title ? t(title) : ''
@@ -195,6 +194,10 @@ $user-dropdown-width-mobile: 5rem;
 	min-block-size: $navbar-height;
 
 	background: var(--site-background);
+
+	@media screen and (max-width: $tablet) {
+		--navbar-gap-width: .25rem;
+	}
 
 	@media screen and (min-width: $tablet) {
 		padding-inline-start: 2rem;
@@ -233,7 +236,7 @@ $user-dropdown-width-mobile: 5rem;
 	flex: 0 0 auto;
 
 	@media screen and (max-width: $tablet) {
-		margin-inline-start: 1rem;
+		margin-inline-start: var(--navbar-gap-width);
 	}
 }
 
@@ -265,13 +268,23 @@ $user-dropdown-width-mobile: 5rem;
 
 .project-title-dropdown {
 	align-self: stretch;
-
-	.project-title-button {
-		flex-grow: 1;
-	}
+	min-inline-size: 0;
 }
 
 .project-title-button {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	min-inline-size: 0;
+
+	.dropdown-icon {
+		flex-shrink: 0;
+		color: var(--grey-400);
+		font-size: .875rem;
+	}
+}
+
+.project-info-button {
 	align-self: stretch;
 	min-inline-size: var(--navbar-button-min-width);
 	display: flex;
@@ -326,6 +339,10 @@ $user-dropdown-width-mobile: 5rem;
 
 .dropdown-icon {
 	transition: transform $transition;
+
+	[aria-expanded="true"] > & {
+		transform: rotate(180deg);
+	}
 }
 
 .avatar {
