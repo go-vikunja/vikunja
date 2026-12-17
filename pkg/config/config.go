@@ -20,6 +20,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -958,13 +959,29 @@ func SetMaxFileSizeMBytesFromString(size string) error {
 		return err
 	}
 
-	maxFileSizeInBytes = uint64(maxSize.MBytes())
+	if maxSize == 0 {
+		log.Warningf("files.maxsize is zero, using the default of 20 MiB")
+	}
+	maxFileSizeInBytes = maxSize.Bytes()
 	return nil
 }
 
+// GetMaxFileSizeInMBytes is retained for plugins.
 func GetMaxFileSizeInMBytes() uint64 {
+	return (GetMaxFileSizeInBytes() + uint64(datasize.MB) - 1) / uint64(datasize.MB)
+}
+
+func GetMaxFileSizeInBytes() uint64 {
 	if maxFileSizeInBytes == 0 {
-		return 20
+		return 20 << 20
 	}
 	return maxFileSizeInBytes
+}
+
+// Signed readers need one extra byte to detect oversized input.
+func MaxFileReadSize() int64 { return int64(min(GetMaxFileSizeInBytes(), math.MaxInt64-1)) }
+
+func MaxUploadBodyBytes() int64 {
+	const overhead = 2 << 20
+	return min(MaxFileReadSize(), math.MaxInt64-overhead) + overhead
 }

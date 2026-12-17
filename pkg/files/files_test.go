@@ -91,6 +91,15 @@ func TestCreate_HardenedAgainstLyingCaller(t *testing.T) {
 
 	ta := &testauth{id: 1}
 
+	t.Run("sub-megabyte file sizes", func(t *testing.T) {
+		initFixtures(t)
+		setLimit(t, "500KB")
+		require.Equal(t, int64(500*1024+2*1024*1024), config.MaxUploadBodyBytes())
+		_, err := Create(bytes.NewReader(make([]byte, 500*1024+1)), "big.bin", 0, ta)
+		require.True(t, IsErrFileIsTooLarge(err))
+		_, err = Create(bytes.NewReader(make([]byte, 500*1024)), "edge.bin", 0, ta)
+		require.NoError(t, err)
+	})
 	t.Run("content over limit, claimed size under limit", func(t *testing.T) {
 		initFixtures(t)
 		setLimit(t, "1MB")

@@ -48,8 +48,7 @@ func DownloadImage(ctx context.Context, url string) ([]byte, error) {
 	}
 
 	// Bound the remote stream before buffering it.
-	// #nosec G115 - the configured size is far below int64 max.
-	maxBytes := int64(config.GetMaxFileSizeInMBytes()) * 1024 * 1024
+	maxBytes := config.MaxFileReadSize()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to download image: %w", err)

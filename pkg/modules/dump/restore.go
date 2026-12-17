@@ -276,12 +276,12 @@ func restoreFile(id int64, zipFile *zip.File) error {
 	}()
 
 	// Limit copy size to prevent decompression bombs
-	maxSize := config.GetMaxFileSizeInMBytes() * 1024 * 1024
-	written, err := io.CopyN(tmpFile, fc, int64(maxSize)+1) // #nosec G115 -- maxSize is configured, not user input
+	maxSize := config.MaxFileReadSize()
+	written, err := io.CopyN(tmpFile, fc, maxSize+1)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("could not copy to temp file: %w", err)
 	}
-	if uint64(written) > maxSize {
+	if written > maxSize {
 		return files.ErrFileIsTooLarge{Size: uint64(written)}
 	}
 

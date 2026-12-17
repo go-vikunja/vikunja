@@ -35,7 +35,6 @@ import (
 	"code.vikunja.io/api/pkg/utils"
 
 	"code.dny.dev/ssrf"
-	"github.com/c2h5oh/datasize"
 )
 
 // Budgets cap hostile response expansion and pagination (GHSA-wq92-8x3r-fm38).
@@ -402,7 +401,7 @@ func (c *client) get(path string, query url.Values, out any) error {
 }
 
 func maxAttachmentSize() int64 {
-	return int64(config.GetMaxFileSizeInMBytes()) * int64(datasize.MB) //nolint:gosec // config value is small
+	return config.MaxFileReadSize()
 }
 
 func (c *client) download(attachmentID, filename string) (*bytes.Buffer, error) {

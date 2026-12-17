@@ -346,8 +346,7 @@ func parseCSV(data []byte, delimiter string) (headers []string, dataRows [][]str
 // into memory. It mirrors the server's configured upload size limit so a
 // bogus or corrupted size value can't force an unbounded allocation.
 func maxImportFileBytes() int64 {
-	// #nosec G115 -- configured value won't exceed int64 max in practice.
-	return int64(config.GetMaxFileSizeInMBytes()) * 1024 * 1024
+	return config.MaxFileReadSize()
 }
 
 // DetectCSVStructure analyzes a CSV file and returns detection results
