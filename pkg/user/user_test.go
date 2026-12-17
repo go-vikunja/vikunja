@@ -1402,3 +1402,55 @@ func TestStatusWritesKeepConcurrentDisable(t *testing.T) {
 		assert.Equal(t, StatusDisabled, statusOf(t, 1))
 	})
 }
+
+func TestCredentialChangesRevokeTokens(t *testing.T) {
+	for _, mode := range []string{"password", "reset", "email", "confirm", "update", "registration"} {
+		t.Run(mode, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+			u := &User{ID: 1, PendingEmail: "pending@example.com"}
+			if mode == "registration" {
+				u.ID = 5
+				u.PendingEmail = ""
+			}
+			_, err := s.ID(u.ID).Cols("pending_email").Update(u)
+			require.NoError(t, err)
+			confirm, err := generateToken(s, u, TokenEmailConfirm)
+			require.NoError(t, err)
+			reset, err := generateToken(s, u, TokenPasswordReset)
+			require.NoError(t, err)
+			switch mode {
+			case "password", "registration":
+				err = UpdateUserPassword(s, u, "new-password")
+			case "reset":
+				_, err = ResetPassword(s, &PasswordReset{Token: reset.ClearTextToken, NewPassword: "new-password"})
+			case "email":
+				defer config.MailerEnabled.Set(config.MailerEnabled.GetBool())
+				config.MailerEnabled.Set(false)
+				err = UpdateEmail(s, &EmailUpdate{User: u, NewEmail: "direct@example.com"})
+			case "confirm":
+				err = ConfirmEmail(s, &EmailConfirm{Token: confirm.ClearTextToken})
+			case "update":
+				_, err = UpdateUser(s, &User{ID: u.ID, Email: "updated@example.com"}, false)
+			}
+			require.NoError(t, err)
+			remaining, err := getToken(s, reset.ClearTextToken, TokenPasswordReset)
+			require.NoError(t, err)
+			require.Nil(t, remaining)
+			if mode == "email" {
+				return
+			}
+			remaining, err = getToken(s, confirm.ClearTextToken, TokenEmailConfirm)
+			require.NoError(t, err)
+			if mode == "registration" {
+				require.NotNil(t, remaining)
+				return
+			}
+			require.Nil(t, remaining)
+			updated, err := GetUserByID(s, u.ID)
+			require.NoError(t, err)
+			require.Empty(t, updated.PendingEmail)
+		})
+	}
+}

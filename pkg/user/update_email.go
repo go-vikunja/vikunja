@@ -80,6 +80,9 @@ func UpdateEmail(s *xorm.Session, update *EmailUpdate) (err error) {
 	}
 
 	if !config.MailerEnabled.GetBool() {
+		if err := InvalidatePasswordResets(s, update.User); err != nil {
+			return err
+		}
 		update.User.Email = update.NewEmail
 		update.User.PendingEmail = ""
 		_, err = s.

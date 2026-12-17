@@ -743,6 +743,9 @@ func userUpdateColumns(s *xorm.Session, user, theUser *User, forceOverride bool)
 		// A direct change supersedes a pending one, the link already mailed out must not work anymore.
 		user.PendingEmail = ""
 		cols = append(cols, "pending_email")
+		if err := InvalidatePasswordResets(s, user); err != nil {
+			return nil, err
+		}
 		if err := removeTokens(s, user, TokenEmailConfirm); err != nil {
 			return nil, err
 		}
@@ -932,17 +935,24 @@ func UpdateUserPassword(s *xorm.Session, user *User, newPassword string) (err er
 	if err != nil {
 		return err
 	}
-	theUser.Password = hashed
+	return savePassword(s, theUser, hashed)
+}
 
-	// Update it
-	_, err = s.
-		Where("id = ?", user.ID).
-		Update(&User{Password: hashed})
-	if err != nil {
+func savePassword(s *xorm.Session, u *User, hash string) error {
+	if err := InvalidatePasswordResets(s, u); err != nil {
 		return err
 	}
-
+	if u.PendingEmail != "" {
+		if err := removeTokens(s, u, TokenEmailConfirm); err != nil {
+			return err
+		}
+	}
+	_, err := s.Where("id = ?", u.ID).Cols("password", "pending_email").Update(&User{Password: hash})
 	return err
+}
+
+func InvalidatePasswordResets(s *xorm.Session, u *User) error {
+	return removeTokens(s, u, TokenPasswordReset)
 }
 
 // SetStatus sets a users status in the database
