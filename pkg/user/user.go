@@ -942,6 +942,9 @@ func savePassword(s *xorm.Session, u *User, hash string) error {
 	if err := InvalidatePasswordResets(s, u); err != nil {
 		return err
 	}
+	if err := removePendingTOTP(s, u.ID); err != nil {
+		return err
+	}
 	if u.PendingEmail != "" {
 		if err := removeTokens(s, u, TokenEmailConfirm); err != nil {
 			return err

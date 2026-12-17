@@ -317,7 +317,7 @@ func (err ErrTOTPAlreadyEnabled) HTTPError() web.HTTPError {
 	return web.HTTPError{
 		HTTPCode: http.StatusPreconditionFailed,
 		Code:     ErrCodeTOTPAlreadyEnabled,
-		Message:  "Totp is already enabled for this user, but not activated.",
+		Message:  "Totp is already enabled for this user.",
 	}
 }
 

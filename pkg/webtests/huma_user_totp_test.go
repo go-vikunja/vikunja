@@ -86,11 +86,12 @@ func TestHumaTOTP(t *testing.T) {
 		}
 	})
 
-	t.Run("Enroll when already enrolled returns 412", func(t *testing.T) {
+	t.Run("Enroll replaces a pending secret", func(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/totp/enroll", `{"password":"12345678"}`, humaTokenFor(t, &testuser1), "")
-		require.Equal(t, http.StatusPreconditionFailed, rec.Code, "body: %s", rec.Body.String())
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ")
 	})
 
 	t.Run("Enable with a valid passcode", func(t *testing.T) {
