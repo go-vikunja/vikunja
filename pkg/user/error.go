@@ -976,3 +976,15 @@ func (err ErrTooManyReauthAttempts) HTTPError() web.HTTPError {
 		Message:  "Too many failed attempts. Please wait a few minutes and try again.",
 	}
 }
+
+type ErrCaldavTokenLimit struct{}
+
+func (ErrCaldavTokenLimit) Error() string {
+	return fmt.Sprintf("You can have at most %d CalDAV tokens.", maxCaldavTokens)
+}
+
+const ErrCodeCaldavTokenLimit = 1042
+
+func (e ErrCaldavTokenLimit) HTTPError() web.HTTPError {
+	return web.HTTPError{HTTPCode: http.StatusBadRequest, Code: ErrCodeCaldavTokenLimit, Message: e.Error()}
+}
