@@ -214,7 +214,8 @@ export const getDateFromText = (text: string, now: Date = new Date()) => {
 
 	// 2. Try parsing the date as something like "jan 21" or "21 jan"
 	if (result === null) {
-		const monthRegex = new RegExp(`(^| )(${monthsRegexGroup} [0-9][0-9]?|[0-9][0-9]? ${monthsRegexGroup})`, 'ig')
+		// The month has to end the word and the day the number: "3 marbles" and "march 2027" are no dates
+		const monthRegex = new RegExp(`(^| )(${monthsRegexGroup} [0-9][0-9]?(?![0-9])|[0-9][0-9]? ${monthsRegexGroup}\\b)`, 'ig')
 		results = monthRegex.exec(text)
 		result = results === null ? null : `${results[0]} ${now.getFullYear()}`.trim()
 		foundText = results === null ? '' : results[0].trim()
@@ -353,8 +354,8 @@ const getDateFromWeekday = (text: string, date: Date = new Date()): dateFoundRes
 
 const getDayFromText = (text: string, now: Date = new Date()) => {
 	// Only match ordinals when followed by end-of-string, time expressions, or month names
-	// This prevents matching "2nd Floor" or "13th floor" as dates
-	const matcher = new RegExp('(^| )(([1-2][0-9])|(3[01])|(0?[1-9]))(st|nd|rd|th|\\.)(?=$| at | @ | ' + monthsRegexGroup + ')', 'ig')
+	// This prevents matching "2nd Floor", "13th floor" or "1. Marketing plan" as dates
+	const matcher = new RegExp('(^| )(([1-2][0-9])|(3[01])|(0?[1-9]))(st|nd|rd|th|\\.)(?=$| at | @ | ' + monthsRegexGroup + '\\b)', 'ig')
 	const results = matcher.exec(text)
 	if (results === null) {
 		return {
