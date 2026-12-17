@@ -588,7 +588,8 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 
 			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName, n.FileAttachment.FileType)
 			// Skipping would drop every attachment on a full or unwritable disk.
-			if migration.IsErrSpoolFailed(err) {
+			var budget *migration.ErrImportBudgetExceeded
+			if migration.IsErrSpoolFailed(err) || errors.As(err, &budget) {
 				return nil, err
 			}
 			if err != nil {
@@ -861,7 +862,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	log.Debugf("[Todoist Migration] Got all todoist user data for user %d", u.ID)
 	log.Debugf("[Todoist Migration] Start converting data for user %d", u.ID)
 
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(u)
 	if err != nil {
 		return
 	}

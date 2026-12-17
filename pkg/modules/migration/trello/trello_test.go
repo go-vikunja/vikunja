@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/adlio/trello"
 	"github.com/d4l3k/messagediff"
@@ -545,7 +546,7 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 
 	organizationMap := getTrelloOrganizationsWithBoards(trelloData)
 	for organizationID, boards := range organizationMap {
-		spool, err := migration.NewSpooledFiles()
+		spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
@@ -616,7 +617,7 @@ func TestDownloadAttachmentDropsTokenOnRedirect(t *testing.T) {
 	}))
 	t.Cleanup(origin.Close)
 
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = spool.Close() })
 
