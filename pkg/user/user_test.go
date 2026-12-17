@@ -1466,3 +1466,20 @@ func TestLocalPasswordDisabled(t *testing.T) {
 	_, err := CheckUserCredentials(context.Background(), s, &Login{Username: "user1", Password: "12345678"})
 	require.True(t, IsErrWrongUsernameOrPassword(err))
 }
+
+func TestFuzzyEmailDiscovery(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	for query, want := range map[string]int{"@example.com": 0, "user1@example.com": 0, "user7@example.com": 1, "user2,user2@example.com": 1} {
+		users, err := ListUsers(s, query, &User{ID: 1}, &ProjectUserOpts{MatchFuzzily: true})
+		require.NoError(t, err)
+		if query == "user2,user2@example.com" {
+			require.NotEmpty(t, users)
+			require.Equal(t, int64(2), users[0].ID)
+			require.Empty(t, users[0].Email)
+			continue
+		}
+		require.Len(t, users, want, query)
+	}
+}
