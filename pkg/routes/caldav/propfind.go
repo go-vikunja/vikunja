@@ -239,16 +239,12 @@ func propfindHomeSet(c *echo.Context, u *user.User, t homeSetTarget) error {
 	}
 	resources := []davResource{homeSetResource(ProjectBasePath)}
 	if isDepthOne(c) {
-		calendars, err := caldavpkg.ListCalendars(u)
+		calendars, err := caldavpkg.ListCalendars(u, requestsPrivilegeSet(req))
 		if err != nil {
 			return err
 		}
 		for _, info := range calendars {
-			access, err := accessIfRequested(req, info.Calendar, u)
-			if err != nil {
-				return err
-			}
-			resources = append(resources, newCollectionResource(info, access).dav())
+			resources = append(resources, newCollectionResource(info, info.Access).dav())
 		}
 	}
 	return writePropfind(c, u, req, resources)
@@ -280,15 +276,18 @@ func propfindCollection(c *echo.Context, u *user.User, t collectionTarget) error
 	return writePropfind(c, u, req, resources)
 }
 
-func accessIfRequested(req propfindRequest, calendar caldavpkg.Calendar, u *user.User) (*caldavpkg.Access, error) {
-	var requested bool
+func requestsPrivilegeSet(req propfindRequest) bool {
 	switch req := req.(type) {
 	case propRequest:
-		requested = slices.Contains(req.names, propPrivilegeSet)
+		return slices.Contains(req.names, propPrivilegeSet)
 	case allPropRequest:
-		requested = slices.Contains(req.include, propPrivilegeSet)
+		return slices.Contains(req.include, propPrivilegeSet)
 	}
-	if !requested {
+	return false
+}
+
+func accessIfRequested(req propfindRequest, calendar caldavpkg.Calendar, u *user.User) (*caldavpkg.Access, error) {
+	if !requestsPrivilegeSet(req) {
 		return nil, nil
 	}
 	access, err := caldavpkg.GetAccess(calendar, u)

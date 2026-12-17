@@ -37,6 +37,8 @@ type CalendarInfo struct {
 	Owner *user.User
 	// The ctag and sync-token derive from it.
 	ETag string
+	// Only set when ListCalendars is asked for it.
+	Access *Access
 }
 
 // GetCalendar describes cal without loading its tasks.
@@ -59,11 +61,16 @@ func GetOwner(cal Calendar, a web.Auth) (*user.User, error) {
 	return cal.Owner(s, a)
 }
 
-func ListCalendars(a web.Auth) ([]*CalendarInfo, error) {
+// A user, not any auth: ReadAll gives link shares no MaxPermission.
+func ListCalendars(u *user.User, withAccess bool) ([]*CalendarInfo, error) {
 	s := db.NewReadSession()
 	defer s.Close()
 
-	result, _, _, err := (&models.Project{}).ReadAll(s, a, "", 0, 0)
+	lister := &models.Project{}
+	if withAccess {
+		lister.Expand = models.ProjectExpandableRights
+	}
+	result, _, _, err := lister.ReadAll(s, u, "", 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -81,12 +88,13 @@ func ListCalendars(a web.Auth) ([]*CalendarInfo, error) {
 		return nil, err
 	}
 
+	instanceAdmin := withAccess && models.IsInstanceAdmin(s, u)
 	infos := make([]*CalendarInfo, 0, len(calendars))
 	for _, cal := range calendars {
 		updated, isBatched := batched[cal]
 		if !isBatched {
 			var err error
-			updated, err = cal.TasksUpdated(s, a)
+			updated, err = cal.TasksUpdated(s, u)
 			if models.IsErrInvalidFilter(err) {
 				// A saved filter that no longer validates must not hide the other calendars.
 				log.Errorf("[CALDAV] Skipping calendar %d in the listing: %v", cal.Project().ID, err)
@@ -96,13 +104,36 @@ func ListCalendars(a web.Auth) ([]*CalendarInfo, error) {
 				return nil, err
 			}
 		}
-		info, err := describeUpdated(s, cal, a, updated)
+		info, err := describeUpdated(s, cal, u, updated)
 		if err != nil {
 			return nil, err
+		}
+		if withAccess {
+			access, err := listedAccess(s, cal, u, instanceAdmin)
+			if err != nil {
+				return nil, err
+			}
+			info.Access = &access
 		}
 		infos = append(infos, info)
 	}
 	return infos, nil
+}
+
+// listedAccess is GetAccess for a calendar ReadAll listed, which proved read access and left out archived projects.
+func listedAccess(s *xorm.Session, cal Calendar, u *user.User, instanceAdmin bool) (Access, error) {
+	project, isProject := cal.(*projectCalendar)
+	if !isProject {
+		return calendarAccess(s, cal, u)
+	}
+	p := project.project
+	canWrite := instanceAdmin ||
+		(p.MaxPermission != nil && *p.MaxPermission >= models.PermissionWrite && !p.IsArchived)
+	return Access{
+		WriteObjects:  canWrite,
+		CreateObjects: canWrite,
+		SetColor:      canWrite,
+	}, nil
 }
 
 func describe(s *xorm.Session, cal Calendar, a web.Auth) (*CalendarInfo, error) {
