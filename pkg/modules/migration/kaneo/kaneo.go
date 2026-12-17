@@ -54,7 +54,7 @@ func (m *Migrator) Migrate(u *user.User) error {
 	if err != nil {
 		return err
 	}
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(u)
 	if err != nil {
 		return err
 	}
@@ -63,11 +63,7 @@ func (m *Migrator) Migrate(u *user.User) error {
 			log.Errorf("[Kaneo Migration] Could not remove downloaded attachments: %s", cerr)
 		}
 	}()
-	storage, err := migration.RemainingUserStorage(u)
-	if err != nil {
-		return err
-	}
-	projects, err := convert(ws, c, spool, storage)
+	projects, err := convert(ws, c, spool)
 	if err != nil {
 		return err
 	}

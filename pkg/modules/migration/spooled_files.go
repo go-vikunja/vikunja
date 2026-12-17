@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"os"
 
+	"code.vikunja.io/api/pkg/user"
+
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
 )
@@ -28,6 +30,7 @@ import (
 // SpooledFiles is a FileProvider which keeps downloaded attachments on disk, not in memory.
 // Downloading up front keeps the slow requests out of the insert transaction.
 type SpooledFiles struct {
+	remaining   int64
 	dir         string
 	attachments map[*models.TaskAttachment]spooledFile
 }
@@ -37,13 +40,22 @@ type spooledFile struct {
 	size int64
 }
 
-func NewSpooledFiles() (*SpooledFiles, error) {
+func NewSpooledFiles(u *user.User) (*SpooledFiles, error) {
+	remaining, err := RemainingUserStorage(u)
+	if err != nil {
+		return nil, err
+	}
+	return newSpooledFiles(remaining)
+}
+
+func newSpooledFiles(remaining int64) (*SpooledFiles, error) {
 	dir, err := os.MkdirTemp("", "vikunja-import-*")
 	if err != nil {
 		return nil, &ErrSpoolFailed{Err: err}
 	}
 	return &SpooledFiles{
 		dir:         dir,
+		remaining:   remaining,
 		attachments: make(map[*models.TaskAttachment]spooledFile),
 	}, nil
 }
@@ -72,7 +84,7 @@ func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, er
 		return nil, &ErrSpoolFailed{Err: err}
 	}
 
-	size, err := write(spoolWriter{f: f})
+	size, err := write(&spoolWriter{f: f, remaining: s.remaining})
 	if closeErr := f.Close(); err == nil && closeErr != nil {
 		err = &ErrSpoolFailed{Err: closeErr}
 	}
@@ -93,17 +105,23 @@ func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, er
 		_ = os.Remove(f.Name())
 		return attachment, nil
 	}
+	s.remaining -= size
 	s.attachments[attachment] = spooledFile{path: f.Name(), size: size}
 	return attachment, nil
 }
 
 // spoolWriter marks file write errors, which io.Copy would return like body read errors.
 type spoolWriter struct {
-	f *os.File
+	f         *os.File
+	remaining int64
 }
 
-func (w spoolWriter) Write(p []byte) (int, error) {
+func (w *spoolWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > w.remaining {
+		return 0, &ErrImportBudgetExceeded{Exceeded: "storage quota (migration.maxuserstorage)"}
+	}
 	n, err := w.f.Write(p)
+	w.remaining -= int64(n)
 	if err != nil {
 		return n, &ErrSpoolFailed{Err: err}
 	}

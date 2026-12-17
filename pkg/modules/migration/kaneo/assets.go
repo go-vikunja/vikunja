@@ -19,6 +19,7 @@ package kaneo
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"net/url"
@@ -129,17 +130,13 @@ func (a *taskAssets) reference(e assetEmbed) (string, error) {
 	if !seen {
 		attachment, err = a.c.client.download(a.c.spool, id)
 		// Skipping would drop every attachment on a full or unwritable disk.
-		if migration.IsErrSpoolFailed(err) {
+		var budget *migration.ErrImportBudgetExceeded
+		if migration.IsErrSpoolFailed(err) || errors.As(err, &budget) {
 			return "", err
 		}
 		// Spool leaves empty files unregistered, so the insert would drop them.
 		if err == nil && attachment.File.Size > 0 {
 			attachment.File.Name = utils.TruncateUTF8(cmp.Or(attachment.File.Name, e.name, id), 255)
-			size := int64(attachment.File.Size) //nolint:gosec // bounded by files.maxsize
-			if size > a.c.storage {
-				return "", &migration.ErrImportBudgetExceeded{Exceeded: "storage quota (migration.maxuserstorage)"}
-			}
-			a.c.storage -= size
 			a.task.Attachments = append(a.task.Attachments, attachment)
 		} else {
 			attachment = nil

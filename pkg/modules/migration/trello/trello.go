@@ -547,7 +547,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 	log.Debugf("[Trello Migration] Got all trello data for user %d", u.ID)
 
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(u)
 	if err != nil {
 		return err
 	}

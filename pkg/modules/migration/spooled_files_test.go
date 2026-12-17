@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -59,7 +60,7 @@ func TestSpooledFiles(t *testing.T) {
 	t.Run("skips files above files.maxsize", func(t *testing.T) {
 		require.NoError(t, config.SetMaxFileSizeMBytesFromString("1MB"))
 		t.Cleanup(func() { _ = config.SetMaxFileSizeMBytesFromString(config.FilesMaxSize.GetString()) })
-		spool, err := NewSpooledFiles()
+		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
@@ -69,7 +70,7 @@ func TestSpooledFiles(t *testing.T) {
 	})
 
 	t.Run("does not open empty attachments", func(t *testing.T) {
-		spool, err := NewSpooledFiles()
+		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
@@ -82,7 +83,7 @@ func TestSpooledFiles(t *testing.T) {
 	})
 
 	t.Run("does not report an aborted download as a spool error", func(t *testing.T) {
-		spool, err := NewSpooledFiles()
+		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -102,12 +103,12 @@ func TestSpooledFiles(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, f.Close())
 
-		_, err = spoolWriter{f: f}.Write([]byte("x"))
+		_, err = (&spoolWriter{f: f, remaining: 1}).Write([]byte("x"))
 		assert.True(t, IsErrSpoolFailed(err), "got %v", err)
 	})
 
 	t.Run("keeps the spool path out of the error message", func(t *testing.T) {
-		spool, err := NewSpooledFiles()
+		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
 		require.NoError(t, spool.Close())
 
@@ -117,7 +118,7 @@ func TestSpooledFiles(t *testing.T) {
 	})
 
 	t.Run("keeps the spool path out of the open error message", func(t *testing.T) {
-		spool, err := NewSpooledFiles()
+		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
@@ -136,7 +137,7 @@ func TestSpooledFiles(t *testing.T) {
 	t.Run("imports as a file provider", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		files.InitTestFileFixtures(t)
-		spool, err := NewSpooledFiles()
+		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
@@ -170,4 +171,23 @@ func TestSpooledFiles(t *testing.T) {
 		assert.Equal(t, "content", string(content))
 		assert.Equal(t, 0, spooledFileCount(t, spool))
 	})
+}
+
+func TestSpoolStorageBudget(t *testing.T) {
+	spool, err := newSpooledFiles(4)
+	require.NoError(t, err)
+	defer spool.Close()
+	_, err = spool.Spool(io.MultiReader(bytes.NewBufferString("abc"), bytes.NewBufferString("de")), "chunked", "")
+	var budget *ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budget)
+	require.Equal(t, 0, spooledFileCount(t, spool))
+	_, err = spool.Spool(bytes.NewBufferString("abc"), "one", "")
+	require.NoError(t, err)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("de")) }))
+	defer server.Close()
+	_, err = spool.DownloadAttachment(server.Client(), server.URL, nil, "two", "")
+	require.ErrorAs(t, err, &budget)
+	require.Equal(t, 1, spooledFileCount(t, spool))
+	_, err = spool.Spool(bytes.NewBufferString("x"), "three", "")
+	require.NoError(t, err)
 }
