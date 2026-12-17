@@ -103,3 +103,60 @@ func TestCSVRowLimit(t *testing.T) {
 		assert.Equal(t, []string{"Title", "Description"}, headers)
 	})
 }
+
+func TestCSVFieldLimits(t *testing.T) {
+	plain := strings.Repeat(",", 8192)
+	for _, data := range []string{
+		plain,
+		strings.Repeat(strings.Repeat(",", 900)+"\"a\nb\",", 6),
+	} {
+		_, err := DetectCSVStructure(strings.NewReader(data), int64(len(data)))
+		var budget *migration.ErrImportBudgetExceeded
+		require.ErrorAs(t, err, &budget)
+	}
+
+	t.Run("preview", func(t *testing.T) {
+		_, err := PreviewImport(strings.NewReader(plain), int64(len(plain)), &ImportConfig{Delimiter: ","})
+		var budget *migration.ErrImportBudgetExceeded
+		require.ErrorAs(t, err, &budget)
+	})
+
+	t.Run("migrate", func(t *testing.T) {
+		_, err := projectsFromCSV(strings.NewReader(plain), int64(len(plain)), &ImportConfig{Delimiter: ","})
+		var budget *migration.ErrImportBudgetExceeded
+		require.ErrorAs(t, err, &budget)
+	})
+}
+
+func TestCSVTotalFieldLimit(t *testing.T) {
+	config.MigrationMaxCSVRows.Set("10")
+	t.Cleanup(func() { config.MigrationMaxCSVRows.Set("100000") })
+
+	// 6 records of 128 fields = 768 = (10 rows + header + lookahead) * 64.
+	atCap := strings.Repeat(strings.Repeat(",", 127)+"\n", 6)
+	overCap := strings.Repeat(strings.Repeat(",", 128)+"\n", 6)
+
+	t.Run("at the derived cap", func(t *testing.T) {
+		_, _, err := parseCSV([]byte(atCap), ",")
+		require.NoError(t, err)
+	})
+
+	t.Run("over the derived cap", func(t *testing.T) {
+		_, _, err := parseCSV([]byte(overCap), ",")
+		var budget *migration.ErrImportBudgetExceeded
+		require.ErrorAs(t, err, &budget)
+		assert.Equal(t, "CSV fields", budget.Exceeded)
+	})
+
+	t.Run("header plus the row limit of full rows", func(t *testing.T) {
+		data := strings.Repeat(strings.Repeat(",", 63)+"\n", 11)
+		_, err := DetectCSVStructure(strings.NewReader(data), int64(len(data)))
+		require.NoError(t, err)
+	})
+
+	t.Run("cap follows the row limit", func(t *testing.T) {
+		config.MigrationMaxCSVRows.Set("20")
+		_, _, err := parseCSV([]byte(overCap), ",")
+		require.NoError(t, err)
+	})
+}

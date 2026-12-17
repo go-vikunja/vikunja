@@ -28,6 +28,13 @@ func MaxItems() int64 {
 	return 100000
 }
 
+func MaxCSVRows() int64 {
+	if maxRows := config.MigrationMaxCSVRows.GetInt64(); maxRows > 0 {
+		return maxRows
+	}
+	return 100000
+}
+
 func CheckItemCount(count int64) error {
 	if maxItems := MaxItems(); count > maxItems {
 		return &ErrImportItemLimitExceeded{MaxItems: maxItems}

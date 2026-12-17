@@ -1007,3 +1007,11 @@ func TestTickTickRowLimit(t *testing.T) {
 		assert.Equal(t, "this task repeats", tasks[0].Title)
 	})
 }
+
+func TestTickTickFieldLimit(t *testing.T) {
+	decoder, err := newLineSkipDecoder(strings.NewReader(strings.Repeat(",", 8192)), 0)
+	require.NoError(t, err)
+	_, err = decoder.GetCSVRows()
+	var budget *migration.ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budget)
+}
