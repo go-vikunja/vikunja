@@ -19,6 +19,34 @@ test.describe('Project View List', () => {
 		await expect(page.locator('.has-text-centered.has-text-grey.is-italic').filter({hasText: 'This project is currently empty.'})).toBeVisible()
 	})
 
+	test('opens settings and the project description separately on mobile', async ({authenticatedPage: page}) => {
+		await page.setViewportSize({
+			width: 320,
+			height: 640,
+		})
+		const title = 'A long project title that does not fit on a phone'
+		const [project] = await ProjectFactory.create(1, {
+			title,
+			description: '<p>Project details</p>',
+		})
+		await createDefaultViews(project.id)
+		await page.goto(`/projects/${project.id}/1`)
+
+		const header = page.locator('.navbar')
+		const trigger = header.getByRole('button', {name: title})
+		await header.getByText(title, {exact: true}).click()
+		await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+		await expect(header.getByRole('link', {name: /^Edit$/})).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(trigger).toBeFocused()
+		await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+		const info = header.getByRole('link', {name: 'Project description'})
+		await expect(info).toBeInViewport({ratio: 1})
+		await info.click()
+		await expect(page.getByRole('dialog')).toContainText('Project details')
+	})
+
 	test('Should create a new task', async ({authenticatedPage: page}) => {
 		await createProjects(1)
 		await BucketFactory.create(2, {
@@ -149,7 +177,8 @@ test.describe('Project View List', () => {
 		})
 		await page.goto(`/projects/${projects[1].id}/`)
 
-		await expect(page.locator('.project-title-wrapper .icon')).not.toBeVisible()
+		await expect(page.locator('.project-title')).toHaveText(projects[1].title)
+		await expect(page.locator('.project-title-wrapper').getByRole('button')).toHaveCount(0)
 		await expect(page.locator('input.input[placeholder="Add a task…"]')).not.toBeVisible()
 
 		await page.locator('.tasks .single-task')
