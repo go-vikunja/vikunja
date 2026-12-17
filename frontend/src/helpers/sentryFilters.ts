@@ -252,7 +252,14 @@ export function stripSpanNavigationFragment<T extends {attributes?: Record<strin
 	return {...span, attributes: {...span.attributes, 'url.full': url.split('#')[0]}}
 }
 
-const SENSITIVE_PARAM_PATTERN = new RegExp(`((?:^|[?&#]|%3F|%26)(?:${SENSITIVE_QUERY_PARAMS.join('|')})(?:=|%3D))[^&#\\s"']*`, 'gi')
+const SHARE_AUTH_PATH = /((?:\/|%2f)shares?(?:\/|%2f))[^/?#\s"']+?((?:\/|%2f)auth\b)/gi
+const SENSITIVE_PARAM_PATTERN = new RegExp(`((?:^|[?&#]|%3F|%26|%23)(?:share-auth-token|${SENSITIVE_QUERY_PARAMS.join('|')})(?:=|%3D))[^&#\\s"']*`, 'gi')
+// Sentry's router instrumentation copies bare route params and query values into span attributes.
+const SENSITIVE_ATTRIBUTE_KEYS = new Set([
+	'params.share',
+	'url.path.parameter.share',
+	...SENSITIVE_QUERY_PARAMS.map(param => `query.${param}`),
+])
 
 export function redactSensitiveParams<T>(value: T): T {
 	return redact(value, new WeakMap())
@@ -262,7 +269,7 @@ export function redactSensitiveParams<T>(value: T): T {
 // until Sentry normalizes the event, which happens after our event processor.
 function redact<T>(value: T, copies: WeakMap<object, unknown>): T {
 	if (typeof value === 'string') {
-		return value.replace(SENSITIVE_PARAM_PATTERN, '$1[Filtered]') as T
+		return value.replace(SHARE_AUTH_PATH, '$1[Filtered]$2').replace(SENSITIVE_PARAM_PATTERN, '$1[Filtered]') as T
 	}
 
 	if (!value || typeof value !== 'object') {
@@ -286,7 +293,7 @@ function redact<T>(value: T, copies: WeakMap<object, unknown>): T {
 		const copy: Record<string, unknown> = {}
 		copies.set(value, copy)
 		for (const [key, v] of Object.entries(value)) {
-			copy[key] = redact(v, copies)
+			copy[key] = SENSITIVE_ATTRIBUTE_KEYS.has(key) ? '[Filtered]' : redact(v, copies)
 		}
 		return copy as T
 	}

@@ -383,6 +383,13 @@ describe('redactSensitiveParams', () => {
 		['userPasswordReset=abc123', 'userPasswordReset=[Filtered]'],
 		['/login%3FuserPasswordReset%3Dabc123', '/login%3FuserPasswordReset%3D[Filtered]'],
 		['/tasks/1?view=list', '/tasks/1?view=list'],
+		['/share/secret/auth', '/share/[Filtered]/auth'],
+		['POST /api/v2/shares/secret/auth', 'POST /api/v2/shares/[Filtered]/auth'],
+		['%2Fshare%2Fsecret%2Fauth', '%2Fshare%2F[Filtered]%2Fauth'],
+		['%2Fshares%2Fsecret%2Fauth', '%2Fshares%2F[Filtered]%2Fauth'],
+		['#share-auth-token=secret', '#share-auth-token=[Filtered]'],
+		['%23share-auth-token%3Dsecret', '%23share-auth-token%3D[Filtered]'],
+		['/projects/12/shares/34', '/projects/12/shares/34'],
 	])('redacts %s', (input, expected) => {
 		expect(redactSensitiveParams(input)).toBe(expected)
 	})
@@ -426,6 +433,32 @@ describe('redactSensitiveParams', () => {
 
 		expect(redacted.extra.project.title).toBe('/?accountDeletionConfirm=[Filtered]')
 		expect((redacted.extra.project.childProjects as {parentProject: unknown}[])[0].parentProject).toBe(redacted.extra.project)
+	})
+
+	it('redacts router params and query values copied into span attributes', () => {
+		const routerAttributes = {
+			'sentry.op': 'navigation',
+			'url.path.parameter.share': 'a1b2c3d4e5',
+			'params.share': 'a1b2c3d4e5',
+			'query.userPasswordReset': 'a1b2c3d4e5',
+			'query.userEmailConfirm': 'a1b2c3d4e5',
+			'query.accountDeletionConfirm': 'a1b2c3d4e5',
+			'params.projectId': '12',
+		}
+		const span = redactSensitiveParams(stripSpanNavigationFragment({name: 'link-share.auth', attributes: routerAttributes}))
+		const transaction = redactSensitiveParams({
+			type: 'transaction',
+			contexts: {trace: {data: routerAttributes}},
+			spans: [{data: routerAttributes}],
+		})
+
+		expect(JSON.stringify([span, transaction])).not.toContain('a1b2c3d4e5')
+		for (const data of [span.attributes, transaction.contexts.trace.data, transaction.spans[0].data]) {
+			expect(data['params.share']).toBe('[Filtered]')
+			expect(data['url.path.parameter.share']).toBe('[Filtered]')
+			expect(data['query.userPasswordReset']).toBe('[Filtered]')
+			expect(data['params.projectId']).toBe('12')
+		}
 	})
 })
 
