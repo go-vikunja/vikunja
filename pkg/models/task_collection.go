@@ -342,9 +342,10 @@ type bucketFilterReplacer struct {
 	timezone    string
 	filterBytes int
 	parsed      map[int64][]*taskFilter
+	search      string
 }
 
-func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone string, filterBytes int) error {
+func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone string, filterBytes int) (string, error) {
 	r := &bucketFilterReplacer{
 		view:        view,
 		timezone:    timezone,
@@ -352,7 +353,7 @@ func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone st
 		parsed:      map[int64][]*taskFilter{},
 	}
 	_, err := r.replaceLevel(filters)
-	return err
+	return r.search, err
 }
 
 func (r *bucketFilterReplacer) replaceLevel(filters []*taskFilter) (allEmpty bool, err error) {
@@ -381,6 +382,13 @@ func (r *bucketFilterReplacer) replaceNode(filters []*taskFilter, i int) (empty 
 		return false, nil
 	}
 	bucket := r.view.BucketConfiguration[id]
+
+	if bucket.Filter.Search != "" {
+		if r.search != "" && r.search != bucket.Filter.Search {
+			return false, &ErrInvalidFilterExpression{ExpressionError: errors.New("buckets with different searches cannot be combined")}
+		}
+		r.search = bucket.Filter.Search
+	}
 
 	r.filterBytes += len(bucket.Filter.Filter)
 	if err := validateFilterComplexity(r.filterBytes); err != nil {
@@ -542,9 +550,13 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	}
 
 	if filteringForBucket && view.BucketConfigurationMode == BucketConfigurationModeFilter {
-		err = replaceBucketIDFilter(opts.parsedFilters, view, opts.filterTimezone, len(opts.filter))
+		var bucketSearch string
+		bucketSearch, err = replaceBucketIDFilter(opts.parsedFilters, view, opts.filterTimezone, len(opts.filter))
 		if err != nil {
 			return nil, 0, 0, err
+		}
+		if bucketSearch != "" {
+			search = bucketSearch
 		}
 	}
 

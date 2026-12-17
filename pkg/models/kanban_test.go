@@ -194,6 +194,47 @@ func TestBucket_ReadAll(t *testing.T) {
 			require.ElementsMatch(t, []int64{3, 4}, taskIDs(buckets[1]))
 		}
 	})
+	t.Run("filter mode single bucket load applies the bucket search", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		testuser := &user.User{ID: 1}
+		view := &ProjectView{
+			ID:                      4,
+			ProjectID:               1,
+			Title:                   "Kanban",
+			ViewKind:                ProjectViewKindKanban,
+			BucketConfigurationMode: BucketConfigurationModeFilter,
+			BucketConfiguration: []*ProjectViewBucketConfiguration{
+				{Title: "Basic", Filter: &TaskCollection{Search: "basic"}},
+				{Title: "Done", Filter: &TaskCollection{Search: "done"}},
+			},
+		}
+		require.NoError(t, view.Update(s, testuser))
+
+		taskIDs := func(tasks []*Task) []int64 {
+			ids := make([]int64, 0, len(tasks))
+			for _, task := range tasks {
+				ids = append(ids, task.ID)
+			}
+			return ids
+		}
+
+		board := &TaskCollection{ProjectViewID: 4, ProjectID: 1}
+		result, _, _, err := board.ReadAll(s, testuser, "", -1, 0)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []int64{10, 11, 12}, taskIDs(result.([]*Bucket)[0].Tasks))
+
+		single := &TaskCollection{ProjectViewID: 4, ProjectID: 1, Filter: "bucket_id = 0"}
+		result, _, _, err = single.ReadAll(s, testuser, "", -1, 0)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []int64{10, 11, 12}, taskIDs(result.([]*Task)))
+
+		both := &TaskCollection{ProjectViewID: 4, ProjectID: 1, Filter: "bucket_id = 0 && bucket_id = 1"}
+		_, _, _, err = both.ReadAll(s, testuser, "", -1, 0)
+		assert.True(t, IsErrInvalidFilterExpression(err), "%v", err)
+	})
 	t.Run("filter mode task in several buckets has details in each", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
