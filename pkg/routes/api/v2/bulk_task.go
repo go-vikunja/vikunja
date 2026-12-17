@@ -55,12 +55,11 @@ func tasksBulkUpdate(ctx context.Context, in *struct {
 		return nil, err
 	}
 	bt := &in.Body
+	var description *string
 	if bt.Values != nil {
-		if err := convertToHTML(ctx, bulkMentionScope(a, bt), &bt.Values.Description); err != nil {
-			return nil, translateDomainError(err)
-		}
+		description = &bt.Values.Description
 	}
-	if err := handler.DoUpdate(ctx, bt, a); err != nil {
+	if err := handler.DoUpdate(ctx, withMarkdown(ctx, bt, bulkMentionScope(a, bt), description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	// Echo values + updated tasks back in the requested format (values.description

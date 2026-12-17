@@ -143,10 +143,7 @@ func teamsCreate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	if err := convertToHTML(ctx, nil, &in.Body.Description); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
+	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &in.Body.Description)
@@ -165,10 +162,7 @@ func teamsUpdate(ctx context.Context, in *struct {
 	}
 	team := &in.Body.Team
 	team.ID = in.ID // URL wins over body
-	if err := convertToHTML(ctx, nil, &team.Description); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoUpdate(ctx, team, a); err != nil {
+	if err := handler.DoUpdate(ctx, withMarkdown(ctx, team, nil, &team.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &team.Description)
