@@ -536,17 +536,20 @@ func TestGeneratePreviews(t *testing.T) {
 	})
 
 	neverUpscaled := map[string]struct {
-		width  int
-		height int
+		width         int
+		height        int
+		previewHeight int
 	}{
 		"small image": {
-			width:  50,
-			height: 40,
+			width:         50,
+			height:        40,
+			previewHeight: 40,
 		},
 		// Upscaled to xl this would be 800x16,000,000 pixels.
 		"tall one pixel wide image": {
-			width:  1,
-			height: 20000,
+			width:         1,
+			height:        20000,
+			previewHeight: 3200,
 		},
 	}
 	for name, tc := range neverUpscaled {
@@ -557,7 +560,7 @@ func TestGeneratePreviews(t *testing.T) {
 			cfg, _, err := image.DecodeConfig(bytes.NewReader(previews[PreviewExtraLarge]))
 			require.NoError(t, err)
 			assert.Equal(t, tc.width, cfg.Width)
-			assert.Equal(t, tc.height, cfg.Height)
+			assert.Equal(t, tc.previewHeight, cfg.Height)
 		})
 	}
 }
