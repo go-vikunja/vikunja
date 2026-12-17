@@ -779,6 +779,21 @@ func TestGetOrCreateLdapUser(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	t.Run("truncates directory display names", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		useEntryUUID(t)
+		s := db.NewSession()
+		defer s.Close()
+		u, err := getOrCreateLdapUser(s, ldap.NewEntry(dn, map[string][]string{
+			usernameAttribute: {"jdoe"},
+			"entryUUID":       {"long-display-name"},
+			config.AuthLdapAttributeEmail.GetString():       {"jdoe@example.com"},
+			config.AuthLdapAttributeDisplayname.GetString(): {strings.Repeat("é", 251)},
+		}))
+		require.NoError(t, err)
+		require.Equal(t, strings.Repeat("é", 250), u.Name)
+	})
+
 	t.Run("prefers the id account over a legacy username account", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		useEntryUUID(t)

@@ -57,7 +57,7 @@ func TestGetOrCreateUser(t *testing.T) {
 		defer s.Close()
 
 		cl := &claims{
-			Email:             "test@example.com",
+			Email: "test@example.com", Name: strings.Repeat("ü", 251),
 			PreferredUsername: "someUserWhoDoesNotExistYet",
 		}
 		provider := &Provider{}
@@ -65,6 +65,7 @@ func TestGetOrCreateUser(t *testing.T) {
 
 		u, _, err := getOrCreateUser(s, cl, provider, idToken)
 		require.NoError(t, err)
+		require.Equal(t, strings.Repeat("ü", 250), u.Name)
 		err = s.Commit()
 		require.NoError(t, err)
 
