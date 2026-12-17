@@ -273,7 +273,9 @@ func (p *Project) CanUpdate(s *xorm.Session, a web.Auth) (canUpdate bool, err er
 
 // CanDelete checks if the user can delete a project
 func (p *Project) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
-	// IsAdmin covers the instance admin bypass, but only after denying pseudo projects.
+	if _, isShare := a.(*LinkSharing); isShare {
+		return false, nil
+	}
 	return p.IsAdmin(s, a)
 }
 

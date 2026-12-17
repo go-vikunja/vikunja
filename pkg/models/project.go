@@ -1220,7 +1220,7 @@ func isReparent(project, storedProject *Project) bool {
 	return project.ParentProjectID != nil && project.parentID() != storedProject.parentID()
 }
 
-// checkProjectParentBeforeUpdate gates reparenting and un-archiving. Both are
+// checkProjectHierarchyBeforeUpdate gates reparenting and archive changes. Both are
 // enforced here and not in CanUpdate: that short-circuits for instance admins
 // and is bypassed entirely by direct UpdateProject callers.
 //
@@ -1230,7 +1230,11 @@ func isReparent(project, storedProject *Project) bool {
 // grants Admin on the child, and detaching a child to the top level
 // severs an owner's inherited-permission chain. Both are reparent
 // operations that must require Admin on the moved project.
-func checkProjectParentBeforeUpdate(s *xorm.Session, project, storedProject *Project, auth web.Auth) (err error) {
+func checkProjectHierarchyBeforeUpdate(s *xorm.Session, project, storedProject *Project, auth web.Auth) (err error) {
+	if _, isShare := auth.(*LinkSharing); isShare && project.IsArchived != storedProject.IsArchived {
+		return ErrGenericForbidden{}
+	}
+
 	reparenting := isReparent(project, storedProject)
 	isUnarchive := storedProject.IsArchived && !project.IsArchived
 	if !reparenting && !isUnarchive {
@@ -1308,7 +1312,7 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 		}
 	}
 
-	err = checkProjectParentBeforeUpdate(s, project, storedProject, auth)
+	err = checkProjectHierarchyBeforeUpdate(s, project, storedProject, auth)
 	if err != nil {
 		return err
 	}
@@ -1333,13 +1337,14 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 		}
 	}
 
-	// We need to specify the cols we want to update here to be able to un-archive projects
 	colsToUpdate := []string{
 		"title",
-		"is_archived",
 		"identifier",
 		"hex_color",
 		"position",
+	}
+	if project.IsArchived != storedProject.IsArchived {
+		colsToUpdate = append(colsToUpdate, "is_archived")
 	}
 	// Only touch parent_project_id when it was actually sent, otherwise a
 	// partial update (nil) would silently detach the project to the top level.
