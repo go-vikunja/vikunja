@@ -51,7 +51,15 @@ describe('auth store OIDC logout redirect', () => {
 	})
 
 	afterEach(() => {
+		vi.unstubAllGlobals()
 		Object.defineProperty(window, 'location', {configurable: true, value: originalLocation})
+	})
+
+	it('clears only the Workbox runtime cache on logout', async () => {
+		const remove = vi.fn()
+		vi.stubGlobal('caches', {delete: remove})
+		await useAuthStore().logout()
+		expect(remove).toHaveBeenCalledExactlyOnceWith('workbox-runtime-http://localhost/')
 	})
 
 	it('redirects to an https oidc_logout_url', async () => {
