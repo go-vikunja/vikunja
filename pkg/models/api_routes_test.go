@@ -496,6 +496,10 @@ func TestCanDoAPIRoute_ExpandScopes(t *testing.T) {
 	})
 
 	t.Run("repeated and comma-mixed expand params", func(t *testing.T) {
+		for _, q := range []string{"Expand=comments", "expand=subtasks&EXPAND=comments"} {
+			assert.False(t, do(t, "/api/v1/tasks?"+q, tasksOnly))
+			assert.True(t, do(t, "/api/v1/tasks?"+q, withScopes))
+		}
 		assert.False(t, do(t, "/api/v1/tasks?expand=subtasks&expand=comments", tasksOnly))
 		assert.True(t, do(t, "/api/v1/tasks?expand=subtasks&expand=comments", withScopes))
 		assert.False(t, do(t, "/api/v2/tasks?expand=buckets,reactions", tasksOnly))
