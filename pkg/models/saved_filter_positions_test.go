@@ -577,3 +577,58 @@ func TestSavedFilterKanbanHealsPositionsWithBucketIncludeNulls(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, hasPosition, "task matched via the bucket's include-nulls must be healed")
 }
+
+func TestSavedFilterKanbanSingleBucketWithRequestIncludeNulls(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	u := &user.User{ID: 1}
+
+	sf := &SavedFilter{
+		Title:   "request-include-nulls-bucket",
+		Filters: &TaskCollection{Filter: "done = false"},
+	}
+	require.NoError(t, sf.Create(s, u))
+
+	view := &ProjectView{}
+	exists, err := s.Where("project_id = ? AND view_kind = ?",
+		getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	view.BucketConfigurationMode = BucketConfigurationModeFilter
+	view.BucketConfiguration = []*ProjectViewBucketConfiguration{
+		{
+			Title:  "Label 4",
+			Filter: &TaskCollection{Filter: "labels in 4"},
+		},
+	}
+	require.NoError(t, view.Update(s, u))
+
+	taskIDs := func(tasks []*Task) []int64 {
+		ids := make([]int64, 0, len(tasks))
+		for _, task := range tasks {
+			ids = append(ids, task.ID)
+		}
+		return ids
+	}
+
+	board := &TaskCollection{
+		ProjectID:     view.ProjectID,
+		ProjectViewID: view.ID,
+	}
+	result, _, _, err := board.ReadAll(s, u, "", -1, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1}, taskIDs(result.([]*Bucket)[0].Tasks))
+
+	single := &TaskCollection{
+		ProjectID:          view.ProjectID,
+		ProjectViewID:      view.ID,
+		Filter:             "bucket_id = 0",
+		FilterIncludeNulls: true,
+	}
+	result, _, _, err = single.ReadAll(s, u, "", -1, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1}, taskIDs(result.([]*Task)))
+}

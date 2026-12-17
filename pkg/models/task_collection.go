@@ -531,7 +531,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 			}
 		}
 
-		filteringForBucket = strings.Contains(tf.Filter, taskPropertyBucketID)
+		filteringForBucket = strings.Contains(tf.Filter+tf.nullableFilter, taskPropertyBucketID)
 	}
 
 	tf.normalizeIncludeSubprojects(a, view)
