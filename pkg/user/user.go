@@ -525,16 +525,12 @@ func CheckUserCredentials(ctx context.Context, s *xorm.Session, u *Login) (*User
 		return &User{}, ErrEmailNotConfirmed{UserID: user.ID}
 	}
 
+	if err := CheckUserCanAuthenticate(user); err != nil {
+		_ = CheckUserPassword(user, u.Password)
+		return nil, err
+	}
 	if err := CheckUserPasswordCountingFailures(ctx, s, user, u.Password); err != nil {
 		return user, err
-	}
-
-	// After successful password verification, check if the account is disabled or locked
-	if user.Status == StatusDisabled {
-		return nil, &ErrAccountDisabled{UserID: user.ID}
-	}
-	if user.Status == StatusAccountLocked {
-		return nil, &ErrAccountLocked{UserID: user.ID}
 	}
 
 	return user, nil

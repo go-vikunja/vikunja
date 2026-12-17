@@ -511,7 +511,7 @@ func TestCheckUserCredentials(t *testing.T) {
 		s2 := db.NewSession()
 		defer s2.Close()
 		_, err := CheckUserCredentials(context.Background(), s2, &Login{Username: "user1", Password: "wrong"})
-		require.True(t, IsErrWrongUsernameOrPassword(err))
+		require.True(t, IsErrAccountLocked(err))
 
 		_, exists, err := keyvalue.Get(key)
 		require.NoError(t, err)
@@ -561,6 +561,8 @@ func TestCheckUserCredentials(t *testing.T) {
 		_, err := CheckUserCredentials(context.Background(), s, &Login{Username: "user17", Password: "12345678"})
 		require.Error(t, err)
 		assert.True(t, IsErrAccountDisabled(err))
+		_, err = CheckUserCredentials(context.Background(), s, &Login{Username: "user17", Password: "wrong"})
+		require.True(t, IsErrAccountDisabled(err))
 	})
 	t.Run("locked user", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
