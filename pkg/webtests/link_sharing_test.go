@@ -992,3 +992,13 @@ func TestLinkShareProjectChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestShareReadRequiresProject(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+	rec := humaRequest(t, e, http.MethodGet, "/api/v1/projects/0/shares/2", `{"hash":"test"}`, token, "application/json")
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeProjectDoesNotExist))
+	require.NotContains(t, rec.Body.String(), "test2")
+}
