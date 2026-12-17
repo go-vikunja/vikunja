@@ -758,7 +758,6 @@
 		"custom": "سفارشی",
 		"id": "شناسه",
 		"created": "ایجاد شده در",
-		"createdBy": "ایجاد شده توسط {0}",
 		"actions": "عملیات",
 		"cannotBeUndone": "این عمل قابل بازگشت نیست!",
 		"avatarOfUser": "تصویر پروفایل {user}",

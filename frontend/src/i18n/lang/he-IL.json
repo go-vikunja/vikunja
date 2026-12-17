@@ -524,7 +524,6 @@
 		"custom": "מיוחד",
 		"id": "זיהוי",
 		"created": "נוצר ב ",
-		"createdBy": "נוצר על ידי {0}",
 		"actions": "פעולות",
 		"cannotBeUndone": "פעולה זו לא ניתנת לביטול!",
 		"avatarOfUser": "צילום פרופיל של {user}"

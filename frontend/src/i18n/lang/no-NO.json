@@ -591,7 +591,6 @@
 		"custom": "Egendefinert",
 		"id": "Id",
 		"created": "Opprettet for",
-		"createdBy": "Opprettet av {0}",
 		"actions": "Handlinger",
 		"cannotBeUndone": "Dette kan ikke angres!",
 		"avatarOfUser": "{user}s profilbilde"

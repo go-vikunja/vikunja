@@ -530,7 +530,6 @@
 		"custom": "Po meri",
 		"id": "ID",
 		"created": "Ustvarjeno ob",
-		"createdBy": "Ustvaril {0}",
 		"actions": "Dejanja",
 		"cannotBeUndone": "Tega ni mogoče razveljaviti!"
 	},

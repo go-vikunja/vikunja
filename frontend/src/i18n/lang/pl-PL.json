@@ -544,13 +544,11 @@
 			"accessCleanup": {
 				"others": {
 					"assignments": "ich przypisania zadań",
-					"subscriptions": "ich subskrypcje zadań i projektów",
-					"webhooks": "utworzone przez nich webhooki"
+					"subscriptions": "ich subskrypcje zadań i projektów"
 				},
 				"self": {
 					"assignments": "Twoje przypisania zadań",
-					"subscriptions": "Twoje subskrypcje zadań i projektów",
-					"webhooks": "utworzone przez Ciebie webhooki"
+					"subscriptions": "Twoje subskrypcje zadań i projektów"
 				}
 			},
 			"permission": {
@@ -938,7 +936,6 @@
 		"custom": "Własne",
 		"id": "ID",
 		"created": "Utworzono",
-		"createdBy": "Utworzone przez {0}",
 		"actions": "Akcje",
 		"cannotBeUndone": "Tego nie da się cofnąć!",
 		"avatarOfUser": "Zdjęcie profilowe użytkownika {user}",
@@ -1457,21 +1454,18 @@
 				"header": "Usuń zespół",
 				"text1": "Czy na pewno chcesz usunąć ten zespół i wszystkich jego członków?",
 				"text2": "Wszyscy członkowie zespołu stracą dostęp do projektów udostępnionych temu zespołowi. TEGO NIE MOŻNA COFNIĘĆ!",
-				"cleanupText": "W projektach, do których członkowie zespołu utracą dostęp, zostaną również usunięte:",
 				"success": "Zespół został pomyślnie usunięty."
 			},
 			"deleteUser": {
 				"header": "Usuń użytkownika z zespołu",
 				"text1": "Czy na pewno chcesz usunąć tego użytkownika z zespołu?",
 				"text2": "Straci on dostęp do wszystkich projektów, do których zespół ma dostęp. TEGO NIE MOŻNA COFNIĘĆ!",
-				"cleanupText": "W projektach, do których ten użytkownik utraci dostęp, zostaną również usunięte:",
 				"success": "Użytkownik został pomyślnie usunięty z zespołu."
 			},
 			"leave": {
 				"title": "Opuść zespół",
 				"text1": "Czy na pewno chcesz opuścić ten zespół?",
 				"text2": "Stracisz dostęp do wszystkich projektów, do których zespół ma dostęp. Jeśli zmienisz zdanie, będziesz potrzebować administratora zespołu, aby cię ponownie dodać.",
-				"cleanupText": "W projektach, do których utracisz dostęp, zostaną również usunięte:",
 				"success": "Pomyślnie opuściłeś zespół."
 			}
 		},

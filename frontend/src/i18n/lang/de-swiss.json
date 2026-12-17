@@ -552,13 +552,11 @@
 			"accessCleanup": {
 				"others": {
 					"assignments": "ihre Aufgabenzuweisungen",
-					"subscriptions": "ihre Abonnements für Aufgaben und Projekte",
-					"webhooks": "webhooks, die sie erstellt haben"
+					"subscriptions": "ihre Abonnements für Aufgaben und Projekte"
 				},
 				"self": {
 					"assignments": "deine zugewiesenen Aufgaben",
-					"subscriptions": "deine Abonnements für Aufgaben und Projekte",
-					"webhooks": "webhooks, die du erstellt hast"
+					"subscriptions": "deine Abonnements für Aufgaben und Projekte"
 				}
 			},
 			"permission": {
@@ -950,7 +948,6 @@
 		"custom": "Benutzerdefiniert",
 		"id": "ID",
 		"created": "Erstellt am",
-		"createdBy": "Erstellt von {0}",
 		"actions": "Aktionen",
 		"cannotBeUndone": "Dies kann nicht rückgängig gemacht werden!",
 		"avatarOfUser": "{user}'s Profilbild",
@@ -1491,21 +1488,18 @@
 				"header": "Das Team chüble",
 				"text1": "Bischder sicher, dasst wetsch da Team mit allne Mitglieder lösche?",
 				"text2": "Alle Teammitglieder verlieren den Zugriff auf Projekte, die mit diesem Team geteilt sind. Dies KANN NICHT rückgängig gemacht werden!",
-				"cleanupText": "Bei Projekten, deren Zugriff Teammitglieder verlieren, wird auch Folgendes gelöscht:",
 				"success": "Da Team isch erfolgriich g'chüblet wore."
 			},
 			"deleteUser": {
 				"header": "Benutzer usem Team entferne",
 				"text1": "Bisch du dir sicher, dass du de Benutzer usm Team werfe wetsch?",
 				"text2": "Diese:r Benutzer:in verliert den Zugriff auf alle Projekte, auf die dieses Team Zugriff hat. Dies kann nicht rückgängig gemacht werden!",
-				"cleanupText": "Bei Projekten, deren Zugriff diese:r Benutzer:in verliert, wird auch Folgendes gelöscht:",
 				"success": "Benutzer erfolgriich usegworfe."
 			},
 			"leave": {
 				"title": "Team verlassen",
 				"text1": "Bist du sicher, dass du dieses Team verlassen willst?",
 				"text2": "Du wirst Zugriff auf alle Projekte verlieren, auf die dieses Team Zugriff hat. Wenn du deine Meinung änderst, musst du durch einen Team-Admin wieder hinzugefügt werden.",
-				"cleanupText": "Bei Projekten, deren Zugriff zu verlierst, verlierst du auch Zugriff auf:",
 				"success": "Du hast das Team erfolgreich verlassen."
 			}
 		},

@@ -590,7 +590,6 @@
 		"welcomeBack": "Tervetuloa takaisin!",
 		"custom": "Mukautettu",
 		"created": "Luontiaika",
-		"createdBy": "Luoja {0}",
 		"actions": "Toiminnot",
 		"cannotBeUndone": "Tätä ei voi perua!",
 		"avatarOfUser": "{user}n profiilikuva"

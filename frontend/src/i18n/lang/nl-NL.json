@@ -807,7 +807,6 @@
 		"custom": "Aangepast",
 		"id": "ID",
 		"created": "Aangemaakt op",
-		"createdBy": "Aangemaakt door {0}",
 		"actions": "Acties",
 		"cannotBeUndone": "Dit kan niet ongedaan gemaakt worden!",
 		"avatarOfUser": "{user}'s profielfoto",

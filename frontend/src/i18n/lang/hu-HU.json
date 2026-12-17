@@ -552,13 +552,11 @@
 			"accessCleanup": {
 				"others": {
 					"assignments": "megbízásaik",
-					"subscriptions": "feliratkozásaik feladatokra és projektekre",
-					"webhooks": "általuk létrehozott webookok"
+					"subscriptions": "feliratkozásaik feladatokra és projektekre"
 				},
 				"self": {
 					"assignments": "hozzád rendelt feladatok",
-					"subscriptions": "feliratkozásaid feladatokra és projektekre",
-					"webhooks": "általad létrehozott webhookok"
+					"subscriptions": "feliratkozásaid feladatokra és projektekre"
 				}
 			},
 			"permission": {
@@ -950,7 +948,6 @@
 		"custom": "Egyéni",
 		"id": "Azonosító",
 		"created": "Létrehozva:",
-		"createdBy": "Létrehozta: {0}",
 		"actions": "Műveletek",
 		"cannotBeUndone": "Nem visszavonható!",
 		"avatarOfUser": "{user} profilképe",
@@ -1473,21 +1470,18 @@
 				"header": "Csapat törlése",
 				"text1": "Biztosan töröljük ezt a csapatot és minden tagját?",
 				"text2": "A csapat minden tagja elveszíti hozzáférését a csapattal megosztott projektekhez. Ezt nem lehet visszacsinálni!",
-				"cleanupText": "A projekteknél, amelyekhez a csapattagok elvesztik a hozzáférést, ez is törölve lesz:",
 				"success": "A csapat sikeresen törlésre került."
 			},
 			"deleteUser": {
 				"header": "Távolítson el egy felhasználót a csapatból",
 				"text1": "Biztosan el akarja távolítani ezt a felhasználót a csapatából?",
 				"text2": "El fogják veszíteni a hozzáférést minden olyan projekthez, amelyhez a csapat hozzáfér. Ezt nem lehet visszacsinálni!",
-				"cleanupText": "A projekteknél, amelyekhez a felhasználó elveszti a hozzáférést, ez is törölve lesz:",
 				"success": "A felhasználót sikeresen töröltük a csapatból."
 			},
 			"leave": {
 				"title": "Kilépés a csapatból",
 				"text1": "Biztosan elszeretnéd hagyni ezt a csapatot?",
 				"text2": "Elveszíti a hozzáférést minden olyan projekthez, amelyhez a csapat hozzáfér. Ha meggondolja magát, szüksége lesz egy csapatadminisztrátorra, aki újra felveszi Önt.",
-				"cleanupText": "A projekteknél, amelyekhez elveszted a hozzáférést, az alábbiak ez is törölve lesz:",
 				"success": "Sikeresen elhagyta a csapatot."
 			}
 		},

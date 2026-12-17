@@ -600,7 +600,6 @@
 		"custom": "Personalizzato",
 		"id": "ID",
 		"created": "Creato il",
-		"createdBy": "Creato da {0}",
 		"actions": "Azioni",
 		"cannotBeUndone": "Questa azione non può essere annullata!",
 		"avatarOfUser": "Immagine profilo di {user}"

@@ -534,7 +534,6 @@
 		"custom": "Tuỳ chỉnh",
 		"id": "ID",
 		"created": "Đã tạo lúc",
-		"createdBy": "Được tạo bởi {0}",
 		"actions": "Thao tác",
 		"cannotBeUndone": "Việc này không thể hoàn tác!",
 		"avatarOfUser": "ảnh hồ sơ của {user}"

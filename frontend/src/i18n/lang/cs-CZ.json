@@ -629,7 +629,6 @@
 		"custom": "Vlastní",
 		"id": "ID",
 		"created": "Vytvořeno",
-		"createdBy": "Vytvořil(a) {0}",
 		"actions": "Akce",
 		"cannotBeUndone": "Toto nelze vrátit!",
 		"avatarOfUser": "Profilový obrázek {user}"
