@@ -765,6 +765,8 @@ func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 	})
 
 	t.Run("home set lists each calendar's own privileges", func(t *testing.T) {
+		filter := savedFilter(t, &testuser15, "project_id = 36")
+		favoriteTask40(t)
 		rec := caldavPROPFIND(t, e, homeSetHref, "1", PropfindCurrentUserPrivilegeSet)
 		require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
 		got := map[string][]string{}
@@ -774,7 +776,14 @@ func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 			}
 			got[r.Href] = leaves(r.Propstats[200][davName("current-user-privilege-set")])
 		}
-		assert.ElementsMatch(t, readWrite, got["/dav/projects/36"])
-		assert.ElementsMatch(t, readOnly, got["/dav/projects/26"])
+		writeContent := []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write-content", "{DAV:}privilege/{DAV:}unbind"}
+		assert.Equal(t, map[string][]string{
+			"/dav/projects/36": readWrite,
+			"/dav/projects/38": readWrite,
+			"/dav/projects/26": readOnly,
+			"/dav/projects/35": readOnly,
+			filter:             writeContent,
+			"/dav/projects/-1": writeContent,
+		}, got)
 	})
 }
