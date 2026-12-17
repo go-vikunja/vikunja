@@ -253,12 +253,15 @@ export function stripSpanNavigationFragment<T extends {attributes?: Record<strin
 }
 
 const SHARE_AUTH_PATH = /((?:\/|%2f)shares?(?:\/|%2f))[^/?#\s"']+?((?:\/|%2f)auth\b)/gi
-const SENSITIVE_PARAM_PATTERN = new RegExp(`((?:^|[?&#]|%3F|%26|%23)(?:share-auth-token|${SENSITIVE_QUERY_PARAMS.join('|')})(?:=|%3D))[^&#\\s"']*`, 'gi')
+// OpenID and migration callbacks: the backend redeems a bare code, Trello puts its token in the fragment.
+const OAUTH_CALLBACK_PARAMS = ['code', 'state', 'token']
+const REDACTED_QUERY_PARAMS = [...SENSITIVE_QUERY_PARAMS, ...OAUTH_CALLBACK_PARAMS]
+const SENSITIVE_PARAM_PATTERN = new RegExp(`((?:^|[?&#]|%3F|%26|%23)(?:share-auth-token|${REDACTED_QUERY_PARAMS.join('|')})(?:=|%3D))[^&#\\s"']*`, 'gi')
 // Sentry's router instrumentation copies bare route params and query values into span attributes.
 const SENSITIVE_ATTRIBUTE_KEYS = new Set([
 	'params.share',
 	'url.path.parameter.share',
-	...SENSITIVE_QUERY_PARAMS.map(param => `query.${param}`),
+	...REDACTED_QUERY_PARAMS.map(param => `query.${param}`),
 ])
 
 export function redactSensitiveParams<T>(value: T): T {
