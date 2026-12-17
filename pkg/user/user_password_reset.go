@@ -65,17 +65,15 @@ func ResetPassword(s *xorm.Session, reset *PasswordReset) (userID int64, err err
 		return
 	}
 
-	err = removeTokens(s, user, TokenPasswordReset)
+	consumed, err := s.Where("id = ? AND user_id = ? AND kind = ?", token.ID, user.ID, TokenPasswordReset).Delete(&Token{})
 	if err != nil {
-		return
+		return 0, err
 	}
-
-	_, err = s.
-		Cols("password").
-		Where("id = ?", user.ID).
-		Update(user)
-	if err != nil {
-		return
+	if consumed != 1 {
+		return 0, ErrInvalidPasswordResetToken{Token: reset.Token}
+	}
+	if err := savePassword(s, user, user.Password); err != nil {
+		return 0, err
 	}
 
 	// Conditional on the status we read, so a concurrent admin disable stays.

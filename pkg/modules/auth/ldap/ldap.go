@@ -274,6 +274,9 @@ func getOrCreateLdapUser(s *xorm.Session, entry *ldap.Entry) (u *user.User, err 
 	needsUpdate := false
 
 	if u.Email != email && email != "" {
+		if err := user.InvalidatePasswordResets(s, u); err != nil {
+			return nil, err
+		}
 		u.Email = email
 		needsUpdate = true
 	}

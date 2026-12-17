@@ -914,4 +914,37 @@ func TestGetOrCreateLdapUser(t *testing.T) {
 		}, false)
 		db.AssertCount(t, "users", builder.Eq{"issuer": "ldap"}, 1)
 	})
+
+	t.Run("drops password resets when the directory email changes", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		useEntryUUID(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		existing := &user2.User{
+			Username: "jdoe",
+			Email:    "jdoe@example.com",
+			Subject:  "uuid-1",
+		}
+		insertLdapUser(t, s, existing)
+		_, err := s.Insert(&user2.Token{UserID: existing.ID, Kind: user2.TokenPasswordReset, Token: "ldapresettoken"})
+		require.NoError(t, err)
+
+		_, err = getOrCreateLdapUser(s, ldap.NewEntry(dn, map[string][]string{
+			usernameAttribute: {"jdoe"},
+			"entryUUID":       {"uuid-1"},
+			config.AuthLdapAttributeEmail.GetString(): {"changed@example.com"},
+		}))
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "users", map[string]interface{}{
+			"id":    existing.ID,
+			"email": "changed@example.com",
+		}, false)
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{
+			"user_id": existing.ID,
+			"kind":    user2.TokenPasswordReset,
+		})
+	})
 }
