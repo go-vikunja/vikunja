@@ -125,8 +125,7 @@ func TestBotUser_Update_OmittedStatusKeepsLocked(t *testing.T) {
 	owner := &user.User{ID: 1}
 	bot := &BotUser{User: user.User{Username: "bot-locked-rename"}}
 	require.NoError(t, bot.Create(s, owner))
-	_, err := s.ID(bot.ID).Cols("status").Update(&user.User{Status: user.StatusAccountLocked})
-	require.NoError(t, err)
+	require.NoError(t, ChangeUserStatus(s, owner, &bot.User, user.StatusDisabled))
 
 	upd := &BotUser{User: user.User{ID: bot.ID, Name: "Renamed"}}
 	require.NoError(t, upd.Update(s, owner))
@@ -228,6 +227,17 @@ func testManageInactiveBot(t *testing.T, status user.Status) {
 				_, err = target.CanUpdate(s, other)
 				require.True(t, user.IsErrUserDoesNotExist(err))
 				target.Status = new(user.StatusActive)
+				if status == user.StatusAccountLocked {
+					require.ErrorAs(t, target.Update(s, owner), &ErrGenericForbidden{})
+					target.Status = new(user.StatusAccountLocked)
+					target.Name = "Renamed"
+					require.NoError(t, target.Update(s, owner))
+					stored, err := user.GetUsersByIDs(s, []int64{bot.ID})
+					require.NoError(t, err)
+					require.Equal(t, "Renamed", stored[bot.ID].Name)
+					require.Equal(t, user.StatusAccountLocked, stored[bot.ID].Status)
+					return
+				}
 				require.NoError(t, target.Update(s, owner))
 				assert.Equal(t, user.StatusActive, *target.Status)
 				reloaded, err := user.GetUserByID(s, bot.ID)
