@@ -67,12 +67,11 @@ describe('fetchAttachmentUrl', () => {
 		expect(URL.createObjectURL).not.toHaveBeenCalled()
 	})
 
-	it('returns a blob url for html, which never reaches a rendering context', async () => {
-		const html = Object.assign(new Blob(['<script />'], {type: 'text/html'}), {testUrl: 'blob:html'})
-		getBlobUrl.mockResolvedValue({data: html})
-
-		expect(await fetchAttachmentUrl(attachment)).toBe('blob:html')
-		expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+	it.each(['text/html', 'image/svg+xml'])('downloads %s as inert bytes without FileReader', async type => {
+		vi.stubGlobal('FileReader', undefined)
+		getBlobUrl.mockResolvedValue({data: new Blob(['content'], {type})})
+		await fetchAttachmentUrl(attachment)
+		expect(URL.createObjectURL).toHaveBeenCalledWith(expect.objectContaining({type: 'application/octet-stream', size: 7}))
 	})
 
 	it('rejects when reading fails instead of handing out a scriptable blob url', async () => {
@@ -135,7 +134,7 @@ describe('fetchAttachmentUrl', () => {
 	})
 
 	it('hands every caller its own url over a single request', async () => {
-		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes']), {testUrl: 'blob:a'})})
+		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes'], {type: 'image/png'}), {testUrl: 'blob:a'})})
 
 		expect(await fetchAttachmentUrl(attachment)).toBe('blob:a')
 		expect(await fetchAttachmentUrl(attachment)).toBe('blob:a')
@@ -215,7 +214,7 @@ describe('fetchAttachmentBlob', () => {
 	})
 
 	it('never revokes a url its caller may still show when the bytes are dropped', async () => {
-		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes']), {testUrl: 'blob:a'})})
+		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes'], {type: 'image/png'}), {testUrl: 'blob:a'})})
 		const url = await fetchAttachmentUrl(attachment)
 
 		queryClient.removeQueries({queryKey: attachmentKeys.blobs})

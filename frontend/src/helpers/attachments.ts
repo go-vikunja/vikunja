@@ -12,6 +12,8 @@ import {getApiBaseUrl} from '@/helpers/apiUrl'
 
 // A blob: url for an svg inherits our origin and can script; a data: url cannot.
 const SCRIPTABLE_MIME_TYPE = 'image/svg+xml'
+const RASTER_IMAGE = /^image\/(?:png|apng|jpeg|gif|webp|avif|bmp|tiff|x-icon|vnd\.microsoft\.icon|heic|heif)$/
+const MEDIA = /^(?:audio|video)\/[a-z0-9.+-]+$/
 
 // The cache holds the bytes; a url belongs to the caller that asked for it and nobody else may revoke it.
 export function fetchAttachmentBlob(attachment: AttachmentIdentity, size?: PreviewSize): Promise<Blob> {
@@ -29,10 +31,28 @@ export async function fetchAttachmentUrl(attachment: AttachmentIdentity, size?: 
 	const context = captureClientRequestContext()
 	const blob = await fetchAttachmentBlob(attachment, size)
 	assertClientRequestContext(context)
-	const mimeType = blob.type.split(';')[0].trim().toLowerCase()
+	return attachmentUrl(blob, context)
+}
+
+export async function fetchAttachmentImageUrl(attachment: AttachmentIdentity): Promise<string | null> {
+	const context = captureClientRequestContext()
+	const blob = await fetchAttachmentBlob(attachment)
+	assertClientRequestContext(context)
+	const type = attachmentMime(blob)
+	if (!RASTER_IMAGE.test(type) && type !== SCRIPTABLE_MIME_TYPE) return null
+	return attachmentUrl(blob, context)
+}
+
+function attachmentMime(blob: Blob) {
+	return blob.type.split(';')[0].trim().toLowerCase()
+}
+
+function attachmentUrl(blob: Blob, context: ReturnType<typeof captureClientRequestContext>) {
+	const mimeType = attachmentMime(blob)
 	// FileReader is absent in iOS Lockdown Mode and some webviews, fall back to a blob url there.
 	if (mimeType !== SCRIPTABLE_MIME_TYPE || typeof FileReader === 'undefined') {
-		return URL.createObjectURL(blob)
+		const safe = RASTER_IMAGE.test(mimeType) || MEDIA.test(mimeType) || mimeType === 'application/pdf'
+		return URL.createObjectURL(safe ? blob : new Blob([blob], {type: 'application/octet-stream'}))
 	}
 
 	return new Promise<string>((resolve, reject) => {

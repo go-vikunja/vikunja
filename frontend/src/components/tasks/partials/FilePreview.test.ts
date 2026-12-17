@@ -55,7 +55,7 @@ afterEach(() => {
 
 describe('FilePreview.vue', () => {
 	it('keeps the thumbnail when a list refetch hands over a new object with the same ids', async () => {
-		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes']), {testUrl: 'blob:md'})})
+		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes'], {type: 'image/png'}), {testUrl: 'blob:md'})})
 
 		const wrapper = mountPreview()
 		await flushPromises()
@@ -68,7 +68,7 @@ describe('FilePreview.vue', () => {
 	})
 
 	it('requests the md preview and revokes the url it owns when it unmounts', async () => {
-		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes']), {testUrl: 'blob:md'})})
+		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes'], {type: 'image/png'}), {testUrl: 'blob:md'})})
 
 		const wrapper = mountPreview()
 		await flushPromises()
@@ -89,7 +89,7 @@ describe('FilePreview.vue', () => {
 	})
 
 	it('hands every preview of the same attachment its own url over one request', async () => {
-		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes']), {testUrl: 'blob:md'})})
+		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes'], {type: 'image/png'}), {testUrl: 'blob:md'})})
 
 		mountPreview()
 		mountPreview()
