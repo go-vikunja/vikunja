@@ -1,3 +1,4 @@
+import {clearRuntimeCache} from '@/helpers/runtimeCache'
 import {CancelledError, useQuery} from '@tanstack/vue-query'
 import {currentUserQuery, normalizeUserSettings, refreshCurrentUser} from '@/client/queries/account'
 import {computed, readonly, ref, watch} from 'vue'
@@ -609,6 +610,7 @@ export const useAuthStore = defineStore('auth', () => {
 		window.localStorage.clear() // Clear all settings and history we might have saved in local storage.
 
 		sessionStorage.setItem(JUST_LOGGED_OUT_KEY, 'true')
+		await clearRuntimeCache()
 
 		// Redirect to the OIDC provider to end its session too. Prefer the
 		// server-built RP-Initiated Logout URL, falling back to the static one.

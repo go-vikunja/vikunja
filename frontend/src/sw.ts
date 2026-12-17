@@ -1,3 +1,4 @@
+import {runtimeRoutes} from './helpers/runtimeCache'
 import {getFullBaseUrl} from './helpers/getFullBaseUrl'
 
 declare let self: ServiceWorkerGlobalScope & {
@@ -23,24 +24,14 @@ workbox.setConfig({
 import { precacheAndRoute } from 'workbox-precaching'
 precacheAndRoute(self.__WB_MANIFEST)
 
-// Cache assets
-workbox.routing.registerRoute(
-	// This regexp matches all files in precache-manifest
-	new RegExp('.+\\.(css|json|js|svg|woff2|png|html|txt|wav)$'),
-	new workbox.strategies.StaleWhileRevalidate(),
-)
+for (const route of runtimeRoutes) {
+	workbox.routing.registerRoute(route.match, new workbox.strategies[route.strategy](route.options))
+}
 
-// Construct pattern with full base URL
-const apiRoutePattern = new RegExp(`${fullBaseUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}api\\/v1\\/.*$`)
-// Always send api requests through the network and bypass the browser's HTTP cache
-workbox.routing.registerRoute(
-	apiRoutePattern,
-	new workbox.strategies.NetworkOnly({
-		fetchOptions: {
-			cache: 'no-store',
-		},
-	}),
-)
+// Previous workers could store authenticated responses in the runtime cache.
+self.addEventListener('activate', event => {
+	event.waitUntil(caches.delete(workbox.core.cacheNames.runtime))
+})
 
 // This code listens for the user's confirmation to update the app.
 self.addEventListener('message', (e) => {
