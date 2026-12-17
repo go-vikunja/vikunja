@@ -635,9 +635,11 @@ func expandScopesSatisfied(c *echo.Context, token *APIToken, path, method string
 		return true
 	}
 
-	rawExpands, has := c.Request().URL.Query()["expand"]
-	if !has {
-		return true
+	var rawExpands []string
+	for key, values := range c.Request().URL.Query() {
+		if strings.EqualFold(key, "expand") {
+			rawExpands = append(rawExpands, values...)
+		}
 	}
 
 	for _, raw := range rawExpands {
