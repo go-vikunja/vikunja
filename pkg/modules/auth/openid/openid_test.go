@@ -57,7 +57,8 @@ func TestGetOrCreateUser(t *testing.T) {
 		defer s.Close()
 
 		cl := &claims{
-			Email: "test@example.com", Name: strings.Repeat("ü", 251),
+			Email:             "test@example.com",
+			Name:              strings.Repeat("ü", 251),
 			PreferredUsername: "someUserWhoDoesNotExistYet",
 		}
 		provider := &Provider{}
@@ -1279,4 +1280,36 @@ func TestExchangeOidcTokensDoesNotMutateCachedRedirectURL(t *testing.T) {
 	cached, err := getCachedProvider("provider1")
 	require.NoError(t, err)
 	assert.Empty(t, cached.Oauth2Config.RedirectURL)
+}
+
+func TestExactOpenIDSubject(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	login := func(sub, username string) *user.User {
+		u, _, err := getOrCreateUser(s, &claims{PreferredUsername: username, Email: username + "@example.com"}, &Provider{}, &oidc.IDToken{Issuer: "https://identity.example", Subject: sub})
+		require.NoError(t, err)
+		return u
+	}
+	first := login("Alice", "upper")
+	second := login("alice", "lower")
+	require.NotEqual(t, first.ID, second.ID)
+	require.Equal(t, second.ID, login("alice", "lower").ID)
+	unchanged, err := user.GetUserWithEmail(s, &user.User{ID: first.ID})
+	require.NoError(t, err)
+	require.Equal(t, "upper@example.com", unchanged.Email)
+}
+
+func TestCreateExternalUserBesideDisabledCaseVariant(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	disabled := &user.User{Username: "upper", Issuer: "https://identity.example", Subject: "Alice", Status: user.StatusDisabled}
+	_, err := s.Insert(disabled)
+	require.NoError(t, err)
+
+	created, _, err := getOrCreateUser(s, &claims{PreferredUsername: "lower", Email: "lower@example.com"}, &Provider{}, &oidc.IDToken{Issuer: "https://identity.example", Subject: "alice"})
+	require.NoError(t, err)
+	require.NotEqual(t, disabled.ID, created.ID)
+	require.Equal(t, "alice", created.Subject)
 }
