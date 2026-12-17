@@ -575,7 +575,7 @@
                 {
                     "key": "maxcsvrows",
                     "default_value": "100000",
-                    "comment": "The maximum number of data rows parsed from one CSV import, including generic CSV and TickTick backup files."
+                    "comment": "The maximum number of data rows parsed from one CSV import, including generic CSV and TickTick backup files. The total number of fields per import is limited to 64 times this value."
                 },
                 {
                     "key": "maxitems",
@@ -585,7 +585,7 @@
                 {
                     "key": "maxuserstorage",
                     "default_value": "1GB",
-                    "comment": "How much file storage a single user may use through imports that bring files (Vikunja export, Kaneo). Existing storage plus the import must stay below this."
+                    "comment": "How much file storage a single user may use through imports that bring files (Vikunja export, Kaneo, Trello, Todoist). Existing storage plus the import must stay below this."
                 },
                 {
                     "key": "vikunjafile",
