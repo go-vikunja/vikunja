@@ -18,9 +18,7 @@ package models
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -330,30 +328,38 @@ func getAccessibleSubprojectIDs(s *xorm.Session, a web.Auth, parentProjectID int
 	return ids, err
 }
 
-func getFilterValueForBucketFilter(filter string, view *ProjectView) (newFilter string, err error) {
-	if view.BucketConfigurationMode != BucketConfigurationModeFilter {
-		return filter, nil
-	}
-
-	re := regexp.MustCompile(`bucket_id\s*=\s*(\d+)`)
-
-	match := re.FindStringSubmatch(filter)
-	if len(match) < 2 {
-		return filter, nil
-	}
-
-	bucketID, err := strconv.Atoi(match[1])
+func bucketFilterGroup(bucket *ProjectViewBucketConfiguration, join taskFilterConcatinator, timezone string) (*taskFilter, error) {
+	filters, err := getTaskFiltersFromFilterString(bucket.Filter.Filter, timezone)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	return &taskFilter{value: filters, join: join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}, nil
+}
 
-	for id, bucket := range view.BucketConfiguration {
-		if id == bucketID {
-			return re.ReplaceAllString(filter, `(`+bucket.Filter.Filter+`)`), nil
+func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone string) error {
+	for i, f := range filters {
+		if nested, is := f.value.([]*taskFilter); is {
+			if err := replaceBucketIDFilter(nested, view, timezone); err != nil {
+				return err
+			}
+			continue
 		}
-	}
 
-	return filter, nil
+		if f.field != taskPropertyBucketID || f.comparator != taskFilterComparatorEquals {
+			continue
+		}
+		id := f.value.(int64)
+		if id < 0 || id >= int64(len(view.BucketConfiguration)) {
+			continue
+		}
+
+		group, err := bucketFilterGroup(view.BucketConfiguration[id], f.join, timezone)
+		if err != nil {
+			return err
+		}
+		filters[i] = group
+	}
+	return nil
 }
 
 // ReadAll gets all tasks for a collection
@@ -473,13 +479,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 			}
 		}
 
-		if strings.Contains(tf.Filter, taskPropertyBucketID) {
-			filteringForBucket = true
-			tf.Filter, err = getFilterValueForBucketFilter(tf.Filter, view)
-			if err != nil {
-				return nil, 0, 0, err
-			}
-		}
+		filteringForBucket = strings.Contains(tf.Filter, taskPropertyBucketID)
 	}
 
 	tf.normalizeIncludeSubprojects(a, view)
@@ -487,6 +487,13 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	opts, err := getTaskFilterOptsFromCollection(tf, view)
 	if err != nil {
 		return nil, 0, 0, err
+	}
+
+	if filteringForBucket && view.BucketConfigurationMode == BucketConfigurationModeFilter {
+		err = replaceBucketIDFilter(opts.parsedFilters, view, opts.filterTimezone)
+		if err != nil {
+			return nil, 0, 0, err
+		}
 	}
 
 	for _, expandValue := range tf.Expand {

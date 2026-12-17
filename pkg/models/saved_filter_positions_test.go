@@ -480,3 +480,100 @@ func TestSavedFilterHealsPositionsBeyondFetchedPage(t *testing.T) {
 			"task %d must get a position row after one fetch, even when not on the fetched page", task.ID)
 	}
 }
+
+// Position healing only runs for saved filter views.
+func TestSavedFilterKanbanLoadsSingleBucketWithEmptyFilter(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	u := &user.User{ID: 1}
+
+	sf := &SavedFilter{
+		Title:   "empty-bucket-filter",
+		Filters: &TaskCollection{Filter: "done = false"},
+	}
+	require.NoError(t, sf.Create(s, u))
+
+	view := &ProjectView{}
+	exists, err := s.Where("project_id = ? AND view_kind = ?",
+		getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	view.BucketConfigurationMode = BucketConfigurationModeFilter
+	view.BucketConfiguration = []*ProjectViewBucketConfiguration{
+		{
+			Title:  "All",
+			Filter: &TaskCollection{},
+		},
+	}
+	require.NoError(t, view.Update(s, u))
+
+	tc := &TaskCollection{
+		ProjectID:     view.ProjectID,
+		ProjectViewID: view.ID,
+		Filter:        "bucket_id = 0",
+	}
+	result, _, _, err := tc.ReadAll(s, u, "", 1, 50)
+	require.NoError(t, err)
+
+	ids := []int64{}
+	for _, task := range result.([]*Task) {
+		ids = append(ids, task.ID)
+	}
+	assert.Contains(t, ids, int64(1))
+	assert.NotContains(t, ids, int64(2), "bucket swap must keep the saved filter's done = false")
+}
+
+func TestSavedFilterKanbanHealsPositionsWithBucketIncludeNulls(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	u := &user.User{ID: 1}
+
+	sf := &SavedFilter{
+		Title:   "bucket-include-nulls-heal",
+		Filters: &TaskCollection{Filter: "done = false"},
+	}
+	require.NoError(t, sf.Create(s, u))
+
+	view := &ProjectView{}
+	exists, err := s.Where("project_id = ? AND view_kind = ?",
+		getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	view.BucketConfigurationMode = BucketConfigurationModeFilter
+	view.BucketConfiguration = []*ProjectViewBucketConfiguration{
+		{
+			Title:  "Label 4 or none",
+			Filter: &TaskCollection{Filter: "labels in 4", FilterIncludeNulls: true},
+		},
+	}
+	require.NoError(t, view.Update(s, u))
+
+	task := &Task{Title: "open unlabelled task", ProjectID: 1}
+	require.NoError(t, task.Create(s, u))
+	_, err = s.Where("task_id = ? AND project_view_id = ?", task.ID, view.ID).Delete(&TaskPosition{})
+	require.NoError(t, err)
+
+	tc := &TaskCollection{
+		ProjectID:     view.ProjectID,
+		ProjectViewID: view.ID,
+		Filter:        "bucket_id = 0",
+	}
+	result, _, _, err := tc.ReadAll(s, u, "", 1, 50)
+	require.NoError(t, err)
+
+	ids := []int64{}
+	for _, tt := range result.([]*Task) {
+		ids = append(ids, tt.ID)
+	}
+	assert.Contains(t, ids, task.ID)
+
+	hasPosition, err := s.Where("task_id = ? AND project_view_id = ?", task.ID, view.ID).Exist(&TaskPosition{})
+	require.NoError(t, err)
+	assert.True(t, hasPosition, "task matched via the bucket's include-nulls must be healed")
+}
