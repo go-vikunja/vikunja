@@ -301,18 +301,12 @@ func getOrCreateLdapUser(s *xorm.Session, entry *ldap.Entry) (u *user.User, err 
 }
 
 func findOrMigrateLdapUser(s *xorm.Session, subject, username string) (*user.User, error) {
-	u, err := user.GetUserWithEmail(s, &user.User{
-		Issuer:  user.IssuerLDAP,
-		Subject: subject,
-	})
+	u, err := user.GetUserByIssuerAndSubject(s, user.IssuerLDAP, subject)
 	if subject == username || username == "" || !user.IsErrUserDoesNotExist(err) {
 		return u, err
 	}
 
-	u, err = user.GetUserWithEmail(s, &user.User{
-		Issuer:  user.IssuerLDAP,
-		Subject: username,
-	})
+	u, err = user.GetUserByIssuerAndSubject(s, user.IssuerLDAP, username)
 	if err != nil && !user.IsErrUserStatusError(err) {
 		return u, err
 	}

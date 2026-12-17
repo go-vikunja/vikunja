@@ -94,9 +94,28 @@ func DeleteIdentity(s *xorm.Session, userID, identityID int64) (deleted bool, er
 	return n > 0, err
 }
 
+// Database collations may fold case, accents or trailing spaces.
+func GetUserByIssuerAndSubject(s *xorm.Session, issuer, subject string) (*User, error) {
+	var candidates []*User
+	if err := s.Where("issuer = ? AND subject = ?", issuer, subject).Find(&candidates); err != nil {
+		return nil, err
+	}
+	for _, u := range candidates {
+		if u.Issuer == issuer && u.Subject == subject {
+			return u, finishLoadedUser(u)
+		}
+	}
+	return &User{}, ErrUserDoesNotExist{}
+}
+
 // OIDCUserExists reports whether issuer and subject belong to a user created through OpenID.
 func OIDCUserExists(s *xorm.Session, issuer, subject string) (bool, error) {
-	return s.
-		Where("issuer = ? AND subject = ?", issuer, subject).
-		Exist(&User{})
+	_, err := GetUserByIssuerAndSubject(s, issuer, subject)
+	if IsErrUserDoesNotExist(err) {
+		return false, nil
+	}
+	if IsErrUserStatusError(err) {
+		return true, nil
+	}
+	return err == nil, err
 }

@@ -480,10 +480,7 @@ func getOrCreateUser(s *xorm.Session, cl *claims, provider *Provider, idToken *o
 
 	// first check if the user already signed up using the provider
 
-	u, err = user.GetUserWithEmail(s, &user.User{
-		Issuer:  idToken.Issuer,
-		Subject: idToken.Subject,
-	})
+	u, err = user.GetUserByIssuerAndSubject(s, idToken.Issuer, idToken.Subject)
 	if err != nil && !user.IsErrUserDoesNotExist(err) && !user.IsErrUserStatusError(err) {
 		return nil, false, err
 	}

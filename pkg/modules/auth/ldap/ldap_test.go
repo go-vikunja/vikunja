@@ -930,6 +930,58 @@ func TestGetOrCreateLdapUser(t *testing.T) {
 		db.AssertCount(t, "users", builder.Eq{"issuer": "ldap"}, 1)
 	})
 
+	t.Run("does not match a subject that differs only in case", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		first, err := getOrCreateLdapUser(s, ldap.NewEntry(dn, map[string][]string{
+			usernameAttribute:                         {"Alice"},
+			config.AuthLdapAttributeEmail.GetString(): {"upper@example.com"},
+		}))
+		require.NoError(t, err)
+		second, err := getOrCreateLdapUser(s, ldap.NewEntry(dn, map[string][]string{
+			usernameAttribute:                         {"alice"},
+			config.AuthLdapAttributeEmail.GetString(): {"lower@example.com"},
+		}))
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		assert.NotEqual(t, first.ID, second.ID)
+		db.AssertExists(t, "users", map[string]interface{}{
+			"id":      first.ID,
+			"subject": "Alice",
+			"email":   "upper@example.com",
+		}, false)
+	})
+
+	t.Run("does not migrate a legacy account whose username differs only in case", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		useEntryUUID(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		legacy := &user2.User{
+			Username: "Alice",
+			Subject:  "Alice",
+		}
+		insertLdapUser(t, s, legacy)
+
+		u, err := getOrCreateLdapUser(s, ldap.NewEntry(dn, map[string][]string{
+			usernameAttribute: {"alice"},
+			"entryUUID":       {"uuid-1"},
+			config.AuthLdapAttributeEmail.GetString(): {"alice@example.com"},
+		}))
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		assert.NotEqual(t, legacy.ID, u.ID)
+		db.AssertExists(t, "users", map[string]interface{}{
+			"id":      legacy.ID,
+			"subject": "Alice",
+		}, false)
+	})
+
 	t.Run("drops password resets when the directory email changes", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		useEntryUUID(t)
