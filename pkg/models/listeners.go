@@ -1603,8 +1603,8 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 	}
 
 	for _, w := range candidates {
-		owner, exists := owners[w.OwnerID]
-		if !exists || owner.Status != user.StatusActive {
+		owner := owners[w.OwnerID]
+		if !webhookOwnerActive(owner) {
 			continue
 		}
 		if configured := parents[w.ProjectID]; configured != nil && w.ProjectID != projectID {
@@ -1628,6 +1628,13 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 		matchingWebhooks = append(matchingWebhooks, w)
 	}
 	return matchingWebhooks, nil
+}
+
+func webhookOwnerActive(owner *user.User) bool {
+	if owner == nil || owner.Status != user.StatusActive {
+		return false
+	}
+	return !owner.IsBot() || (owner.BotOwner != nil && user.CheckUserCanAuthenticate(owner.BotOwner) == nil)
 }
 
 func webhookOwnerCanRead(s *xorm.Session, project *Project, owner *user.User) (bool, error) {
@@ -1698,12 +1705,17 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 				return err
 			}
 
+			ids := make([]int64, 0, len(userWebhooks))
 			for _, w := range userWebhooks {
-				for _, e := range w.Events {
-					if e == wl.EventName {
-						matchingWebhooks = append(matchingWebhooks, w)
-						break
-					}
+				ids = append(ids, w.OwnerID)
+			}
+			owners, err := user.GetUsersByIDs(s, ids)
+			if err != nil {
+				return err
+			}
+			for _, w := range userWebhooks {
+				if slices.Contains(w.Events, wl.EventName) && webhookOwnerActive(owners[w.OwnerID]) {
+					matchingWebhooks = append(matchingWebhooks, w)
 				}
 			}
 		}

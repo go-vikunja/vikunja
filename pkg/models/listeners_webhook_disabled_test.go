@@ -25,6 +25,7 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/user"
 	"github.com/ThreeDotsLabs/watermill/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -175,4 +176,57 @@ func TestWebhookListener_ChecksOwnerAccess(t *testing.T) {
 	deliveries := webhookDeliveriesByID(t)
 	assert.Contains(t, deliveries, f.webhookC)
 	assert.NotContains(t, deliveries, createdByOwner.ID)
+}
+
+func TestWebhookListenerBotOwner(t *testing.T) {
+	RegisterUserDirectedEventForWebhook(&TaskReminderFiredEvent{})
+	for _, status := range []user.Status{user.StatusActive, user.StatusDisabled} {
+		t.Run(status.String(), func(t *testing.T) {
+			f := setupAccessLoss(t)
+			_, err := f.s.ID(f.owner.ID).Cols("bot_owner_id").Update(&user.User{BotOwnerID: 21})
+			require.NoError(t, err)
+			require.NoError(t, user.SetUserStatus(f.s, &user.User{ID: 21}, status))
+			hooks := []*Webhook{{UserID: f.owner.ID}, {ProjectID: f.child.ID}}
+			for _, w := range hooks {
+				w.OwnerID = f.owner.ID
+				w.CreatedByID = f.owner.ID
+				w.IsEnabled = true
+				w.TargetURL = "https://example.com/hook"
+				w.Events = []string{"task.reminder.fired"}
+				_, err = f.s.Insert(w)
+				require.NoError(t, err)
+			}
+			require.NoError(t, f.s.Commit())
+			events.ClearDispatchedEvents()
+			events.TestListener(t, &TaskReminderFiredEvent{Task: f.task, User: f.owner, Project: f.child}, &WebhookListener{EventName: "task.reminder.fired"})
+			deliveries := webhookDeliveriesByID(t)
+			for _, w := range hooks {
+				if status == user.StatusActive {
+					assert.Contains(t, deliveries, w.ID)
+				} else {
+					assert.NotContains(t, deliveries, w.ID)
+				}
+			}
+		})
+	}
+}
+
+func TestWebhookListenerDisabledUserOwner(t *testing.T) {
+	RegisterUserDirectedEventForWebhook(&TaskReminderFiredEvent{})
+	f := setupAccessLoss(t)
+	require.NoError(t, user.SetUserStatus(f.s, f.member, user.StatusDisabled))
+	hook := &Webhook{
+		UserID:      f.owner.ID,
+		OwnerID:     f.member.ID,
+		CreatedByID: f.member.ID,
+		IsEnabled:   true,
+		TargetURL:   "https://example.com/hook",
+		Events:      []string{"task.reminder.fired"},
+	}
+	_, err := f.s.Insert(hook)
+	require.NoError(t, err)
+	require.NoError(t, f.s.Commit())
+	events.ClearDispatchedEvents()
+	events.TestListener(t, &TaskReminderFiredEvent{Task: f.task, User: f.owner, Project: f.child}, &WebhookListener{EventName: "task.reminder.fired"})
+	assert.NotContains(t, webhookDeliveriesByID(t), hook.ID)
 }
