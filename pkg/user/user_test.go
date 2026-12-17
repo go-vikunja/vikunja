@@ -1456,3 +1456,13 @@ func TestCredentialChangesRevokeTokens(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalPasswordDisabled(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	defer config.AuthLocalEnabled.Set(config.AuthLocalEnabled.GetBool())
+	config.AuthLocalEnabled.Set(false)
+	_, err := CheckUserCredentials(context.Background(), s, &Login{Username: "user1", Password: "12345678"})
+	require.True(t, IsErrWrongUsernameOrPassword(err))
+}

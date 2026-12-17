@@ -503,6 +503,9 @@ func getUserByUsernameOrEmail(s *xorm.Session, usernameOrEmail string) (u *User,
 // CheckUserCredentials checks user credentials. The context carries request
 // metadata for the audit trail of failed attempts. Rolls s back on a wrong password.
 func CheckUserCredentials(ctx context.Context, s *xorm.Session, u *Login) (*User, error) {
+	if !config.AuthLocalEnabled.GetBool() {
+		return nil, ErrWrongUsernameOrPassword{}
+	}
 	// Check if we have any credentials
 	if u.Password == "" || u.Username == "" {
 		return nil, ErrNoUsernamePassword{}
