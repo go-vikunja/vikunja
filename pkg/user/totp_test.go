@@ -203,3 +203,25 @@ func TestEnableTOTPRequiresPassword(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, enabled)
 }
+
+func TestTOTPPasswordChange(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	for _, id := range []int64{1, 10} {
+		u, err := GetUserByID(s, id)
+		require.NoError(t, err)
+		require.NoError(t, UpdateUserPassword(s, u, "new-password"))
+		row, err := GetTOTPForUser(s, u)
+		if id == 1 {
+			require.ErrorAs(t, err, &ErrTOTPNotEnabled{})
+			continue
+		}
+		require.NoError(t, err)
+		require.True(t, row.Enabled)
+		u, err = GetUserWithEmail(s, &User{ID: id})
+		require.NoError(t, err)
+		_, err = EnrollTOTP(context.Background(), s, u, "new-password")
+		require.ErrorAs(t, err, &ErrTOTPAlreadyEnabled{})
+	}
+}
