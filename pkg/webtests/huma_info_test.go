@@ -91,3 +91,20 @@ func TestHumaInfoLegalLinks(t *testing.T) {
 		},
 	}, legal["links"])
 }
+
+func TestHumaInfoMaxFileSizeIsEffective(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+
+	previous := config.FilesMaxSize.GetString()
+	t.Cleanup(func() {
+		config.FilesMaxSize.Set(previous)
+		require.NoError(t, config.SetMaxFileSizeMBytesFromString(previous))
+	})
+	config.FilesMaxSize.Set("0")
+	require.NoError(t, config.SetMaxFileSizeMBytesFromString("0"))
+
+	rec := humaRequest(t, e, http.MethodGet, "/api/v2/info", "", "", "")
+	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"max_file_size":"20MB"`)
+}

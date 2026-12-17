@@ -1349,7 +1349,7 @@ func (err ErrTaskAttachmentIsTooLarge) HTTPError() web.HTTPError {
 	return web.HTTPError{
 		HTTPCode: http.StatusBadRequest,
 		Code:     ErrCodeTaskAttachmentIsTooLarge,
-		Message:  fmt.Sprintf("The task attachment exceeds the configured file size of %d bytes, filesize was %d", config.FilesMaxSize.GetInt64(), err.Size),
+		Message:  fmt.Sprintf("The task attachment exceeds the configured file size of %d bytes, filesize was %d", config.GetMaxFileSizeInBytes(), err.Size),
 	}
 }
 

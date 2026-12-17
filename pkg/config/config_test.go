@@ -291,3 +291,13 @@ func TestGetLegalLinks(t *testing.T) {
 		}, GetLegalLinks())
 	})
 }
+
+func TestGetMaxFileSizeInMBytes(t *testing.T) {
+	prev := maxFileSizeInBytes
+	t.Cleanup(func() { maxFileSizeInBytes = prev })
+
+	require.NoError(t, SetMaxFileSizeMBytesFromString("500KB"))
+	assert.Equal(t, uint64(1), GetMaxFileSizeInMBytes())
+	require.NoError(t, SetMaxFileSizeMBytesFromString("20MB"))
+	assert.Equal(t, uint64(20), GetMaxFileSizeInMBytes())
+}

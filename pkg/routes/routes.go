@@ -207,9 +207,7 @@ func NewEcho() *echo.Echo {
 
 	// Set body limit to allow file uploads up to the configured size
 	// Add some overhead for multipart form data (headers, boundaries, etc.)
-	maxFileSize := config.GetMaxFileSizeInMBytes()
-	// #nosec G115 - maxFileSize is a configuration value that won't exceed int64 max in practice
-	e.Use(middleware.BodyLimit((int64(maxFileSize) + 2) * 1024 * 1024))
+	e.Use(middleware.BodyLimit(config.MaxUploadBodyBytes()))
 
 	// Set up centralized error handler
 	e.HTTPErrorHandler = CreateHTTPErrorHandler(e, config.SentryEnabled.GetBool())
