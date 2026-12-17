@@ -593,6 +593,7 @@ import {useBaseStore} from '@/stores/base'
 import {useConfigStore} from '@/stores/config'
 
 import {useTitle} from '@/composables/useTitle'
+import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {useTaskDetailShortcuts} from '@/composables/useTaskDetailShortcuts'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
@@ -617,7 +618,7 @@ const {t} = useI18n({useScope: 'global'})
 
 const projectList = useProjects()
 const updateTask = useUpdateTaskMutation()
-const completion = useTaskCompletion()
+const {setDone} = useTaskCompletion(updateTask)
 const deleteTaskMutation = useDeleteTaskMutation()
 const restoreTaskMutation = useRestoreTaskMutation()
 const favoriteTask = useFavoriteTaskMutation()
@@ -626,7 +627,6 @@ const markTaskRead = useMarkTaskReadMutation()
 const subscriptionMutation = useSetTaskSubscriptionMutation()
 const taskMutating = computed(() => [
 	updateTask,
-	completion,
 	deleteTaskMutation,
 	favoriteTask,
 	duplicateTask,
@@ -1121,7 +1121,9 @@ async function deleteTask() {
 async function toggleTaskDone() {
 	const saved = taskQuery.task.value
 	if (!saved || !canWrite.value || updateTask.isPending.value) return
-	return completion.setDone(saved, !saved.done)
+	const result = await setDone(saved, !saved.done)
+	if (result) notifyTaskCompletion(result)
+	return result
 }
 
 async function markDoneAndGoBack() {
