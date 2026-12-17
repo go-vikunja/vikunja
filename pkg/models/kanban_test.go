@@ -238,6 +238,52 @@ func TestBucket_ReadAll(t *testing.T) {
 			}
 		}
 	})
+	t.Run("filter mode buckets use their own include nulls setting", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		testuser := &user.User{ID: 1}
+		view := &ProjectView{
+			ID:                      4,
+			ProjectID:               1,
+			Title:                   "Kanban",
+			ViewKind:                ProjectViewKindKanban,
+			Filter:                  &TaskCollection{Filter: "done = false", FilterIncludeNulls: true},
+			BucketConfigurationMode: BucketConfigurationModeFilter,
+			BucketConfiguration: []*ProjectViewBucketConfiguration{
+				{Title: "Labelled", Filter: &TaskCollection{Filter: "labels in 4"}},
+				{Title: "Labelled or none", Filter: &TaskCollection{Filter: "labels in 4", FilterIncludeNulls: true}},
+			},
+		}
+		require.NoError(t, view.Update(s, testuser))
+
+		taskIDs := func(tasks []*Task) []int64 {
+			ids := make([]int64, 0, len(tasks))
+			for _, task := range tasks {
+				ids = append(ids, task.ID)
+			}
+			return ids
+		}
+
+		b := &TaskCollection{ProjectViewID: 4, ProjectID: 1}
+		result, _, _, err := b.ReadAll(s, testuser, "", -1, 0)
+		require.NoError(t, err)
+		buckets := result.([]*Bucket)
+		require.Len(t, buckets, 2)
+		assert.Equal(t, []int64{1}, taskIDs(buckets[0].Tasks))
+		assert.ElementsMatch(t, []int64{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 33, 47, 48}, taskIDs(buckets[1].Tasks))
+
+		single := &TaskCollection{ProjectViewID: 4, ProjectID: 1, Filter: "bucket_id = 0"}
+		result, _, _, err = single.ReadAll(s, testuser, "", -1, 0)
+		require.NoError(t, err)
+		assert.Equal(t, []int64{1}, taskIDs(result.([]*Task)))
+
+		single = &TaskCollection{ProjectViewID: 4, ProjectID: 1, Filter: "bucket_id = 1"}
+		result, _, _, err = single.ReadAll(s, testuser, "", -1, 0)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []int64{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 33, 47, 48}, taskIDs(result.([]*Task)))
+	})
 	t.Run("bucket list leaves count empty without expand", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
