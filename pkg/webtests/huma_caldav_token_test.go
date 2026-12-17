@@ -22,8 +22,10 @@ import (
 	"strconv"
 	"testing"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -193,4 +195,24 @@ func caldavTokenItemsFromList(t *testing.T, body []byte) []struct {
 	}
 	require.NoError(t, json.Unmarshal(body, &resp), "list body must be a paginated envelope: %s", string(body))
 	return resp.Items
+}
+
+func TestCalDAVTokenLimit(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+	s := db.NewSession()
+	defer s.Close()
+	for range 21 {
+		_, err = s.Insert(&user.Token{UserID: 1, Kind: user.TokenCaldavAuth, Token: "unused"})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Commit())
+	for version, method := range map[string]string{"v1": http.MethodPut, "v2": http.MethodPost} {
+		rec := humaRequest(t, e, method, "/api/"+version+"/user/settings/token/caldav", "", token, "")
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	}
+	all, err := user.GetCaldavTokens(&testuser1)
+	require.NoError(t, err)
+	require.Len(t, all, 21)
 }

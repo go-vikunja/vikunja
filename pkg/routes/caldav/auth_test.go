@@ -27,6 +27,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -203,5 +204,36 @@ func TestBasicAuthEmailUnconfirmedUser(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, ok)
 		assert.Nil(t, c.Get("userBasicAuth"))
+	})
+}
+
+func TestBasicAuthCaldavTokenLoginLimit(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	hash, err := bcrypt.GenerateFromPassword([]byte("newesttoken"), bcrypt.MinCost)
+	require.NoError(t, err)
+	s := db.NewSession()
+	defer s.Close()
+	for range 20 {
+		_, err = s.Insert(&user.Token{UserID: 10, Kind: user.TokenCaldavAuth, Token: string(hash)})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Commit())
+
+	t.Run("older token beyond the newest 20 is refused", func(t *testing.T) {
+		c := newAuthContext()
+		ok, err := BasicAuth(c, "user10", "caldavtesttoken")
+		require.NoError(t, err)
+		assert.False(t, ok)
+		assert.Nil(t, c.Get("userBasicAuth"))
+	})
+
+	t.Run("newest token is accepted", func(t *testing.T) {
+		c := newAuthContext()
+		ok, err := BasicAuth(c, "user10", "newesttoken")
+		require.NoError(t, err)
+		assert.True(t, ok)
+		u, is := c.Get("userBasicAuth").(*user.User)
+		require.True(t, is)
+		assert.Equal(t, int64(10), u.ID)
 	})
 }
