@@ -95,6 +95,7 @@
 					<!-- Description -->
 					<div class="details content description">
 						<Description
+							ref="descriptionEditor"
 							:model-value="task"
 							:can-write="canWrite"
 						/>
@@ -780,6 +781,7 @@ const color = computed(() => getHexColor(task.value.hex_color))
 const isModal = computed(() => Boolean(props.backdropView))
 
 const heading = ref<HTMLElement | null>(null)
+const descriptionEditor = useTemplateRef<{save: () => Promise<void>}>('descriptionEditor')
 
 async function scrollToHeading() {
 	scrollIntoView(unrefElement(heading))
@@ -1088,10 +1090,17 @@ async function saveTask(
 	success({message: t('task.detail.updateSuccess')}, actions)
 }
 
+// Ctrl-S used to run only this patch. The open description lives in the editor
+// and would wait out its debounce, so a refresh showed the previous text.
+async function saveFromShortcut() {
+	await descriptionEditor.value?.save()
+	await saveTask()
+}
+
 useTaskDetailShortcuts({
 	task: () => task.value,
 	taskTitle: () => taskTitle.value,
-	onSave: saveTask,
+	onSave: saveFromShortcut,
 	onDoneAndBack: markDoneAndGoBack,
 })
 
