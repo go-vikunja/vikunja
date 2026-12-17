@@ -8,7 +8,7 @@ import {createEditorExtensions, parseEditorHTML, type EditorExtensionDeps} from 
 import {queryClient} from '@/client/queryClient'
 import {attachmentKeys} from '@/client/queries/attachments'
 
-const {getBlobUrl} = vi.hoisted(() => ({getBlobUrl: vi.fn(async () => ({data: new Blob(['bytes'])}))}))
+const {getBlobUrl} = vi.hoisted(() => ({getBlobUrl: vi.fn(async () => ({data: new Blob(['bytes'], {type: 'image/png'})}))}))
 
 vi.mock('@/client/generated', () => ({taskAttachmentsDownload: getBlobUrl}))
 
@@ -67,6 +67,14 @@ afterEach(() => {
 })
 
 describe('CustomImage attachment id', () => {
+	it('keeps the placeholder for a non-image attachment', async () => {
+		getBlobUrl.mockResolvedValueOnce({data: new Blob(['content'], {type: 'text/html'})})
+		const {editor} = createEditor(`<p><img src="${ATTACHMENT_URL}"></p>`)
+		await settle()
+		expect(editor.view.dom.querySelector('img')!.getAttribute('src')).toBe('#')
+		expect(URL.createObjectURL).not.toHaveBeenCalled()
+	})
+
 	it('resolves the blob url for a freshly inserted image', async () => {
 		const {editor} = createEditor('<p>hi</p>')
 
