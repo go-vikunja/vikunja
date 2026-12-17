@@ -299,6 +299,16 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
 		return nil, err
 	}
 
+	// A task matching several filter buckets appears once per bucket, but only
+	// the copy in taskMap got its details.
+	for i, t := range tasks {
+		if enriched := taskMap[t.ID]; enriched != t {
+			withDetails := *enriched
+			withDetails.BucketID = t.BucketID
+			tasks[i] = &withDetails
+		}
+	}
+
 	// Put all tasks in their buckets.
 	// Tasks without a bucket association are not returned by the query above
 	// and therefore will not be part of any bucket in the result.
