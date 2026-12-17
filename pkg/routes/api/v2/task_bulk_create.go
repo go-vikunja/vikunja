@@ -59,11 +59,7 @@ func tasksBulkCreate(ctx context.Context, in *struct {
 			descriptions = append(descriptions, &t.Description)
 		}
 	}
-	if err := convertToHTML(ctx, projectMentionScope(a, in.Project), descriptions...); err != nil {
-		return nil, translateDomainError(err)
-	}
-
-	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
+	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, projectMentionScope(a, in.Project), descriptions...), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	if err := addPositionsToTasks(in.Body.Tasks...); err != nil {

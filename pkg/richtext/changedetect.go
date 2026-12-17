@@ -28,6 +28,10 @@ func Changed(storedHTML, incomingMarkdown string) bool {
 	if err != nil {
 		return true
 	}
+	// A verbatim echo of our own export needs no parse, so it passes even over MaxMarkdownBytes.
+	if normalizeMarkdown(stored) == normalizeMarkdown(incomingMarkdown) {
+		return false
+	}
 
 	incoming, err := canonicalMarkdown(incomingMarkdown)
 	if err != nil {
@@ -50,7 +54,7 @@ func HTMLIsEmpty(htmlInput string) bool {
 // HTMLToMarkdown yields from stored HTML. No session needed: a <mention-user> tag
 // and an inbound "@username" both reduce to "@username".
 func canonicalMarkdown(md string) (string, error) {
-	h, err := MarkdownToHTML(md)
+	h, err := MarkdownToHTMLWithMentions(nil, nil, nil, md)
 	if err != nil {
 		return "", err
 	}

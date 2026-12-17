@@ -263,6 +263,33 @@ func TestHumaRichText_Write(t *testing.T) {
 		assert.Equal(t, "<p>Hello <strong>world</strong></p>", desc)
 	})
 
+	for _, md := range []string{strings.Repeat("x", 65537), strings.Repeat("> ", 600) + "nested"} {
+		body := fmt.Sprintf(`{"title":"w-input","description":%s,"hex_color":"112233"}`, mustJSON(md))
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/labels?format=markdown", body, token, "")
+		require.Equal(t, http.StatusBadRequest, rec.Code)
+	}
+	t.Run("permissions precede markdown parsing", func(t *testing.T) {
+		md := mustJSON(strings.Repeat("x", 65537))
+		titled := `{"title":"read only","description":` + md + `}`
+		comment := `{"comment":` + md + `}`
+		for _, tc := range []struct{ method, path, body, token string }{
+			{http.MethodPost, "/api/v2/projects", `{"title":"read only","parent_project_id":9,"description":` + md + `}`, token},
+			{http.MethodPut, "/api/v2/projects/9", titled, token},
+			{http.MethodPost, "/api/v2/projects/9/tasks", titled, token},
+			{http.MethodPost, "/api/v2/projects/9/tasks/bulk", `{"tasks":[` + titled + `]}`, token},
+			{http.MethodPut, "/api/v2/tasks/18", titled, token},
+			{http.MethodPut, "/api/v2/tasks/bulk", `{"task_ids":[18],"fields":["description"],"values":{"description":` + md + `}}`, token},
+			{http.MethodPost, "/api/v2/tasks/18/comments", comment, token},
+			{http.MethodPut, "/api/v2/tasks/18/comments/6", comment, token},
+			{http.MethodPut, "/api/v2/labels/4", titled, token},
+			{http.MethodPut, "/api/v2/teams/2", `{"name":"read only","description":` + md + `}`, token},
+			{http.MethodPut, "/api/v2/filters/1", `{"title":"read only","filters":{"filter":"done = true"},"description":` + md + `}`, humaTokenFor(t, &testuser2)},
+		} {
+			rec := humaRequest(t, e, tc.method, tc.path+"?format=markdown", tc.body, tc.token, "")
+			require.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %.300s", tc.method, tc.path, rec.Body.String())
+		}
+	})
+
 	t.Run("markdown write with oversized tables is rejected", func(t *testing.T) {
 		table := strings.Repeat("|a", 200) + "|\n" + strings.Repeat("|-", 200) + "|\n" + strings.Repeat("x\n", 200)
 		body := fmt.Sprintf(`{"title":"w-table","description":%s,"hex_color":"112233"}`, mustJSON(table))

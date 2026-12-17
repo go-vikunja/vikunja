@@ -18,6 +18,7 @@ package richtext
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -64,9 +65,19 @@ func MarkdownToHTML(md string) (string, error) {
 // MentionScope runs only when the text contains a mention candidate.
 type MentionScope func(s *xorm.Session) ([]int64, error)
 
+const MaxMarkdownBytes = 64 << 10
+
+var (
+	ErrMarkdownTooLarge = errors.New("markdown exceeds 64 KiB")
+	ErrInvalidMarkdown  = errors.New("markdown is too deeply nested")
+)
+
 // MarkdownToHTMLWithMentions is MarkdownToHTML plus mention resolution: "@username"
 // matching an existing user in scope becomes a <mention-user> tag. Needs a session.
 func MarkdownToHTMLWithMentions(s *xorm.Session, viewer web.Auth, scope MentionScope, md string) (string, error) {
+	if len(md) > MaxMarkdownBytes {
+		return "", ErrMarkdownTooLarge
+	}
 	return markdownToHTML(md, s, viewer, scope)
 }
 
@@ -84,7 +95,7 @@ func markdownToHTML(md string, s *xorm.Session, viewer web.Auth, scope MentionSc
 
 	nodes, err := parseHTMLFragment(buf.Bytes())
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrInvalidMarkdown, err)
 	}
 
 	for _, n := range nodes {
