@@ -241,6 +241,7 @@ func init() {
 		"GetUserDataExportStatus":                          reflect.ValueOf(models.GetUserDataExportStatus),
 		"GetUserDirectedWebhookEvents":                     reflect.ValueOf(models.GetUserDirectedWebhookEvents),
 		"GetUserOrLinkShareUser":                           reflect.ValueOf(models.GetUserOrLinkShareUser),
+		"GetUserOrLinkShareUserWithEmail":                  reflect.ValueOf(models.GetUserOrLinkShareUserWithEmail),
 		"HashAPIToken":                                     reflect.ValueOf(models.HashAPIToken),
 		"HashSessionToken":                                 reflect.ValueOf(models.HashSessionToken),
 		"HashToken":                                        reflect.ValueOf(models.HashToken),
