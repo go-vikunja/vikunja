@@ -64,7 +64,12 @@ func TestSpooledFiles(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
-		_, err = spool.DownloadAttachment(hc, serveFile(t, bytes.Repeat([]byte("x"), 2*1024*1024)), nil, "big", "")
+		big := serveFile(t, bytes.Repeat([]byte("x"), 2*1024*1024))
+		_, err = spool.DownloadAttachment(hc, big, nil, "big", "")
+		assert.True(t, files.IsErrFileIsTooLarge(err), "got %v", err)
+		assert.Equal(t, 0, spooledFileCount(t, spool))
+
+		err = spool.DownloadBackground(hc, big, &models.ProjectWithTasksAndBuckets{})
 		assert.True(t, files.IsErrFileIsTooLarge(err), "got %v", err)
 		assert.Equal(t, 0, spooledFileCount(t, spool))
 	})
@@ -153,8 +158,15 @@ func TestSpooledFiles(t *testing.T) {
 			Project: models.Project{Title: "spooled attachments"},
 			Tasks:   []*models.TaskWithComments{task},
 		}}
+		require.NoError(t, spool.DownloadBackground(hc, serveFile(t, testBackground(t)), structure[0]))
 
 		require.NoError(t, InsertFromStructureWithFileProvider(structure, &user.User{ID: 1}, spool))
+
+		require.NotZero(t, structure[0].Project.BackgroundFileID)
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"id":                 structure[0].ID,
+			"background_file_id": structure[0].Project.BackgroundFileID,
+		}, false)
 
 		require.NotZero(t, attachment.ID)
 		assert.Equal(t, attachment.ID, task.CoverImageAttachmentID)
@@ -171,6 +183,32 @@ func TestSpooledFiles(t *testing.T) {
 		assert.Equal(t, "content", string(content))
 		assert.Equal(t, 0, spooledFileCount(t, spool))
 	})
+}
+
+func TestSpoolBackground(t *testing.T) {
+	hc := utils.NewSSRFSafeHTTPClient()
+	spool, err := newSpooledFiles(4)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = spool.Close() })
+	project := &models.ProjectWithTasksAndBuckets{}
+	other := &models.ProjectWithTasksAndBuckets{}
+
+	require.NoError(t, spool.DownloadBackground(hc, serveFile(t, []byte("abc")), project))
+	err = spool.DownloadBackground(hc, serveFile(t, []byte("de")), other)
+	var budget *ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budget)
+
+	background, size, err := spool.OpenBackground(project)
+	require.NoError(t, err)
+	content, err := io.ReadAll(background)
+	require.NoError(t, err)
+	require.NoError(t, background.Close())
+	assert.Equal(t, "abc", string(content))
+	assert.Equal(t, int64(3), size)
+
+	background, _, err = spool.OpenBackground(other)
+	require.NoError(t, err)
+	assert.Nil(t, background)
 }
 
 func TestSpoolStorageBudget(t *testing.T) {

@@ -750,6 +750,20 @@ func TestInsertFromStructureFileProvider(t *testing.T) {
 		db.AssertMissing(t, "projects", map[string]interface{}{"title": "provider error"})
 	})
 
+	t.Run("skips a background that is not an image", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		background := &trackedReadSeekCloser{Reader: bytes.NewReader([]byte("not an image"))}
+		provider := &testFileProvider{background: background}
+		structure := []*models.ProjectWithTasksAndBuckets{{Project: models.Project{Title: "undecodable background"}}}
+
+		require.NoError(t, InsertFromStructureWithFileProvider(structure, u, provider))
+		assert.True(t, background.closed, "the background reader must be closed")
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"title":              "undecodable background",
+			"background_file_id": 0,
+		}, false)
+	})
+
 	t.Run("rollback preserves colliding blobs and removes the new background", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 
