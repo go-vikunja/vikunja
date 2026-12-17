@@ -93,6 +93,7 @@
 
 					<h3>{{ $t('task.quickAddMagic.repeats') }}</h3>
 					<p>{{ $t('task.quickAddMagic.repeatsDescription', {suffix: 'every {amount} {type}'}) }}</p>
+					<p>{{ $t('task.quickAddMagic.repeatsLimits') }}</p>
 					<p>{{ $t('misc.forExample') }}</p>
 					<ul>
 						<!-- Not localized because these only work in english -->

@@ -1140,12 +1140,26 @@ describe('Parse Task Text', () => {
 			'weekly': {type: 'weeks', amount: 1},
 			'yearly': {type: 'years', amount: 1},
 		} as Record<string, IRepeatAfter>
+		// A task can't store these, so their words stay in the title.
+		const keptInTitle = new Set([
+			'every 2 months',
+			'every year',
+			'every 1 year',
+			'every 4 years',
+			'annually',
+			'biannually',
+			'semiannually',
+			'biennially',
+			'yearly',
+			'EVERY 3 YEARS',
+		])
+		const textWithout = (c: string) => keptInTitle.has(c) ? `Lorem Ipsum ${c}` : 'Lorem Ipsum'
 
 		for (const c of Object.keys(cases)) {
 			it(`should parse ${c} as recurring date every ${cases[c].amount} ${cases[c].type}`, () => {
 				const result = parseTaskText(`Lorem Ipsum ${c}`)
 
-				expect(result.text).toBe('Lorem Ipsum')
+				expect(result.text).toBe(textWithout(c))
 				expect(result?.repeats?.type).toBe(cases[c].type)
 				expect(result?.repeats?.amount).toBe(cases[c].amount)
 			})
@@ -1153,7 +1167,7 @@ describe('Parse Task Text', () => {
 			it(`should parse ${c} as recurring date every ${cases[c].amount} ${cases[c].type} at 11:42`, () => {
 				const result = parseTaskText(`Lorem Ipsum ${c} at 11:42`)
 
-				expect(result.text).toBe('Lorem Ipsum')
+				expect(result.text).toBe(textWithout(c))
 				expect(result?.repeats?.type).toBe(cases[c].type)
 				expect(result?.repeats?.amount).toBe(cases[c].amount)
 				const now = new Date()
@@ -1175,7 +1189,7 @@ describe('Parse Task Text', () => {
 			it(`should parse ${c} regardless of case as every ${capitalizedCases[c].amount} ${capitalizedCases[c].type}`, () => {
 				const result = parseTaskText(`Lorem Ipsum ${c}`)
 
-				expect(result.text).toBe('Lorem Ipsum')
+				expect(result.text).toBe(textWithout(c))
 				expect(result?.repeats?.type).toBe(capitalizedCases[c].type)
 				expect(result?.repeats?.amount).toBe(capitalizedCases[c].amount)
 			})
