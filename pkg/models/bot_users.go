@@ -114,6 +114,9 @@ func (b *BotUser) Update(s *xorm.Session, a web.Auth) error {
 
 	oldStatus := existing.Status
 	if b.Status != nil && *b.Status != oldStatus {
+		if oldStatus == user.StatusAccountLocked || *b.Status == user.StatusAccountLocked {
+			return ErrGenericForbidden{}
+		}
 		existing.Status = *b.Status
 		cols = append(cols, "status")
 	}
@@ -125,7 +128,15 @@ func (b *BotUser) Update(s *xorm.Session, a web.Auth) error {
 		cols = append(cols, "username")
 	}
 
-	if _, err = s.ID(existing.ID).Cols(cols...).Update(existing); err != nil {
+	query := s.ID(existing.ID)
+	if existing.Status != oldStatus {
+		query = query.And("status = ?", oldStatus)
+	}
+	changed, err := query.Cols(cols...).Update(existing)
+	if err == nil && existing.Status != oldStatus && changed == 0 {
+		return ErrGenericForbidden{}
+	}
+	if err != nil {
 		return err
 	}
 	if existing.Status != oldStatus {
