@@ -144,6 +144,16 @@ const CustomTableCell = TableCell.extend({
 
 // prevent links from extending after space
 const NonInclusiveLink = Link.extend({
+	addAttributes() {
+		return {
+			...this.parent?.(),
+			rel: {
+				default: LINK_HTML_ATTRIBUTES.rel,
+				parseHTML: () => LINK_HTML_ATTRIBUTES.rel,
+				renderHTML: () => ({rel: LINK_HTML_ATTRIBUTES.rel}),
+			},
+		}
+	},
 	inclusive() {
 		return false
 	},
