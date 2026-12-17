@@ -175,7 +175,7 @@ func getTaskFilterOptsFromCollection(tf *TaskCollection, projectView *ProjectVie
 	if err != nil {
 		return nil, err
 	}
-	groups := []*taskFilter{{value: nullable, join: filterConcatAnd, includeNulls: true}}
+	groups := []*taskFilter{{value: nullable, join: filterConcatAnd, includeNulls: new(true)}}
 	if len(opts.parsedFilters) > 0 {
 		groups = append(groups, &taskFilter{value: opts.parsedFilters, join: filterConcatAnd})
 		opts.filter = "(" + tf.nullableFilter + ") && (" + tf.Filter + ")"

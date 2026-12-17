@@ -203,7 +203,11 @@ func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNull
 		f := rawFilters[i]
 
 		if nested, is := f.value.([]*taskFilter); is {
-			nestedDBFilters, err := convertFiltersToDBFilterCondWithAlias(nested, includeNulls || f.includeNulls, taskAlias)
+			groupIncludeNulls := includeNulls
+			if f.includeNulls != nil {
+				groupIncludeNulls = *f.includeNulls
+			}
+			nestedDBFilters, err := convertFiltersToDBFilterCondWithAlias(nested, groupIncludeNulls, taskAlias)
 			if err != nil {
 				return nil, err
 			}
