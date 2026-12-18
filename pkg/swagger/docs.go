@@ -10808,7 +10808,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "updated": {
                     "description": "A timestamp when this task was last updated. You cannot change this value.",
@@ -10918,7 +10919,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "overdue_tasks_reminders_enabled": {
                     "type": "boolean"
@@ -10966,7 +10968,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "permission": {
                     "$ref": "#/definitions/models.Permission"
@@ -11208,7 +11211,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "status": {
                     "$ref": "#/definitions/user.Status"
@@ -11548,7 +11552,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "updated": {
                     "description": "A timestamp when this task was last updated. You cannot change this value.",
@@ -11701,7 +11706,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "pending_email": {
                     "type": "string"

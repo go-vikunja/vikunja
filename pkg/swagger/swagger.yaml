@@ -1287,6 +1287,7 @@ definitions:
         type: integer
       name:
         description: The full name of the user.
+        maxLength: 250
         type: string
       updated:
         description: A timestamp when this task was last updated. You cannot change
@@ -1368,6 +1369,7 @@ definitions:
       language:
         type: string
       name:
+        maxLength: 250
         type: string
       overdue_tasks_reminders_enabled:
         type: boolean
@@ -1404,6 +1406,7 @@ definitions:
         type: integer
       name:
         description: The full name of the user.
+        maxLength: 250
         type: string
       permission:
         $ref: '#/definitions/models.Permission'
@@ -1582,6 +1585,7 @@ definitions:
         type: string
       name:
         description: The full name of the user.
+        maxLength: 250
         type: string
       status:
         $ref: '#/definitions/user.Status'
@@ -1821,6 +1825,7 @@ definitions:
         type: integer
       name:
         description: The full name of the user.
+        maxLength: 250
         type: string
       updated:
         description: A timestamp when this task was last updated. You cannot change
@@ -1940,6 +1945,7 @@ definitions:
         type: boolean
       name:
         description: The full name of the user.
+        maxLength: 250
         type: string
       pending_email:
         type: string
