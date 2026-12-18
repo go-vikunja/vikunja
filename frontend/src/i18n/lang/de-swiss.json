@@ -552,12 +552,26 @@
 			"accessCleanup": {
 				"others": {
 					"assignments": "ihre Aufgabenzuweisungen",
-					"subscriptions": "ihre Abonnements für Aufgaben und Projekte"
+					"subscriptions": "ihre Abonnements für Aufgaben und Projekte",
+					"deleteWebhooks": "Deren Webhooks löschen",
+					"keptWebhooksHelp": "Nicht gelöschte Webhooks werden zu dir übertragen und senden weiter an dieselbe Adresse. Wenn du das Projekt nicht bearbeiten kannst, sind sie deaktiviert, bis jemand mit Bearbeitungsrechten sie aktiviert.",
+					"revokeLinkShares": "Von ihnen erstellte Linkfreigaben widerrufen"
 				},
 				"self": {
+					"intro": "In Projekten, auf die du den Zugriff verlierst, verlierst du außerdem:",
 					"assignments": "deine zugewiesenen Aufgaben",
-					"subscriptions": "deine Abonnements für Aufgaben und Projekte"
+					"subscriptions": "deine Abonnements für Aufgaben und Projekte",
+					"webhooks": "deine Webhooks",
+					"revokeLinkShares": "Wiederrufe von dir erstellte Linkfreigaben"
 				}
+			},
+			"accessLossConfirm": {
+				"header": "Einige Personen verlieren den Zugriff",
+				"text": "Nach dem Verschieben können einige Benutzer:innen dieses Projekt oder darunterliegende Projekte nicht mehr sehen. Sie haben dort {created}.",
+				"webhooks": "{count} Webhook | {count} Webhooks",
+				"linkShares": "{count} Linkfreigabe | {count} Linkfreigaben",
+				"webhooksAndLinkShares": "{webhooks} und {linkShares}",
+				"cleanupText": "Mit dem Verschieben endet ihr Zugriff und sie verlieren außerdem:"
 			},
 			"permission": {
 				"title": "Berechtigung",
@@ -658,6 +672,8 @@
 			"delete": "Diesen Webhook löschen",
 			"deleteText": "Bist du sicher, dass du diesen Webhook löschen möchtest? Externe Ziele werden nicht mehr über Ereignisse benachrichtigt.",
 			"deleteSuccess": "Der Webhook wurde erfolgreich gelöscht.",
+			"enable": "Webhook aktivieren",
+			"disabledWarning": "Deaktiviert. Wenn du diesen Webhook aktivierst, wird er auf dich übertragen. Er sendet weiter an dasselbe Ziel und nutzt dafür deinen Projektzugriff.",
 			"create": "Webhook erstellen",
 			"secret": "Schlüssel",
 			"basicauthuser": "Basic Auth User",
@@ -948,6 +964,7 @@
 		"custom": "Benutzerdefiniert",
 		"id": "ID",
 		"created": "Erstellt am",
+		"owner": "Eigentümer:in",
 		"actions": "Aktionen",
 		"cannotBeUndone": "Dies kann nicht rückgängig gemacht werden!",
 		"avatarOfUser": "{user}'s Profilbild",
@@ -1172,6 +1189,10 @@
 			"label": "Ausgewählte Aufgaben bearbeiten",
 			"selected": "{count} Aufgabe ausgewählt | {count} Aufgaben ausgewählt",
 			"selectAll": "Alle auf dieser Seite auswählen",
+			"selectAllMatching": "{count} Aufgabe auswählen | Alle {count} Aufgaben auswählen",
+			"selectedAll": "{count} Aufgabe ausgewählt | Alle {count} Aufgaben ausgewählt",
+			"confirmTitle": "{count} Aufgabe aktualisieren? | {count} Aufgaben aktualisieren?",
+			"confirmText": "Das ändert alle Aufgaben, die zum aktuellen Filter und zur Suche passen, auch solche, die auf dieser Seite nicht angezeigt werden.",
 			"markDone": "Als erledigt markieren",
 			"markUndone": "Als nicht erledigt markieren",
 			"setPriority": "Priorität festlegen",
@@ -1184,7 +1205,10 @@
 			"apply": "Übernehmen",
 			"replaceAssigneesHint": "Die ausgewählten Aufgaben bekommen genau diese Zugewiesenen. Wer gerade zugewiesen ist, aber hier fehlt, wird entfernt.",
 			"success": "{count} Aufgabe aktualisiert. | {count} Aufgaben aktualisiert.",
-			"rowSelected": "Ausgewählt"
+			"rowSelected": "Ausgewählt",
+			"bucket": "Spalte",
+			"chooseAnotherProject": "Anderes Projekt auswählen",
+			"defaultBucket": "{title} (Standardspalte)"
 		},
 		"new": "Aufgabe erstellen",
 		"createSuccess": "Die Uufgab isch erfolgriich erstellt wordä.",
@@ -1294,6 +1318,10 @@
 			"unsubscribeSuccessProject": "Du hast dieses Projekt jetzt nicht mehr abonniert",
 			"subscribeSuccessTask": "Du hast diese Aufgabe jetzt abonniert",
 			"unsubscribeSuccessTask": "Du hast diese Aufgabe jetzt nicht mehr abonniert"
+		},
+		"reference": {
+			"title": "Verknüpfte Elemente",
+			"opensInNewTab": "(öffnet sich in einem neuen Tab)"
 		},
 		"attachment": {
 			"title": "Aahhäng",
@@ -1488,12 +1516,14 @@
 				"header": "Das Team chüble",
 				"text1": "Bischder sicher, dasst wetsch da Team mit allne Mitglieder lösche?",
 				"text2": "Alle Teammitglieder verlieren den Zugriff auf Projekte, die mit diesem Team geteilt sind. Dies KANN NICHT rückgängig gemacht werden!",
+				"cleanupText": "Teammitglieder, die dadurch den Zugriff auf Projekte verlieren, verlieren außerdem:",
 				"success": "Da Team isch erfolgriich g'chüblet wore."
 			},
 			"deleteUser": {
 				"header": "Benutzer usem Team entferne",
 				"text1": "Bisch du dir sicher, dass du de Benutzer usm Team werfe wetsch?",
 				"text2": "Diese:r Benutzer:in verliert den Zugriff auf alle Projekte, auf die dieses Team Zugriff hat. Dies kann nicht rückgängig gemacht werden!",
+				"cleanupText": "In Projekten, auf die diese Person den Zugriff verliert, gehen außerdem verloren:",
 				"success": "Benutzer erfolgriich usegworfe."
 			},
 			"leave": {
@@ -1713,6 +1743,7 @@
 		"3018": "Dieses Projekt ist im Papierkorb. Stelle es zuerst wieder her.",
 		"3019": "Das übergeordnete Projekt ist im Papierkorb. Stelle es zuerst wieder her.",
 		"3020": "Diese Projekthierarchie ist zu groß, um unter das gewählte übergeordnete Projekt verschoben zu werden.",
+		"3022": "Benutzer:innen würden den Zugriff auf Projekte verlieren, in denen ihnen Webhooks gehören oder sie Linkfreigaben erstellt haben (Webhooks: {webhooks}, Linkfreigaben: {link_shares}).",
 		"4001": "Der Titel darf nicht leer sein.",
 		"4002": "Diese Aufgabe existiert nicht.",
 		"4003": "Alle Massenbearbeitungen an Aufgaben müssen zum selben Projekt gehören.",
@@ -1740,6 +1771,7 @@
 		"4035": "Die hochgeladene Datei überschreitet die maximal konfigurierte Dateigröße.",
 		"4040": "Diese Aufgabe ist im Papierkorb.",
 		"4041": "Diese Aufgabenhierarchie ist zu groß, um weitere Unteraufgaben oder übergeordnete Aufgaben hinzuzufügen.",
+		"4043": "Zu viele Aufgaben für eine Massenbearbeitung ausgewählt.",
 		"6001": "Der Teamname kann nicht leer sein.",
 		"6002": "Da Team giz nid.",
 		"6004": "Das Team hat bereits Zugriff auf dieses Projekt.",
