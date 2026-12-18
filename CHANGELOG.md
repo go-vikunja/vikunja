@@ -7,6 +7,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 All releases can be found on https://code.vikunja.io/vikunja/releases.
 
+## [2.9.1] - 2026-12-18
+
+### Bug Fixes
+
+* *(build)* Give each parallel upx run its own output file
+
+### Dependencies
+
+* *(deps)* Update dependency vue-i18n to v11.5.1 (#4794)
+
 ## [2.9.0] - 2026-12-18
 
 ### Bug Fixes
