@@ -591,7 +591,14 @@ func compressBinaries(p *project) error {
 				record(err)
 				return
 			}
-			record(sh.RunV("upx", "-9", pp))
+			// Without -o, upx derives its temp file by cutting at the last dot,
+			// which collides across parallel runs for names like v2.9.0-linux-*.
+			packed := pp + ".upx"
+			if err := sh.RunV("upx", "-9", "-o", packed, pp); err != nil {
+				record(err)
+				return
+			}
+			record(os.Rename(packed, pp))
 		}(path)
 		return nil
 	})
