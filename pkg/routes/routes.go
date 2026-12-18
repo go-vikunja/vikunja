@@ -297,16 +297,17 @@ func RegisterRoutes(e *echo.Echo) *mcpmodule.Module {
 		}))
 	}
 
-	// API Routes
-	a := e.Group("/api/v1")
-	registerAPIRoutes(a, noAuthRateLimit, refreshRateLimit)
-	setupPprof(e)
-
-	// /api/v2 — Huma-backed API, scaffolded alongside /api/v1.
+	// /api/v2 — Huma-backed API. Registered first: v1's OAuth endpoints need the MCP module it builds.
 	a2 := e.Group(apiv2.GroupPrefix)
 	// Share the BasicAuth failure budget with CalDAV and feeds.
 	a2.Use(pathScoped(func(p string) bool { return p == "/api/v2/notifications.atom" }, basicAuthRateLimit))
-	mcp := registerAPIRoutesV2(e, a2, noAuthRateLimit, refreshRateLimit)
+	mcp, oauthServer := registerAPIRoutesV2(e, a2, noAuthRateLimit, refreshRateLimit)
+
+	// API Routes
+	a := e.Group("/api/v1")
+	registerAPIRoutes(a, noAuthRateLimit, refreshRateLimit)
+	registerOAuthRoutes(e, a, refreshRateLimit, oauthServer)
+	setupPprof(e)
 
 	// Collect routes for API token permissions
 	// In Echo v5, we collect routes after registration using e.Router().Routes()
@@ -487,7 +488,7 @@ func gateV2AdminRoutes() echo.MiddlewareFunc {
 // registerAPIRoutesV2 wires the /api/v2 Echo group. Token middleware is
 // attached before any route so Huma's spec and Scalar docs share the
 // resource handlers' stack; unauthenticatedAPIPaths keeps them public.
-func registerAPIRoutesV2(e *echo.Echo, a *echo.Group, noAuthRateLimit, refreshRateLimit echo.MiddlewareFunc) *mcpmodule.Module {
+func registerAPIRoutesV2(e *echo.Echo, a *echo.Group, noAuthRateLimit, refreshRateLimit echo.MiddlewareFunc) (*mcpmodule.Module, *oauth2server.Server) {
 	a.Use(rejectFormBodies())
 	a.Use(noStoreCacheControl())
 	a.Use(apiv2.PatchFormatQueryAsHeader())
@@ -524,7 +525,19 @@ func registerAPIRoutesV2(e *echo.Echo, a *echo.Group, noAuthRateLimit, refreshRa
 	m := mcpmodule.New(api, corsOriginAllowed)
 	m.Register(a)
 	apiv2.RegisterMCPInfo(api, m.ConnectionInfo)
-	return m
+	oauthServer := oauth2server.NewServer(m)
+	apiv2.RegisterOAuthRoutes(api, oauthServer)
+	return m, oauthServer
+}
+
+func registerOAuthRoutes(e *echo.Echo, a *echo.Group, refreshRateLimit echo.MiddlewareFunc, oauthServer *oauth2server.Server) {
+	// OAuth 2.0 token endpoint — unauthenticated because it validates
+	// credentials (authorization code or refresh token) itself.
+	tr := e.Group("/api/v1", noStoreCacheControl(), rejectFormBodies(), refreshRateLimit)
+	tr.POST("/oauth/token", oauthServer.HandleToken)
+
+	// OAuth 2.0 authorize endpoint — requires authentication.
+	a.POST("/oauth/authorize", oauthServer.HandleAuthorize)
 }
 
 func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.MiddlewareFunc) {
@@ -578,10 +591,6 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	// token cookie instead of a JWT bearer token.
 	tr.POST("/user/token/refresh", apiv1.RefreshToken, refreshOriginGuard())
 
-	// OAuth 2.0 token endpoint — unauthenticated because it validates
-	// credentials (authorization code or refresh token) itself.
-	tr.POST("/oauth/token", oauth2server.HandleToken)
-
 	// Testing
 	if config.ServiceTestingtoken.GetString() != "" {
 		n.DELETE("/test/all", apiv1.HandleTestingTruncateAll)
@@ -608,9 +617,6 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	a.GET("/token/test", apiv1.TestToken)
 	a.POST("/token/test", apiv1.CheckToken)
 	a.GET("/routes", models.GetAvailableAPIRoutesForToken)
-
-	// OAuth 2.0 authorize endpoint — requires authentication.
-	a.POST("/oauth/authorize", oauth2server.HandleAuthorize)
 
 	// Avatar endpoint
 	a.GET("/avatar/:username", apiv1.GetAvatar)
