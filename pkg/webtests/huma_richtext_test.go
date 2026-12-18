@@ -269,7 +269,7 @@ func TestHumaRichText_Write(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, rec.Code)
 	}
 	t.Run("permissions precede markdown parsing", func(t *testing.T) {
-		md := mustJSON(strings.Repeat("x", 65537))
+		md := mustJSON(strings.Repeat("> ", 600) + "nested")
 		titled := `{"title":"read only","description":` + md + `}`
 		comment := `{"comment":` + md + `}`
 		for _, tc := range []struct{ method, path, body, token string }{
