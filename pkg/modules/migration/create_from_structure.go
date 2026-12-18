@@ -284,6 +284,42 @@ func createProject(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, 
 	return
 }
 
+func createProjectBackground(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, user *user.User, provider FileProvider, createdFiles *[]int64) error {
+	if provider == nil {
+		return nil
+	}
+
+	backgroundFile, _, err := provider.OpenBackground(project)
+	if err != nil {
+		return err
+	}
+	if backgroundFile == nil {
+		return nil
+	}
+
+	log.Debugf("[creating structure] Creating a background file for project %d", project.ID)
+
+	bg, prepErr := handler.PrepareBackground(context.Background(), backgroundFile, "")
+	closeErr := backgroundFile.Close()
+	if prepErr != nil {
+		log.Warningf("[creating structure] Could not prepare the background for project %d, skipping it: %v", project.ID, prepErr)
+		return closeErr
+	}
+
+	if err = handler.SaveBackground(s, user, &project.Project, bg); err != nil {
+		return err
+	}
+	*createdFiles = append(*createdFiles, project.Project.BackgroundFileID)
+	if counter, ok := provider.(backgroundFileStorageCounter); ok {
+		if err = counter.CountBackgroundFile(bg.Size()); err != nil {
+			return err
+		}
+	}
+	log.Debugf("[creating structure] Created a background file for project %d", project.ID)
+
+	return closeErr
+}
+
 func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, archivedProjects *[]int64, labels map[string]*models.Label, user *user.User, provider FileProvider, createdFiles *[]int64, imported *importedTasks) (err error) {
 	// The tasks and bucket slices are going to be reset during the creation of the project, so we rescue it here
 	// to be able to still loop over them aftere the project was created.
@@ -316,34 +352,8 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 
 	log.Debugf("[creating structure] Created project %d", project.ID)
 
-	if provider != nil {
-		backgroundFile, _, perr := provider.OpenBackground(project)
-		if perr != nil {
-			return perr
-		}
-		if backgroundFile != nil {
-			log.Debugf("[creating structure] Creating a background file for project %d", project.ID)
-
-			bg, prepErr := handler.PrepareBackground(context.Background(), backgroundFile, "")
-			closeErr := backgroundFile.Close()
-			if prepErr != nil {
-				log.Warningf("[creating structure] Could not prepare the background for project %d, skipping it: %v", project.ID, prepErr)
-			} else {
-				if err = handler.SaveBackground(s, user, &project.Project, bg); err != nil {
-					return err
-				}
-				*createdFiles = append(*createdFiles, project.Project.BackgroundFileID)
-				if counter, ok := provider.(backgroundFileStorageCounter); ok {
-					if err = counter.CountBackgroundFile(bg.Size()); err != nil {
-						return err
-					}
-				}
-				log.Debugf("[creating structure] Created a background file for project %d", project.ID)
-			}
-			if closeErr != nil {
-				return closeErr
-			}
-		}
+	if err = createProjectBackground(s, project, user, provider, createdFiles); err != nil {
+		return err
 	}
 
 	// Create all buckets
