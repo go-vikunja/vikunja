@@ -76,6 +76,9 @@
 								:the-task="t"
 								:subtasks="taskTree[index].subtasks"
 								:selection="selection"
+								:collapsed-subtasks="collapsedSubtasks"
+								show-subtask-toggle
+								@toggleSubtasks="toggleSubtasks"
 								@taskUpdated="updateTasks"
 							>
 								<span
@@ -129,7 +132,12 @@ import {useMatchingTasks} from '@/composables/useTasks'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
-import {buildListViewTaskTree, listViewTasks} from '@/helpers/listViewTaskTree'
+import {buildListViewTaskTree, listViewTasks, pruneCollapsedSubtasks} from '@/helpers/listViewTaskTree'
+import {
+	type CollapsedSubtasks,
+	getCollapsedSubtaskState,
+	saveCollapsedSubtaskState,
+} from '@/helpers/saveCollapsedSubtaskState'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
@@ -195,6 +203,23 @@ const tasks = computed({
 watch([projectId, () => props.viewId], () => { dragTasks.value = null })
 const taskTree = computed(() => buildListViewTaskTree(tasks.value, allTasks.value))
 
+const collapsedSubtasks = ref<CollapsedSubtasks>({})
+watch(projectId, id => { collapsedSubtasks.value = getCollapsedSubtaskState(id) }, {immediate: true})
+
+function toggleSubtasks(taskId: number) {
+	const next = {...collapsedSubtasks.value}
+	if (next[taskId]) {
+		delete next[taskId]
+	} else {
+		next[taskId] = true
+	}
+	collapsedSubtasks.value = next
+	saveCollapsedSubtaskState(projectId.value, next)
+}
+
+// Collapsed subtasks are hidden, so they must not stay selectable for bulk edits.
+const selectableTasks = computed(() => listViewTasks(pruneCollapsedSubtasks(taskTree.value, collapsedSubtasks.value)))
+
 const isPositionSorting = computed(() => 'position' in sortByParam.value)
 
 const canWrite = computed(() => {
@@ -205,7 +230,7 @@ const canWrite = computed(() => {
 
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
 const matching = useMatchingTasks(selector, () => canBulkEdit.value && totalPages.value > 1)
-const selection = useTaskSelection(computed(() => canBulkEdit.value ? listViewTasks(taskTree.value) : []), matching)
+const selection = useTaskSelection(computed(() => canBulkEdit.value ? selectableTasks.value : []), matching)
 
 const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
 

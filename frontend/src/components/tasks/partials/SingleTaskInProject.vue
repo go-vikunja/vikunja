@@ -18,6 +18,24 @@
 				class="is-sr-only"
 			>{{ $t('task.bulkEdit.rowSelected') }}</span>
 			<span
+				v-if="showSubtaskToggle"
+				class="subtask-toggle"
+			>
+				<BaseButton
+					v-if="hasSubtasks"
+					class="subtask-toggle__button"
+					:aria-label="isCollapsed ? $t('project.list.expandSubtasks') : $t('project.list.collapseSubtasks')"
+					:aria-expanded="!isCollapsed"
+					@click.stop="toggleSubtasks"
+				>
+					<Icon
+						:class="{'is-collapsed': isCollapsed}"
+						class="subtask-toggle__icon"
+						icon="chevron-down"
+					/>
+				</BaseButton>
+			</span>
+			<span
 				v-tooltip="!canMarkAsDone ? $t('task.readOnlyCheckbox') : ''"
 				class="is-inline-flex is-align-items-center"
 			>
@@ -73,6 +91,13 @@
 							{{ task.title }}
 						</RouterLink>
 					</TaskGlanceTooltip>
+
+					<span
+						v-if="isCollapsed && hasSubtasks"
+						class="subtask-count"
+					>
+						{{ $t('project.list.subtaskCount', subtasks.length) }}
+					</span>
 				</span>
 
 				<Labels
@@ -195,16 +220,21 @@
 			</BaseButton>
 			<slot />
 		</div>
-		<single-task-in-project
-			v-for="subtask in subtasks"
-			:key="subtask.task.id"
-			:the-task="subtask.task"
-			:subtasks="subtask.subtasks"
-			:disabled="disabled"
-			:can-mark-as-done="canMarkAsDone"
-			:selection="selection"
-			class="subtask-nested"
-		/>
+		<template v-if="!isCollapsed">
+			<single-task-in-project
+				v-for="subtask in subtasks"
+				:key="subtask.task.id"
+				:the-task="subtask.task"
+				:subtasks="subtask.subtasks"
+				:disabled="disabled"
+				:can-mark-as-done="canMarkAsDone"
+				:selection="selection"
+				:collapsed-subtasks="collapsedSubtasks"
+				:show-subtask-toggle="showSubtaskToggle"
+				class="subtask-nested"
+				@toggleSubtasks="emit('toggleSubtasks', $event)"
+			/>
+		</template>
 	</div>
 </template>
 
@@ -242,6 +272,7 @@ import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import type {ListViewTaskNode} from '@/helpers/listViewTaskTree'
+import type {CollapsedSubtasks} from '@/helpers/saveCollapsedSubtaskState'
 import type {TaskSelection} from '@/composables/useTaskSelection'
 
 const props = withDefaults(defineProps<{
@@ -252,6 +283,8 @@ const props = withDefaults(defineProps<{
 	canMarkAsDone?: boolean,
 	subtasks?: ListViewTaskNode[],
 	selection?: Pick<TaskSelection, 'isSelected' | 'rowListeners'>,
+	collapsedSubtasks?: CollapsedSubtasks,
+	showSubtaskToggle?: boolean,
 }>(), {
 	isArchived: false,
 	showProject: false,
@@ -259,14 +292,25 @@ const props = withDefaults(defineProps<{
 	canMarkAsDone: true,
 	subtasks: () => [],
 	selection: undefined,
+	collapsedSubtasks: () => ({}),
+	showSubtaskToggle: false,
 })
 
 const emit = defineEmits<{
 	'taskUpdated': [task: ITask],
+	'toggleSubtasks': [taskId: number],
 }>()
 
 const task = computed(() => props.theTask)
 
+const hasSubtasks = computed(() => props.subtasks.length > 0)
+const isCollapsed = computed(() => task.value.id !== undefined && props.collapsedSubtasks[task.value.id] === true)
+
+function toggleSubtasks() {
+	if (task.value.id !== undefined) {
+		emit('toggleSubtasks', task.value.id)
+	}
+}
 const projectList = useProjects()
 const {setDone, isPending} = useTaskCompletion(useUpdateTaskMutation(true))
 const favoriteTask = useFavoriteTaskMutation()
@@ -570,6 +614,51 @@ defineExpose({
 		border-inline-start-color: var(--grey-300);
 		border-block-end-color: var(--grey-300);
 	}
+}
+
+.subtask-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	margin-inline-end: .25rem;
+}
+
+.subtask-toggle__button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	border-radius: $radius;
+	color: var(--grey-400);
+	transition: color $transition;
+
+	&:hover {
+		color: var(--grey-700);
+	}
+}
+
+.subtask-toggle__icon {
+	transition: transform $transition;
+
+	&.is-collapsed {
+		transform: rotate(-90deg);
+
+		[dir='rtl'] & {
+			transform: rotate(90deg);
+		}
+	}
+}
+
+.subtask-count {
+	margin-inline-start: .5rem;
+	color: var(--grey-500);
+	font-size: .85rem;
+	white-space: nowrap;
 }
 
 .subtask-nested {
