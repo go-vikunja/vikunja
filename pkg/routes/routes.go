@@ -60,6 +60,7 @@ import (
 	"strings"
 	"time"
 
+	"code.vikunja.io/api/pkg/audit"
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/log"
@@ -88,6 +89,7 @@ import (
 	"code.vikunja.io/api/pkg/routes/caldav"
 	"code.vikunja.io/api/pkg/routes/feeds"
 	vmiddleware "code.vikunja.io/api/pkg/routes/middleware"
+	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/version"
 	"code.vikunja.io/api/pkg/web/handler"
 	ws "code.vikunja.io/api/pkg/websocket"
@@ -1100,6 +1102,7 @@ func httpRequestLogger(httpLogger *slog.Logger) echo.MiddlewareFunc {
 		LogStatus:    true,
 		LogMethod:    true,
 		LogLatency:   true,
+		LogRequestID: true,
 		LogRemoteIP:  true,
 		LogUserAgent: true,
 		HandleError:  true,
@@ -1109,6 +1112,7 @@ func httpRequestLogger(httpLogger *slog.Logger) echo.MiddlewareFunc {
 				route = asset
 			}
 			attrs := []slog.Attr{
+				slog.String("request_id", utils.TruncateUTF8(v.RequestID, audit.MaxRequestIDLength)),
 				slog.String("remote_ip", v.RemoteIP),
 				slog.String("method", v.Method),
 				slog.String("route", route),
