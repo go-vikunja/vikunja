@@ -32,7 +32,7 @@
 						:component-data="bucketDraggableComponentData"
 						@update:modelValue="updateBuckets"
 						@end="updateBucketPosition"
-						@start="() => dragBucket = true"
+						@start="handleBucketDragStart"
 					>
 						<template #item="{element: bucket, index: bucketIndex }">
 							<li
@@ -614,6 +614,7 @@ function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent}) {
 	const project = projectId.value
 	const view = props.viewId
+	const snapshot = board.dragBuckets.value
 	drag.value = false
 	dragExpandedBuckets.value.clear()
 	try {
@@ -650,7 +651,7 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 			})
 		}
 	} catch { return } finally {
-		board.endDrag()
+		board.endDrag(snapshot)
 	}
 }
 
@@ -772,9 +773,15 @@ function handleRecurringTaskCompletion() {
 	}
 }
 
+function handleBucketDragStart() {
+	board.startDrag()
+	dragBucket.value = true
+}
+
 // TODO: fix type
 async function updateBucketPosition(e: { item: HTMLElement }) {
 	// (2) bucket positon is changed
+	const snapshot = board.dragBuckets.value
 	dragBucket.value = false
 
 	// Sortable reports a DOM index which can point past the last bucket, for example while a
@@ -783,7 +790,7 @@ async function updateBucketPosition(e: { item: HTMLElement }) {
 	const bucketIndex = buckets.value.findIndex(b => b.id === movedBucketId)
 
 	if (bucketIndex === -1) {
-		board.endDrag()
+		board.endDrag(snapshot)
 		return
 	}
 
@@ -798,7 +805,7 @@ async function updateBucketPosition(e: { item: HTMLElement }) {
 				bucketAfter !== null ? bucketAfter.position : null,
 			),
 		})
-	} catch { /* Mutation reports the error. */ } finally { board.endDrag() }
+	} catch { /* Mutation reports the error. */ } finally { board.endDrag(snapshot) }
 }
 
 async function saveBucketLimit(bucketId: number, limit: number) {
