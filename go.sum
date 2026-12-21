@@ -17,8 +17,12 @@ github.com/Azure/go-ntlmssp v0.1.1/go.mod h1:NYqdhxd/8aAct/s4qSYZEerdPuH1liG2/X9
 github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
 github.com/JohannesKaufmann/dom v0.3.1 h1:J16l9JAHWgkFPR3VIPbQ1gvS0cWab6laK1q7PFL3qh0=
 github.com/JohannesKaufmann/dom v0.3.1/go.mod h1:BZPkf8ZeYrBgABjwJn9iiKt8aiCtkxpHkevms+Yp2DE=
+github.com/JohannesKaufmann/dom v0.3.2 h1:CjSRebPHuAIPrTsUt49gE40LLMhiDirSXDvg7UPH8Hs=
+github.com/JohannesKaufmann/dom v0.3.2/go.mod h1:ZLEk6atTfDYlJEReFysbpcBJB3YH0xGO++cSY2FkZp0=
 github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2 h1:XFJZFWESIWlUEHHjzBuv8RvrtCWnSGlimEX17ysSDb8=
 github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2/go.mod h1:BHWO8lJzttJLqwuV8Rb1B3OG2OSzLbssZDI1FRg2eAA=
+github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3 h1:b9aamporbpW49+NVHyX2C8A1Bj9fTARzXXIfwDnmKKs=
+github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3/go.mod h1:D3iNxA5m4FzrOQmupbPS2g5l6j5bdTWw+b5VHexnTXI=
 github.com/KyleBanks/depth v1.2.1 h1:5h8fQADFrWtarTdtDudMmGsC7GPbOAu6RVB3ffsVFHc=
 github.com/KyleBanks/depth v1.2.1/go.mod h1:jzSb9d0L43HxTQfT+oSA1EEp2q+ne2uh6XgeJcm8brE=
 github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=
