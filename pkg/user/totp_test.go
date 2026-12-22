@@ -18,6 +18,7 @@ package user
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/xorm"
 )
 
 func TestTOTPPasscodeCannotBeReused(t *testing.T) {
@@ -57,6 +59,49 @@ func TestTOTPPasscodeCannotBeReused(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.True(t, IsErrTOTPPasscodeUsed(err), "expected ErrTOTPPasscodeUsed, got: %v", err)
+}
+
+func TestTOTPPasscodeConcurrentUseSucceedsOnce(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+
+	const usedPrefix = "totp_used_10_"
+	t.Cleanup(func() { require.NoError(t, keyvalue.DelPrefix(usedPrefix)) })
+
+	const workers = 8
+	sessions := make([]*xorm.Session, workers)
+	for i := range sessions {
+		sessions[i] = db.NewSession()
+		defer sessions[i].Close()
+	}
+
+	// A non-atomic claim only loses the race in about 1 of 200 rounds.
+	for range 2000 {
+		require.NoError(t, keyvalue.DelPrefix(usedPrefix))
+		passcode, err := totp.GenerateCode("JBSWY3DPEHPK3PXP", time.Now())
+		require.NoError(t, err)
+
+		errs := make([]error, workers)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i, s := range sessions {
+			wg.Go(func() {
+				<-start
+				_, errs[i] = ValidateTOTPPasscode(s, &TOTPPasscode{User: &User{ID: 10}, Passcode: passcode})
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		succeeded := 0
+		for _, err := range errs {
+			if err == nil {
+				succeeded++
+				continue
+			}
+			require.True(t, IsErrTOTPPasscodeUsed(err), "expected ErrTOTPPasscodeUsed, got: %v", err)
+		}
+		require.Equal(t, 1, succeeded)
+	}
 }
 
 func TestTOTPPasscodeWhitespaceVariantsCannotBeReused(t *testing.T) {
