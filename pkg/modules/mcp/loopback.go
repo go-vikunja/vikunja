@@ -90,11 +90,7 @@ func (m *Module) callTool(ctx context.Context, name string, rawArgs json.RawMess
 			log.Errorf("[mcp] could not dispatch api token used event: %s", err)
 		}
 	}
-	result, err := parseResponse(rec)
-	if err != nil {
-		return nil, err
-	}
-	return t.spec.projection.apply(fields, result), nil
+	return parseResponse(rec, t.spec.projection, fields)
 }
 func (t *tool) newRequest(ctx context.Context, ec *echo.Context, args map[string]json.RawMessage) (*http.Request, error) {
 	caller := ec.Request()
@@ -232,7 +228,7 @@ func queryValues(p *huma.Param, raw json.RawMessage) ([]string, error) {
 	}
 	return []string{strings.Join(parts, ",")}, nil
 }
-func parseResponse(rec *httptest.ResponseRecorder) (any, error) {
+func parseResponse(rec *httptest.ResponseRecorder, proj projection, fields fieldTree) (any, error) {
 	// AutoPatch answers a patch that changes nothing with an empty 304.
 	if rec.Code == http.StatusNotModified {
 		return map[string]any{
@@ -252,7 +248,7 @@ func parseResponse(rec *httptest.ResponseRecorder) (any, error) {
 	if err := dec.Decode(&out); err != nil {
 		return nil, fmt.Errorf("mcp: decode v2 response: %w", err)
 	}
-	return out, nil
+	return proj.apply(fields, out), nil
 }
 
 const maxErrorTextRunes = 2000

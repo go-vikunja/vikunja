@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -38,14 +39,10 @@ const (
 )
 
 func projectionFor(oapi *huma.OpenAPI, op *huma.Operation) projection {
-	if op.Method != http.MethodGet {
+	s := successSchema(op)
+	if s == nil {
 		return noProjection
 	}
-	res := op.Responses["200"]
-	if res == nil || res.Content["application/json"] == nil || res.Content["application/json"].Schema == nil {
-		return noProjection
-	}
-	s := res.Content["application/json"].Schema
 	if s.Ref != "" {
 		s = oapi.Components.Schemas.SchemaFromRef(s.Ref)
 	}
@@ -53,6 +50,19 @@ func projectionFor(oapi *huma.OpenAPI, op *huma.Operation) projection {
 		return projectItems
 	}
 	return projectBody
+}
+
+func successSchema(op *huma.Operation) *huma.Schema {
+	for _, status := range []int{
+		http.StatusOK,
+		http.StatusCreated,
+	} {
+		res := op.Responses[strconv.Itoa(status)]
+		if res != nil && res.Content["application/json"] != nil && res.Content["application/json"].Schema != nil {
+			return res.Content["application/json"].Schema
+		}
+	}
+	return nil
 }
 
 func fieldsSchema() *jsonschema.Schema {

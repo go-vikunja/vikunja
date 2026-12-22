@@ -105,6 +105,33 @@ func TestMCP_Tools_UnchangedUpdateIsNotAnError(t *testing.T) {
 	require.NotContains(t, second, "isError", toolResultText(t, second))
 	assert.Contains(t, toolResultText(t, second), `"unchanged":true`)
 }
+func TestMCP_Tools_FieldsLimitWriteResponses(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	var created map[string]any
+	toolResultJSON(t, c.callTool("tasks_create", map[string]any{
+		"project":     1,
+		"title":       "mcp compact",
+		"description": "long text",
+		"fields":      []string{"id", "title"},
+	}), &created)
+	require.Len(t, created, 2)
+	assert.Equal(t, "mcp compact", created["title"])
+
+	var updated map[string]any
+	toolResultJSON(t, c.callTool("tasks_update", map[string]any{
+		"task":     created["id"],
+		"done":     true,
+		"priority": 3,
+		"fields":   []string{"done"},
+	}), &updated)
+	assert.Equal(t, map[string]any{"done": true}, updated)
+
+	var stored map[string]any
+	toolResultJSON(t, c.callTool("tasks_read", map[string]any{"task": created["id"]}), &stored)
+	assert.Equal(t, true, stored["done"])
+	assert.InDelta(t, 3, stored["priority"], 0.001)
+	assert.Equal(t, "long text", stored["description"])
+}
 func TestMCP_Tools_NullClearsAndUnsets(t *testing.T) {
 	c := newMCPClient(t, mcpFullToken)
 	var task map[string]any
