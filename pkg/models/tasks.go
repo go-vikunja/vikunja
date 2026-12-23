@@ -86,6 +86,12 @@ func validateTaskLimits(t, old *Task) error {
 	if (old == nil || len(t.Reminders) > len(old.Reminders)) && len(t.Reminders) > MaxRemindersPerTask {
 		return InvalidFieldErrorWithMessage([]string{"reminders"}, fmt.Sprintf("A task may have at most %d reminders.", MaxRemindersPerTask))
 	}
+	if (old == nil || t.RepeatMode != old.RepeatMode) && (t.RepeatMode < TaskRepeatModeDefault || t.RepeatMode > TaskRepeatModeFromCurrentDate) {
+		return InvalidFieldErrorWithMessage([]string{"repeat_mode"}, "The repeat mode must be 0 (default), 1 (monthly) or 2 (from the current date).")
+	}
+	if (old == nil || t.PercentDone != old.PercentDone) && (t.PercentDone < 0 || t.PercentDone > 1) {
+		return InvalidFieldErrorWithMessage([]string{"percent_done"}, "The percent done value must be between 0 and 1.")
+	}
 	return nil
 }
 
