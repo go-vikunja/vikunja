@@ -2,6 +2,7 @@ import {test, expect} from '../../support/fixtures'
 import {UserFactory} from '../../factories/user'
 import {TeamFactory} from '../../factories/team'
 import {TeamMemberFactory} from '../../factories/team_member'
+import {TeamProjectFactory} from '../../factories/team_project'
 import {UserProjectFactory} from '../../factories/users_project'
 import {login} from '../../support/authenticateUser'
 import {createProjects} from '../project/prepareProjects'
@@ -62,6 +63,19 @@ for (const kind of ['user', 'team'] as const) {
 		await expect(section.locator('.search-results').getByRole('option')).toHaveCount(0)
 	})
 }
+
+test('project admins see the names of shared teams they are not a member of', async ({page, apiContext}) => {
+	const [owner, admin] = await UserFactory.create(2)
+	await createProjects(1)
+	const [team] = await TeamFactory.create(1, {id: 1, name: 'Foreign Team'})
+	await TeamMemberFactory.create(1, {team_id: team.id, user_id: owner.id, admin: true})
+	await TeamProjectFactory.create(1, {team_id: team.id, project_id: 1, permission: 0})
+	await UserProjectFactory.create(1, {project_id: 1, user_id: admin.id, permission: 2})
+	await login(page, apiContext, admin)
+	await page.goto('/projects/1/settings/share')
+	const section = page.getByRole('heading', {name: 'Shared with these teams', exact: true}).locator('..')
+	await expect(section.getByRole('row').filter({hasText: team.name})).toBeVisible()
+})
 
 test('read-only members cannot manage shares', async ({page, apiContext}) => {
 	const [, reader] = await UserFactory.create(2)
