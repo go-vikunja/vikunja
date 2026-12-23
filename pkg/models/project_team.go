@@ -212,13 +212,14 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 
 	// Check if the user can read the project
 	l := &Project{ID: tl.ProjectID}
-	canRead, _, err := l.CanRead(s, a)
+	canRead, maxPermission, err := l.CanRead(s, a)
 	if err != nil {
 		return nil, 0, 0, err
 	}
 	if !canRead {
 		return nil, 0, 0, ErrNeedToHaveProjectReadAccess{ProjectID: tl.ProjectID, UserID: a.GetID()}
 	}
+	isProjectAdmin := maxPermission == int(PermissionAdmin)
 
 	limit, start := getLimitFromPageIndex(page, perPage)
 
@@ -229,7 +230,7 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		Join("INNER", "team_projects", "team_id = teams.id").
 		Where("team_projects.project_id = ?", tl.ProjectID).
 		Where(db.ILIKE("teams.name", search))
-	searchReadableTeamsOnly := search != "" && !IsInstanceAdmin(s, a)
+	searchReadableTeamsOnly := search != "" && !isProjectAdmin
 	if searchReadableTeamsOnly {
 		query = query.Where(readableTeamSearchCond(a))
 	}
@@ -241,7 +242,7 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		return nil, 0, 0, err
 	}
 
-	// Keep legacy relations visible while scrubbing unreadable team details.
+	// Scrub unreadable teams, but project admins need the name to manage the share.
 	teams := []*Team{}
 	for i := range all {
 		canRead, _, readErr := all[i].CanRead(s, a)
@@ -255,11 +256,14 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 			teams = append(teams, &all[i].Team)
 			continue
 		}
-		permission := all[i].Permission
-		all[i] = &TeamWithPermission{
+		scrubbed := &TeamWithPermission{
 			Team:       Team{ID: all[i].ID},
-			Permission: permission,
+			Permission: all[i].Permission,
 		}
+		if isProjectAdmin {
+			scrubbed.Name = all[i].Name
+		}
+		all[i] = scrubbed
 	}
 
 	err = addMoreInfoToTeams(s, teams)
