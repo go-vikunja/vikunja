@@ -20,6 +20,8 @@ import (
 	"flag"
 	"os"
 	"testing"
+
+	"code.vikunja.io/api/pkg/i18n"
 )
 
 func TestMain(m *testing.M) {
@@ -28,5 +30,6 @@ func TestMain(m *testing.M) {
 		println("-short requested, skipping long-running web tests")
 		return
 	}
+	i18n.Init()
 	os.Exit(m.Run())
 }
