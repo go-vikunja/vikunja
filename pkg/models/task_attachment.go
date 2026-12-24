@@ -332,34 +332,9 @@ func (ta *TaskAttachment) ReadAll(s *xorm.Session, a web.Auth, _ string, page in
 		return attachments, 0, 0, nil
 	}
 
-	fileIDs := make([]int64, 0, len(attachments))
-	userIDs := make([]int64, 0, len(attachments))
-	for _, r := range attachments {
-		fileIDs = append(fileIDs, r.FileID)
-		userIDs = append(userIDs, r.CreatedByID)
-	}
-
-	fs := make(map[int64]*files.File)
-	err = s.In("id", fileIDs).Find(&fs)
+	err = addDetailsToAttachments(s, attachments)
 	if err != nil {
 		return nil, 0, 0, err
-	}
-
-	users, err := getUsersOrLinkSharesFromIDs(s, userIDs)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-
-	for _, r := range attachments {
-		if createdBy, has := users[r.CreatedByID]; has {
-			r.CreatedBy = createdBy
-		}
-
-		// If the actual file does not exist, don't try to load it as that would fail with nil panic
-		if _, exists := fs[r.FileID]; !exists {
-			continue
-		}
-		r.File = fs[r.FileID]
 	}
 
 	numberOfTotalItems, err = s.
@@ -665,45 +640,39 @@ func getTaskAttachmentsByTaskIDs(s *xorm.Session, taskIDs []int64) (attachments 
 		In("task_id", taskIDs).
 		Find(&attachments)
 	if err != nil {
-		return
+		return nil, err
 	}
 
+	return attachments, addDetailsToAttachments(s, attachments)
+}
+
+func addDetailsToAttachments(s *xorm.Session, attachments []*TaskAttachment) error {
 	if len(attachments) == 0 {
-		return
+		return nil
 	}
 
-	fileIDs := []int64{}
-	userIDs := []int64{}
+	fileIDs := make([]int64, 0, len(attachments))
+	userIDs := make([]int64, 0, len(attachments))
 	for _, a := range attachments {
-		userIDs = append(userIDs, a.CreatedByID)
 		fileIDs = append(fileIDs, a.FileID)
+		userIDs = append(userIDs, a.CreatedByID)
 	}
 
-	// Get all files
 	fs := make(map[int64]*files.File)
-	err = s.In("id", fileIDs).Find(&fs)
-	if err != nil {
-		return
+	if err := s.In("id", fileIDs).Find(&fs); err != nil {
+		return err
 	}
 
 	users, err := getUsersOrLinkSharesFromIDs(s, userIDs)
 	if err != nil {
-		return nil, err
-	}
-
-	// Obfuscate all user emails
-	for _, u := range users {
-		u.Email = ""
+		return err
 	}
 
 	for _, a := range attachments {
-		if createdBy, has := users[a.CreatedByID]; has {
-			a.CreatedBy = createdBy
-		}
+		a.CreatedBy = users[a.CreatedByID]
 		a.File = fs[a.FileID]
 	}
-
-	return
+	return nil
 }
 
 // lockAttachmentFile returns nil if the file row is already gone.
