@@ -1,5 +1,6 @@
 import type {TimeEntry as ITimeEntry} from '@/client/generated'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {parseUserDefaultTime} from '@/helpers/time/getDateWithTime'
 
 // The smart-clock start time: continue from the most recent entry's end so
 // consecutive entries don't overlap or leave gaps; with no completed entry to
@@ -18,8 +19,8 @@ export function smartFillStart(recentEntries: ITimeEntry[], defaultStart: string
 		return cap(new Date(lastEnd))
 	}
 
-	const [hours, minutes] = (defaultStart || '09:00').split(':').map(Number)
+	const {hours, minutes} = parseUserDefaultTime(defaultStart) ?? {hours: 9, minutes: 0}
 	const start = new Date(now)
-	start.setHours(hours || 0, minutes || 0, 0, 0)
+	start.setHours(hours, minutes, 0, 0)
 	return cap(start)
 }

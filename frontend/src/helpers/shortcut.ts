@@ -179,7 +179,7 @@ export function isTypingTarget(event: Event): boolean {
 const SEQUENCE_TIMEOUT = 1500
 
 interface Binding {
-	keys: ParsedKey[][]
+	keys: ParsedKey[]
 	el: HTMLElement
 }
 
@@ -188,7 +188,6 @@ const elementBindings = new WeakMap<HTMLElement, Binding>()
 
 interface ActiveSequence {
 	binding: Binding
-	sequenceIndex: number
 	step: number
 }
 
@@ -215,9 +214,9 @@ function globalKeydownHandler(event: KeyboardEvent) {
 		const stillActive: ActiveSequence[] = []
 
 		for (const active of activeSequences) {
-			const sequence = active.binding.keys[active.sequenceIndex]
-			if (matchesKey(event, sequence[active.step])) {
-				if (active.step + 1 === sequence.length) {
+			const {keys} = active.binding
+			if (matchesKey(event, keys[active.step])) {
+				if (active.step + 1 === keys.length) {
 					// Sequence complete
 					event.preventDefault()
 					active.binding.el.click()
@@ -242,23 +241,21 @@ function globalKeydownHandler(event: KeyboardEvent) {
 
 	// Check single-key shortcuts
 	for (const binding of bindings) {
-		for (const sequence of binding.keys) {
-			if (sequence.length === 1 && matchesKey(event, sequence[0])) {
-				event.preventDefault()
-				binding.el.click()
-				return
-			}
+		if (binding.keys.length === 1 && matchesKey(event, binding.keys[0])) {
+			event.preventDefault()
+			binding.el.click()
+			return
 		}
 	}
 
 	// Try to start new sequences
 	const newActive: ActiveSequence[] = []
 	for (const binding of bindings) {
-		for (let i = 0; i < binding.keys.length; i++) {
-			const sequence = binding.keys[i]
-			if (sequence.length > 1 && matchesKey(event, sequence[0])) {
-				newActive.push({binding, sequenceIndex: i, step: 1})
-			}
+		if (binding.keys.length > 1 && matchesKey(event, binding.keys[0])) {
+			newActive.push({
+				binding,
+				step: 1,
+			})
 		}
 	}
 
@@ -290,16 +287,10 @@ function maybeRemoveListener() {
  * Handles sequences (space-separated keys like 'KeyG KeyO').
  */
 export function install(el: HTMLElement, shortcut: string): void {
-	const sequences = shortcut.split(' ').reduce<string[][]>((acc, part) => {
-		// Each space-separated token is a step in the sequence
-		if (acc.length === 0) acc.push([])
-		acc[0].push(part)
-		return acc
-	}, [])
-
-	const keys = sequences.map(seq => seq.map(parseKey))
-
-	const binding: Binding = {keys, el}
+	const binding: Binding = {
+		keys: shortcut.split(' ').map(parseKey),
+		el,
+	}
 	bindings.add(binding)
 	elementBindings.set(el, binding)
 

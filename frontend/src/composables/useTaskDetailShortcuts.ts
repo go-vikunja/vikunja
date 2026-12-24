@@ -1,5 +1,6 @@
 import {ref, onMounted, onBeforeUnmount} from 'vue'
-import {eventToShortcutString} from '@/helpers/shortcut'
+import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
+import {eventToShortcutString, isTypingTarget} from '@/helpers/shortcut'
 import {SHORTCUTS} from '@/constants/shortcuts'
 
 import {getTaskIdentifier} from '@/helpers/task'
@@ -12,21 +13,13 @@ interface UseTaskDetailShortcutsOptions {
 	onDoneAndBack: () => void
 }
 
-async function copySavely(value: string) {
-
-	try {
-		await navigator.clipboard.writeText(value)
-	} catch(e) {
-		console.error('could not write to clipboard', e)
-	}
-}
-
 export function useTaskDetailShortcuts({
 	task,
 	taskTitle,
 	onSave,
 	onDoneAndBack,
 }: UseTaskDetailShortcutsOptions) {
+	const copy = useCopyToClipboard()
 	const dotKeyPressedTimes = ref(0)
 	const dotKeyCopyValue = ref('')
 	let dotKeyPressedTimeout: ReturnType<typeof setTimeout> | null = null
@@ -51,15 +44,7 @@ export function useTaskDetailShortcuts({
 			return
 		}
 
-		const target = event.target as HTMLElement
-
-		if (
-			target.tagName.toLowerCase() === 'input' ||
-			target.tagName.toLowerCase() === 'textarea' ||
-			target.contentEditable === 'true'
-		) {
-			return
-		}
+		if (isTypingTarget(event)) return
 
 		if (shortcutString === SHORTCUTS.taskDetail.doneAndBack) {
 			event.preventDefault()
@@ -68,7 +53,7 @@ export function useTaskDetailShortcuts({
 		}
 
 		if (shortcutString === 'Control+Period') {
-			await copySavely(window.location.href)
+			await copy(window.location.href)
 			return
 		}
 
@@ -78,7 +63,7 @@ export function useTaskDetailShortcuts({
 				clearTimeout(dotKeyPressedTimeout)
 			}
 			dotKeyPressedTimeout = setTimeout(async () => {
-				await copySavely(dotKeyCopyValue.value)
+				await copy(dotKeyCopyValue.value)
 				resetDotKeyPressed()
 			}, 300)
 

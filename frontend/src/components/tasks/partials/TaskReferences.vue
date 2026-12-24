@@ -56,8 +56,8 @@
 import {computed} from 'vue'
 
 import {useTaskReferences} from '@/composables/useTaskReferences'
+import {isValidHttpUrl} from '@/helpers/isValidHttpUrl'
 import {
-	isWebUrl,
 	taskReferenceIcon,
 	taskReferenceTone,
 } from '@/helpers/taskReference'
@@ -67,7 +67,7 @@ const props = defineProps<{
 }>()
 
 const {references} = useTaskReferences(() => props.taskId)
-const webReferences = computed(() => references.value.filter(reference => isWebUrl(reference.url)))
+const webReferences = computed(() => references.value.filter(reference => isValidHttpUrl(reference.url)))
 </script>
 
 <style lang="scss" scoped>

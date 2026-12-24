@@ -5,7 +5,7 @@
 		:class="{
 			'is-loading': showLoading,
 			'draggable': !loadingInternal,
-			'has-light-text': !colorIsDark(color),
+			'has-light-text': !needsDarkText(color),
 			'has-custom-background-color': color ?? undefined,
 		}"
 		:style="{'background-color': color ?? undefined}"
@@ -158,7 +158,7 @@ import {fetchAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
 import {ApiError} from '@/client/problem'
 
 import {formatDateLong, formatDateSince, formatDisplayDate, formatISO} from '@/helpers/time/formatDate'
-import {colorIsDark} from '@/helpers/color/colorIsDark'
+import {needsDarkText} from '@/helpers/color/needsDarkText'
 import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'

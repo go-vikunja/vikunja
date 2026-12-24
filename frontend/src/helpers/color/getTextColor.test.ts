@@ -2,7 +2,7 @@ import {test, expect} from 'vitest'
 
 import {getTextColor} from './getTextColor'
 
-// Duplicated from colorIsDark on purpose: an independent oracle, reusing the production math would make the test tautological
+// Duplicated from needsDarkText on purpose: an independent oracle, reusing the production math would make the test tautological
 function toLinear(c: number) {
 	const v = c / 255
 	return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)

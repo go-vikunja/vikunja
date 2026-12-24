@@ -1,8 +1,9 @@
-import {beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 import {createPinia, setActivePinia} from 'pinia'
 
 import {dateIsValid, formatDate, formatDateSince, formatISO} from './formatDate'
 import {useGlobalNow} from '@/composables/useGlobalNow'
+import {i18n, setLanguage} from '@/i18n'
 
 describe('dateIsValid', () => {
 	it.each([
@@ -49,6 +50,23 @@ describe('formatDate', () => {
 		['the api zero time', '0001-01-01T00:00:00Z'],
 	])('returns an empty string for %s', (_name, date) => {
 		expect(formatDate(date, 'YYYY-MM-DD')).toBe('')
+	})
+})
+
+describe('formatDate in another language', () => {
+	const initialLanguage = i18n.global.locale.value
+
+	afterEach(() => {
+		i18n.global.locale.value = initialLanguage
+	})
+
+	it.each([
+		['de-swiss', 'März 2026'],
+		['no-NO', 'mars 2026'],
+		['pt-BR', 'março 2026'],
+	] as const)('uses the month names of %s', async (language, expected) => {
+		await setLanguage(language)
+		expect(formatDate(new Date(2026, 2, 6), 'MMMM YYYY')).toBe(expected)
 	})
 })
 

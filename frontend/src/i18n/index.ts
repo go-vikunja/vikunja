@@ -2,7 +2,7 @@ import type { PluralizationRule } from 'vue-i18n'
 import { createI18n } from 'vue-i18n'
 import langEN from './lang/en.json'
 
-import { loadDayJsLocale } from '@/i18n/useDayjsLanguageSync.ts'
+import { loadDayJsLocale } from '@/i18n/dayjsLocale'
 import dayjs from 'dayjs'
 import localizedFormat from 'dayjs/plugin/localizedFormat'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -43,15 +43,12 @@ export const SUPPORTED_LOCALES = {
 	'he-IL': 'עִבְרִית',
 	'sv-SE': 'Svenska',
 	'el-GR': 'Ελληνικά',
-	// IMPORTANT: Also add new languages to useDayjsLanguageSync
 	// IMPORTANT: Also add new languages to pkg/i18n/i18n.go
 } as const
 
 export type SupportedLocale = keyof typeof SUPPORTED_LOCALES
 
 export const DEFAULT_LANGUAGE: SupportedLocale= 'en'
-
-export type ISOLanguage = string
 
 const RTL_LANGUAGES = ['ar-SA', 'he-IL', 'fa-IR'] as const
 

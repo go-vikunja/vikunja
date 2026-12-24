@@ -1,6 +1,6 @@
 import {decode} from 'blurhash'
 
-import {DARK_TEXT_MIN_LUMINANCE, relativeLuminance} from './colorIsDark'
+import {DARK_TEXT_MIN_LUMINANCE, relativeLuminance} from './needsDarkText'
 
 const SIZE = 8
 

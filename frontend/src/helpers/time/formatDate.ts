@@ -6,12 +6,11 @@ import dayjs from 'dayjs'
 import {i18n} from '@/i18n'
 import {createSharedComposable} from '@vueuse/core'
 import {computed, toValue, type MaybeRefOrGetter} from 'vue'
-import {useDateDisplay} from '@/composables/useDateDisplay'
 import {GLOBAL_NOW_INTERVAL, useGlobalNow} from '@/composables/useGlobalNow'
-import {useTimeFormat} from '@/composables/useTimeFormat'
 import {DATE_DISPLAY, type DateDisplay} from '@/constants/dateDisplay'
 import {TIME_FORMAT, type TimeFormat} from '@/constants/timeFormat'
-import {DAYJS_LOCALE_MAPPING} from '@/i18n/useDayjsLanguageSync.ts'
+import {getDayJsLocaleName} from '@/i18n/dayjsLocale'
+import {useAuthStore} from '@/stores/auth'
 
 export function dateIsValid(date: Date | string | null | undefined): boolean {
 	return toDate(date) !== null
@@ -31,14 +30,12 @@ export const formatDate = (date: Date | string | null | undefined, f: string) =>
 		return ''
 	}
 
-	const locale = DAYJS_LOCALE_MAPPING[i18n.global.locale.value.toLowerCase() as keyof typeof DAYJS_LOCALE_MAPPING] ?? 'en'
-
-	return dayjs(parsed).locale(locale).format(f)
+	return dayjs(parsed).locale(getDayJsLocaleName(i18n.global.locale.value)).format(f)
 }
 
 export function formatDateLong(date: Date | string | null | undefined) {
-	const {store: timeFormat} = useTimeFormat()
-	return formatDisplayDateFormat(date, DATE_DISPLAY.WEEKDAY_DAY_MONTH_YEAR, timeFormat.value)
+	const {time_format} = useAuthStore().settings.frontend_settings
+	return formatDisplayDateFormat(date, DATE_DISPLAY.WEEKDAY_DAY_MONTH_YEAR, time_format)
 }
 
 export function formatDateShort(date: Date | string | null | undefined) {
@@ -51,8 +48,6 @@ export const formatDateSince = (date: Date | string | null | undefined) => {
 		return ''
 	}
 
-	const locale = DAYJS_LOCALE_MAPPING[i18n.global.locale.value.toLowerCase() as keyof typeof DAYJS_LOCALE_MAPPING] ?? 'en'
-
 	// Computing the relative string against the shared, ticking `now` (instead of fromNow's
 	// internal Date.now()) makes every reactive caller re-render on the 60s tick, so open views
 	// don't keep showing a stale "x minutes ago".
@@ -63,7 +58,7 @@ export const formatDateSince = (date: Date | string | null | undefined) => {
 		return i18n.global.t('time.justNow')
 	}
 
-	return dayjs(parsed).locale(locale).from(now.value)
+	return dayjs(parsed).locale(getDayJsLocaleName(i18n.global.locale.value)).from(now.value)
 }
 
 export function formatISO(date: Date | string | null | undefined) {
@@ -85,10 +80,9 @@ export function useWeekDayFromDate() {
 }
 
 export function formatDisplayDate(date: Date | string | null | undefined) {
-	const {store: dateDisplay} = useDateDisplay()
-	const {store: timeFormat} = useTimeFormat()
+	const {date_display, time_format} = useAuthStore().settings.frontend_settings
 
-	return formatDisplayDateFormat(date, dateDisplay.value, timeFormat.value)	
+	return formatDisplayDateFormat(date, date_display, time_format)
 }
 
 export function formatDisplayDateFormat(date: Date | string | null | undefined, format: DateDisplay, timeFormat?: TimeFormat) {

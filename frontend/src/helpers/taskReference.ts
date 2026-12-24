@@ -66,7 +66,3 @@ export type TaskReferenceTone = NonNullable<TaskReferenceStatus['tone']>
 export function taskReferenceTone(status: TaskReferenceStatus): TaskReferenceTone {
 	return status.tone ?? 'neutral'
 }
-
-export function isWebUrl(url: string): boolean {
-	return /^https?:\/\//i.test(url)
-}

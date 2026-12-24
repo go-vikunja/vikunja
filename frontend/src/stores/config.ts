@@ -6,6 +6,7 @@ import {canonicalApiBaseUrl} from '@/client/requestContext'
 import {info, type VikunjaInfos, type AuthInfo, type LegalLink} from '@/client/generated'
 import {publicClient} from '@/client/publicClient'
 import {ApiError} from '@/client/problem'
+import {navigableUrl} from '@/helpers/navigableUrl'
 import {captureClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
 
 import type {IProvider} from '@/types/IProvider'
@@ -27,24 +28,6 @@ export type ConfigState = Required<Omit<VikunjaInfos,
 			enabled: boolean,
 			providers: IProvider[],
 		}
-	}
-}
-
-// These reach window.location.href (redirectToProvider) and :href, where a javascript: value
-// would run on our own origin.
-const NAVIGABLE_URL_SCHEMES = [
-	'http:',
-	'https:',
-]
-
-export function navigableUrl(url: string | undefined): string {
-	if (!url) {
-		return ''
-	}
-	try {
-		return NAVIGABLE_URL_SCHEMES.includes(new URL(url, window.location.origin).protocol) ? url : ''
-	} catch {
-		return ''
 	}
 }
 
