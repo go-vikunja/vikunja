@@ -943,6 +943,7 @@ func TestRecalculateTaskPositions_UsesFilterOwnerTimezone(t *testing.T) {
 	has, err := s.Where("project_id = ? AND view_kind = ?", getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
 	require.NoError(t, err)
 	require.True(t, has)
+	assert.Equal(t, view.DefaultBucketID, moveBucketOf(t, s, 1, view.ID))
 	for _, taskID := range []int64{
 		1,
 		11,

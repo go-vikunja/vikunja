@@ -68,6 +68,14 @@ func (sf *SavedFilter) getTaskCollection() *TaskCollection {
 	return sf.Filters
 }
 
+func (sf *SavedFilter) ownerTimezone(s *xorm.Session) (string, error) {
+	owner, err := user.GetUserByID(s, sf.OwnerID)
+	if err != nil {
+		return "", err
+	}
+	return owner.Timezone, nil
+}
+
 // GetSavedFilterIDFromProjectID returns the saved filter ID from a project ID. Will not check if the filter actually exists.
 // If the returned ID is zero, means that it is probably invalid.
 func GetSavedFilterIDFromProjectID(projectID int64) (filterID int64) {

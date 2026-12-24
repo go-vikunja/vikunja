@@ -30,7 +30,6 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
-	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 )
 
@@ -154,12 +153,12 @@ func tasksMatchSavedFilterView(s *xorm.Session, a web.Auth, view *ProjectView, f
 		return false, err
 	}
 
-	owner, err := user.GetUserByID(s, filter.OwnerID)
+	timezone, err := filter.ownerTimezone(s)
 	if err != nil {
 		return false, err
 	}
 
-	matched, err := matchTasksToViewsOfFilter(s, tasks, filter, []*ProjectView{view}, accessByProject, owner.Timezone)
+	matched, err := matchTasksToViewsOfFilter(s, tasks, filter, []*ProjectView{view}, accessByProject, timezone)
 	if err != nil {
 		return false, err
 	}
@@ -438,13 +437,9 @@ func RecalculateTaskPositions(s *xorm.Session, view *ProjectView, a web.Auth) (e
 		}
 
 		opts.filterIncludeNulls = sf.Filters.FilterIncludeNulls
-		opts.filterTimezone = sf.Filters.FilterTimezone
-		if opts.filterTimezone == "" {
-			owner, err := user.GetUserByID(s, sf.OwnerID)
-			if err != nil {
-				return err
-			}
-			opts.filterTimezone = owner.Timezone
+		opts.filterTimezone, err = sf.ownerTimezone(s)
+		if err != nil {
+			return err
 		}
 		opts.filter = sf.Filters.Filter
 		opts.parsedFilters, err = getTaskFiltersFromFilterString(opts.filter, opts.filterTimezone)
