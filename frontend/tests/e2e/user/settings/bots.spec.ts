@@ -58,14 +58,14 @@ test('pages through bots and leaves an emptied last page', async ({authenticated
 	await gotoUserSettings(page, 'bots')
 	const cards = page.locator('.bot-card')
 	await expect(cards).toHaveCount(pageSize)
-	await page.getByRole('link', {name: 'Goto page 2'}).click()
+	await page.getByRole('link', {name: 'Go to page 2'}).click()
 	await expect(page).toHaveURL(/[?&]page=2/)
 	await expect(cards).toHaveCount(1)
 	await cards.locator('.bot-actions').getByRole('button', {name: 'Delete', exact: true}).click()
 	await page.locator('[data-cy="modalPrimary"]').click()
 	await expect(page).not.toHaveURL(/[?&]page=2/)
 	await expect(cards).toHaveCount(pageSize)
-	await expect(page.getByRole('link', {name: 'Goto page 2'})).toHaveCount(0)
+	await expect(page.getByRole('link', {name: 'Go to page 2'})).toHaveCount(0)
 })
 
 test('shows a bot created past the first page on its page', async ({authenticatedPage: page, apiContext, userToken}) => {

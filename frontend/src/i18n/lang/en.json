@@ -949,6 +949,8 @@
     "searchPlaceholder": "Type to search…",
     "previous": "Previous",
     "next": "Next",
+    "pagination": "Pagination",
+    "goToPage": "Go to page {page}",
     "poweredBy": "Powered by Vikunja",
     "create": "Create",
     "doit": "Do it!",

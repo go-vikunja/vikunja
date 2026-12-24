@@ -1,7 +1,7 @@
 <template>
 	<nav
 		v-if="totalPages > 1"
-		aria-label="pagination"
+		:aria-label="$t('misc.pagination')"
 		class="pagination is-centered p-4"
 		role="navigation"
 	>
@@ -32,7 +32,7 @@
 					v-else
 					variant="link"
 					:is-current="p.number === currentPage"
-					:aria-label="'Goto page ' + p.number"
+					:aria-label="$t('misc.goToPage', {page: p.number})"
 					v-bind="pageTarget(p.number)"
 				>
 					{{ p.number }}

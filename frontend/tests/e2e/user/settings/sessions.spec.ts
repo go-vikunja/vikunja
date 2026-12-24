@@ -70,7 +70,7 @@ test.describe('Sessions', () => {
 		await expect(rows).toHaveCount(pageSize)
 		await expect(page.locator('.tag.is-primary')).toContainText('Current')
 
-		await page.getByRole('link', {name: 'Goto page 2'}).click()
+		await page.getByRole('link', {name: 'Go to page 2'}).click()
 		await expect(page).toHaveURL(/[?&]page=2/)
 		await expect(rows).toHaveCount(1)
 		await expect(rows).toContainText(oldest)

@@ -116,7 +116,7 @@ test.describe('CalDAV', () => {
 		await gotoUserSettings(page, 'caldav')
 		await expect(dataRows(page)).toHaveCount(pageSize)
 
-		await page.getByRole('link', {name: 'Goto page 2'}).click()
+		await page.getByRole('link', {name: 'Go to page 2'}).click()
 		await expect(page).toHaveURL(/[?&]page=2/)
 		await expect(dataRows(page)).toHaveCount(1)
 		await expect(dataRows(page).locator('td').first()).toHaveText(newestId)
