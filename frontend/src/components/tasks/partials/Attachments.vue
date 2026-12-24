@@ -200,70 +200,20 @@
 			</template>
 		</Modal>
 
-		<ImageLightbox
-			v-if="previewedKind === 'image' && previewUrl"
-			:key="previewUrl"
-			:blob-url="previewUrl"
-			:alt="previewed?.file?.name"
-			@close="closePreview"
+		<AttachmentPreview
+			:attachment="previewed"
+			@close="previewed = null"
+			@download="download"
 		/>
-
-		<!-- Attachment PDF modal -->
-		<Modal
-			:enabled="previewedKind === 'pdf' && previewUrl !== undefined"
-			:wide="true"
-			:aria-label="$t('misc.pdfPreview')"
-			@close="closePreview"
-		>
-			<iframe
-				v-if="previewedKind === 'pdf'"
-				:src="previewUrl"
-				:title="previewed?.file?.name"
-				class="pdf-preview-iframe"
-			/>
-		</Modal>
-
-		<!-- Attachment video modal -->
-		<Modal
-			:enabled="previewedKind === 'video'"
-			:wide="true"
-			:aria-label="$t('misc.videoPreview')"
-			@close="closePreview"
-		>
-			<Loading v-if="previewedKind === 'video' && previewUrl === undefined" />
-			<div
-				v-else-if="previewFailed"
-				class="video-preview-error"
-			>
-				<p>{{ $t('misc.videoLoadFailed') }}</p>
-				<XButton
-					icon="download"
-					variant="secondary"
-					@click="downloadVideoPreview"
-				>
-					{{ $t('misc.download') }}
-				</XButton>
-			</div>
-			<video
-				v-else-if="previewedKind === 'video'"
-				:src="previewUrl"
-				:aria-label="previewed?.file?.name"
-				class="video-preview"
-				controls
-				playsinline
-				@error="onVideoError"
-			/>
-		</Modal>
 	</div>
 </template>
 
 <script setup lang="ts">
-import {ref, computed, nextTick, watch, type ComponentPublicInstance} from 'vue'
+import {ref, computed, nextTick, type ComponentPublicInstance} from 'vue'
 import {useStorage} from '@vueuse/core'
 
 import User from '@/components/misc/User.vue'
 import ProgressBar from '@/components/misc/ProgressBar.vue'
-import Loading from '@/components/misc/Loading.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Expandable from '@/components/base/Expandable.vue'
 
@@ -276,15 +226,14 @@ import type {Task as ITask} from '@/client/generated'
 import {formatDateLong, formatDisplayDate} from '@/helpers/time/formatDate'
 import {downloadAttachment, generateAttachmentUrl} from '@/helpers/attachments'
 import {getHumanSize} from '@/helpers/getHumanSize'
-import {useAttachmentUrl} from '@/composables/useAttachmentUrl'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
 import {error, success} from '@/message'
 import {isRequestContextAbort} from '@/client/requestContext'
 import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 import {useI18n} from 'vue-i18n'
 import AttachmentDropzone from '@/components/tasks/partials/AttachmentDropzone.vue'
+import AttachmentPreview from '@/components/tasks/partials/AttachmentPreview.vue'
 import FilePreview from '@/components/tasks/partials/FilePreview.vue'
-import ImageLightbox from '@/components/misc/ImageLightbox.vue'
 import AudioPreview from '@/components/tasks/partials/AudioPreview.vue'
 
 type AudioPreviewInstance = InstanceType<typeof AudioPreview>
@@ -408,40 +357,6 @@ async function deleteAttachment() {
 }
 
 const previewed = ref<IAttachment | null>(null)
-const previewedKind = computed(() => previewed.value && previewKind(previewed.value))
-const {url: previewUrl, error: previewError} = useAttachmentUrl(previewed)
-const previewFailed = ref(false)
-
-function closePreview() {
-	previewed.value = null
-	previewFailed.value = false
-}
-
-watch(previewError, cause => {
-	if (cause === null) {
-		return
-	}
-	closePreview()
-	if (!isRequestContextAbort(cause)) {
-		error(cause)
-	}
-})
-
-// a detached <video> can still fire error after its blob url was revoked
-function onVideoError(e: Event) {
-	if ((e.target as HTMLVideoElement).src !== previewUrl.value) {
-		return
-	}
-	previewFailed.value = true
-}
-
-async function downloadVideoPreview() {
-	const attachment = previewed.value
-	closePreview()
-	if (attachment !== null) {
-		await download(attachment)
-	}
-}
 
 const audioPlayers = new Map<IAttachment['id'], AudioPreviewInstance>()
 
@@ -475,7 +390,6 @@ async function viewOrDownload(attachment: IAttachment) {
 		return
 	}
 
-	previewFailed.value = false
 	previewed.value = attachment
 }
 
@@ -803,38 +717,6 @@ defineExpose({openFilePicker})
 		.attachment:not(:hover, :focus-within) .attachment-actions {
 			opacity: 0;
 		}
-	}
-}
-
-.pdf-preview-iframe {
-	inline-size: 100%;
-	max-inline-size: calc(100% - 4rem);
-	block-size: calc(100vh - 40px);
-	border: none;
-	margin: 0 auto;
-	display: block;
-}
-
-.video-preview {
-	inline-size: auto;
-	max-inline-size: calc(100% - 4rem);
-	max-block-size: calc(100vh - 40px);
-	margin: 0 auto;
-	display: block;
-}
-
-// unlike the video and iframe branches, the error state has no opaque media of its own to sit on
-.video-preview-error {
-	max-inline-size: 25rem;
-	margin: 0 auto;
-	padding: 2rem;
-	border-radius: $radius;
-	background: var(--white);
-	color: var(--text);
-	text-align: center;
-
-	p {
-		margin-block-end: 1rem;
 	}
 }
 
