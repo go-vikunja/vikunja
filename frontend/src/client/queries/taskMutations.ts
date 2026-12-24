@@ -273,7 +273,7 @@ export function bulkUpdateTasksMutationOptions() {
 		},
 		onSuccess: (tasks, {values}, client) => tasks.forEach(task => {
 			replaceTaskEverywhere(client, task)
-			reconcileDoneBuckets(client, normalizeTask(task), values.done)
+			if (values.done !== undefined) reconcileDoneBuckets(client, normalizeTask(task), values.done)
 		}),
 		onSettled: async ({target, values, labelChanges}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
