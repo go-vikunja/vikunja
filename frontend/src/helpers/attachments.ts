@@ -5,6 +5,7 @@ import {
 	attachmentKeys,
 	type AttachmentIdentity,
 	type PreviewSize,
+	type useUploadAttachmentsMutation,
 } from '@/client/queries/attachments'
 import {captureClientRequestContext, assertClientRequestContext} from '@/client/requestContext'
 import {downloadBlob} from '@/helpers/downloadBlob'
@@ -88,4 +89,21 @@ export async function downloadAttachment(attachment: TaskAttachment) {
 
 export function generateAttachmentUrl(taskId: number, attachmentId: number) {
 	return `${getApiBaseUrl()}/tasks/${taskId}/attachments/${attachmentId}`
+}
+
+export function uploadTaskFiles(
+	upload: ReturnType<typeof useUploadAttachmentsMutation>['mutateAsync'],
+	taskId: number,
+	files: File[] | FileList,
+): Promise<string[]> {
+	return Promise.all(Array.from(files).map(async file => {
+		const result = await upload({
+			taskId,
+			files: [file],
+		})
+		const [uploaded] = result.success ?? []
+		// forwarded verbatim: the editor's toast translates the error code, which a rewrapped message would lose
+		if (uploaded?.id === undefined) throw result.errors?.[0] ?? new Error('Attachment upload returned no file')
+		return generateAttachmentUrl(taskId, uploaded.id)
+	}))
 }
