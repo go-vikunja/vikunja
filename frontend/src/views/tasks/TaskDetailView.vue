@@ -873,7 +873,7 @@ onMounted(async () => {
 	updateScrollable()
 })
 
-const taskBusy = useDelayedLoading(() => taskQuery.isFetching.value || taskMutating.value)
+const taskBusy = useDelayedLoading(() => taskQuery.isLoading.value || taskMutating.value)
 
 
 type FieldType =

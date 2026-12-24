@@ -33,6 +33,7 @@ import TaskInTrashNotice from '@/components/tasks/partials/TaskInTrashNotice.vue
 import {applyRecordMessage} from '@/client/queries/recordMessages'
 import {mapTaskEverywhere} from '@/client/queries/taskCache'
 import {taskKeys} from '@/client/queries/tasks'
+import {LOADING_TIMEOUT} from '@/stores/helper'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
 import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
@@ -138,6 +139,19 @@ describe('TaskDetailView draft', () => {
 		expect(wrapper.findComponent(ColorPicker).props('modelValue')).toBe('ff0000')
 		expect(wrapper.find('.property-repeat').text()).toContain('task.repeat.summary.days')
 		expect(dueDatePicker(wrapper).props('modelValue')).toEqual(new Date('2024-02-02T10:00:00Z'))
+	})
+
+	it('stays usable while the open task is read again', async () => {
+		const wrapper = await mountDetail()
+		vi.useFakeTimers()
+		sdk.tasksRead.mockReturnValue(new Promise(() => {}))
+		void queryClient.refetchQueries({queryKey: taskKeys.details})
+		await vi.advanceTimersByTimeAsync(LOADING_TIMEOUT)
+		vi.useRealTimers()
+
+		expect(sdk.tasksRead).toHaveBeenCalledTimes(2)
+		expect(wrapper.classes()).not.toContain('is-loading')
+		expect(dueDatePicker(wrapper).props('disabled')).toBe(false)
 	})
 
 	it('shows the next monthly occurrence and restores the schedule and checklist on Undo', async () => {
