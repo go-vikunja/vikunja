@@ -767,8 +767,7 @@ func TestInsertFromStructureFileProvider(t *testing.T) {
 	t.Run("rollback preserves colliding blobs and removes the new background", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 
-		unrelated, err := files.Create(bytes.NewReader([]byte("unrelated")), "unrelated", 9, u)
-		require.NoError(t, err)
+		unrelated := createFile(t, []byte("unrelated"), "unrelated", u)
 		newBackgroundID := unrelated.ID + 1
 		background := &trackedReadSeekCloser{Reader: bytes.NewReader(testBackground(t))}
 		providerErr := errors.New("stop after background")
@@ -781,7 +780,7 @@ func TestInsertFromStructureFileProvider(t *testing.T) {
 			}}},
 		}}
 
-		err = InsertFromStructureWithFileProvider(structure, u, provider)
+		err := InsertFromStructureWithFileProvider(structure, u, provider)
 		require.ErrorIs(t, err, providerErr)
 		assert.True(t, background.closed, "the background reader must be closed")
 		assert.Equal(t, newBackgroundID, structure[0].Project.BackgroundFileID)
@@ -792,8 +791,7 @@ func TestInsertFromStructureFileProvider(t *testing.T) {
 		require.Error(t, err, "rollback must remove the newly created background blob")
 		require.ErrorIs(t, err, fs.ErrNotExist)
 
-		replacement, err := files.Create(bytes.NewReader([]byte("replacement")), "replacement", 11, u)
-		require.NoError(t, err)
+		replacement := createFile(t, []byte("replacement"), "replacement", u)
 		if db.Type() == schemas.SQLITE {
 			assert.Equal(t, newBackgroundID, replacement.ID, "SQLite reuses the rolled-back id")
 		}
@@ -887,12 +885,22 @@ func (p *panickingAttachmentProvider) OpenAttachment(_ *models.TaskAttachment) (
 	panic("attachment")
 }
 
+func createFile(t *testing.T, content []byte, name string, u *user.User) *files.File {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+
+	file, err := files.CreateWithSession(s, bytes.NewReader(content), name, uint64(len(content)), u)
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	return file
+}
+
 func TestInsertFromStructurePanicCleanup(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	u := &user.User{ID: 1}
 
-	unrelated, err := files.Create(bytes.NewReader([]byte("unrelated")), "unrelated", 9, u)
-	require.NoError(t, err)
+	unrelated := createFile(t, []byte("unrelated"), "unrelated", u)
 	newBackgroundID := unrelated.ID + 1
 	background := &trackedReadSeekCloser{Reader: bytes.NewReader(testBackground(t))}
 	provider := &panickingAttachmentProvider{testFileProvider{background: background}}
@@ -909,7 +917,7 @@ func TestInsertFromStructurePanicCleanup(t *testing.T) {
 	})
 	require.Equal(t, newBackgroundID, structure[0].Project.BackgroundFileID, "background must be stored before the panic")
 
-	_, err = files.FileStat(&files.File{ID: newBackgroundID})
+	_, err := files.FileStat(&files.File{ID: newBackgroundID})
 	require.ErrorIs(t, err, fs.ErrNotExist, "a panicking import must remove its stored blobs")
 	db.AssertMissing(t, "projects", map[string]interface{}{"title": "panic cleanup"})
 }
