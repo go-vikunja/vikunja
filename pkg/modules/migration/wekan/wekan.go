@@ -22,7 +22,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"sort"
 	"strings"
@@ -253,25 +252,13 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 		}
 
 		// Checklists → append to description as HTML task list
-		// This follows the same pattern as the Trello importer.
 		if checklists, ok := checklistsByCardID[card.ID]; ok {
 			var desc strings.Builder
 			desc.WriteString(task.Description)
 			for _, cl := range checklists {
-				items, hasItems := checklistItemsByChecklistID[cl.ID]
-				if !hasItems || len(items) == 0 {
-					continue
-				}
-				desc.WriteString("\n\n<h2> " + html.EscapeString(cl.Title) + "</h2>\n\n" + `<ul data-type="taskList">`)
-				for _, item := range items {
-					desc.WriteString("\n")
-					if item.IsFinished {
-						desc.WriteString(`<li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>` + html.EscapeString(item.Title) + `</p></div></li>`)
-					} else {
-						desc.WriteString(`<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>` + html.EscapeString(item.Title) + `</p></div></li>`)
-					}
-				}
-				desc.WriteString("</ul>")
+				desc.WriteString(migration.ChecklistHTML(cl.Title, checklistItemsByChecklistID[cl.ID], func(item wekanChecklistItem) (string, bool) {
+					return item.Title, item.IsFinished
+				}))
 			}
 			task.Description = desc.String()
 		}

@@ -89,7 +89,7 @@ func TestConvertWekanManyChecklistItems(t *testing.T) {
 	}
 
 	desc := convertWekanToVikunja(board)[0].Tasks[0].Description
-	assert.Equal(t, 1, strings.Count(desc, "<h2> list</h2>"))
+	assert.Equal(t, 1, strings.Count(desc, "<h2>list</h2>"))
 	assert.Equal(t, 3, strings.Count(desc, `data-type="taskItem"`))
 	assert.True(t, strings.HasPrefix(desc, "<p>desc</p>"), desc)
 }

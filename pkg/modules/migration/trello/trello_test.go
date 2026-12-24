@@ -361,18 +361,16 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 						Task: models.Task{
 							Title: "Test Card 2",
 							Description: `
-
-<h2> Checkproject 1</h2>
-
+<h2>Checkproject 1</h2>
 <ul data-type="taskList">
-<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Pending Task</p></div></li>
-<li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>Completed Task</p></div></li></ul>
-
-<h2> Checkproject &lt;2&gt; &amp; more</h2>
-
+<li data-type="taskItem" data-checked="false"><p>Pending Task</p></li>
+<li data-type="taskItem" data-checked="true"><p>Completed Task</p></li>
+</ul>
+<h2>Checkproject &lt;2&gt; &amp; more</h2>
 <ul data-type="taskList">
-<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Pending Task</p></div></li>
-<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Another &lt;b&gt;Pending&lt;/b&gt; &amp; Task</p></div></li></ul>`,
+<li data-type="taskItem" data-checked="false"><p>Pending Task</p></li>
+<li data-type="taskItem" data-checked="false"><p>Another &lt;b&gt;Pending&lt;/b&gt; &amp; Task</p></li>
+</ul>`,
 							BucketID: 1,
 						},
 					},

@@ -367,19 +367,11 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 					task.DueDate = *card.Due
 				}
 
-				// Checklists (as markdown in description)
+				// Checklists (in the description)
 				for _, checklist := range card.Checklists {
-					task.Description += "\n\n<h2> " + html.EscapeString(checklist.Name) + "</h2>\n\n" + `<ul data-type="taskList">`
-
-					for _, item := range checklist.CheckItems {
-						task.Description += "\n"
-						if item.State == "complete" {
-							task.Description += `<li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>` + html.EscapeString(item.Name) + `</p></div></li>`
-						} else {
-							task.Description += `<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>` + html.EscapeString(item.Name) + `</p></div></li>`
-						}
-					}
-					task.Description += "</ul>"
+					task.Description += migration.ChecklistHTML(checklist.Name, checklist.CheckItems, func(item trello.CheckItem) (string, bool) {
+						return item.Name, item.State == "complete"
+					})
 				}
 				if len(card.Checklists) > 0 {
 					log.Debugf("[Trello Migration] Converted %d checklists from card %s", len(card.Checklists), card.ID)
