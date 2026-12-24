@@ -340,7 +340,7 @@
 							<PrioritySelect
 								v-model="task.priority"
 								:disabled="!canWrite"
-								@update:modelValue="setPriority"
+								@update:modelValue="priority => saveTask({priority})"
 							/>
 						</TaskPropertyRow>
 
@@ -354,7 +354,7 @@
 							<PercentDoneSelect
 								v-model="task.percent_done"
 								:disabled="!canWrite"
-								@update:modelValue="setPercentDone"
+								@update:modelValue="percentDone => saveTask({percent_done: percentDone})"
 							/>
 						</TaskPropertyRow>
 
@@ -365,7 +365,7 @@
 							:is-set="isSet.dueDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeDueDate')"
-							@remove="task.due_date = ''; saveTask()"
+							@remove="task.due_date = ''; saveTask({due_date: ''})"
 						>
 							<Datepicker
 								ref="dueDatePicker"
@@ -375,7 +375,7 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.dueDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
+								@closeOnChange="saveTask({due_date: task.due_date})"
 							/>
 						</TaskPropertyRow>
 
@@ -386,7 +386,7 @@
 							:is-set="isSet.startDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeStartDate')"
-							@remove="task.start_date = ''; saveTask()"
+							@remove="task.start_date = ''; saveTask({start_date: ''})"
 						>
 							<Datepicker
 								v-model="startDateInput"
@@ -395,7 +395,7 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.startDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
+								@closeOnChange="saveTask({start_date: task.start_date})"
 							/>
 						</TaskPropertyRow>
 
@@ -406,7 +406,7 @@
 							:is-set="isSet.endDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeEndDate')"
-							@remove="task.end_date = ''; saveTask()"
+							@remove="task.end_date = ''; saveTask({end_date: ''})"
 						>
 							<Datepicker
 								v-model="endDateInput"
@@ -415,7 +415,7 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.endDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
+								@closeOnChange="saveTask({end_date: task.end_date})"
 							/>
 						</TaskPropertyRow>
 
@@ -431,7 +431,7 @@
 								v-model="task.reminders"
 								:default-relative-to="remindersDefaultRelativeTo"
 								:disabled="!canWrite"
-								@update:modelValue="saveTask()"
+								@update:modelValue="saveTask({reminders: task.reminders})"
 							/>
 						</TaskPropertyRow>
 
@@ -443,7 +443,7 @@
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeRepeat')"
 							:class="{'is-expanded': repeatEditorOpen}"
-							@remove="removeRepeatAfter"
+							@remove="saveTask({repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT})"
 						>
 							<BaseButton
 								id="task-property-repeat-value"
@@ -468,7 +468,7 @@
 								>
 									<RepeatAfter
 										:model-value="task"
-										@update:modelValue="saveTask($event)"
+										@update:modelValue="updated => saveTask({repeat_after: updated?.repeat_after, repeat_mode: updated?.repeat_mode})"
 									/>
 								</div>
 							</template>
@@ -481,14 +481,14 @@
 							:is-set="isSet.color"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeColor')"
-							@remove="taskColor = ''; saveTask()"
+							@remove="task.hex_color = ''; saveTask({hex_color: ''})"
 						>
 							<ColorPicker
 								v-if="canWrite"
 								:ref="e => setFieldRef('color', e)"
-								v-model="taskColor"
+								v-model="task.hex_color"
 								:resettable="false"
-								@change="saveTask()"
+								@change="hex_color => saveTask({hex_color})"
 							/>
 							<ColorBubble
 								v-else
@@ -638,26 +638,21 @@ const taskQuery = useTask(
 )
 const task = ref(createTaskDraft())
 
-// Only fields edited here stay local; the rest follows the cache.
+// Shows the server's values, keeping only a date or reminder the user changed here but has not saved yet.
 function followServerFields(loaded: ITask, previous: ITask) {
-	const {priority, percent_done, due_date, start_date, end_date, reminders, repeat_after, repeat_mode} = task.value
+	const {due_date, start_date, end_date, reminders} = task.value
 	const draft = createTaskDraft(klona(loaded))
 	task.value = {
 		...draft,
-		priority,
-		percent_done,
 		due_date: due_date === previous.due_date ? loaded.due_date : due_date,
 		start_date: start_date === previous.start_date ? loaded.start_date : start_date,
 		end_date: end_date === previous.end_date ? loaded.end_date : end_date,
 		reminders: isEqual(reminders, previous.reminders) ? draft.reminders : reminders,
-		repeat_after,
-		repeat_mode,
 	}
 }
 
 function seedTask(loaded: ITask) {
 	task.value = createTaskDraft(klona(loaded))
-	taskColor.value = task.value.hex_color ?? ''
 }
 
 function dateInput(field: 'due_date' | 'start_date' | 'end_date') {
@@ -743,14 +738,6 @@ onBeforeRouteLeave(async () => {
 		baseStore.setCurrentProjectIfNotSet(lastProjectOrTaskProject.value)
 	}
 })
-
-// We doubled the task color property here because verte does not have a real change property, leading
-// to the color property change being triggered when the # is removed from it, leading to an update,
-// which leads in turn to a change... This creates an infinite loop in which the task is updated, changed,
-// updated, changed, updated and so on.
-// To prevent this, we put the task color property in a separate value which is set to the task color
-// when it is saved and loaded.
-const taskColor = ref('')
 
 // Used to avoid flashing of empty elements if the task content is not yet loaded.
 const visible = ref(false)
@@ -976,25 +963,20 @@ function openAttachments() {
 	})
 }
 
-async function saveTask(currentTask: ITask | null = null) {
-	if (currentTask === null) {
-		currentTask = klona(task.value)
-	}
-
-	if (!canWrite.value) {
+// Patches only the passed fields; sending the whole task would revert a change made in another tab or elsewhere.
+async function saveTask(fields: Partial<ITask> = {}) {
+	// Ctrl+S passes nothing; every field already saves itself, so an empty patch would just 304.
+	if (!canWrite.value || Object.keys(fields).length === 0) {
 		return
 	}
 
-	currentTask.hex_color = taskColor.value
-
 	const saved = taskQuery.task.value
-	if (saved && shouldInitEndDateFromDueDate(currentTask, saved)) {
-		currentTask.end_date = currentTask.due_date
+	const candidate = {...task.value, ...fields}
+	if (saved && shouldInitEndDateFromDueDate(candidate, saved)) {
+		fields = {...fields, end_date: candidate.due_date}
 	}
 
-	// Heading and Description save these themselves; resending them would revert an in-flight edit.
-	const {title, description, ...body} = currentTask
-	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...body, id: currentTask.id!})))
+	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...fields, id: task.value.id!})))
 	revealSectionsWithData()
 	success({message: t('task.detail.updateSuccess')})
 }
@@ -1063,10 +1045,7 @@ async function changeProject(project: ProjectResponse | null) {
 	if (project === null) {
 		return
 	}
-	await saveTask({
-		...task.value,
-		project_id: project.id,
-	})
+	await saveTask({project_id: project.id})
 	baseStore.setCurrentProject(project)
 }
 
@@ -1076,7 +1055,7 @@ function toggleSubscription(subscribed: boolean) {
 }
 
 async function toggleFavorite() {
-	await favoriteTask.mutateAsync({...task.value, id: task.value.id!})
+	await favoriteTask.mutateAsync({id: task.value.id!, is_favorite: task.value.is_favorite})
 }
 
 async function duplicateCurrentTask() {
@@ -1088,30 +1067,6 @@ async function duplicateCurrentTask() {
 			params: {id: duplicatedTask.id},
 		})
 	}
-}
-
-async function setPriority(priority: number) {
-	const newTask: ITask = {
-		...task.value,
-		priority,
-	}
-
-	return saveTask(newTask)
-}
-
-async function setPercentDone(percentDone: number) {
-	const newTask: ITask = {
-		...task.value,
-		percent_done: percentDone,
-	}
-
-	return saveTask(newTask)
-}
-
-async function removeRepeatAfter() {
-	task.value.repeat_after = 0
-	task.value.repeat_mode = TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT
-	await saveTask()
 }
 
 function setRelatedTasksActive() {

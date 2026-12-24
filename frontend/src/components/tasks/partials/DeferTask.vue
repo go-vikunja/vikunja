@@ -98,7 +98,6 @@ async function updateDueDate() {
 	}
 
 	const newTask = await update.mutateAsync({
-		...task.value,
 		id: task.value!.id!,
 		due_date: new Date(dueDate.value).toISOString(),
 	})
