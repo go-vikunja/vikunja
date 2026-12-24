@@ -426,7 +426,10 @@ const drag = ref(false)
 const dragBucket = ref(false)
 const sourceBucket = ref(0)
 
-type DragGroup = {cardId: number, taskIds: number[]}
+type DragGroup = {
+	cardId: number
+	taskIds: number[]
+}
 const dragGroup = shallowRef<DragGroup | null>(null)
 const dragMateIds = computed(() =>
 	new Set(dragGroup.value?.taskIds.filter(id => id !== dragGroup.value?.cardId)))

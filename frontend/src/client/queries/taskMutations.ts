@@ -486,16 +486,20 @@ export function moveTaskGroupMutationOptions() {
 			(await tasksBulkUpdate({
 				body: {
 					task_ids: taskIds,
-					bucket_move: {bucket_id: bucket, after_task_id: afterTaskId},
+					bucket_move: {
+						bucket_id: bucket,
+						after_task_id: afterTaskId,
+					},
 				},
 			})).data.tasks ?? [],
 		optimistic: {
 			queryKeys: ({project, view}) => [kanbanKeys.view(project, view)],
 			update: ({project, view, taskIds, ...target}, client) => client.setQueriesData<BoardData>(
 				{queryKey: kanbanKeys.view(project, view)},
-				current => current
-					? {...current, buckets: placeTaskGroup(current.buckets, taskIds, target)}
-					: current,
+				current => current ? {
+					...current,
+					buckets: placeTaskGroup(current.buckets, taskIds, target),
+				} : current,
 			),
 		},
 		onSuccess: (tasks, {project, view, bucket, afterTaskId}, client) => {
@@ -503,9 +507,13 @@ export function moveTaskGroupMutationOptions() {
 			const moved = tasks.map(normalizeTask)
 			client.setQueriesData<BoardData>(
 				{queryKey: kanbanKeys.view(project, view)},
-				current => current
-					? {...current, buckets: settleTaskGroup(current.buckets, moved, {bucket, afterTaskId})}
-					: current,
+				current => current ? {
+					...current,
+					buckets: settleTaskGroup(current.buckets, moved, {
+						bucket,
+						afterTaskId,
+					}),
+				} : current,
 			)
 			moved.forEach(({id, bucket_id}) => reconcileTaskBuckets(client, {
 				project,
@@ -516,7 +524,10 @@ export function moveTaskGroupMutationOptions() {
 		},
 		onSettled: ({taskIds}, client) => Promise.all([
 			invalidateTaskMembership(client),
-			...taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id], refetchType: 'none'})),
+			...taskIds.map(id => client.invalidateQueries({
+				queryKey: [...taskKeys.details, id],
+				refetchType: 'none',
+			})),
 		]),
 	})
 }
