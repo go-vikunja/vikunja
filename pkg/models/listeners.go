@@ -1565,8 +1565,7 @@ func (s *HandleUserDataExport) Handle(msg *message.Message) (err error) {
 
 	previousExportFileID, err := ExportUserData(sess, event.User)
 	if err != nil {
-		_ = sess.Rollback()
-		return
+		return err
 	}
 
 	log.Debugf("Done exporting user data for user %d...", event.User.ID)
@@ -1602,13 +1601,11 @@ func (s *MarkTaskUnreadOnComment) Handle(msg *message.Message) (err error) {
 
 	project, err := GetProjectSimpleByID(sess, event.Task.ProjectID)
 	if err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 
 	users, err := ListUsersFromProject(sess, project, event.Doer, "")
 	if err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 
@@ -1618,7 +1615,6 @@ func (s *MarkTaskUnreadOnComment) Handle(msg *message.Message) (err error) {
 		Where("task_id = ?", event.Task.ID).
 		Find(&existingUnreadStatuses)
 	if err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 
@@ -1645,7 +1641,6 @@ func (s *MarkTaskUnreadOnComment) Handle(msg *message.Message) (err error) {
 	if len(unreadStatuses) > 0 {
 		_, err = sess.Insert(&unreadStatuses)
 		if err != nil {
-			_ = sess.Rollback()
 			return err
 		}
 	}
@@ -1673,7 +1668,6 @@ func (s *RevokeSessionsOnAccountLock) Handle(msg *message.Message) (err error) {
 	defer events.CleanupPending(sess)
 
 	if err := DeleteAllUserSessions(sess, event.UserID); err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 	if err := sess.Commit(); err != nil {
