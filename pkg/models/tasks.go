@@ -321,8 +321,6 @@ func getFilterCond(f *taskFilter, includeNulls bool) (cond builder.Cond, err err
 		cond = builder.In(field, f.value)
 	case taskFilterComparatorNotIn:
 		cond = builder.NotIn(field, f.value)
-	case taskFilterComparatorInvalid:
-		// Nothing to do
 	}
 
 	if includeNulls {

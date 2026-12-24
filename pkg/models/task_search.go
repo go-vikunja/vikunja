@@ -46,12 +46,6 @@ var subTableFilters = SubTableFilters{
 		FilterableField: "label_id",
 		AllowNullCheck:  true,
 	},
-	"label_id": {
-		Table:           "label_tasks",
-		BaseFilter:      "tasks.id = task_id",
-		FilterableField: "label_id",
-		AllowNullCheck:  true,
-	},
 	"reminders": {
 		Table:           "task_reminders",
 		BaseFilter:      "tasks.id = task_id",
@@ -68,18 +62,6 @@ var subTableFilters = SubTableFilters{
 		Table:           "users",
 		BaseFilter:      "tasks.created_by_id = users.id",
 		FilterableField: "username",
-		AllowNullCheck:  false,
-	},
-	"parent_project": {
-		Table:           "projects",
-		BaseFilter:      "tasks.project_id = id",
-		FilterableField: "parent_project_id",
-		AllowNullCheck:  false,
-	},
-	"parent_project_id": {
-		Table:           "projects",
-		BaseFilter:      "tasks.project_id = id",
-		FilterableField: "parent_project_id",
 		AllowNullCheck:  false,
 	},
 }
