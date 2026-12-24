@@ -19,14 +19,11 @@ package handler
 import (
 	"net/http"
 
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
 
 	"github.com/labstack/echo/v5"
 )
-
-type message struct {
-	Message string `json:"message"`
-}
 
 // DeleteWeb is the web handler to delete something
 func (c *WebHandler) DeleteWeb(ctx *echo.Context) error {
@@ -49,5 +46,5 @@ func (c *WebHandler) DeleteWeb(ctx *echo.Context) error {
 		return err
 	}
 
-	return ctx.JSON(http.StatusOK, message{"Successfully deleted."})
+	return ctx.JSON(http.StatusOK, models.Message{Message: "Successfully deleted."})
 }

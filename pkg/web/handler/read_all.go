@@ -97,10 +97,6 @@ func (c *WebHandler) ReadAllWeb(ctx *echo.Context) error {
 	// We always round up, because if we don't have a number of items which is exactly dividable by the number of items per page,
 	// we would get a result that is one page off.
 	var numberOfPages = math.Ceil(float64(numberOfItems) / float64(perPageNumber))
-	// If we return all results, we only have one page
-	if pageNumber < 0 {
-		numberOfPages = 1
-	}
 	// If we don't have results, we don't have a page
 	if resultCount == 0 {
 		numberOfPages = 0
