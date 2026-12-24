@@ -33,7 +33,6 @@
 						v-if="!project?.is_archived && canWrite"
 						ref="addTaskRef"
 						class="list-view__add-task d-print-none"
-						@tasksAdded="updateTaskList"
 					/>
 
 					<Nothing v-if="ctaVisible && tasks.length === 0 && !loading">
@@ -134,7 +133,6 @@ import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
 
-import {useBaseStore} from '@/stores/base'
 import {useTaskDragState} from '@/composables/useTaskDragState'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
@@ -155,7 +153,6 @@ const projectId = toRef(props, 'projectId')
 
 defineOptions({name: 'List'})
 
-const baseStore = useBaseStore()
 const {setDraggedTask} = useTaskDragState()
 const {handleTaskDropToProject} = useTaskDragToProject()
 const {currentProject: project} = useCurrentProject()
@@ -226,10 +223,6 @@ const addTaskRef = ref<typeof AddTask | null>(null)
 
 function focusNewTaskInput() {
 	addTaskRef.value?.focusTaskInput()
-}
-
-function updateTaskList() {
-	baseStore.setHasTasks(true)
 }
 
 function updateTasks() {

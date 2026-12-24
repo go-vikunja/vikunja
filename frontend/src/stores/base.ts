@@ -45,7 +45,6 @@ export const useBaseStore = defineStore('base', () => {
 	const background = computed(() => backgroundUrl.value ?? '')
 	const blurHash = computed(() => blurHashUrl.value ?? '')
 
-	const hasTasks = ref(false)
 	const keyboardShortcutsActive = ref(false)
 	const quickActionsActive = ref(false)
 	const quickAddPrefill = ref<QuickAddPrefill | null>(null)
@@ -68,10 +67,6 @@ export const useBaseStore = defineStore('base', () => {
 		currentProjectViewId.value = viewId
 	}
 
-	function setHasTasks(newHasTasks: boolean) {
-		hasTasks.value = newHasTasks
-	}
-
 	function setKeyboardShortcutsActive(value: boolean) {
 		keyboardShortcutsActive.value = value
 	}
@@ -84,7 +79,6 @@ export const useBaseStore = defineStore('base', () => {
 	// SPA logout keeps this store alive, so reset on identity change.
 	watch(() => authStore.identityKey, () => {
 		setCurrentProject(null)
-		setHasTasks(false)
 	}, {flush: 'sync'})
 
 	function setLogoVisible(visible: boolean) {
@@ -157,7 +151,6 @@ export const useBaseStore = defineStore('base', () => {
 		currentProjectViewId: readonly(currentProjectViewId),
 		background: readonly(background),
 		blurHash: readonly(blurHash),
-		hasTasks: readonly(hasTasks),
 		keyboardShortcutsActive: readonly(keyboardShortcutsActive),
 		quickActionsActive: readonly(quickActionsActive),
 		quickAddPrefill: readonly(quickAddPrefill),
@@ -167,7 +160,6 @@ export const useBaseStore = defineStore('base', () => {
 		setCurrentProject,
 		setCurrentProjectIfNotSet,
 		setCurrentProjectViewId,
-		setHasTasks,
 		setKeyboardShortcutsActive,
 		setQuickActionsActive,
 		setLogoVisible,
