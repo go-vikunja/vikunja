@@ -56,7 +56,6 @@ defineProps<{
 	arrows: GanttArrow[]
 	width: number
 	height: number
-	rowHeight: number
 }>()
 
 /**

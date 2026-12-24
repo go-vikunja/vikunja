@@ -73,7 +73,6 @@
 					:arrows="relationArrows"
 					:width="totalWidth"
 					:height="totalHeight"
-					:row-height="ROW_HEIGHT"
 				/>
 			</div>
 		</div>
@@ -82,7 +81,7 @@
 
 <script setup lang="ts">
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {computed, ref, watch, toRefs, nextTick, onMounted, onBeforeUnmount, onUnmounted} from 'vue'
+import {computed, ref, watch, toRefs, nextTick, onBeforeUnmount, onUnmounted} from 'vue'
 import {useRouter} from 'vue-router'
 import dayjs from 'dayjs'
 import {useDayjsLanguageSync} from '@/i18n/useDayjsLanguageSync'
@@ -323,7 +322,7 @@ function updateDayWidthPixels() {
 }
 
 // The container only exists once loading finished, so measure and observe when the element appears
-// instead of on mount - otherwise the day width stays 0 until the next window resize.
+// instead of on mount.
 watch(ganttContainer, el => {
 	resizeObserver?.disconnect()
 	resizeObserver = undefined
@@ -337,12 +336,7 @@ watch(ganttContainer, el => {
 	resizeObserver.observe(el)
 }, {flush: 'post', immediate: true})
 
-onMounted(() => window.addEventListener('resize', updateDayWidthPixels))
-
-onBeforeUnmount(() => {
-	resizeObserver?.disconnect()
-	window.removeEventListener('resize', updateDayWidthPixels)
-})
+onBeforeUnmount(() => resizeObserver?.disconnect())
 
 watch(
 	[dateFromDate, dateToDate],
@@ -407,7 +401,6 @@ const barPositions = computed(() => {
 			x: getCalendarDayDiff(dateFromDate.value, start) * dayWidthPixels.value,
 			y: rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2,
 			width: getNaturalDayCount(start, end) * dayWidthPixels.value,
-			rowIndex,
 		})
 	})
 

@@ -174,7 +174,7 @@ describe('GanttChart.vue bars', () => {
 			const child = task(2, {related_tasks: {parenttask: [task(1)]}})
 			await mountTasks(task(1, {related_tasks: {subtask: [child]}}), child)
 
-			await pull(row().get('.gantt-parent-bar rect'), -2)
+			await pull(row().get('.gantt-bar rect'), -2)
 			await release()
 
 			expect(saved()).toEqual([update(8, 13)])

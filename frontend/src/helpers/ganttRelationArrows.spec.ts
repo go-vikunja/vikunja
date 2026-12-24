@@ -19,8 +19,8 @@ describe('buildRelationArrows', () => {
 			[2, makeTask(2)],
 		])
 		const positions = new Map<number, GanttBarPosition>([
-			[1, {x: 0, y: 20, width: 100, rowIndex: 0}],
-			[2, {x: 50, y: 60, width: 100, rowIndex: 1}],
+			[1, {x: 0, y: 20, width: 100}],
+			[2, {x: 50, y: 60, width: 100}],
 		])
 
 		const result = buildRelationArrows(tasks, positions, new Map())
@@ -33,8 +33,8 @@ describe('buildRelationArrows', () => {
 			[2, makeTask(2, {related_tasks: {blocked: [makeTask(1)]}})],
 		])
 		const positions = new Map<number, GanttBarPosition>([
-			[1, {x: 0, y: 20, width: 100, rowIndex: 0}],
-			[2, {x: 150, y: 60, width: 100, rowIndex: 1}],
+			[1, {x: 0, y: 20, width: 100}],
+			[2, {x: 150, y: 60, width: 100}],
 		])
 
 		const result = buildRelationArrows(tasks, positions, new Map())
@@ -54,8 +54,8 @@ describe('buildRelationArrows', () => {
 			[2, makeTask(2, {related_tasks: {follows: [makeTask(1)]}})],
 		])
 		const positions = new Map<number, GanttBarPosition>([
-			[1, {x: 0, y: 20, width: 100, rowIndex: 0}],
-			[2, {x: 150, y: 60, width: 100, rowIndex: 1}],
+			[1, {x: 0, y: 20, width: 100}],
+			[2, {x: 150, y: 60, width: 100}],
 		])
 
 		const result = buildRelationArrows(tasks, positions, new Map())
@@ -70,7 +70,7 @@ describe('buildRelationArrows', () => {
 			[1, makeTask(1, {related_tasks: {blocking: [makeTask(99)]}})],
 		])
 		const positions = new Map<number, GanttBarPosition>([
-			[1, {x: 0, y: 20, width: 100, rowIndex: 0}],
+			[1, {x: 0, y: 20, width: 100}],
 		])
 
 		const result = buildRelationArrows(tasks, positions, new Map())
@@ -84,8 +84,8 @@ describe('buildRelationArrows', () => {
 			[3, makeTask(3, {related_tasks: {blocked: [makeTask(1)]}})],
 		])
 		const positions = new Map<number, GanttBarPosition>([
-			[1, {x: 0, y: 20, width: 100, rowIndex: 0}],
-			[2, {x: 50, y: 60, width: 200, rowIndex: 1}],
+			[1, {x: 0, y: 20, width: 100}],
+			[2, {x: 50, y: 60, width: 200}],
 			// task 3 has no position (collapsed)
 		])
 		const hiddenToAncestor = new Map<number, number>([
@@ -105,8 +105,8 @@ describe('buildRelationArrows', () => {
 			[2, makeTask(2, {related_tasks: {blocked: [makeTask(1)]}})],
 		])
 		const positions = new Map<number, GanttBarPosition>([
-			[1, {x: 0, y: 20, width: 100, rowIndex: 0}],
-			[2, {x: 150, y: 60, width: 100, rowIndex: 1}],
+			[1, {x: 0, y: 20, width: 100}],
+			[2, {x: 150, y: 60, width: 100}],
 		])
 
 		const result = buildRelationArrows(tasks, positions, new Map())

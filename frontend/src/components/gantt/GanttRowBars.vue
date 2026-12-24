@@ -80,7 +80,7 @@
 			<g
 				v-if="bar.meta?.isParent"
 				v-tooltip="getBarTooltip(bar)"
-				class="gantt-bar gantt-parent-bar"
+				class="gantt-bar"
 				role="button"
 				:aria-label="getBarAriaLabel(bar)"
 				@pointerdown.prevent="emit('barPointerDown', bar, $event)"
@@ -100,7 +100,7 @@
 				<!-- Left diamond -->
 				<polygon
 					:points="getDiamondPoints(x)"
-					:fill="getParentDiamondFill(bar)"
+					fill="var(--white)"
 					:stroke="getBarFillAttr(bar)"
 					stroke-width="1"
 					:opacity="bar.meta?.isDone ? 0.5 : 1"
@@ -108,7 +108,7 @@
 				<!-- Right diamond -->
 				<polygon
 					:points="getDiamondPoints(x + width)"
-					:fill="getParentDiamondFill(bar)"
+					fill="var(--white)"
 					:stroke="getBarFillAttr(bar)"
 					stroke-width="1"
 					:opacity="bar.meta?.isDone ? 0.5 : 1"
@@ -300,14 +300,6 @@ function getDiamondPoints(x: number): string {
 	return `${x - DIAMOND_SIZE},${cy} ${x},${cy - DIAMOND_SIZE} ${x + DIAMOND_SIZE},${cy} ${x},${cy + DIAMOND_SIZE}`
 }
 
-function getParentDiamondFill(bar: GanttBarModel): string {
-	// Use a darker shade for contrast on the full-height bar
-	if (bar.meta?.color) {
-		return 'var(--white)'
-	}
-	return 'var(--white)'
-}
-
 function isPartialDate(bar: GanttBarModel) {
 	return bar.meta?.dateType === 'startOnly' || bar.meta?.dateType === 'endOnly'
 }
@@ -453,13 +445,8 @@ function onKeyDown(event: KeyboardEvent) {
 	opacity: .75;
 }
 
-.gantt-parent-bar {
-	cursor: grab;
-	pointer-events: all;
-}
-
 .gantt-resize-handle {
-	cursor: col-resize !important;
+	cursor: col-resize;
 	opacity: 0;
 	transition: opacity 0.2s ease;
 	pointer-events: all; // Ensure they receive pointer events
@@ -471,7 +458,6 @@ g:hover .gantt-resize-handle {
 
 	&:hover {
 		opacity: 1;
-		cursor: inherit; // Use the specific cursor defined above
 	}
 }
 

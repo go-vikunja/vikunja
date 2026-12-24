@@ -4,7 +4,6 @@ export interface GanttBarPosition {
 	x: number       // left edge x position
 	y: number       // vertical center y position
 	width: number   // bar width in pixels
-	rowIndex: number
 }
 
 export interface GanttArrow {
