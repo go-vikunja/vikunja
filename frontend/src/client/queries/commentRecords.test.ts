@@ -30,7 +30,7 @@ import {notificationKeys} from './notifications'
 import {mergeRecordMessages, parseRecordMessage, type RecordMessage} from './recordMessages'
 import {useRecordMessages} from './recordQueue'
 import {serverCacheEventMutationOptions} from './serverEvents'
-import {normalizeTask, taskKeys, type PaginatedTaskResponse} from './tasks'
+import {normalizeTask, taskKeys, type PaginatedTaskResponse, type TaskFilterParams} from './tasks'
 
 const sdk = vi.hoisted(() => ({
 	taskCommentsCreate: vi.fn(),
@@ -390,6 +390,27 @@ describe('applying', () => {
 		expect(keys.map(key => client.getQueryState(key)?.dataUpdatedAt)).toEqual(fetchedAt)
 		expect(keys.map(isStale)).toEqual(keys.map(() => true))
 	})
+
+	it.each(['created', 'updated', 'deleted'] as const)(
+		'marks lists stale that depend on when the task was updated (%s)',
+		async operation => {
+			seedTasks(1)
+			const list = (project: number, params: TaskFilterParams) => {
+				const key = taskKeys.list({
+					project,
+					params,
+				}, 1)
+				client.setQueryData(key, client.getQueryData(LIST))
+				return key
+			}
+			const sorted = list(PROJECT, {sort_by: ['updated']})
+			const filtered = list(PROJECT, {filter: 'updated > now-1d'})
+			const byTitle = list(PROJECT, {sort_by: ['title']})
+			const elsewhere = list(PROJECT + 1, {sort_by: ['updated']})
+			await send(operation, 1, 1)
+			expect([sorted, filtered, byTitle, elsewhere].map(isStale)).toEqual([true, true, false, false])
+		},
+	)
 
 	it('repeats a fetch that was running when the comment arrived', async () => {
 		const running = deferred()

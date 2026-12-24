@@ -11,8 +11,8 @@ import {
 import {kanbanKeys} from './kanban'
 import {isId, isObject, type RecordHandler, type RecordOperation} from './recordHandler'
 import {scheduleRefresh} from './refreshScheduler'
-import {keepFetchState, taskQueryKeys} from './taskCache'
-import {isFetching, listQueries} from './taskChangeImpact'
+import {findCachedTask, keepFetchState, taskQueryKeys} from './taskCache'
+import {isFetching, listQueries, queriesUsingUpdatedTime} from './taskChangeImpact'
 
 type CommentRecord = Pick<TaskComment, 'comment' | 'author' | 'created' | 'updated'> & {id: number}
 
@@ -92,7 +92,8 @@ export const commentRecordHandler: RecordHandler<CommentRecordMessage> = {
 		}
 		: next,
 	apply: (client, message) => {
-		const affected = outdatedFetches(client, message)
+		const project = findCachedTask(client, message.task_id)?.project_id || null
+		const affected = [...outdatedFetches(client, message), ...queriesUsingUpdatedTime(client, project)]
 		keepFetchState(client, () => affected.push(...patchPages(client, message)))
 		affected.forEach(queryKey => scheduleRefresh(client, queryKey, {exact: true}))
 	},

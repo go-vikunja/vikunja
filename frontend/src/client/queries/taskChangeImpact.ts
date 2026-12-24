@@ -165,3 +165,20 @@ export function queriesAffectedBy(client: QueryClient, change: TaskChange): Quer
 		...cache.findAll({queryKey: taskKeys.details}).filter(query => isDetailAffected(query, change)),
 	].map(({queryKey}) => queryKey)
 }
+
+// For changes that only bump the task's `updated` time. null: its project is unknown.
+export function queriesUsingUpdatedTime(client: QueryClient, project: number | null): QueryKey[] {
+	const isAffected = (scope: CollectionScope) => {
+		if (!scopeCovers(client, scope, project)) return false
+		const rules = scopeRules(client, scope)
+		return !rules || dependsOn(scope.isBoard ? {
+			...rules,
+			sortFields: [],
+		} : rules, ['updated'])
+	}
+	return [
+		...listQueries(client).filter(({queryKey}) => isAffected(listScope(queryKey))),
+		...client.getQueryCache().findAll({queryKey: kanbanKeys.all})
+			.filter(({queryKey}) => isAffected(boardScope(queryKey))),
+	].filter(({state}) => state.data !== undefined).map(({queryKey}) => queryKey)
+}
