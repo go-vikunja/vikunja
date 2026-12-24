@@ -399,6 +399,69 @@ func TestProjectAccessChanged_Trash(t *testing.T) {
 	})
 }
 
+func TestProjectAccessChanged_Created(t *testing.T) {
+	t.Run("below a shared parent", func(t *testing.T) {
+		s := newFixtureSession(t)
+		parentID := int64(27)
+		project := &Project{
+			Title:           "below a shared parent",
+			ParentProjectID: &parentID,
+		}
+		changes := projectAccessChanges(t, s, func() error {
+			return project.Create(s, &user.User{ID: 6})
+		})
+		assert.Equal(t, []*ProjectAccessChangedEvent{
+			{
+				UserIDs:    []int64{1, 6},
+				ProjectIDs: []int64{project.ID},
+			},
+		}, changes)
+	})
+	t.Run("private", func(t *testing.T) {
+		s := newFixtureSession(t)
+		assert.Empty(t, projectAccessChanges(t, s, func() error {
+			return (&Project{Title: "private"}).Create(s, &user.User{ID: 6})
+		}))
+	})
+	t.Run("by a bot for its owner", func(t *testing.T) {
+		s := newFixtureSession(t)
+		project := &Project{Title: "by a bot"}
+		changes := projectAccessChanges(t, s, func() error {
+			return project.Create(s, &user.User{
+				ID:         23,
+				Username:   "bot-owner-a-assistant",
+				BotOwnerID: 21,
+			})
+		})
+		assert.Equal(t, []*ProjectAccessChangedEvent{
+			{
+				UserIDs:    []int64{21, 23},
+				ProjectIDs: []int64{project.ID},
+			},
+		}, changes)
+	})
+	t.Run("duplicated with its shares", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionRead)
+		duplicate := &ProjectDuplicate{
+			ProjectID:       f.parent.ID,
+			DuplicateShares: true,
+		}
+		changes := projectAccessChanges(t, f.s, func() error {
+			if _, err := duplicate.CanCreate(f.s, f.owner); err != nil {
+				return err
+			}
+			return duplicate.Create(f.s, f.owner)
+		})
+		assert.Equal(t, []*ProjectAccessChangedEvent{
+			{
+				UserIDs:    []int64{f.owner.ID, f.member.ID},
+				ProjectIDs: []int64{duplicate.Project.ID},
+			},
+		}, changes)
+	})
+}
+
 func TestProjectAccessChanged_Internal(t *testing.T) {
 	webhookEvents := maps.Clone(availableWebhookEvents)
 	userDirectedEvents := maps.Clone(userDirectedWebhookEvents)

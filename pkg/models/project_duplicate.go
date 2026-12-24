@@ -154,6 +154,17 @@ func (pd *ProjectDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 			}
 		}
 
+		if len(users) > 0 || len(teams) > 0 {
+			readerIDs, err := projectReaderIDs(s, pd.Project.ID)
+			if err != nil {
+				return err
+			}
+			err = dispatchProjectAccessChanged(s, readerIDs, []int64{pd.Project.ID})
+			if err != nil {
+				return err
+			}
+		}
+
 		// Generate new link shares if any are available
 		linkShares := []*LinkSharing{}
 		err = s.Where("project_id = ?", pd.ProjectID).Find(&linkShares)
