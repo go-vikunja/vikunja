@@ -101,10 +101,6 @@ func isRangeComparator(c taskFilterComparator) bool {
 		c == taskFilterComparatorLessEquals
 }
 
-type taskSearcher interface {
-	Search(opts *taskSearchOptions) (tasks []*Task, totalCount int64, err error)
-}
-
 type dbTaskSearcher struct {
 	s                   *xorm.Session
 	a                   web.Auth
