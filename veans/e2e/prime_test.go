@@ -26,10 +26,7 @@ func TestPrime_RendersWithProjectAndBot(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 	cfg := loadConfig(t, ws)
 
-	out, _, code := h.Run(t, ws, "prime")
-	if code != 0 {
-		t.Fatalf("prime exit %d", code)
-	}
+	out := h.mustRun(t, ws, "prime")
 
 	mustContain := []string{
 		"<EXTREMELY_IMPORTANT>",
@@ -58,10 +55,7 @@ func TestPrime_SilentOutsideWorkspace(t *testing.T) {
 	// A workspace with no .veans.yml — just a temp dir.
 	ws := h.NewWorkspace(t)
 
-	stdout, stderr, code := h.Run(t, ws, "prime")
-	if code != 0 {
-		t.Fatalf("prime exit %d (expected 0)\n%s\n%s", code, stdout, stderr)
-	}
+	stdout := h.mustRun(t, ws, "prime")
 	if stdout != "" {
 		t.Fatalf("expected silent stdout outside workspace, got: %s", stdout)
 	}

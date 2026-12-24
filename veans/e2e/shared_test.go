@@ -22,23 +22,28 @@ import (
 	"strings"
 	"testing"
 
+	"code.vikunja.io/veans/internal/client"
 	"code.vikunja.io/veans/internal/config"
 )
 
-// provisionWorkspace runs `veans init` against a fresh project and returns
-// the workspace + harness primed for command-level e2e tests. Each test that
-// needs a working .veans.yml calls this at the top.
+// provisionWorkspace runs `veans init` against a fresh project.
 func provisionWorkspace(t *testing.T) (*Workspace, *Harness) {
 	t.Helper()
-	h := New(t)
 	suffix := uniqueSuffix()
-	project := h.CreateProject(t, "veans-e2e-"+suffix, identifier(suffix))
+	ws, h, _, _ := provision(t, suffix, identifier(suffix))
+	return ws, h
+}
+
+func provision(t *testing.T, suffix, ident string) (*Workspace, *Harness, *client.Project, *client.ProjectView) {
+	t.Helper()
+	h := New(t)
+	project := h.CreateProject(t, "veans-e2e-"+suffix, ident)
 	view := h.FindKanbanView(t, project.ID)
 
 	ws := h.NewWorkspace(t)
 	ws.BotUsername = "bot-veans-e2e-" + suffix
 
-	_, stderr, code := h.Run(t, ws,
+	h.mustRun(t, ws,
 		"init",
 		"--server", h.APIURL,
 		"--token", h.AdminToken,
@@ -47,13 +52,9 @@ func provisionWorkspace(t *testing.T) (*Workspace, *Harness) {
 		"--bot-username", ws.BotUsername,
 		"--yes-buckets",
 	)
-	if code != 0 {
-		t.Fatalf("provision init failed: %s", stderr)
-	}
-	return ws, h
+	return ws, h, project, view
 }
 
-// loadConfig reads .veans.yml out of a workspace.
 func loadConfig(t *testing.T, ws *Workspace) *config.Config {
 	t.Helper()
 	c, err := config.Load(ws.ConfigPath)
@@ -63,7 +64,6 @@ func loadConfig(t *testing.T, ws *Workspace) *config.Config {
 	return c
 }
 
-// gitInWorkspace runs git inside the workspace and fails the test on error.
 func gitInWorkspace(t *testing.T, ws *Workspace, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)

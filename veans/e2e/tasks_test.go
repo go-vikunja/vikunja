@@ -35,48 +35,33 @@ func TestCreateShowList_RoundTrip(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
 	// Create a task with a description and a label.
-	out, errOut, code := h.Run(t, ws,
+	out := h.mustRun(t, ws,
 		"create", "Test bug fix",
 		"-d", "## Repro\n- [ ] step 1\n- [ ] step 2",
 		"--label", "bug",
 		"--priority", "3",
 	)
-	if code != 0 {
-		t.Fatalf("create exit %d\n%s\n%s", code, out, errOut)
-	}
-	var created client.Task
-	if err := json.Unmarshal([]byte(out), &created); err != nil {
-		t.Fatalf("decode create: %v\n%s", err, out)
-	}
+	created := decodeTask(t, out)
 	if created.Title != "Test bug fix" {
 		t.Fatalf("created title = %q", created.Title)
 	}
 	if created.Priority != 3 {
 		t.Fatalf("priority = %d", created.Priority)
 	}
-	if !taskHasLabelTitle(&created, "veans:bug") {
+	if !taskHasLabelTitle(created, "veans:bug") {
 		t.Fatalf("expected veans:bug label on created task; got %+v", created.Labels)
 	}
 
 	// A raw object, not enveloped.
 	id := fmt.Sprintf("%d", created.Index)
-	showOut, _, code := h.Run(t, ws, "show", id)
-	if code != 0 {
-		t.Fatalf("show exit %d", code)
-	}
-	var shown client.Task
-	if err := json.Unmarshal([]byte(showOut), &shown); err != nil {
-		t.Fatalf("decode show: %v\n%s", err, showOut)
-	}
+	showOut := h.mustRun(t, ws, "show", id)
+	shown := decodeTask(t, showOut)
 	if shown.ID != created.ID {
 		t.Fatalf("show returned wrong task: %d vs %d", shown.ID, created.ID)
 	}
 
 	// A raw array.
-	listOut, _, code := h.Run(t, ws, "list")
-	if code != 0 {
-		t.Fatalf("list exit %d", code)
-	}
+	listOut := h.mustRun(t, ws, "list")
 	var listed []*client.Task
 	if err := json.Unmarshal([]byte(listOut), &listed); err != nil {
 		t.Fatalf("decode list: %v\n%s", err, listOut)
@@ -86,10 +71,7 @@ func TestCreateShowList_RoundTrip(t *testing.T) {
 	}
 
 	// --filter passthrough: only items with priority > 2.
-	filterOut, _, code := h.Run(t, ws, "list", "--filter", "priority > 2")
-	if code != 0 {
-		t.Fatalf("list --filter exit %d\n%s", code, filterOut)
-	}
+	filterOut := h.mustRun(t, ws, "list", "--filter", "priority > 2")
 	var filtered []*client.Task
 	if err := json.Unmarshal([]byte(filterOut), &filtered); err != nil {
 		t.Fatalf("decode filter list: %v", err)
@@ -102,10 +84,7 @@ func TestCreateShowList_RoundTrip(t *testing.T) {
 
 	// Empty result set must encode as `[]`, not `null` — JSON-parsing agents
 	// can't reliably branch on the latter. Use a filter that matches nothing.
-	emptyOut, _, code := h.Run(t, ws, "list", "--filter", "priority > 10")
-	if code != 0 {
-		t.Fatalf("list (empty) exit %d\n%s", code, emptyOut)
-	}
+	emptyOut := h.mustRun(t, ws, "list", "--filter", "priority > 10")
 	if got := strings.TrimSpace(emptyOut); got != "[]" {
 		t.Fatalf("empty list should print []; got %q", got)
 	}
@@ -117,16 +96,10 @@ func TestCreateShowList_RoundTrip(t *testing.T) {
 func TestUpdate_DescriptionReplaceUniqueness(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
-	out, errOut, code := h.Run(t, ws, "create", "checkbox task",
+	out := h.mustRun(t, ws, "create", "checkbox task",
 		"-d", "- [ ] step 1\n- [ ] step 1 (again)",
 	)
-	if code != 0 {
-		t.Fatalf("create exit %d\n%s\n%s", code, out, errOut)
-	}
-	var created client.Task
-	if err := json.Unmarshal([]byte(out), &created); err != nil {
-		t.Fatal(err)
-	}
+	created := decodeTask(t, out)
 	id := fmt.Sprintf("%d", created.Index)
 
 	// Non-unique replace should fail with a validation error and a
@@ -144,14 +117,11 @@ func TestUpdate_DescriptionReplaceUniqueness(t *testing.T) {
 	}
 
 	// Disambiguate and try again — should succeed.
-	_, _, code = h.Run(t, ws,
+	h.mustRun(t, ws,
 		"update", id,
 		"--description-replace-old", "- [ ] step 1\n",
 		"--description-replace-new", "- [x] step 1\n",
 	)
-	if code != 0 {
-		t.Fatalf("disambiguated update should succeed; exit %d", code)
-	}
 }
 
 func taskHasLabelTitle(t *client.Task, title string) bool {
@@ -168,17 +138,11 @@ func taskHasLabelTitle(t *client.Task, title string) bool {
 func TestFields_AllCommands(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
-	out, errOut, code := h.Run(t, ws, "create", "parent", "-d", "<p>parent body</p>")
-	if code != 0 {
-		t.Fatalf("create parent exit %d\n%s", code, errOut)
-	}
+	out := h.mustRun(t, ws, "create", "parent", "-d", "<p>parent body</p>")
 	parent := decodeTask(t, out)
 	parentRef := strconv.FormatInt(parent.Index, 10)
 
-	out, errOut, code = h.Run(t, ws, "create", "child", "--parent", parentRef, "--fields", "identifier,url")
-	if code != 0 {
-		t.Fatalf("create --fields exit %d\n%s", code, errOut)
-	}
+	out = h.mustRun(t, ws, "create", "child", "--parent", parentRef, "--fields", "identifier,url")
 	var created map[string]any
 	if err := json.Unmarshal([]byte(out), &created); err != nil {
 		t.Fatalf("decode %s: %v", out, err)
@@ -193,19 +157,13 @@ func TestFields_AllCommands(t *testing.T) {
 		{"update", childRef, "--priority", "2"},
 		{"claim", childRef},
 	} {
-		out, errOut, code := h.Run(t, ws, append(args, "--fields", "identifier,url")...)
-		if code != 0 {
-			t.Fatalf("%v exit %d\n%s", args, code, errOut)
-		}
+		out := h.mustRun(t, ws, append(args, "--fields", "identifier,url")...)
 		if got := strings.TrimSpace(out); !strings.HasPrefix(got, `{"identifier":`) || strings.Count(got, `"url"`) != 1 {
 			t.Fatalf("%v --fields: %s", args, got)
 		}
 	}
 
-	out, errOut, code = h.Run(t, ws, "list", "--fields", "identifier")
-	if code != 0 {
-		t.Fatalf("list --fields exit %d\n%s", code, errOut)
-	}
+	out = h.mustRun(t, ws, "list", "--fields", "identifier")
 	var listed []map[string]any
 	if err := json.Unmarshal([]byte(out), &listed); err != nil {
 		t.Fatal(err)
@@ -214,7 +172,7 @@ func TestFields_AllCommands(t *testing.T) {
 		t.Fatalf("list --fields: %s", out)
 	}
 
-	if _, errOut, code = h.Run(t, ws, "show", childRef, "--fields", "bogus"); code == 0 || !strings.Contains(errOut, "VALIDATION_ERROR") {
+	if _, errOut, code := h.Run(t, ws, "show", childRef, "--fields", "bogus"); code == 0 || !strings.Contains(errOut, "VALIDATION_ERROR") {
 		t.Fatalf("unknown field should fail validation: exit %d %s", code, errOut)
 	}
 
@@ -233,10 +191,7 @@ func TestFields_AllCommands(t *testing.T) {
 func TestTaskIDFlag(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
-	out, errOut, code := h.Run(t, ws, "create", "by id")
-	if code != 0 {
-		t.Fatalf("create exit %d\n%s", code, errOut)
-	}
+	out := h.mustRun(t, ws, "create", "by id")
 	created := decodeTask(t, out)
 	id := strconv.FormatInt(created.ID, 10)
 
@@ -245,16 +200,13 @@ func TestTaskIDFlag(t *testing.T) {
 		{"update", "--id", id, "--priority", "3"},
 		{"claim", "--id", id},
 	} {
-		out, errOut, code := h.Run(t, ws, append(args, "--fields", "id")...)
-		if code != 0 {
-			t.Fatalf("%v exit %d\n%s", args, code, errOut)
-		}
+		out := h.mustRun(t, ws, append(args, "--fields", "id")...)
 		if got := strings.TrimSpace(out); got != `{"id":`+id+`}` {
 			t.Fatalf("%v printed %s", args, got)
 		}
 	}
 
-	_, errOut, code = h.Run(t, ws, "show", "999999")
+	_, errOut, code := h.Run(t, ws, "show", "999999")
 	if code == 0 || !strings.Contains(errOut, "NOT_FOUND") || !strings.Contains(errOut, "--id 999999") {
 		t.Fatalf("bare-number not-found should point at --id: exit %d %s", code, errOut)
 	}
@@ -275,24 +227,12 @@ func TestAttach_CreateAndUpdate(t *testing.T) {
 		return p
 	}
 
-	out, errOut, code := h.Run(t, ws, "create", "With attachment", "--attach", writeFile("first.txt", "one"))
-	if code != 0 {
-		t.Fatalf("create exit %d\n%s\n%s", code, out, errOut)
-	}
-	var created client.Task
-	if err := json.Unmarshal([]byte(out), &created); err != nil {
-		t.Fatalf("decode create: %v\n%s", err, out)
-	}
+	out := h.mustRun(t, ws, "create", "With attachment", "--attach", writeFile("first.txt", "one"))
+	created := decodeTask(t, out)
 
-	out, errOut, code = h.Run(t, ws, "update", "--id", strconv.FormatInt(created.ID, 10),
+	out = h.mustRun(t, ws, "update", "--id", strconv.FormatInt(created.ID, 10),
 		"--attach", writeFile("second.log", "two"))
-	if code != 0 {
-		t.Fatalf("update exit %d\n%s\n%s", code, out, errOut)
-	}
-	var updated client.Task
-	if err := json.Unmarshal([]byte(out), &updated); err != nil {
-		t.Fatalf("decode update: %v\n%s", err, out)
-	}
+	updated := decodeTask(t, out)
 	var names []string
 	for _, a := range updated.Attachments {
 		if a.File != nil {
@@ -306,22 +246,13 @@ func TestAttach_CreateAndUpdate(t *testing.T) {
 
 func TestReferenceUpsert(t *testing.T) {
 	ws, h := provisionWorkspace(t)
-	out, stderr, code := h.Run(t, ws, "create", "Fix crash")
-	if code != 0 {
-		t.Fatal(stderr)
-	}
-	var task client.Task
-	if err := json.Unmarshal([]byte(out), &task); err != nil {
-		t.Fatal(err)
-	}
+	out := h.mustRun(t, ws, "create", "Fix crash")
+	task := decodeTask(t, out)
 	var id int64
 	for _, state := range []string{"open", "merged"} {
-		out, stderr, code = h.Run(t, ws, "reference", strconv.FormatInt(task.Index, 10),
+		out = h.mustRun(t, ws, "reference", strconv.FormatInt(task.Index, 10),
 			"--url", "https://github.com/example/repo/pull/42", "--title", "Fix crash",
 			"--provider", "github", "--kind", "pull_request", "--status", state, "--tone", "info")
-		if code != 0 {
-			t.Fatal(stderr)
-		}
 		var ref client.TaskReference
 		if err := json.Unmarshal([]byte(out), &ref); err != nil {
 			t.Fatal(err)
