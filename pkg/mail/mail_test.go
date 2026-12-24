@@ -115,53 +115,57 @@ func startSMTPSinkClosingAfterFirst(t *testing.T) (port int, received chan strin
 			if err != nil {
 				return
 			}
-			go func(conn net.Conn) {
-				defer conn.Close()
-				r := bufio.NewReader(conn)
-				fmt.Fprintf(conn, "220 sink ESMTP\r\n")
-				for {
-					line, err := r.ReadString('\n')
-					if err != nil {
-						return
-					}
-					cmd := strings.ToUpper(strings.TrimSpace(line))
-					switch {
-					case strings.HasPrefix(cmd, "EHLO"), strings.HasPrefix(cmd, "HELO"):
-						fmt.Fprintf(conn, "250-sink\r\n250 8BITMIME\r\n")
-					case strings.HasPrefix(cmd, "DATA"):
-						fmt.Fprintf(conn, "354 go ahead\r\n")
-						var body strings.Builder
-						for {
-							dl, err := r.ReadString('\n')
-							if err != nil {
-								return
-							}
-							if strings.TrimRight(dl, "\r\n") == "." {
-								break
-							}
-							body.WriteString(dl)
-						}
-						received <- body.String()
-						fmt.Fprintf(conn, "250 ok\r\n")
-					case strings.HasPrefix(cmd, "RSET"):
-						// go-mail sends RSET after each delivered message. Answer it so the first
-						// mail fully succeeds, then drop the connection so the next mail finds it closed.
-						fmt.Fprintf(conn, "250 ok\r\n")
-						if served.Add(1) == 1 {
-							return
-						}
-					case strings.HasPrefix(cmd, "QUIT"):
-						fmt.Fprintf(conn, "221 bye\r\n")
-						return
-					default:
-						fmt.Fprintf(conn, "250 ok\r\n")
-					}
-				}
-			}(conn)
+			go serveSMTPSinkClosingAfterFirst(conn, received, &served)
 		}
 	}()
 
 	return l.Addr().(*net.TCPAddr).Port, received
+}
+
+// serveSMTPSinkClosingAfterFirst handles one connection. served is shared across all connections, so
+// only the first RSET (served.Add(1) == 1) drops its connection; later ones keep serving.
+func serveSMTPSinkClosingAfterFirst(conn net.Conn, received chan string, served *atomic.Int32) {
+	defer conn.Close()
+	r := bufio.NewReader(conn)
+	fmt.Fprintf(conn, "220 sink ESMTP\r\n")
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return
+		}
+		cmd := strings.ToUpper(strings.TrimSpace(line))
+		switch {
+		case strings.HasPrefix(cmd, "EHLO"), strings.HasPrefix(cmd, "HELO"):
+			fmt.Fprintf(conn, "250-sink\r\n250 8BITMIME\r\n")
+		case strings.HasPrefix(cmd, "DATA"):
+			fmt.Fprintf(conn, "354 go ahead\r\n")
+			var body strings.Builder
+			for {
+				dl, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if strings.TrimRight(dl, "\r\n") == "." {
+					break
+				}
+				body.WriteString(dl)
+			}
+			received <- body.String()
+			fmt.Fprintf(conn, "250 ok\r\n")
+		case strings.HasPrefix(cmd, "RSET"):
+			// go-mail sends RSET after each delivered message. Answer it so the first
+			// mail fully succeeds, then drop the connection so the next mail finds it closed.
+			fmt.Fprintf(conn, "250 ok\r\n")
+			if served.Add(1) == 1 {
+				return
+			}
+		case strings.HasPrefix(cmd, "QUIT"):
+			fmt.Fprintf(conn, "221 bye\r\n")
+			return
+		default:
+			fmt.Fprintf(conn, "250 ok\r\n")
+		}
+	}
 }
 
 // startSMTPSinkRefusing rejects every MAIL FROM with a permanent 550 and counts the attempts, so a
