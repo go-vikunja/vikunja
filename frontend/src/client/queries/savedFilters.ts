@@ -95,9 +95,6 @@ export function savedFilterQuery(id: number) {
 	})
 }
 
-type UpdateNotify = (input: UpdateSavedFilterInput) => boolean
-type DeleteNotify = (id: number) => boolean
-
 function updateNavigation(
 	client: QueryClient,
 	id: number,
@@ -120,18 +117,17 @@ function savedFilterQueryKeys(id: number) {
 	return [savedFilterKeys.detail(id), projectKeys.list(), projectKeys.detail(getProjectIdFromSavedFilterId(id))]
 }
 
-export function createSavedFilterMutationOptions(shouldNotify: () => boolean = () => true) {
+export function createSavedFilterMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (filter: SavedFilterWritable) => {
 			const {data} = await filtersCreate({body: filter})
 			return normalizeSavedFilter(data)
 		},
 		onSettled: (_filter, client) => invalidateSavedFilter(client),
-		toastError: () => shouldNotify(),
 	})
 }
 
-export function updateSavedFilterMutationOptions(shouldNotify: UpdateNotify = () => true) {
+export function updateSavedFilterMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({id, ...filter}: UpdateSavedFilterInput) => {
 			const {data} = await filtersUpdate({path: {filter: id}, body: filter})
@@ -153,8 +149,7 @@ export function updateSavedFilterMutationOptions(shouldNotify: UpdateNotify = ()
 			updateNavigation(client, input.id, {title: updated.title, is_favorite: updated.is_favorite})
 		},
 		onSettled: ({id}, client) => invalidateSavedFilter(client, id),
-		successMessage: (_updated, input) => shouldNotify(input) ? i18n.global.t('filters.edit.success') : undefined,
-		toastError: shouldNotify,
+		successMessage: () => i18n.global.t('filters.edit.success'),
 	})
 }
 
@@ -186,7 +181,7 @@ export function patchSavedFilterFavoriteMutationOptions() {
 	})
 }
 
-export function deleteSavedFilterMutationOptions(shouldNotify: DeleteNotify = () => true) {
+export function deleteSavedFilterMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (id: number) => {
 			await filtersDelete({path: {filter: id}})
@@ -207,23 +202,22 @@ export function deleteSavedFilterMutationOptions(shouldNotify: DeleteNotify = ()
 			removeProjectFromHistory({id: projectId})
 		},
 		onSettled: (id, client) => invalidateSavedFilter(client, id),
-		successMessage: (_data, id) => shouldNotify(id) ? i18n.global.t('filters.delete.success') : undefined,
-		toastError: shouldNotify,
+		successMessage: () => i18n.global.t('filters.delete.success'),
 	})
 }
 
-export function useCreateSavedFilterMutation(shouldNotify?: () => boolean) {
-	return useMutation(createSavedFilterMutationOptions(shouldNotify))
+export function useCreateSavedFilterMutation() {
+	return useMutation(createSavedFilterMutationOptions())
 }
 
-export function useUpdateSavedFilterMutation(shouldNotify?: UpdateNotify) {
-	return useMutation(updateSavedFilterMutationOptions(shouldNotify))
+export function useUpdateSavedFilterMutation() {
+	return useMutation(updateSavedFilterMutationOptions())
 }
 
 export function usePatchSavedFilterFavoriteMutation() {
 	return useMutation(patchSavedFilterFavoriteMutationOptions())
 }
 
-export function useDeleteSavedFilterMutation(shouldNotify?: DeleteNotify) {
-	return useMutation(deleteSavedFilterMutationOptions(shouldNotify))
+export function useDeleteSavedFilterMutation() {
+	return useMutation(deleteSavedFilterMutationOptions())
 }

@@ -170,7 +170,7 @@ describe('ProjectSettingsViews', () => {
 		expect(vm.showCreateForm).toBe(true)
 		expect(vm.newView).toBe(projectBDraft)
 		expect(vm.newView.title).toBe('Project B draft')
-		expect(success).not.toHaveBeenCalled()
+		expect(success).toHaveBeenCalledOnce()
 	})
 
 	it('does not close the new project modal when an old delete finishes', async () => {
@@ -195,7 +195,7 @@ describe('ProjectSettingsViews', () => {
 		expect(vm.viewIdToDelete).toBe(20)
 	})
 
-	it('suppresses an old create error without clearing a new project mutation', async () => {
+	it('reports an old create error without clearing a new project mutation', async () => {
 		const projectACreate = deferred<ProjectView>()
 		const projectBSave = deferred<ProjectView>()
 		vi.mocked(createProjectView).mockReturnValue(projectACreate.promise)
@@ -219,10 +219,11 @@ describe('ProjectSettingsViews', () => {
 		const pendingProjectBSave = vm.saveView(projectBView)
 		await vi.waitFor(() => expect(updateProjectView).toHaveBeenCalledOnce())
 
-		projectACreate.reject(new Error('Project A failed'))
+		const projectAError = new Error('Project A failed')
+		projectACreate.reject(projectAError)
 		await pendingProjectACreate
 
-		expect(error).not.toHaveBeenCalled()
+		expect(error).toHaveBeenCalledWith(projectAError)
 		expect(vm.viewToEdit).toEqual(projectBView)
 		expect(vm.isSaving).toBe(true)
 
@@ -265,76 +266,17 @@ describe('ProjectSettingsViews', () => {
 
 		expect(vm.viewToEdit).toEqual(projectBView)
 		expect(vm.isSaving).toBe(true)
-		expect(success).not.toHaveBeenCalled()
+		expect(success).toHaveBeenCalledOnce()
 
 		projectBSave.resolve(projectBView)
 		await pendingProjectBSave
 
 		expect(vm.viewToEdit).toBeNull()
 		expect(vm.isSaving).toBe(false)
-		expect(success).toHaveBeenCalledOnce()
+		expect(success).toHaveBeenCalledTimes(2)
 	})
 
-	it('suppresses an old delete error after the project changes', async () => {
-		const remove = deferred<void>()
-		vi.mocked(deleteProjectView).mockReturnValue(remove.promise)
-		const wrapper = mountView()
-		const vm = wrapper.vm as unknown as ProjectSettingsViewsVm
-		const pendingDelete = vm.deleteView(10)
-		await vi.waitFor(() => expect(deleteProjectView).toHaveBeenCalledOnce())
-
-		await wrapper.setProps({projectId: 2})
-		remove.reject(new Error('Project A delete failed'))
-		await pendingDelete
-
-		expect(error).not.toHaveBeenCalled()
-	})
-
-	it('suppresses an old save error after the project changes', async () => {
-		const save = deferred<ProjectView>()
-		vi.mocked(updateProjectView).mockReturnValue(save.promise)
-		const wrapper = mountView()
-		const vm = wrapper.vm as unknown as ProjectSettingsViewsVm
-		const view: ProjectView = {
-			id: 10,
-			project_id: 1,
-			title: 'Project A view',
-			view_kind: 'list',
-		}
-		const pendingSave = vm.saveView(view)
-		await vi.waitFor(() => expect(updateProjectView).toHaveBeenCalledOnce())
-
-		await wrapper.setProps({projectId: 2})
-		save.reject(new Error('Project A save failed'))
-		await pendingSave
-
-		expect(error).not.toHaveBeenCalled()
-	})
-
-	it('suppresses an old reorder error after the project changes', async () => {
-		const view: ProjectView = {
-			id: 10,
-			project_id: 1,
-			title: 'Project A view',
-			view_kind: 'list',
-		}
-		seedViews([view])
-		const save = deferred<ProjectView>()
-		vi.mocked(updateProjectView).mockReturnValue(save.promise)
-		const wrapper = mountView()
-		const vm = wrapper.vm as unknown as ProjectSettingsViewsVm
-		await flushPromises()
-		const pendingSave = vm.saveViewPosition({newIndex: 0})
-		await vi.waitFor(() => expect(updateProjectView).toHaveBeenCalledOnce())
-
-		await wrapper.setProps({projectId: 2})
-		save.reject(new Error('Project A reorder failed'))
-		await pendingSave
-
-		expect(error).not.toHaveBeenCalled()
-	})
-
-	it('reports current-project delete, save, and reorder errors', async () => {
+	it('reports delete, save, and reorder errors', async () => {
 		const view: ProjectView = {
 			id: 10,
 			project_id: 1,

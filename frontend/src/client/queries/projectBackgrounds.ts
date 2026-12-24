@@ -73,7 +73,6 @@ export function unsplashBackgroundThumbnailQuery(imageId: string) {
 }
 
 type BackgroundFields = Required<Pick<Project, 'background_information' | 'background_blur_hash'>>
-type ShouldNotify = (projectId: number) => boolean
 
 function backgroundFromResponse(project: Project): BackgroundFields {
 	return {
@@ -84,7 +83,6 @@ function backgroundFromResponse(project: Project): BackgroundFields {
 
 function backgroundMutationOptions<TInput extends {projectId: number}>(
 	mutationFn: (input: TInput) => Promise<Project>,
-	shouldNotify: ShouldNotify,
 	successMessage: () => string,
 ) {
 	return contextMutationOptions({
@@ -96,49 +94,45 @@ function backgroundMutationOptions<TInput extends {projectId: number}>(
 			client.invalidateQueries({queryKey: projectKeys.detail(projectId)}),
 			client.invalidateQueries({queryKey: projectBackgroundKeys.project(projectId), exact: true}),
 		]),
-		successMessage: (_background, {projectId}) => shouldNotify(projectId) ? successMessage() : undefined,
-		toastError: ({projectId}) => shouldNotify(projectId),
+		successMessage,
 	})
 }
 
-export function setUnsplashProjectBackgroundMutationOptions(shouldNotify: ShouldNotify = () => true) {
+export function setUnsplashProjectBackgroundMutationOptions() {
 	return backgroundMutationOptions(
 		async ({projectId, imageId}: {projectId: number; imageId: string}) => (await projectsBackgroundUnsplashSet({
 			path: {project: projectId},
 			body: {id: imageId},
 		})).data,
-		shouldNotify,
 		() => i18n.global.t('project.background.success'),
 	)
 }
 
-export function uploadProjectBackgroundMutationOptions(shouldNotify: ShouldNotify = () => true) {
+export function uploadProjectBackgroundMutationOptions() {
 	return backgroundMutationOptions(
 		async ({projectId, file}: {projectId: number; file: Blob | File}) => (await projectsBackgroundUpload({
 			path: {project: projectId},
 			body: {background: file},
 		})).data,
-		shouldNotify,
 		() => i18n.global.t('project.background.success'),
 	)
 }
 
-export function deleteProjectBackgroundMutationOptions(shouldNotify: ShouldNotify = () => true) {
+export function deleteProjectBackgroundMutationOptions() {
 	return backgroundMutationOptions(
 		async ({projectId}: {projectId: number}) => (await projectsBackgroundDelete({path: {project: projectId}})).data,
-		shouldNotify,
 		() => i18n.global.t('project.background.removeSuccess'),
 	)
 }
 
-export function useSetUnsplashProjectBackgroundMutation(shouldNotify?: ShouldNotify) {
-	return useMutation(setUnsplashProjectBackgroundMutationOptions(shouldNotify))
+export function useSetUnsplashProjectBackgroundMutation() {
+	return useMutation(setUnsplashProjectBackgroundMutationOptions())
 }
 
-export function useUploadProjectBackgroundMutation(shouldNotify?: ShouldNotify) {
-	return useMutation(uploadProjectBackgroundMutationOptions(shouldNotify))
+export function useUploadProjectBackgroundMutation() {
+	return useMutation(uploadProjectBackgroundMutationOptions())
 }
 
-export function useDeleteProjectBackgroundMutation(shouldNotify?: ShouldNotify) {
-	return useMutation(deleteProjectBackgroundMutationOptions(shouldNotify))
+export function useDeleteProjectBackgroundMutation() {
+	return useMutation(deleteProjectBackgroundMutationOptions())
 }

@@ -55,10 +55,9 @@ const viewIdToDelete = ref<number | null>(null)
 const showDeleteModal = ref(false)
 const viewToEdit = ref<ProjectView | null>(null)
 
-const isCurrentProject = ({projectId}: {projectId: number}) => props.projectId === projectId
-const create = useCreateProjectViewMutation(isCurrentProject)
-const update = useUpdateProjectViewMutation(undefined, isCurrentProject)
-const remove = useDeleteProjectViewMutation(isCurrentProject)
+const create = useCreateProjectViewMutation()
+const update = useUpdateProjectViewMutation()
+const remove = useDeleteProjectViewMutation()
 
 const isSaving = computed(() => update.isPending.value)
 const isLoading = computed(() => query.isPending.value || create.isPending.value)
@@ -96,7 +95,7 @@ async function createView() {
 		showCreateForm.value = false
 		newView.value = createNewView()
 	} catch {
-		// Mutation callbacks report errors for the current project.
+		// Mutation reports the error.
 	}
 }
 
@@ -163,7 +162,7 @@ async function saveViewPosition(e: {newIndex: number}) {
 			view: createProjectViewUpdate({...view, position}),
 		})
 	} catch {
-		// Mutation callbacks report errors for the current project.
+		// Mutation reports the error.
 	}
 }
 </script>

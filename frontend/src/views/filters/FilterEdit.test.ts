@@ -91,7 +91,7 @@ describe('FilterEdit', () => {
 		wrapper.unmount()
 	})
 
-	it('does not report success when the route switched to another filter mid-save', async () => {
+	it('does not navigate back when the route switched to another filter mid-save', async () => {
 		const save = deferred<SavedFilterResponse>()
 		savedFilter.update.mockReturnValue(save.promise)
 		const wrapper = shallowMount(FilterEdit, {
@@ -105,7 +105,7 @@ describe('FilterEdit', () => {
 		save.resolve(filterResponse(1))
 		await saving
 
-		expect(messages.success).not.toHaveBeenCalled()
+		expect(messages.success).toHaveBeenCalledOnce()
 		expect(goBack).not.toHaveBeenCalled()
 		wrapper.unmount()
 	})

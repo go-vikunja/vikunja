@@ -66,7 +66,6 @@ import ErrorMessage from '@/components/misc/Error.vue'
 import {useIsAlive} from '@/composables/useIsAlive'
 import {useGoBack} from '@/composables/useGoBack'
 import {useSavedFilter} from '@/composables/useSavedFilter'
-import {getSavedFilterIdFromProjectId} from '@/client/queries/projects'
 import {useUpdateSavedFilterMutation} from '@/client/queries/savedFilters'
 
 const props = defineProps<{
@@ -85,9 +84,7 @@ const {
 	titleValid,
 	markTitleTouched,
 } = useSavedFilter(() => props.projectId)
-const updateMutation = useUpdateSavedFilterMutation(({id}) =>
-	alive.value && getSavedFilterIdFromProjectId(props.projectId) === id,
-)
+const updateMutation = useUpdateSavedFilterMutation()
 
 // CreateEdit latches loading on click; the prop must toggle back on early return.
 const isSubmitting = ref(false)
