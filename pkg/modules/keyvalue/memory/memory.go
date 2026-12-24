@@ -198,27 +198,6 @@ func (s *Storage) IncrByWithTTL(key string, update int64, ttl time.Duration) (in
 	return val + update, nil
 }
 
-// DecrBy decreases the value saved at key by the amount provided through update
-// It assumes the value saved for the key either does not exist or has a type of int64
-func (s *Storage) DecrBy(key string, update int64) (err error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-
-	s.expiredLocked(key)
-
-	_, exists := s.store[key]
-	if !exists {
-		s.store[key] = int64(0)
-	}
-
-	val, is := s.store[key].(int64)
-	if !is {
-		return &e.ErrValueHasWrongType{Key: key, ExpectedValue: "int64"}
-	}
-	s.store[key] = val - update
-	return nil
-}
-
 // ListKeys returns all keys in the storage which start with the given prefix
 func (s *Storage) ListKeys(prefix string) ([]string, error) {
 	s.mutex.Lock()
