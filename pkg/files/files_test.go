@@ -17,6 +17,7 @@
 package files
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"image"
@@ -278,6 +279,61 @@ func TestCreateWithMimeAndSession_RemovesRowWhenSaveFails(t *testing.T) {
 
 	require.NoError(t, s.Commit())
 	db.AssertMissing(t, "files", map[string]interface{}{"name": "failing.txt"})
+}
+
+type openCountingStorage struct {
+	*memStorage
+	open, maxOpen int
+}
+
+type countedReader struct {
+	io.ReadCloser
+	storage *openCountingStorage
+}
+
+func (r countedReader) Close() error {
+	r.storage.open--
+	return r.ReadCloser.Close()
+}
+
+func (s *openCountingStorage) OpenWithSize(path string) (io.ReadCloser, int64, error) {
+	content, size, err := s.memStorage.OpenWithSize(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	s.open++
+	s.maxOpen = max(s.maxOpen, s.open)
+	return countedReader{
+		ReadCloser: content,
+		storage:    s,
+	}, size, nil
+}
+
+func TestWriteToZip(t *testing.T) {
+	backend := &openCountingStorage{memStorage: newMemStorage()}
+	useStorage(t, backend)
+	want := map[string]string{
+		"files/1": "one",
+		"files/2": "two",
+	}
+	require.NoError(t, (&File{ID: 1}).Save(bytes.NewReader([]byte("one"))))
+	require.NoError(t, (&File{ID: 2}).Save(bytes.NewReader([]byte("two"))))
+
+	var buf bytes.Buffer
+	wr := zip.NewWriter(&buf)
+	require.NoError(t, WriteToZip(wr, []int64{2, 404, 1, 2}))
+	require.NoError(t, wr.Close())
+	assert.Equal(t, 1, backend.maxOpen)
+	assert.Zero(t, backend.open)
+
+	r, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	require.Len(t, r.File, len(want))
+	for _, f := range r.File {
+		content, err := fs.ReadFile(r, f.Name)
+		require.NoError(t, err)
+		assert.Equal(t, want[f.Name], string(content))
+	}
 }
 
 func TestFile_LoadFileMetaByID(t *testing.T) {

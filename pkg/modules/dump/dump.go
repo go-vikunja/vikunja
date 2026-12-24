@@ -98,14 +98,13 @@ func Dump(filename string) error {
 
 	// Files
 	log.Info("Start dumping files...")
-	allFiles, err := files.Dump()
+	fileIDs, err := allFileIDs()
 	if err != nil {
-		return fmt.Errorf("error saving file: %w", err)
+		return fmt.Errorf("error listing files: %w", err)
 	}
-
-	err = utils.WriteFilesToZip(allFiles, dumpWriter)
+	err = files.WriteToZip(dumpWriter, fileIDs)
 	if err != nil {
-		return err
+		return fmt.Errorf("error saving files: %w", err)
 	}
 
 	log.Infof("Dumped files")
@@ -113,6 +112,13 @@ func Dump(filename string) error {
 	log.Info("Done creating dump")
 	log.Infof("Dump file saved at %s", filename)
 	return nil
+}
+
+func allFileIDs() (ids []int64, err error) {
+	s := db.NewSession()
+	defer s.Close()
+	err = s.Table("files").Cols("id").Find(&ids)
+	return ids, err
 }
 
 func writeFileToZip(filename string, writer *zip.Writer) error {

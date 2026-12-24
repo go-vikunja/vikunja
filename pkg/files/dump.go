@@ -17,29 +17,41 @@
 package files
 
 import (
+	"archive/zip"
+	"fmt"
 	"io"
+	"slices"
+
+	"code.vikunja.io/api/pkg/utils"
 )
 
-// Dump dumps all saved files
-// This only includes the raw files, no db entries.
-func Dump() (allFiles map[int64]io.ReadCloser, err error) {
-	files := []*File{}
-	err = x.Find(&files)
-	if err != nil {
-		return
-	}
-
-	allFiles = make(map[int64]io.ReadCloser, len(files))
-	for _, file := range files {
-		err = file.LoadFileByID()
-		if err != nil {
-			if IsErrFileDoesNotExist(err) {
-				continue
-			}
-			return
+// WriteToZip copies stored files into the zip, one open file at a time. It skips files without a blob.
+func WriteToZip(wr *zip.Writer, ids []int64) error {
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
+		if err := (&File{ID: id}).writeToZip(wr); err != nil {
+			return fmt.Errorf("error writing file %d: %w", id, err)
 		}
-		allFiles[file.ID] = file.File
 	}
+	return nil
+}
 
-	return
+func (f *File) writeToZip(wr *zip.Writer) error {
+	err := f.LoadFileByID()
+	if IsErrFileDoesNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.File.Close()
+
+	w, err := wr.CreateHeader(&zip.FileHeader{
+		Name:   "files/" + f.fileID(),
+		Method: utils.CompressionUsed,
+	})
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(w, f.File)
+	return err
 }
