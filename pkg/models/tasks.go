@@ -884,49 +884,47 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 	}
 
 	var reactions map[int64]ReactionMap
-	if expand != nil {
-		expanded := make(map[TaskCollectionExpandable]bool)
-		for _, expandable := range expand {
-			if expanded[expandable] {
-				continue
-			}
-
-			switch expandable {
-			case TaskCollectionExpandSubtasks:
-				// already dealt with earlier
-			case TaskCollectionExpandBuckets:
-				err = addBucketsToTasks(s, a, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandReactions:
-				reactions, err = getReactionsForEntityIDs(s, ReactionKindTask, taskIDs)
-				if err != nil {
-					return
-				}
-			case TaskCollectionExpandComments:
-				err = addCommentsToTasks(s, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandCommentCount:
-				err = addCommentCountToTasks(s, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandTimeEntriesCount:
-				err = addTimeEntriesCountToTasks(s, a, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandIsUnread:
-				err = addIsUnreadToTasks(s, taskIDs, taskMap, a)
-				if err != nil {
-					return
-				}
-			}
-			expanded[expandable] = true
+	expanded := make(map[TaskCollectionExpandable]bool)
+	for _, expandable := range expand {
+		if expanded[expandable] {
+			continue
 		}
+
+		switch expandable {
+		case TaskCollectionExpandSubtasks:
+			// already dealt with earlier
+		case TaskCollectionExpandBuckets:
+			err = addBucketsToTasks(s, a, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandReactions:
+			reactions, err = getReactionsForEntityIDs(s, ReactionKindTask, taskIDs)
+			if err != nil {
+				return
+			}
+		case TaskCollectionExpandComments:
+			err = addCommentsToTasks(s, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandCommentCount:
+			err = addCommentCountToTasks(s, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandTimeEntriesCount:
+			err = addTimeEntriesCountToTasks(s, a, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandIsUnread:
+			err = addIsUnreadToTasks(s, taskIDs, taskMap, a)
+			if err != nil {
+				return
+			}
+		}
+		expanded[expandable] = true
 	}
 
 	// Add all objects to their tasks
