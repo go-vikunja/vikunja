@@ -48,11 +48,11 @@
 							<FancyCheckbox v-model="activeColumns.assignees">
 								{{ $t('task.attributes.assignees') }}
 							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.commentCount">
-								{{ $t('task.attributes.commentCount') }}
-							</FancyCheckbox>
 							<FancyCheckbox v-model="activeColumns.dueDate">
 								{{ $t('task.attributes.dueDate') }}
+							</FancyCheckbox>
+							<FancyCheckbox v-model="activeColumns.commentCount">
+								{{ $t('task.attributes.commentCount') }}
 							</FancyCheckbox>
 							<FancyCheckbox v-model="activeColumns.startDate">
 								{{ $t('task.attributes.startDate') }}
