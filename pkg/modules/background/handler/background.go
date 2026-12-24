@@ -57,9 +57,8 @@ func SearchUnsplashBackgrounds(c *echo.Context) (err error) {
 	return c.JSON(http.StatusOK, result)
 }
 
-// This function does all kinds of preparations for setting and uploading a background
-func setBackgroundPreparations(s *xorm.Session, c *echo.Context) (project *models.Project, auth web.Auth, err error) {
-	auth, err = auth2.GetAuthFromClaims(c)
+func projectFromRequest(c *echo.Context) (*models.Project, web.Auth, error) {
+	auth, err := auth2.GetAuthFromClaims(c)
 	if err != nil {
 		return nil, nil, echo.NewHTTPError(http.StatusBadRequest, "Invalid auth token: "+err.Error()).Wrap(err)
 	}
@@ -69,19 +68,26 @@ func setBackgroundPreparations(s *xorm.Session, c *echo.Context) (project *model
 		return nil, nil, echo.NewHTTPError(http.StatusBadRequest, "Invalid project ID: "+err.Error()).Wrap(err)
 	}
 
-	// Check if the user has the permission to change the project background
-	project = &models.Project{ID: projectID}
+	return &models.Project{ID: projectID}, auth, nil
+}
+
+func writableProjectFromRequest(s *xorm.Session, c *echo.Context) (*models.Project, web.Auth, error) {
+	project, auth, err := projectFromRequest(c)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	can, err := project.CanWrite(s, auth)
 	if err != nil {
-		return
+		return nil, nil, err
 	}
 	if !can {
-		log.Infof("Tried to update project background of project %d while not having the permissions for it (User: %v)", projectID, auth)
-		return project, auth, models.ErrGenericForbidden{}
+		log.Infof("Tried to update project background of project %d while not having the permissions for it (User: %v)", project.ID, auth)
+		return nil, nil, models.ErrGenericForbidden{}
 	}
-	// Load the project
+
 	project, err = models.GetProjectSimpleByID(s, project.ID)
-	return
+	return project, auth, err
 }
 
 // SetUnsplashBackground sets an Image as project background
@@ -89,7 +95,7 @@ func SetUnsplashBackground(c *echo.Context) error {
 	s := db.NewSession()
 	defer s.Close()
 
-	project, auth, err := setBackgroundPreparations(s, c)
+	project, auth, err := writableProjectFromRequest(s, c)
 	if err != nil {
 		_ = s.Rollback()
 		return err
@@ -163,7 +169,7 @@ func UploadBackground(c *echo.Context) error {
 	defer s.Close()
 
 	// Re-checked because the decode may have queued long enough for permissions to change.
-	project, auth, err := setBackgroundPreparations(s, c)
+	project, auth, err := writableProjectFromRequest(s, c)
 	if err != nil {
 		_ = s.Rollback()
 		return err
@@ -187,7 +193,7 @@ func UploadBackground(c *echo.Context) error {
 func checkBackgroundWritable(c *echo.Context) error {
 	s := db.NewReadSession()
 	defer s.Close()
-	_, _, err := setBackgroundPreparations(s, c)
+	_, _, err := writableProjectFromRequest(s, c)
 	return err
 }
 
@@ -202,60 +208,6 @@ func uploadErrorResponse(c *echo.Context, err error) error {
 		return c.JSON(http.StatusBadRequest, models.Message{Message: "Unsupported image format. Allowed: " + strings.Join(background.AllowedImageMimes, ",")})
 	}
 	return err
-}
-
-func checkProjectBackgroundRights(s *xorm.Session, c *echo.Context) (project *models.Project, auth web.Auth, err error) {
-	auth, err = auth2.GetAuthFromClaims(c)
-	if err != nil {
-		return nil, auth, echo.NewHTTPError(http.StatusBadRequest, "Invalid auth token: "+err.Error()).Wrap(err)
-	}
-
-	projectID, err := strconv.ParseInt(c.Param("project"), 10, 64)
-	if err != nil {
-		return nil, auth, echo.NewHTTPError(http.StatusBadRequest, "Invalid project ID: "+err.Error()).Wrap(err)
-	}
-
-	// Check if a background for this project exists + Permissions
-	project = &models.Project{ID: projectID}
-	can, _, err := project.CanRead(s, auth)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, auth, err
-	}
-	if !can {
-		_ = s.Rollback()
-		log.Infof("Tried to get project background of project %d while not having the permissions for it (User: %v)", projectID, auth)
-		return nil, auth, echo.NewHTTPError(http.StatusForbidden, "Forbidden")
-	}
-
-	return
-}
-
-func checkProjectBackgroundWritePermissions(s *xorm.Session, c *echo.Context) (project *models.Project, auth web.Auth, err error) {
-	auth, err = auth2.GetAuthFromClaims(c)
-	if err != nil {
-		return nil, auth, echo.NewHTTPError(http.StatusBadRequest, "Invalid auth token: "+err.Error()).Wrap(err)
-	}
-
-	projectID, err := strconv.ParseInt(c.Param("project"), 10, 64)
-	if err != nil {
-		return nil, auth, echo.NewHTTPError(http.StatusBadRequest, "Invalid project ID: "+err.Error()).Wrap(err)
-	}
-
-	project = &models.Project{ID: projectID}
-	can, err := project.CanWrite(s, auth)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, auth, err
-	}
-	if !can {
-		_ = s.Rollback()
-		log.Infof("Tried to modify project background of project %d while not having the permissions for it (User: %v)", projectID, auth)
-		return nil, auth, echo.NewHTTPError(http.StatusForbidden, "Forbidden")
-	}
-
-	project, err = models.GetProjectSimpleByID(s, projectID)
-	return
 }
 
 // GetProjectBackground serves a previously set background from a project
@@ -276,9 +228,19 @@ func GetProjectBackground(c *echo.Context) error {
 	s := db.NewSession()
 	defer s.Close()
 
-	project, _, err := checkProjectBackgroundRights(s, c)
+	project, auth, err := projectFromRequest(c)
 	if err != nil {
 		return err
+	}
+	can, _, err := project.CanRead(s, auth)
+	if err != nil {
+		_ = s.Rollback()
+		return err
+	}
+	if !can {
+		_ = s.Rollback()
+		log.Infof("Tried to get project background of project %d while not having the permissions for it (User: %v)", project.ID, auth)
+		return echo.NewHTTPError(http.StatusForbidden, "Forbidden")
 	}
 
 	bgFile, stat, err := LoadProjectBackgroundForDownload(s, project)
@@ -341,9 +303,13 @@ func RemoveProjectBackground(c *echo.Context) error {
 	defer s.Close()
 	defer events.CleanupPending(s)
 
-	project, _, err := checkProjectBackgroundWritePermissions(s, c)
+	project, _, err := writableProjectFromRequest(s, c)
 	if err != nil {
 		_ = s.Rollback()
+		// v1 is frozen and this route has its own 403 body.
+		if models.IsErrGenericForbidden(err) {
+			return echo.NewHTTPError(http.StatusForbidden, "Forbidden")
+		}
 		return err
 	}
 
