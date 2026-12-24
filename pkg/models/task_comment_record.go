@@ -33,9 +33,12 @@ type CommentRecord struct {
 	Updated time.Time  `json:"updated"`
 }
 
-// LoadCommentRecord returns nil if the comment does not exist. It does not check permissions.
-func LoadCommentRecord(s *xorm.Session, commentID int64) (*CommentRecord, error) {
-	comment := &TaskComment{ID: commentID}
+// LoadCommentRecord returns nil if the task has no such comment. It does not check permissions.
+func LoadCommentRecord(s *xorm.Session, taskID, commentID int64) (*CommentRecord, error) {
+	comment := &TaskComment{
+		ID:     commentID,
+		TaskID: taskID,
+	}
 	err := comment.ReadOne(s, nil)
 	if IsErrTaskCommentDoesNotExist(err) {
 		return nil, nil

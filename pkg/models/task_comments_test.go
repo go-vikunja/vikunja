@@ -364,7 +364,7 @@ func TestLoadCommentRecord(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		record, err := LoadCommentRecord(s, 1)
+		record, err := LoadCommentRecord(s, 1, 1)
 		require.NoError(t, err)
 		require.NotNil(t, record)
 		assert.Equal(t, int64(1), record.ID)
@@ -380,7 +380,7 @@ func TestLoadCommentRecord(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		record, err := LoadCommentRecord(s, 17)
+		record, err := LoadCommentRecord(s, 35, 17)
 		require.NoError(t, err)
 		require.NotNil(t, record)
 		require.NotNil(t, record.Author)
@@ -392,7 +392,7 @@ func TestLoadCommentRecord(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		record, err := LoadCommentRecord(s, 1)
+		record, err := LoadCommentRecord(s, 1, 1)
 		require.NoError(t, err)
 		encoded, err := json.Marshal(record)
 		require.NoError(t, err)
@@ -412,7 +412,16 @@ func TestLoadCommentRecord(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		record, err := LoadCommentRecord(s, 99999)
+		record, err := LoadCommentRecord(s, 1, 99999)
+		require.NoError(t, err)
+		assert.Nil(t, record)
+	})
+	t.Run("comment of another task", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		record, err := LoadCommentRecord(s, 2, 1)
 		require.NoError(t, err)
 		assert.Nil(t, record)
 	})
