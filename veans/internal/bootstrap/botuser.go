@@ -142,9 +142,6 @@ func suggestPetname() string {
 // CreateBotUser indicates a username collision. Vikunja replies 400 with
 // the canonical "user with this username already exists" message.
 func isUsernameTakenErr(e *output.Error) bool {
-	if e == nil {
-		return false
-	}
 	if e.Code != output.CodeValidation {
 		return false
 	}

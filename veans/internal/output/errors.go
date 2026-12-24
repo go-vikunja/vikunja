@@ -76,13 +76,10 @@ func AsError(err error) *Error {
 	return &Error{Code: CodeUnknown, Message: err.Error(), Cause: err}
 }
 
-// EmitError encodes the error as a JSON envelope `{code, error}` to w
-// (default stderr). All veans commands share this shape so callers can
-// branch on `code` without sniffing the output format.
+// EmitError encodes the error as a JSON envelope `{code, error}` to w. All
+// veans commands share this shape so callers can branch on `code` without
+// sniffing the output format.
 func EmitError(err error, w io.Writer) {
-	if w == nil {
-		w = os.Stderr
-	}
 	e := AsError(err)
 	if encErr := json.NewEncoder(w).Encode(e); encErr != nil {
 		fmt.Fprintf(os.Stderr, "{\"code\":%q,\"error\":%q}\n", string(CodeUnknown), "failed to encode error envelope: "+encErr.Error())

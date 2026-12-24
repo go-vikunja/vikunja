@@ -285,9 +285,6 @@ func waitForCallback(ctx context.Context, resultCh <-chan callbackResult, p Prom
 }
 
 func announceBrowserStep(w io.Writer, authURL string) {
-	if w == nil {
-		return
-	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Opening your browser to authorize veans:")
 	fmt.Fprintln(w, "  "+authURL)

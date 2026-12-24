@@ -76,10 +76,7 @@ func runCreate(ctx context.Context, rt *runtime, title string, f *createFlags) (
 	if err != nil {
 		return nil, err
 	}
-	bucketID, err := status.BucketID(st, rt.cfg.Buckets)
-	if err != nil {
-		return nil, err
-	}
+	bucketID := status.BucketID(st, rt.cfg.Buckets)
 
 	// Resolve refs first so a typo fails before anything is created.
 	var parentID int64

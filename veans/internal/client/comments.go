@@ -29,10 +29,3 @@ func (c *Client) AddTaskComment(ctx context.Context, taskID int64, body string) 
 	}
 	return &out, nil
 }
-
-// ListTaskComments returns all comments on a task. The v2 comments endpoint is
-// server-paginated (TaskComment.ReadAll applies a 50-item page limit), so page
-// through to the end instead of returning only the first page.
-func (c *Client) ListTaskComments(ctx context.Context, taskID int64) ([]*TaskComment, error) {
-	return doListAll[*TaskComment](ctx, c, fmt.Sprintf("/tasks/%d/comments", taskID))
-}

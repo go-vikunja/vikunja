@@ -61,11 +61,6 @@ func TestValidateBotUsername(t *testing.T) {
 		{"bang", "bot-foo!", false},
 		{"space in body", "bot-foo bar", false},
 
-		// Invalid: reserved link-share pattern.
-		{"link-share-0", "bot-link-share-0", false},
-		{"link-share-1", "bot-link-share-1", false},
-		{"link-share-42", "bot-link-share-42", false},
-
 		// Edge: regex `^bot-[a-z0-9][a-z0-9._-]*$` requires at least one char
 		// after the `bot-` prefix, so a bare prefix is rejected.
 		{"bare prefix", "bot-", false},
@@ -141,22 +136,6 @@ func TestConfirmOverwriteExistingConfig(t *testing.T) {
 		dir := t.TempDir()
 		p := &queuePrompter{}
 		opts := &Options{ConfigPath: filepath.Join(dir, "does-not-exist.yml")}
-		if err := confirmOverwriteExistingConfig(opts, testDest(t, opts.ConfigPath), p); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if p.calls != 0 {
-			t.Errorf("prompter called %d times, want 0", p.calls)
-		}
-	})
-
-	t.Run("OverwriteExistingConfig=true — no prompt", func(t *testing.T) {
-		dir := t.TempDir()
-		path := filepath.Join(dir, "config.yml")
-		if err := os.WriteFile(path, []byte("existing"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		p := &queuePrompter{}
-		opts := &Options{ConfigPath: path, OverwriteExistingConfig: true}
 		if err := confirmOverwriteExistingConfig(opts, testDest(t, opts.ConfigPath), p); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}

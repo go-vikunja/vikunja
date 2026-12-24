@@ -65,10 +65,7 @@ func runClaim(ctx context.Context, rt *runtime, id int64) (*client.Task, error) 
 	}
 	progress := &steps{task: rt.cfg.FormatTaskID(current.Index)}
 
-	bid, err := status.BucketID(status.InProgress, rt.cfg.Buckets)
-	if err != nil {
-		return nil, err
-	}
+	bid := status.BucketID(status.InProgress, rt.cfg.Buckets)
 	if err := rt.client.MoveTaskToBucket(ctx, rt.cfg.ProjectID, rt.cfg.ViewID, bid, id); err != nil {
 		return nil, progress.fail("set bucket", err)
 	}

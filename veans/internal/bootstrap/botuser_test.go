@@ -42,7 +42,6 @@ func TestIsUsernameTakenErr(t *testing.T) {
 		err  *output.Error
 		want bool
 	}{
-		{nil, false},
 		{output.New(output.CodeNotFound, "Not found"), false},
 		{output.New(output.CodeValidation, "Some other validation issue"), false},
 		{output.New(output.CodeValidation, "A user with this username already exists."), true},
@@ -51,11 +50,7 @@ func TestIsUsernameTakenErr(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := isUsernameTakenErr(c.err); got != c.want {
-			msg := "<nil>"
-			if c.err != nil {
-				msg = c.err.Message
-			}
-			t.Errorf("isUsernameTakenErr(%q) = %v, want %v", msg, got, c.want)
+			t.Errorf("isUsernameTakenErr(%q) = %v, want %v", c.err.Message, got, c.want)
 		}
 	}
 }

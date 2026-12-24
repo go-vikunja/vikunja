@@ -76,15 +76,10 @@ func parseFields(raw string) (fieldSet, error) {
 func (r *runtime) prepareTask(t *client.Task) {
 	t.URL = r.cfg.TaskURL(t.ID)
 	for _, a := range t.Attachments {
-		if a != nil {
-			a.URL = r.cfg.AttachmentURL(t.ID, a.ID)
-		}
+		a.URL = r.cfg.AttachmentURL(t.ID, a.ID)
 	}
 	for _, related := range t.RelatedTasks {
 		for _, rt := range related {
-			if rt == nil {
-				continue
-			}
 			rt.URL = r.cfg.TaskURL(rt.ID)
 			rt.Description = ""
 		}

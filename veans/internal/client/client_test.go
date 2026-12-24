@@ -240,14 +240,13 @@ func TestListProjects_PaginatesEnvelope(t *testing.T) {
 	}
 }
 
-// TestListTaskComments_PaginatesEnvelope guards the truncation bug: the v2
-// comments endpoint is server-paginated, so a task with >50 comments spans
-// multiple pages and ListTaskComments must accumulate them all, not stop at
-// page 1.
-func TestListTaskComments_PaginatesEnvelope(t *testing.T) {
+// TestListBotUsers_PaginatesEnvelope guards the truncation bug: the v2 bot
+// list is server-paginated, so ListBotUsers must accumulate every page, not
+// stop at page 1.
+func TestListBotUsers_PaginatesEnvelope(t *testing.T) {
 	var pages []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v2/tasks/9/comments" {
+		if r.URL.Path != "/api/v2/user/bots" {
 			http.Error(w, "unexpected path "+r.URL.Path, http.StatusInternalServerError)
 			return
 		}
@@ -256,9 +255,9 @@ func TestListTaskComments_PaginatesEnvelope(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch page {
 		case "1":
-			_, _ = w.Write([]byte(`{"items":[{"id":1,"comment":"a"},{"id":2,"comment":"b"}],"total":3,"page":1,"per_page":2,"total_pages":2}`))
+			_, _ = w.Write([]byte(`{"items":[{"id":1,"username":"a"},{"id":2,"username":"b"}],"total":3,"page":1,"per_page":2,"total_pages":2}`))
 		case "2":
-			_, _ = w.Write([]byte(`{"items":[{"id":3,"comment":"c"}],"total":3,"page":2,"per_page":2,"total_pages":2}`))
+			_, _ = w.Write([]byte(`{"items":[{"id":3,"username":"c"}],"total":3,"page":2,"per_page":2,"total_pages":2}`))
 		default:
 			t.Errorf("unexpected page %q", page)
 			http.Error(w, "no such page", http.StatusBadRequest)
@@ -266,12 +265,12 @@ func TestListTaskComments_PaginatesEnvelope(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	comments, err := New(srv.URL, "tk").ListTaskComments(context.Background(), 9)
+	bots, err := New(srv.URL, "tk").ListBotUsers(context.Background())
 	if err != nil {
-		t.Fatalf("ListTaskComments: %v", err)
+		t.Fatalf("ListBotUsers: %v", err)
 	}
-	if len(comments) != 3 {
-		t.Fatalf("expected 3 comments across 2 pages, got %d (truncation regression?)", len(comments))
+	if len(bots) != 3 {
+		t.Fatalf("expected 3 bots across 2 pages, got %d (truncation regression?)", len(bots))
 	}
 	if len(pages) != 2 {
 		t.Fatalf("expected to fetch 2 pages, got %v", pages)

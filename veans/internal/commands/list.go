@@ -134,8 +134,7 @@ func runList(cmd *cobra.Command, rt *runtime, f *listFlags) ([]*client.Task, err
 				if err != nil {
 					return nil, err
 				}
-				wantBucket, _ := status.BucketID(s, rt.cfg.Buckets)
-				if taskBucket == wantBucket {
+				if taskBucket == status.BucketID(s, rt.cfg.Buckets) {
 					ok = true
 					break
 				}
@@ -158,7 +157,7 @@ func isReady(t *client.Task, todoBucket, viewID int64, scrapped map[int64]bool) 
 		return false
 	}
 	for _, b := range t.RelatedTasks["blocked"] {
-		if b != nil && !b.Done && !scrapped[b.ID] {
+		if !b.Done && !scrapped[b.ID] {
 			return false
 		}
 	}
@@ -167,7 +166,7 @@ func isReady(t *client.Task, todoBucket, viewID int64, scrapped map[int64]bool) 
 
 func taskAssignedTo(t *client.Task, userID int64) bool {
 	for _, a := range t.Assignees {
-		if a != nil && a.ID == userID {
+		if a.ID == userID {
 			return true
 		}
 	}
@@ -176,7 +175,7 @@ func taskAssignedTo(t *client.Task, userID int64) bool {
 
 func taskHasLabel(t *client.Task, title string) bool {
 	for _, l := range t.Labels {
-		if l != nil && l.Title == title {
+		if l.Title == title {
 			return true
 		}
 	}
