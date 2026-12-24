@@ -1,7 +1,7 @@
 import {useI18n} from 'vue-i18n'
 
 import type {TaskResponse} from '@/client/queries/tasks'
-import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
+import {useBulkUpdateTasksMutation, useUpdateTaskMutation} from '@/client/queries/taskMutations'
 import {useTaskDragState} from '@/composables/useTaskDragState'
 import {useProjects} from '@/composables/useProjects'
 import {success} from '@/message'
@@ -58,59 +58,73 @@ export interface TaskDragToProjectResult {
  */
 export function useTaskDragToProject() {
 	const {t} = useI18n({useScope: 'global'})
-	const {draggedTask, setDraggedTask} = useTaskDragState()
+	const {draggedTasks, setDraggedTasks} = useTaskDragState()
 	const updateTask = useUpdateTaskMutation()
+	const bulkUpdateTasks = useBulkUpdateTasksMutation()
 	const projectList = useProjects()
 
+	async function moveTask(task: TaskResponse, targetProjectId: number) {
+		await updateTask.mutateAsync({
+			...task,
+			id: task.id!,
+			project_id: targetProjectId,
+		})
+		const project = projectList.projects[targetProjectId]?.title || t('project.title')
+		success({message: t('task.movedToProject', {project})})
+	}
+
+	// The bulk update shows its own toast.
+	async function moveGroup(tasks: TaskResponse[], targetProjectId: number) {
+		await bulkUpdateTasks.mutateAsync({
+			target: {kind: 'ids', taskIds: tasks.map(({id}) => id)},
+			values: {project_id: targetProjectId},
+		})
+	}
+
 	/**
-	 * Attempts to move a dragged task to a project at the given mouse position.
+	 * Attempts to move the dragged tasks to a project at the given mouse position.
 	 * Should be called in the drag end handler.
 	 *
 	 * @param e - The drag event with originalEvent containing mouse coordinates
-	 * @param onSuccess - Optional callback called after successful move (e.g., to update local state)
-	 * @returns Result indicating if task was moved and to which project
+	 * @param onSuccess - Optional callback called for each moved task (e.g., to update local state)
+	 * @returns Result indicating if tasks were moved and to which project
 	 */
 	async function handleTaskDropToProject(
 		e: { originalEvent?: MouseEvent },
 		onSuccess?: (task: TaskResponse, targetProjectId: number) => void,
 	): Promise<TaskDragToProjectResult> {
-		const dragged = draggedTask.value
+		const dragged = draggedTasks.value
 
-		if (!dragged || !e.originalEvent) {
-			setDraggedTask(null)
+		if (dragged.length === 0 || !e.originalEvent) {
+			setDraggedTasks([])
 			return {moved: false, targetProjectId: null}
 		}
 
 		const mouseX = e.originalEvent.clientX
 		const mouseY = e.originalEvent.clientY
 		const targetProjectId = findProjectIdAtPosition(mouseX, mouseY)
+		const tasks = dragged.filter(task => task.project_id !== targetProjectId)
 
-		if (!targetProjectId || targetProjectId <= 0 || targetProjectId === dragged.project_id) {
-			setDraggedTask(null)
+		if (!targetProjectId || targetProjectId <= 0 || tasks.length === 0) {
+			setDraggedTasks([])
 			return {moved: false, targetProjectId}
 		}
 
-		const targetProject = projectList.projects[targetProjectId]
-
 		try {
-			await updateTask.mutateAsync({
-				...dragged,
-				id: dragged.id!,
-				project_id: targetProjectId,
-			})
-
-			if (onSuccess) {
-				onSuccess(dragged, targetProjectId)
+			if (dragged.length === 1) {
+				await moveTask(dragged[0], targetProjectId)
+			} else {
+				await moveGroup(tasks, targetProjectId)
 			}
 
-			success({message: t('task.movedToProject', {project: targetProject?.title || t('project.title')})})
+			tasks.forEach(task => onSuccess?.(task, targetProjectId))
 
 			return {moved: true, targetProjectId}
 		} catch {
 			return {moved: false, targetProjectId}
 		} finally {
 			// Always clears drag state - callers should not clear again
-			setDraggedTask(null)
+			if (draggedTasks.value === dragged) setDraggedTasks([])
 		}
 	}
 
