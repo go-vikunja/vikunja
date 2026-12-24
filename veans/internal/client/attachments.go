@@ -59,7 +59,7 @@ func (c *Client) UploadTaskAttachment(ctx context.Context, taskID int64, path st
 
 	apiPath := fmt.Sprintf("/tasks/%d/attachments", taskID)
 	var res attachmentUploadResult
-	if err := c.send(ctx, "POST", apiPath, nil, &body, mw.FormDataContentType(), &res); err != nil {
+	if err := c.send(ctx, "POST", apiPath, nil, body.Bytes(), mw.FormDataContentType(), &res); err != nil {
 		return nil, err
 	}
 	// The server answers 201 even when the file was rejected (e.g. too large).

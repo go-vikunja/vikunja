@@ -112,23 +112,37 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if err != nil {
 		return fmt.Errorf("marshal body: %w", err)
 	}
-	return c.send(ctx, method, path, query, bytes.NewReader(buf), contentType, out)
+	return c.send(ctx, method, path, query, buf, contentType, out)
 }
 
-// send performs a request with a pre-encoded body (nil for none) and decodes
-// a JSON response into out.
-func (c *Client) send(ctx context.Context, method, path string, query url.Values, body io.Reader, contentType string, out any) error {
+// send is DoRaw with the JSON response decoded into out.
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, body []byte, contentType string, out any) error {
+	respBody, err := c.DoRaw(ctx, method, path, query, body, contentType)
+	if err != nil {
+		return err
+	}
+	if out != nil && len(respBody) > 0 {
+		if err := json.Unmarshal(respBody, out); err != nil {
+			return fmt.Errorf("decode %s %s: %w", method, path, err)
+		}
+	}
+	return nil
+}
+
+// DoRaw performs a request with a pre-encoded body (none if empty) and returns
+// the response body. A status of 400 or above becomes an *output.Error.
+func (c *Client) DoRaw(ctx context.Context, method, path string, query url.Values, body []byte, contentType string) ([]byte, error) {
 	full := c.BaseURL + apiBasePath + path
 	if len(query) > 0 {
 		full += "?" + query.Encode()
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, full, body)
+	req, err := http.NewRequestWithContext(ctx, method, full, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	if body != nil {
+	if len(body) > 0 {
 		req.Header.Set("Content-Type", contentType)
 	}
 	if c.Token != "" {
@@ -138,26 +152,20 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return output.Wrap(output.CodeUnknown, err, "%s %s: %v", method, path, err)
+		return nil, output.Wrap(output.CodeUnknown, err, "%s %s: %v", method, path, err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	if err != nil {
-		return fmt.Errorf("read response: %w", err)
+		return nil, fmt.Errorf("read response: %w", err)
 	}
 
 	if resp.StatusCode >= 400 {
-		return mapHTTPError(method, path, resp.StatusCode, respBody,
+		return nil, mapHTTPError(method, path, resp.StatusCode, respBody,
 			parseRetryAfter(resp.Header.Get("Retry-After")))
 	}
-
-	if out != nil && len(respBody) > 0 {
-		if err := json.Unmarshal(respBody, out); err != nil {
-			return fmt.Errorf("decode %s %s: %w", method, path, err)
-		}
-	}
-	return nil
+	return respBody, nil
 }
 
 // Paginated mirrors the standard /api/v2 list envelope. Every v2 list
@@ -221,42 +229,6 @@ func pageAll[T any](fetch func(page int) (items []T, totalPages int, err error))
 			return nil, fmt.Errorf("list exceeds %d pages or %d items", maxListPages, maxListItems)
 		}
 	}
-}
-
-// DoRaw is the escape hatch used by `veans api`. It returns the raw response
-// body, status, and the parsed Retry-After (if any). Auth + base URL handling
-// matches Do. The caller is responsible for deciding whether to surface the
-// body to stdout — non-2xx bodies should NOT be written there (the contract is
-// "stdout is for the success payload; errors go through the envelope on
-// stderr"); see commands/api.go for the canonical handling.
-func (c *Client) DoRaw(ctx context.Context, method, path string, query url.Values, body []byte) (status int, respBody []byte, retryAfter time.Duration, err error) {
-	full := c.BaseURL + apiBasePath + path
-	if len(query) > 0 {
-		full += "?" + query.Encode()
-	}
-	var br io.Reader
-	if len(body) > 0 {
-		br = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, full, br)
-	if err != nil {
-		return 0, nil, 0, err
-	}
-	req.Header.Set("Accept", "application/json")
-	if len(body) > 0 {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	req.Header.Set("User-Agent", UserAgent)
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return 0, nil, 0, err
-	}
-	defer resp.Body.Close()
-	respBody, err = io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
-	return resp.StatusCode, respBody, parseRetryAfter(resp.Header.Get("Retry-After")), err
 }
 
 // maxBodyBytes caps the size of any response body we'll read into memory.
