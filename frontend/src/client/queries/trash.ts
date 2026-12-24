@@ -125,8 +125,8 @@ function removeTrashedTask(client: QueryClient, id: number) {
 	removeFromPages<TaskResponse>(client, trashKeys.tasks, task => task.id === id)
 }
 
-export function restoreTaskMutationOptions() {
-	return contextMutationOptions({
+export function useRestoreTaskMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number, {client}) => {
 			const {data} = await tasksRestore({path: {task: id}})
 			// The restore response lacks labels, assignees and the identifier the card shows.
@@ -145,38 +145,26 @@ export function restoreTaskMutationOptions() {
 		},
 		onSettled: (id, client) => invalidateAfterTrashChange(client, id),
 		successMessage: () => i18n.global.t('trash.restoreSuccess'),
-	})
+	}))
 }
 
-export function deleteTaskPermanentlyMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteTaskPermanentlyMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number) => { await tasksDeletePermanently({path: {task: id}}) },
 		onSuccess: (_data, id, client) => removeTrashedTask(client, id),
 		onSettled: (_id, client) => invalidateTrash(client),
 		successMessage: () => i18n.global.t('trash.deleteForeverSuccess'),
-	})
+	}))
 }
 
-export function emptyTaskTrashMutationOptions() {
-	return contextMutationOptions({
+export function useEmptyTaskTrashMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({includeOthers}: EmptyTrashInput) => {
 			await tasksTrashEmpty({query: {include_others: includeOthers}})
 		},
 		onSettled: (_input, client) => invalidateTrash(client),
 		successMessage: () => i18n.global.t('trash.emptySuccess'),
-	})
-}
-
-export function useRestoreTaskMutation() {
-	return useMutation(restoreTaskMutationOptions())
-}
-
-export function useDeleteTaskPermanentlyMutation() {
-	return useMutation(deleteTaskPermanentlyMutationOptions())
-}
-
-export function useEmptyTaskTrashMutation() {
-	return useMutation(emptyTaskTrashMutationOptions())
+	}))
 }
 
 // The API lists them shallowest first; show each below its parent instead.
@@ -235,8 +223,8 @@ function invalidateAfterProjectTrashChange(client: QueryClient) {
 	])
 }
 
-export function deleteProjectMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteProjectMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number) => {
 			await projectsDelete({path: {id}})
 		},
@@ -254,11 +242,11 @@ export function deleteProjectMutationOptions() {
 		]),
 		// No successMessage: the view toasts with an undo action.
 		toastError,
-	})
+	}))
 }
 
-export function restoreProjectMutationOptions() {
-	return contextMutationOptions({
+export function useRestoreProjectMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number) => (await projectsRestore({path: {id}})).data,
 		onSuccess: (_project, id, client) => removeFromPages<ProjectResponse>(
 			client,
@@ -267,11 +255,11 @@ export function restoreProjectMutationOptions() {
 		),
 		onSettled: (_id, client) => invalidateAfterProjectTrashChange(client),
 		successMessage: () => i18n.global.t('trash.restoreProjectSuccess'),
-	})
+	}))
 }
 
-function deleteProjectPermanentlyMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteProjectPermanentlyMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number) => { await projectsDeletePermanently({path: {id}}) },
 		onSuccess: (_data, id, client) => removeFromPages<ProjectResponse>(
 			client,
@@ -280,31 +268,15 @@ function deleteProjectPermanentlyMutationOptions() {
 		),
 		onSettled: (_id, client) => invalidateTrash(client),
 		successMessage: () => i18n.global.t('trash.deleteProjectForeverSuccess'),
-	})
+	}))
 }
 
-function emptyProjectTrashMutationOptions() {
-	return contextMutationOptions({
+export function useEmptyProjectTrashMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({includeOthers}: EmptyTrashInput) => {
 			await projectsTrashEmpty({query: {include_others: includeOthers}})
 		},
 		onSettled: (_input, client) => invalidateTrash(client),
 		successMessage: () => i18n.global.t('trash.emptySuccess'),
-	})
-}
-
-export function useDeleteProjectMutation() {
-	return useMutation(deleteProjectMutationOptions())
-}
-
-export function useRestoreProjectMutation() {
-	return useMutation(restoreProjectMutationOptions())
-}
-
-export function useDeleteProjectPermanentlyMutation() {
-	return useMutation(deleteProjectPermanentlyMutationOptions())
-}
-
-export function useEmptyProjectTrashMutation() {
-	return useMutation(emptyProjectTrashMutationOptions())
+	}))
 }

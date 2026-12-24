@@ -66,32 +66,29 @@ export function webhookEventsQuery(kind: WebhookScope['kind']) {
 			: userWebhooksEvents({signal}))).data ?? [],
 	})
 }
-export function createWebhookMutationOptions() {
-	return contextMutationOptions({
+export function useCreateWebhookMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async ({scope, body}: {scope: WebhookScope, body: WebhookWritable}) => (await (scope.kind === 'project'
 			? webhooksCreate({path: {project: scope.projectId}, body})
 			: userWebhooksCreate({body}))).data,
 		onSettled: ({scope}, client) => client.invalidateQueries({queryKey: webhookKeys.scope(scope)}),
-	})
+	}))
 }
-export function deleteWebhookMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteWebhookMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({scope, id}: {scope: WebhookScope, id: number}) => (await (scope.kind === 'project'
 			? webhooksDelete({path: {project: scope.projectId, webhook: id}})
 			: userWebhooksDelete({path: {webhook: id}}))).data,
 		onSuccess: (_data, {scope, id}, client) => removeFromPages<Webhook>(client, webhookKeys.scope(scope), webhook => webhook.id === id),
 		onSettled: ({scope}, client) => client.invalidateQueries({queryKey: webhookKeys.scope(scope)}),
 		successMessage: () => i18n.global.t('project.webhooks.deleteSuccess'),
-	})
+	}))
 }
-export function enableWebhookMutationOptions() {
-	return contextMutationOptions({
+export function useEnableWebhookMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({scope, id}: {scope: WebhookScope, id: number}) => (await (scope.kind === 'project'
 			? webhooksEnable({path: {project: scope.projectId, webhook: id}})
 			: userWebhooksEnable({path: {webhook: id}}))).data,
 		onSettled: ({scope}, client) => client.invalidateQueries({queryKey: webhookKeys.scope(scope)}),
-	})
+	}))
 }
-export function useCreateWebhookMutation() { return useSecretMutation(createWebhookMutationOptions()) }
-export function useDeleteWebhookMutation() { return useMutation(deleteWebhookMutationOptions()) }
-export function useEnableWebhookMutation() { return useMutation(enableWebhookMutationOptions()) }

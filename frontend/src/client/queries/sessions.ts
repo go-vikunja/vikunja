@@ -38,17 +38,13 @@ export function sessionsQuery(page: number) {
 	})
 }
 
-export function deleteSessionMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteSessionMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: string) => {
 			await sessionsDelete({path: {session: id}})
 		},
 		onSuccess: (_data, id, client) => removeFromPages<Session>(client, sessionKeys.all, session => session.id === id),
 		onSettled: (_id, client) => client.invalidateQueries({queryKey: sessionKeys.all}),
 		successMessage: () => i18n.global.t('user.settings.sessions.deleteSuccess'),
-	})
-}
-
-export function useDeleteSessionMutation() {
-	return useMutation(deleteSessionMutationOptions())
+	}))
 }

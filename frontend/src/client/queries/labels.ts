@@ -101,8 +101,8 @@ function labelBody(label: CreateLabelInput): LabelWritable {
 // Label callers let failures reach the global Vue error handler, which toasts them.
 const toastError = () => false
 
-export function createLabelMutationOptions() {
-	return contextMutationOptions({
+export function useCreateLabelMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (label: CreateLabelInput) => {
 			const {data} = await labelsCreate({body: labelBody(label)})
 			return data
@@ -112,11 +112,11 @@ export function createLabelMutationOptions() {
 		},
 		onSettled: (_label, client) => client.invalidateQueries({queryKey: labelKeys.all}),
 		toastError,
-	})
+	}))
 }
 
-export function updateLabelMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateLabelMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, ...label}: UpdateLabelInput) => {
 			const {data} = await labelsUpdate({path: {id}, body: labelBody(label)})
 			return data
@@ -137,11 +137,11 @@ export function updateLabelMutationOptions() {
 		onSettled: (_label, client) => client.invalidateQueries({queryKey: labelKeys.all}),
 		successMessage: () => i18n.global.t('label.edit.success'),
 		toastError,
-	})
+	}))
 }
 
-export function deleteLabelMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteLabelMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (label: Label) => {
 			if (typeof label.id === 'undefined') {
 				throw new Error('Cannot delete a label without an id')
@@ -159,17 +159,5 @@ export function deleteLabelMutationOptions() {
 		onSettled: (_label, client) => client.invalidateQueries({queryKey: labelKeys.all}),
 		successMessage: () => i18n.global.t('label.deleteSuccess'),
 		toastError,
-	})
-}
-
-export function useCreateLabelMutation() {
-	return useMutation(createLabelMutationOptions())
-}
-
-export function useUpdateLabelMutation() {
-	return useMutation(updateLabelMutationOptions())
-}
-
-export function useDeleteLabelMutation() {
-	return useMutation(deleteLabelMutationOptions())
+	}))
 }

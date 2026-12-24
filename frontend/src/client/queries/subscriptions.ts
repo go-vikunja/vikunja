@@ -5,8 +5,8 @@ import {mapTaskEverywhere} from './taskCache'
 import {taskKeys} from './tasks'
 import {i18n} from '@/i18n'
 
-export function setTaskSubscriptionMutationOptions() {
-	return contextMutationOptions({
+export function useSetTaskSubscriptionMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: ({taskId, subscribed}: {
 			taskId: number,
 			subscribed: boolean,
@@ -21,9 +21,5 @@ export function setTaskSubscriptionMutationOptions() {
 		successMessage: (_data, {subscribed}) => i18n.global.t(subscribed
 			? 'task.subscription.subscribeSuccessTask'
 			: 'task.subscription.unsubscribeSuccessTask'),
-	})
-}
-
-export function useSetTaskSubscriptionMutation() {
-	return useMutation(setTaskSubscriptionMutationOptions())
+	}))
 }

@@ -58,8 +58,8 @@ export function avatarProviderQuery() {
 	})
 }
 
-export function updateAvatarProviderMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateAvatarProviderMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({provider}: {
 			username: string,
 			provider: string,
@@ -72,15 +72,11 @@ export function updateAvatarProviderMutationOptions() {
 			client.invalidateQueries({queryKey: avatarKeys.user(username)}),
 		]),
 		successMessage: () => i18n.global.t('user.settings.avatar.statusUpdateSuccess'),
-	})
+	}))
 }
 
-export function useUpdateAvatarProviderMutation() {
-	return useMutation(updateAvatarProviderMutationOptions())
-}
-
-export function uploadAvatarMutationOptions() {
-	return contextMutationOptions({
+export function useUploadAvatarMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({blob}: {
 			username: string,
 			blob: Blob,
@@ -95,9 +91,5 @@ export function uploadAvatarMutationOptions() {
 			client.invalidateQueries({queryKey: avatarKeys.user(username)}),
 		]),
 		successMessage: () => i18n.global.t('user.settings.avatar.setSuccess'),
-	})
-}
-
-export function useUploadAvatarMutation() {
-	return useMutation(uploadAvatarMutationOptions())
+	}))
 }

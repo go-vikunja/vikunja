@@ -34,15 +34,15 @@ export function botsQuery(page: number) {
 		placeholderData: keepPreviousData,
 	})
 }
-export function createBotMutationOptions() {
-	return contextMutationOptions({
+export function useCreateBotMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (body: BotUserWritable) => (await botsCreate({body})).data,
 		onSettled: (_body, client) => client.invalidateQueries({queryKey: botKeys.all}),
 		toastError: () => false,
-	})
+	}))
 }
-export function updateBotMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateBotMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, body}: {
 			id: number,
 			body: BotUserUpdateBodyWritable,
@@ -55,18 +55,15 @@ export function updateBotMutationOptions() {
 			},
 		),
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: botKeys.all}),
-	})
+	}))
 }
-export function deleteBotMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteBotMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number) => (await botsDelete({path: {bot: id}})).data,
 		onSuccess: (_data, id, client) => {
 			removeFromPages<BotUser>(client, botKeys.all, bot => bot.id === id)
 			client.removeQueries({queryKey: apiTokenKeys.list(id)})
 		},
 		onSettled: (_id, client) => client.invalidateQueries({queryKey: botKeys.all}),
-	})
+	}))
 }
-export function useCreateBotMutation() { return useMutation(createBotMutationOptions()) }
-export function useUpdateBotMutation() { return useMutation(updateBotMutationOptions()) }
-export function useDeleteBotMutation() { return useMutation(deleteBotMutationOptions()) }

@@ -94,21 +94,21 @@ async function invalidateTeams(client: QueryClient, id?: number) {
 	])
 }
 
-export function createTeamMutationOptions() {
-	return contextMutationOptions({
+export function useCreateTeamMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (team: TeamWritable) => (await teamsCreate({body: team})).data,
 		onSettled: (_input, client) => invalidateTeams(client),
 		successMessage: () => i18n.global.t('team.create.success'),
-	})
+	}))
 }
 
-export function updateTeamMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateTeamMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, team}: {id: number, team: TeamWritable}) => (await teamsUpdate({path: {id}, body: team})).data,
 		onSuccess: (updated, {id}, client) => updateCachedTeam(client, id, team => ({...team, ...updated})),
 		onSettled: ({id}, client) => invalidateTeams(client, id),
 		successMessage: () => i18n.global.t('team.edit.success'),
-	})
+	}))
 }
 
 type TeamDeleteInput = {
@@ -116,8 +116,8 @@ type TeamDeleteInput = {
 	cleanup: AccessLossCleanup
 }
 
-export function deleteTeamMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteTeamMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, cleanup}: TeamDeleteInput) => {
 			await teamsDelete({
 				path: {id},
@@ -127,7 +127,7 @@ export function deleteTeamMutationOptions() {
 		onSuccess: (_data, {id}, client) => removeCachedTeam(client, id),
 		onSettled: (_input, client) => Promise.all([invalidateTeams(client), invalidateAccessLossCleanup(client)]),
 		successMessage: () => i18n.global.t('team.edit.delete.success'),
-	})
+	}))
 }
 
 type MemberInput = {teamId: number} & Required<Pick<TeamMemberWritable, 'username'>>
@@ -141,12 +141,12 @@ async function invalidateMembership(client: QueryClient, teamId?: number) {
 	])
 }
 
-export function addTeamMemberMutationOptions() {
-	return contextMutationOptions({
+export function useAddTeamMemberMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({teamId, username}: MemberInput) => (await teamsMembersAdd({path: {team: teamId}, body: {username, admin: false}})).data,
 		onSettled: ({teamId}, client) => invalidateMembership(client, teamId),
 		successMessage: () => i18n.global.t('team.edit.userAddedSuccess'),
-	})
+	}))
 }
 
 async function removeTeamMember({teamId, username, cleanup}: MemberRemoveInput) {
@@ -159,8 +159,8 @@ async function removeTeamMember({teamId, username, cleanup}: MemberRemoveInput) 
 	})
 }
 
-export function removeTeamMemberMutationOptions() {
-	return contextMutationOptions({
+export function useRemoveTeamMemberMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: removeTeamMember,
 		onSuccess: (_data, {teamId, username}, client) => updateCachedTeam(client, teamId, team => ({...team, members: team.members?.filter(member => member.username !== username)})),
 		onSettled: ({teamId}, client) => Promise.all([
@@ -168,11 +168,11 @@ export function removeTeamMemberMutationOptions() {
 			invalidateAccessLossCleanup(client),
 		]),
 		successMessage: () => i18n.global.t('team.edit.deleteUser.success'),
-	})
+	}))
 }
 
-export function leaveTeamMutationOptions() {
-	return contextMutationOptions({
+export function useLeaveTeamMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: removeTeamMember,
 		onSuccess: (_data, {teamId}, client) => client.removeQueries({queryKey: teamKeys.detail(teamId), exact: true}),
 		onSettled: (_input, client) => Promise.all([
@@ -180,22 +180,14 @@ export function leaveTeamMutationOptions() {
 			invalidateAccessLossCleanup(client),
 		]),
 		successMessage: () => i18n.global.t('team.edit.leave.success'),
-	})
+	}))
 }
 
-export function toggleTeamMemberAdminMutationOptions() {
-	return contextMutationOptions({
+export function useToggleTeamMemberAdminMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({teamId, username}: MemberInput) => (await teamsMembersToggleAdmin({path: {team: teamId, user: username}})).data,
 		onSuccess: (updated, {teamId, username}, client) => updateCachedTeam(client, teamId, team => ({...team, members: team.members?.map(member => member.username === username ? {...member, admin: updated.admin} : member)})),
 		onSettled: ({teamId}, client) => invalidateMembership(client, teamId),
 		successMessage: (updated) => i18n.global.t(updated.admin ? 'team.edit.madeAdmin' : 'team.edit.madeMember'),
-	})
+	}))
 }
-
-export const useCreateTeamMutation = () => useMutation(createTeamMutationOptions())
-export const useUpdateTeamMutation = () => useMutation(updateTeamMutationOptions())
-export const useDeleteTeamMutation = () => useMutation(deleteTeamMutationOptions())
-export const useAddTeamMemberMutation = () => useMutation(addTeamMemberMutationOptions())
-export const useRemoveTeamMemberMutation = () => useMutation(removeTeamMemberMutationOptions())
-export const useLeaveTeamMutation = () => useMutation(leaveTeamMutationOptions())
-export const useToggleTeamMemberAdminMutation = () => useMutation(toggleTeamMemberAdminMutationOptions())

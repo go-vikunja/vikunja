@@ -188,8 +188,8 @@ export function deleteTaskMutationOptions() {
 	})
 }
 
-export function bulkCreateTasksMutationOptions() {
-	return contextMutationOptions({
+export function useBulkCreateTasksMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (input: Task[]) => {
 			const context = captureClientRequestContext()
 			const tasks: (Task | null)[] = Array(input.length).fill(null)
@@ -225,7 +225,7 @@ export function bulkCreateTasksMutationOptions() {
 			if (task) insertTaskIntoBoards(client, task)
 		}),
 		onSettled: (_input, client) => invalidateTaskMembership(client, undefined, 'active'),
-	})
+	}))
 }
 
 export type TaskSelectionTarget =
@@ -279,8 +279,8 @@ export function duplicateTaskMutationOptions() {
 	})
 }
 
-function favoriteTaskMutationOptions() {
-	return contextMutationOptions({
+export function useFavoriteTaskMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>) => (await patchTasksRead({
 			path: {task: task.id},
 			body: taskPatchBody({is_favorite: !task.is_favorite}),
@@ -297,7 +297,7 @@ function favoriteTaskMutationOptions() {
 			await invalidateTaskMembership(client, id)
 			await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
-	})
+	}))
 }
 
 function markTaskReadMutationOptions() {
@@ -358,15 +358,15 @@ function removeTaskLabelMutationOptions() {
 	})
 }
 
-function createTaskRelationMutationOptions() {
-	return contextMutationOptions({
+export function useCreateTaskRelationMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({taskId, ...body}: TaskRelationWritable & {taskId: number}) =>
 			(await tasksRelationsCreate({path: {task: taskId}, body})).data,
 		onSettled: async ({taskId, other_task_id}, client) => {
 			await invalidateTaskMembership(client, taskId, 'active')
 			if (other_task_id) await invalidateTaskMembership(client, other_task_id, 'active')
 		},
-	})
+	}))
 }
 function deleteTaskRelationMutationOptions() {
 	return contextMutationOptions({
@@ -485,20 +485,12 @@ export function useDeleteTaskMutation() {
 	return useMutation(deleteTaskMutationOptions())
 }
 
-export function useBulkCreateTasksMutation() {
-	return useMutation(bulkCreateTasksMutationOptions())
-}
-
 export function useBulkUpdateTasksMutation() {
 	return useMutation(bulkUpdateTasksMutationOptions())
 }
 
 export function useDuplicateTaskMutation() {
 	return useMutation(duplicateTaskMutationOptions())
-}
-
-export function useFavoriteTaskMutation() {
-	return useMutation(favoriteTaskMutationOptions())
 }
 
 export function useMarkTaskReadMutation() {
@@ -519,10 +511,6 @@ export function useAddTaskLabelMutation() {
 
 export function useRemoveTaskLabelMutation() {
 	return useMutation(removeTaskLabelMutationOptions())
-}
-
-export function useCreateTaskRelationMutation() {
-	return useMutation(createTaskRelationMutationOptions())
 }
 
 export function useDeleteTaskRelationMutation() {

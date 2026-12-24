@@ -300,8 +300,8 @@ function mergeProjectMetadata(previous: ProjectResponse, updated: ProjectRespons
 // Project callers let failures reach the global Vue error handler, which toasts them.
 export const toastError = () => false
 
-export function createProjectMutationOptions() {
-	return contextMutationOptions({
+export function useCreateProjectMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (project: ProjectWritable) => {
 			const {data} = await projectsCreate({body: projectBody(project)})
 			return normalizeProject({...data, max_permission: PERMISSIONS.ADMIN})
@@ -314,11 +314,11 @@ export function createProjectMutationOptions() {
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: projectKeys.list(), refetchType: 'none'}),
 		successMessage: () => i18n.global.t('project.create.createdSuccess'),
 		toastError,
-	})
+	}))
 }
 
-export function updateProjectMutationOptions(successMessage?: string) {
-	return contextMutationOptions({
+export function useUpdateProjectMutation(successMessage?: string) {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, accessLoss, ...project}: UpdateProjectInput) => {
 			const {data} = await projectsUpdate({
 				path: {id},
@@ -355,11 +355,11 @@ export function updateProjectMutationOptions(successMessage?: string) {
 		]),
 		successMessage: () => successMessage,
 		toastError,
-	})
+	}))
 }
 
-export function patchProjectFavoriteMutationOptions() {
-	return contextMutationOptions({
+export function usePatchProjectFavoriteMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, isFavorite}: {id: number; isFavorite: boolean}) => {
 			const {data} = await patchProjectsRead({
 				path: {id},
@@ -379,7 +379,7 @@ export function patchProjectFavoriteMutationOptions() {
 			client.invalidateQueries({queryKey: projectKeys.detail(id)}),
 		]),
 		toastError,
-	})
+	}))
 }
 
 export function setProjectSubscriptionMutationOptions() {
@@ -432,8 +432,8 @@ export function projectCountQuery(id: number) {
 	})
 }
 
-export function duplicateProjectMutationOptions() {
-	return contextMutationOptions({
+export function useDuplicateProjectMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({
 			projectId,
 			parentProjectId = 0,
@@ -456,25 +456,9 @@ export function duplicateProjectMutationOptions() {
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: projectKeys.list(), refetchType: 'none'}),
 		successMessage: () => i18n.global.t('project.duplicate.success'),
 		toastError,
-	})
-}
-
-export function useCreateProjectMutation() {
-	return useMutation(createProjectMutationOptions())
-}
-
-export function useUpdateProjectMutation(successMessage?: string) {
-	return useMutation(updateProjectMutationOptions(successMessage))
-}
-
-export function usePatchProjectFavoriteMutation() {
-	return useMutation(patchProjectFavoriteMutationOptions())
+	}))
 }
 
 export function useSetProjectSubscriptionMutation() {
 	return useMutation(setProjectSubscriptionMutationOptions())
-}
-
-export function useDuplicateProjectMutation() {
-	return useMutation(duplicateProjectMutationOptions())
 }

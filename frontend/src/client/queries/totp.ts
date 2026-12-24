@@ -39,23 +39,19 @@ export function totpQrQuery() {
 	})
 }
 
-function enrollTotpMutationOptions() {
-	return contextMutationOptions({
+export function useEnrollTotpMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (password: string) => (await totpEnroll({body: {password}})).data,
 		onSuccess: (data, _input, client) => {
 			client.removeQueries({queryKey: totpKeys.qr})
 			client.setQueryData<Totp>(totpKeys.current, current => current ? data : current)
 		},
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: totpKeys.current}),
-	})
+	}))
 }
 
-export function useEnrollTotpMutation() {
-	return useSecretMutation(enrollTotpMutationOptions())
-}
-
-export function enableTotpMutationOptions() {
-	return contextMutationOptions({
+export function useEnableTotpMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (body: {passcode: string, password: string}) => (await totpEnable({body})).data,
 		onSuccess: (_data, _input, client) => {
 			client.setQueryData<Totp>(totpKeys.current, current => current ? {enabled: true} : current)
@@ -64,15 +60,11 @@ export function enableTotpMutationOptions() {
 		// Enabling revokes every session; a refetch would 401.
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: totpKeys.current, refetchType: 'none'}),
 		successMessage: () => i18n.global.t('user.settings.totp.confirmSuccess'),
-	})
+	}))
 }
 
-export function useEnableTotpMutation() {
-	return useMutation(enableTotpMutationOptions())
-}
-
-export function disableTotpMutationOptions() {
-	return contextMutationOptions({
+export function useDisableTotpMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (body: {password: string, totp_passcode: string}) => (await totpDisable({body})).data,
 		onSuccess: (_data, _input, client) => {
 			client.setQueryData<Totp>(totpKeys.current, current => current ? {enabled: false} : current)
@@ -80,9 +72,5 @@ export function disableTotpMutationOptions() {
 		},
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: totpKeys.current}),
 		successMessage: () => i18n.global.t('user.settings.totp.disableSuccess'),
-	})
-}
-
-export function useDisableTotpMutation() {
-	return useSecretMutation(disableTotpMutationOptions())
+	}))
 }

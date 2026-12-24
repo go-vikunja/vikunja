@@ -328,7 +328,7 @@ it('drops a restored project from the trash and marks time entries stale', async
 	expect(client.getQueryState(taskKeys.detail(5))?.isInvalidated).toBe(true)
 })
 
-describe('deleteProjectMutationOptions', () => {
+describe('useDeleteProjectMutation', () => {
 	const project = (id: number, parent_project_id = 0) => normalizeProject({id, title: 'Project', parent_project_id})
 
 	it('removes a deleted project, all descendants, and their detail entries', async () => {

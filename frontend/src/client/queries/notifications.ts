@@ -52,8 +52,8 @@ function patchNotifications(client: QueryClient, patch: (row: DatabaseNotificati
 	})
 }
 
-export function markNotificationReadMutationOptions() {
-	return contextMutationOptions({
+export function useMarkNotificationReadMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number) => (await notificationsMarkRead({
 			path: {notificationid: id},
 			body: {read: true},
@@ -63,10 +63,10 @@ export function markNotificationReadMutationOptions() {
 			row => row.id === id ? {...row, ...updated} : row,
 		),
 		onSettled: (_id, client) => client.invalidateQueries({queryKey: notificationKeys.all}),
-	})
+	}))
 }
-export function markAllNotificationsReadMutationOptions() {
-	return contextMutationOptions({
+export function useMarkAllNotificationsReadMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async () => (await notificationsMarkAllRead()).data,
 		onSuccess: (_data, _input, client) => {
 			const readAt = new Date().toISOString()
@@ -77,10 +77,10 @@ export function markAllNotificationsReadMutationOptions() {
 		},
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: notificationKeys.all}),
 		successMessage: () => i18n.global.t('notification.markAllReadSuccess'),
-	})
+	}))
 }
-export function clearNotificationsMutationOptions() {
-	return contextMutationOptions({
+export function useClearNotificationsMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async () => (await notificationsDeleteAll()).data,
 		onSuccess: (_data, _input, client) => client.setQueryData<NotificationPages>(
 			notificationKeys.all,
@@ -96,8 +96,5 @@ export function clearNotificationsMutationOptions() {
 		),
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: notificationKeys.all}),
 		successMessage: () => i18n.global.t('notification.clearAllSuccess'),
-	})
+	}))
 }
-export function useMarkNotificationReadMutation() { return useMutation(markNotificationReadMutationOptions()) }
-export function useMarkAllNotificationsReadMutation() { return useMutation(markAllNotificationsReadMutationOptions()) }
-export function useClearNotificationsMutation() { return useMutation(clearNotificationsMutationOptions()) }

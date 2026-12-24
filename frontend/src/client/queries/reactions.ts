@@ -47,8 +47,8 @@ function changeReaction(current: ReactionUsers = {}, input: ReactionInput) {
 	return Object.fromEntries(entries.filter(([value, users]) => value !== input.value || users.length > 0))
 }
 
-export function setReactionMutationOptions() {
-	return contextMutationOptions({
+export function useSetReactionMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (input: ReactionInput) => {
 			const request = {
 				path: {
@@ -90,9 +90,5 @@ export function setReactionMutationOptions() {
 			if (input.kind !== 'comments') return
 			await client.invalidateQueries({queryKey: commentKeys.task(input.taskId)})
 		},
-	})
-}
-
-export function useSetReactionMutation() {
-	return useMutation(setReactionMutationOptions())
+	}))
 }

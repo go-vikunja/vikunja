@@ -27,27 +27,24 @@ function invalidateLinkShares(client: QueryClient, projectId: number) {
 	return client.invalidateQueries({queryKey: linkShareKeys.list(projectId)})
 }
 
-export function createLinkShareMutationOptions() {
-	return contextMutationOptions({
+export function useCreateLinkShareMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async ({projectId, share}: {projectId: number, share: LinkSharingWritable}) => (await sharesCreate({path: {project: projectId}, body: createLinkShareDraft(share)})).data,
 		onSuccess: (created, {projectId}, client) => {
 			client.setQueryData<LinkSharing[]>(linkShareKeys.list(projectId), current => current ? [...current, created] : current)
 		},
 		onSettled: ({projectId}, client) => invalidateLinkShares(client, projectId),
 		successMessage: () => i18n.global.t('project.share.links.createSuccess'),
-	})
+	}))
 }
 
-export function deleteLinkShareMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteLinkShareMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({projectId, id}: {projectId: number, id: number}) => { await sharesDelete({path: {project: projectId, share: id}}) },
 		onSuccess: (_data, {projectId, id}, client) => {
 			client.setQueryData<LinkSharing[]>(linkShareKeys.list(projectId), current => current?.filter(share => share.id !== id))
 		},
 		onSettled: ({projectId}, client) => invalidateLinkShares(client, projectId),
 		successMessage: () => i18n.global.t('project.share.links.deleteSuccess'),
-	})
+	}))
 }
-
-export const useCreateLinkShareMutation = () => useSecretMutation(createLinkShareMutationOptions())
-export const useDeleteLinkShareMutation = () => useMutation(deleteLinkShareMutationOptions())

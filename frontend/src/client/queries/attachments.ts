@@ -57,8 +57,8 @@ export function attachmentBlobQuery(attachment: AttachmentIdentity, size?: Previ
 	})
 }
 
-export function uploadAttachmentsMutationOptions(shouldNotify: () => boolean = () => true) {
-	return contextMutationOptions({
+export function useUploadAttachmentsMutation(shouldNotify: () => boolean = () => true) {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({taskId, files}: {
 			taskId: number,
 			files: File[],
@@ -79,11 +79,11 @@ export function uploadAttachmentsMutationOptions(shouldNotify: () => boolean = (
 		},
 		onSettled: ({taskId}, client) => invalidateTaskMembership(client, taskId),
 		toastError: shouldNotify,
-	})
+	}))
 }
 
-export function deleteAttachmentMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteAttachmentMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({taskId, id}: {
 			taskId: number,
 			id: number,
@@ -102,13 +102,5 @@ export function deleteAttachmentMutationOptions() {
 		},
 		onSettled: ({taskId}, client) => invalidateTaskMembership(client, taskId),
 		successMessage: () => i18n.global.t('task.attachment.deleteSuccess'),
-	})
-}
-
-export function useUploadAttachmentsMutation(shouldNotify?: () => boolean) {
-	return useMutation(uploadAttachmentsMutationOptions(shouldNotify))
-}
-
-export function useDeleteAttachmentMutation() {
-	return useMutation(deleteAttachmentMutationOptions())
+	}))
 }
