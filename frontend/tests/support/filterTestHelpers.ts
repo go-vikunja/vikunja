@@ -1,7 +1,7 @@
 import {TaskFactory} from '../factories/task'
 import {TaskBucketFactory} from '../factories/task_buckets'
 
-async function createTasks(attributes: {title: string, priority?: number}[], buckets?: any[]) {
+async function createTasks(attributes: {title: string, priority?: number}[], buckets?: {id: number, project_view_id: number}[]) {
 	const tasks = []
 	for (const [i, task] of attributes.entries()) {
 		tasks.push((await TaskFactory.create(1, {
