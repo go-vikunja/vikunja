@@ -17,7 +17,6 @@
 package migration
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -60,17 +59,13 @@ type backgroundFileStorageCounter interface {
 }
 
 // InsertFromStructure takes a fully nested Vikunja data structure and a user and then creates everything for this user
-// (Projects, tasks, etc. Even attachments and relations.)
+// (Projects, tasks, etc. Even relations, but no files.)
 func InsertFromStructure(str []*models.ProjectWithTasksAndBuckets, u *user.User) (err error) {
-	return insertFromStructureWithFileProvider(str, u, nil)
+	return InsertFromStructureWithFileProvider(str, u, &SpooledFiles{})
 }
 
 // InsertFromStructureWithFileProvider imports lazily opened attachment and background bytes.
 func InsertFromStructureWithFileProvider(str []*models.ProjectWithTasksAndBuckets, u *user.User, provider FileProvider) (err error) {
-	return insertFromStructureWithFileProvider(str, u, provider)
-}
-
-func insertFromStructureWithFileProvider(str []*models.ProjectWithTasksAndBuckets, u *user.User, provider FileProvider) (err error) {
 	if err := CheckItemLimit(str); err != nil {
 		return err
 	}
@@ -285,10 +280,6 @@ func createProject(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, 
 }
 
 func createProjectBackground(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, user *user.User, provider FileProvider, createdFiles *[]int64) error {
-	if provider == nil {
-		return nil
-	}
-
 	backgroundFile, _, err := provider.OpenBackground(project)
 	if err != nil {
 		return err
@@ -590,41 +581,9 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 			log.Debugf("[creating structure] Creating %d attachments", len(t.Attachments))
 		}
 		for _, a := range t.Attachments {
-			if provider != nil {
-				err = imported.createAttachmentFromProvider(s, t, a, user, provider, createdFiles)
-				if err != nil {
-					return
-				}
-				continue
-			}
-
-			// Check if we have a file to create
-			if len(a.File.FileContent) > 0 {
-				oldID := a.ID
-				a.ID = 0
-				a.TaskID = t.ID
-				// Import metadata is attacker-controlled and can forge a
-				// small size to bypass the file size limit (GHSA-qh78-rvg3-cv54).
-				actualSize := uint64(len(a.File.FileContent))
-				a.File.Size = actualSize
-				err = a.NewAttachment(s, bytes.NewReader(a.File.FileContent), a.File.Name, actualSize, user)
-				if err != nil {
-					if models.IsErrTaskAttachmentIsTooLarge(err) {
-						log.Warningf("[creating structure] Attachment %s is too large (%d bytes), skipping: %v", a.File.Name, actualSize, err)
-						continue
-					}
-					return
-				}
-				*createdFiles = append(*createdFiles, a.File.ID)
-				log.Debugf("[creating structure] Created new attachment %d", a.ID)
-
-				if oldID != 0 && t.CoverImageAttachmentID == oldID {
-					t.CoverImageAttachmentID = a.ID
-					_, err = s.ID(t.ID).Cols("cover_image_attachment_id").Update(&models.Task{CoverImageAttachmentID: a.ID})
-					if err != nil {
-						return
-					}
-				}
+			err = imported.createAttachmentFromProvider(s, t, a, user, provider, createdFiles)
+			if err != nil {
+				return
 			}
 		}
 
@@ -813,7 +772,6 @@ func (imp *importedTasks) createAttachmentFromProvider(s *xorm.Session, t *model
 	return nil
 }
 
-// Oversized provider files retain the preloaded path's skip behavior.
 func uploadProviderAttachment(s *xorm.Session, t *models.Task, a *models.TaskAttachment, user *user.User, provider FileProvider) (bool, error) {
 	content, size, err := provider.OpenAttachment(a)
 	if err != nil {

@@ -45,9 +45,6 @@ type File struct {
 	CreatedByID int64     `xorm:"bigint not null" json:"-"`
 
 	File io.ReadCloser `xorm:"-" json:"-"`
-	// This ReadCloser is only used for migration purposes. Use with care!
-	// There is currentlc no better way of doing this.
-	FileContent []byte `xorm:"-" json:"-"`
 }
 
 // TableName is the table name for the files table

@@ -108,7 +108,7 @@ func (s *SpooledFiles) spool(name string, write func(io.Writer) (int64, error)) 
 			Size: uint64(spooled.size), //nolint:gosec // size is never negative
 		},
 	}
-	// Empty files are skipped, like InsertFromStructure does without a provider.
+	// The import skips attachments without an entry.
 	if spooled.size > 0 {
 		s.attachments[attachment] = spooled
 	}
