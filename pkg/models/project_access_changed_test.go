@@ -213,6 +213,64 @@ func TestProjectAccessChanged_Moved(t *testing.T) {
 	})
 }
 
+func TestProjectAccessChanged_Shared(t *testing.T) {
+	t.Run("user share added", func(t *testing.T) {
+		f := setupAccessLoss(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, f.subtree(), func() error {
+			return (&ProjectUser{
+				ProjectID: f.parent.ID,
+				Username:  f.member.Username,
+			}).Create(f.s, f.owner)
+		})
+	})
+	t.Run("user share permission changed", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionRead)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, f.subtree(), func() error {
+			return (&ProjectUser{
+				ProjectID:  f.parent.ID,
+				Username:   f.member.Username,
+				Permission: PermissionWrite,
+			}).Update(f.s, f.owner)
+		})
+	})
+	t.Run("permission of a missing user share changed", func(t *testing.T) {
+		f := setupAccessLoss(t)
+
+		assert.Empty(t, projectAccessChanges(t, f.s, func() error {
+			return (&ProjectUser{
+				ProjectID:  f.parent.ID,
+				Username:   f.member.Username,
+				Permission: PermissionWrite,
+			}).Update(f.s, f.owner)
+		}))
+	})
+	t.Run("team share added", func(t *testing.T) {
+		s := newFixtureSession(t)
+		// Team 14 has users 10 and 11.
+		assertProjectAccessChanged(t, s, []int64{10, 11}, []int64{12, 25, 26, 27}, func() error {
+			return (&TeamProject{
+				TeamID:    14,
+				ProjectID: 27,
+			}).Create(s, &user.User{ID: 6})
+		})
+	})
+	t.Run("team share permission changed", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.owner.ID, f.member.ID}, f.subtree(), func() error {
+			return (&TeamProject{
+				TeamID:     team.ID,
+				ProjectID:  f.parent.ID,
+				Permission: PermissionRead,
+			}).Update(f.s, f.owner)
+		})
+	})
+}
+
 func TestProjectAccessChanged_Internal(t *testing.T) {
 	webhookEvents := maps.Clone(availableWebhookEvents)
 	userDirectedEvents := maps.Clone(userDirectedWebhookEvents)
