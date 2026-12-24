@@ -110,15 +110,16 @@ func TestMatchBucketTitle(t *testing.T) {
 	}
 }
 
-func TestBucketIDRoundTrip(t *testing.T) {
+func TestBucketID(t *testing.T) {
 	b := config.Buckets{Todo: 11, InProgress: 12, InReview: 13, Done: 14, Scrapped: 15}
+	want := map[Status]int64{Todo: 11, InProgress: 12, InReview: 13, Completed: 14, Scrapped: 15}
 	for _, s := range All() {
 		id, err := BucketID(s, b)
 		if err != nil {
 			t.Fatalf("BucketID(%q): %v", s, err)
 		}
-		if got := FromBucketID(id, b); got != s {
-			t.Errorf("FromBucketID(%d) = %q, want %q", id, got, s)
+		if id != want[s] {
+			t.Errorf("BucketID(%q) = %d, want %d", s, id, want[s])
 		}
 	}
 }

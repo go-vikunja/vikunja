@@ -129,24 +129,6 @@ func BucketID(s Status, b config.Buckets) (int64, error) {
 	return 0, fmt.Errorf("unknown status %q", s)
 }
 
-// FromBucketID is the inverse of BucketID — used by `list` to render the
-// status of a task fetched from the API.
-func FromBucketID(id int64, b config.Buckets) Status {
-	switch id {
-	case b.Todo:
-		return Todo
-	case b.InProgress:
-		return InProgress
-	case b.InReview:
-		return InReview
-	case b.Done:
-		return Completed
-	case b.Scrapped:
-		return Scrapped
-	}
-	return ""
-}
-
 func allStrings() []string {
 	out := make([]string, 0, 5)
 	for _, s := range All() {
