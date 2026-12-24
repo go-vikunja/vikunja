@@ -1,4 +1,4 @@
-import {describe, it, expect, vi, afterEach} from 'vitest'
+import {describe, it, expect, vi, afterEach, beforeEach} from 'vitest'
 import {defineComponent, h, nextTick} from 'vue'
 import {createPinia} from 'pinia'
 import {mount, flushPromises, type VueWrapper} from '@vue/test-utils'
@@ -28,6 +28,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 vi.mock('@/message', () => ({error: errorMessage, success: vi.fn()}))
 
+import {queryClient as globalQueryClient} from '@/client/queryClient'
 import {normalizeTask, taskKeys, taskQuery} from '@/client/queries/tasks'
 import Attachments from './Attachments.vue'
 
@@ -46,23 +47,28 @@ const renderErrors: unknown[] = []
 
 // Mirrors TaskDetailView: the task detail query owns the attachment list, the component only renders it.
 const TaskHost = defineComponent({
-	setup() {
+	props: {editEnabled: Boolean},
+	setup(props) {
 		const query = useQuery(taskQuery(1))
 		return () => query.data.value === undefined
 			? null
-			: h(Attachments, {task: query.data.value as ITask})
+			: h(Attachments, {
+				task: query.data.value as ITask,
+				editEnabled: props.editEnabled,
+			})
 	},
 })
 
-function mountAttachments() {
+function mountAttachments(attachments = [attachment], editEnabled = true) {
 	const queryClient = new QueryClient({defaultOptions: {queries: {
 		retry: false,
 		staleTime: Infinity,
 	}}})
-	queryClient.setQueryData(taskKeys.detail(1), normalizeTask(task))
+	queryClient.setQueryData(taskKeys.detail(1), normalizeTask({...task, attachments}))
 
 	const wrapper = mount(TaskHost, {
 		attachTo: document.body,
+		props: {editEnabled},
 		global: {
 			plugins: [createPinia(), [VueQueryPlugin, {queryClient}]],
 			components: {XButton, BaseButton, Modal},
@@ -163,6 +169,116 @@ describe('Attachments download', () => {
 		await flushPromises()
 
 		expect(errorMessage).not.toHaveBeenCalled()
+	})
+})
+
+describe('Attachments preview', () => {
+	const files = [
+		{
+			id: 2,
+			task_id: 1,
+			file: {
+				name: 'first.mp4',
+				mime: 'video/mp4',
+			},
+		},
+		{
+			id: 3,
+			task_id: 1,
+			file: {
+				name: 'second.mp4',
+				mime: 'video/mp4',
+			},
+		},
+	] as unknown as IAttachment[]
+
+	beforeEach(() => {
+		globalQueryClient.clear()
+		vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => (blob as Blob & {testUrl?: string}).testUrl ?? 'blob:untagged')
+		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+	})
+
+	afterEach(() => vi.restoreAllMocks())
+
+	function video(testUrl: string) {
+		return {data: Object.assign(new Blob(['bytes'], {type: 'video/mp4'}), {testUrl})}
+	}
+
+	function open(wrapper: VueWrapper, index: number) {
+		return wrapper.findAll('.attachment-open')[index].trigger('click')
+	}
+
+	it('shows a spinner until the video is there and releases its url on close', async () => {
+		let resolve: (result: {data: Blob}) => void = () => {}
+		sdk.taskAttachmentsDownload.mockReturnValue(new Promise(r => {
+			resolve = r
+		}))
+		const wrapper = mountAttachments(files)
+		await flushPromises()
+
+		await open(wrapper, 0)
+		await flushPromises()
+		expect(document.querySelector('dialog .loader-container')).not.toBeNull()
+		expect(document.querySelector('video')).toBeNull()
+
+		resolve(video('blob:first'))
+		await flushPromises()
+		expect(document.querySelector('video')?.src).toBe('blob:first')
+
+		document.querySelector<HTMLElement>('dialog .close')!.click()
+		await flushPromises()
+		expect(document.querySelector('video')).toBeNull()
+		expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:first')
+	})
+
+	it('drops a video that arrives after another one was opened', async () => {
+		const resolvers: ((result: {data: Blob}) => void)[] = []
+		sdk.taskAttachmentsDownload.mockImplementation(() => new Promise(r => {
+			resolvers.push(r)
+		}))
+		const wrapper = mountAttachments(files)
+		await flushPromises()
+
+		await open(wrapper, 0)
+		await flushPromises()
+		await open(wrapper, 1)
+		await flushPromises()
+		resolvers[1](video('blob:second'))
+		await flushPromises()
+		resolvers[0](video('blob:first'))
+		await flushPromises()
+
+		expect(document.querySelector('video')?.src).toBe('blob:second')
+	})
+
+	it('closes and toasts once when the video cannot be loaded', async () => {
+		sdk.taskAttachmentsDownload.mockRejectedValue(new Error('network error'))
+		const wrapper = mountAttachments(files)
+		await flushPromises()
+
+		await open(wrapper, 0)
+		await flushPromises()
+
+		expect(errorMessage).toHaveBeenCalledExactlyOnceWith(new Error('network error'))
+		expect(document.querySelector('dialog .loader-container')).toBeNull()
+	})
+
+	it('offers a video the browser cannot play as download without fetching it again', async () => {
+		sdk.taskAttachmentsDownload.mockResolvedValue(video('blob:first'))
+		const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+		const wrapper = mountAttachments(files)
+		await flushPromises()
+
+		await open(wrapper, 0)
+		await flushPromises()
+		document.querySelector('video')!.dispatchEvent(new Event('error'))
+		await nextTick()
+		document.querySelector<HTMLElement>('.video-preview-error button')!.click()
+		await flushPromises()
+
+		expect(clicked).toHaveBeenCalledOnce()
+		expect(document.querySelector('.video-preview-error')).toBeNull()
+		expect(sdk.taskAttachmentsDownload).toHaveBeenCalledOnce()
 	})
 })
 
@@ -341,6 +457,98 @@ describe('Attachments upload', () => {
 
 		finishUpload({data: {success: []}})
 		await flushPromises()
+	})
+})
+
+describe('Attachments drop overlay', () => {
+	async function drag(type: 'dragenter' | 'dragleave' | 'drop', target: Element, types = ['Files']) {
+		const event = new DragEvent(type, {
+			bubbles: true,
+			cancelable: true,
+		})
+		Object.defineProperty(event, 'dataTransfer', {
+			value: {
+				files: type === 'drop' ? [new File(['x'], 'dropped.png', {type: 'image/png'})] : [],
+				items: [],
+				types,
+				dropEffect: 'none',
+			},
+		})
+		target.dispatchEvent(event)
+		await nextTick()
+		return event
+	}
+
+	function overlay() {
+		return document.querySelector('.dropzone:not(.hidden)')
+	}
+
+	it('shows while files are dragged over the page', async () => {
+		mountAttachments()
+		await flushPromises()
+		expect(overlay()).toBeNull()
+
+		await drag('dragenter', document.body, ['text/html'])
+		expect(overlay()).toBeNull()
+		await drag('dragleave', document.body, ['text/html'])
+
+		await drag('dragenter', document.body)
+		expect(overlay()?.parentElement).toBe(document.body)
+
+		await drag('dragleave', document.body)
+		expect(overlay()).toBeNull()
+	})
+
+	it('leaves files dragged onto the editor to the editor', async () => {
+		mountAttachments()
+		await flushPromises()
+		const editor = document.body.appendChild(document.createElement('div'))
+		editor.innerHTML = '<div class="tiptap"><p>text</p></div>'
+
+		await drag('dragenter', editor.querySelector('p')!)
+		expect(overlay()).toBeNull()
+
+		await drag('drop', editor.querySelector('p')!)
+		await flushPromises()
+		expect(sdk.taskAttachmentsUpload).not.toHaveBeenCalled()
+	})
+
+	it('goes into the topmost open dialog, which paints above the page', async () => {
+		mountAttachments()
+		await flushPromises()
+		const dialog = document.body.appendChild(document.createElement('dialog'))
+		dialog.className = 'modal-dialog'
+		dialog.setAttribute('open', '')
+
+		await drag('dragenter', dialog)
+
+		expect(overlay()?.parentElement).toBe(dialog)
+	})
+
+	it('uploads dropped files and hides', async () => {
+		sdk.taskAttachmentsUpload.mockResolvedValue({data: {success: []}})
+		mountAttachments()
+		await flushPromises()
+
+		await drag('dragenter', document.body)
+		await drag('drop', document.body)
+		await flushPromises()
+
+		expect(overlay()).toBeNull()
+		expect(sdk.taskAttachmentsUpload).toHaveBeenCalledOnce()
+	})
+
+	it('ignores a dropped file without the permission to edit, and keeps the browser from opening it', async () => {
+		mountAttachments([attachment], false)
+		await flushPromises()
+
+		await drag('dragenter', document.body)
+		expect(overlay()).toBeNull()
+
+		const drop = await drag('drop', document.body)
+		await flushPromises()
+		expect(sdk.taskAttachmentsUpload).not.toHaveBeenCalled()
+		expect(drop.defaultPrevented).toBe(true)
 	})
 })
 

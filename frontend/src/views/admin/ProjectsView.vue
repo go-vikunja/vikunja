@@ -49,49 +49,32 @@
 					<table class="table has-actions is-striped is-hoverable is-fullwidth">
 						<thead>
 							<tr>
-								<th :aria-sort="ariaSort('id')">
-									{{ $t('misc.id') }}
-									<Sort
-										:order="sortBy.id"
-										:label="$t('misc.id')"
-										@click="sort('id', $event)"
-									/>
-								</th>
-								<th :aria-sort="ariaSort('title')">
-									{{ $t('project.title') }}
-									<Sort
-										:order="sortBy.title"
-										:label="$t('project.title')"
-										@click="sort('title', $event)"
-									/>
-								</th>
-								<th :aria-sort="ariaSort('owner')">
-									{{ $t('admin.projects.ownerLabel') }}
-									<Sort
-										:order="sortBy.owner"
-										:label="$t('admin.projects.ownerLabel')"
-										@click="sort('owner', $event)"
-									/>
-								</th>
-								<th
+								<SortableHeader
+									:label="$t('misc.id')"
+									:order="sortBy.id"
+									@sort="sort('id', $event)"
+								/>
+								<SortableHeader
+									:label="$t('project.title')"
+									:order="sortBy.title"
+									@sort="sort('title', $event)"
+								/>
+								<SortableHeader
+									:label="$t('admin.projects.ownerLabel')"
+									:order="sortBy.owner"
+									@sort="sort('owner', $event)"
+								/>
+								<SortableHeader
 									class="admin-projects__created"
-									:aria-sort="ariaSort('created')"
-								>
-									{{ $t('task.attributes.created') }}
-									<Sort
-										:order="sortBy.created"
-										:label="$t('task.attributes.created')"
-										@click="sort('created', $event)"
-									/>
-								</th>
-								<th :aria-sort="ariaSort('updated')">
-									{{ $t('task.attributes.updated') }}
-									<Sort
-										:order="sortBy.updated"
-										:label="$t('task.attributes.updated')"
-										@click="sort('updated', $event)"
-									/>
-								</th>
+									:label="$t('task.attributes.created')"
+									:order="sortBy.created"
+									@sort="sort('created', $event)"
+								/>
+								<SortableHeader
+									:label="$t('task.attributes.updated')"
+									:order="sortBy.updated"
+									@sort="sort('updated', $event)"
+								/>
 								<th>{{ $t('navigation.settings') }}</th>
 							</tr>
 						</thead>
@@ -208,7 +191,7 @@ import FormField from '@/components/input/FormField.vue'
 import Multiselect from '@/components/input/Multiselect.vue'
 import FormInput from '@/components/input/FormInput.vue'
 import FormCheckbox from '@/components/input/FormCheckbox.vue'
-import Sort from '@/components/tasks/partials/Sort.vue'
+import SortableHeader from '@/components/misc/SortableHeader.vue'
 import User from '@/components/misc/User.vue'
 import ProjectSettingsDropdown from '@/components/project/ProjectSettingsDropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
@@ -256,7 +239,7 @@ const onSearch = useDebounceFn(() => {
 	search.value = searchTerm.value
 }, 300)
 watch([ownerFilter, excludeDefaultProjects], resetPage)
-const {sort, ariaSort} = useTableSort<SortField>(sortBy, resetPage)
+const {sort} = useTableSort<SortField>(sortBy, resetPage)
 function openReassign(p: AdminProject) {
 	reassignTarget.value = p
 	selectedUser.value = null

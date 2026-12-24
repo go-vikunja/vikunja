@@ -416,10 +416,12 @@ async function applyFromPopup(
 	labelChanges?: BulkUpdateTasksInput['labelChanges'],
 ) {
 	const moveFocus = captureFocus()
-	if (await apply(values, labelChanges)) {
+	const applied = await apply(values, labelChanges)
+	if (applied) {
 		close()
 		await moveFocus(() => trigger?.$el, () => document.getElementById('main-content'))
 	}
+	return applied
 }
 
 function applyDueDate(close: () => void) {
@@ -434,15 +436,10 @@ function applyAssignees(close: () => void) {
 	return applyFromPopup({assignees: assignees.value}, close, assigneesTrigger.value)
 }
 
-async function moveTo(project: number, bucket: number | undefined, close: () => void) {
-	const moveFocus = captureFocus()
+function moveTo(project: number, bucket: number | undefined, close: () => void) {
 	// No bucket_id key at all for the default: `fields` is built from the keys.
-	const moved = await apply(bucket === undefined ? {project_id: project} : {project_id: project, bucket_id: bucket})
-	if (moved) {
-		close()
-		await moveFocus(() => moveTrigger.value?.$el, () => document.getElementById('main-content'))
-	}
-	return moved
+	const values = bucket === undefined ? {project_id: project} : {project_id: project, bucket_id: bucket}
+	return applyFromPopup(values, close, moveTrigger.value)
 }
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {

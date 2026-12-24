@@ -178,38 +178,19 @@
 			v-else-if="step === 'success'"
 			class="success-step"
 		>
-			<Message
-				ref="resultMessage"
-				:variant="migrationStore.hasFailed ? 'danger' : 'info'"
-				role="status"
-				aria-live="polite"
-				tabindex="-1"
-				class="mbe-4"
-			>
-				<template v-if="migrationStore.hasFailed">
-					{{ $t(migrationStore.failureKey, {service: 'CSV', reason: migrationStore.errorMessage}) }}
-				</template>
-				<template v-else-if="migrationStore.isFinished">
-					{{ $t('migrate.migrationFinished', {service: 'CSV'}) }}
-				</template>
-				<template v-else>
-					{{ $t('migrate.migrationStartedWillReciveEmail', {service: 'CSV'}) }}
-				</template>
-			</Message>
-			<XButton :to="{name: 'home'}">
-				{{ $t('home.goToOverview') }}
-			</XButton>
+			<MigrationResult service="CSV" />
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from 'vue'
+import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import Message from '@/components/misc/Message.vue'
 import SingleTaskInProject from '@/components/tasks/partials/SingleTaskInProject.vue'
 import {createTaskDraft} from '@/helpers/task'
+import MigrationResult from './MigrationResult.vue'
 
 import {TASK_ATTRIBUTES, SUPPORTED_DELIMITERS, SUPPORTED_DATE_FORMATS, type CsvImportDraft} from './csvImport'
 import {useDetectCsvMutation, usePreviewCsvMutation, useStartMigrationMutation} from '@/client/queries/migration'
@@ -239,16 +220,6 @@ const uploadInput = ref<HTMLInputElement | null>(null)
 const selectedFile = ref<File | null>(null)
 const detectionResult = detect.data
 const previewResult = preview.data
-const resultMessage = ref<InstanceType<typeof Message> | null>(null)
-
-// the triggering button unmounts when the step switches, so move focus to the result message
-watch(step, async (newStep) => {
-	if (newStep !== 'success') {
-		return
-	}
-	await nextTick()
-	resultMessage.value?.$el?.focus()
-})
 
 const config = ref<CsvImportDraft>({
 	delimiter: ',',

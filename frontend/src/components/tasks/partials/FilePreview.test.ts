@@ -12,6 +12,7 @@ import {
 	type VueWrapper,
 } from '@vue/test-utils'
 import FilePreview from './FilePreview.vue'
+import {ApiError} from '@/client/problem'
 import {queryClient} from '@/client/queryClient'
 import {attachmentKeys} from '@/client/queries/attachments'
 import type {TaskAttachment as IAttachment} from '@/client/generated'
@@ -51,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	mountedPreviews.splice(0).forEach(wrapper => wrapper.unmount())
+	vi.useRealTimers()
 })
 
 describe('FilePreview.vue', () => {
@@ -86,6 +88,48 @@ describe('FilePreview.vue', () => {
 		mountedPreviews.length = 0
 
 		expect(window.URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:md')
+	})
+
+	it.each(['text/html', 'image/svg+xml'])('shows a response of type %s as inert bytes', async type => {
+		getBlobUrl.mockResolvedValue({data: new Blob(['content'], {type})})
+
+		mountPreview()
+		await flushPromises()
+
+		expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			type: 'application/octet-stream',
+			size: 7,
+		}))
+	})
+
+	it('retries once after a while when the server is busy', async () => {
+		vi.useFakeTimers()
+		getBlobUrl.mockRejectedValueOnce(new ApiError({
+			status: 503,
+			detail: 'busy',
+		})).mockResolvedValueOnce({data: Object.assign(new Blob(['bytes'], {type: 'image/png'}), {testUrl: 'blob:md'})})
+
+		const wrapper = mountPreview()
+		await vi.advanceTimersByTimeAsync(4900)
+		expect(getBlobUrl).toHaveBeenCalledOnce()
+
+		await vi.advanceTimersByTimeAsync(200)
+		expect(getBlobUrl).toHaveBeenCalledTimes(2)
+		expect(wrapper.find('img').attributes('src')).toBe('blob:md')
+	})
+
+	it('keeps the file icon when there is no preview', async () => {
+		vi.useFakeTimers()
+		getBlobUrl.mockRejectedValue(new ApiError({
+			status: 404,
+			detail: 'not previewable',
+		}))
+
+		const wrapper = mountPreview()
+		await vi.advanceTimersByTimeAsync(10_000)
+
+		expect(getBlobUrl).toHaveBeenCalledOnce()
+		expect(wrapper.find('img').exists()).toBe(false)
 	})
 
 	it('hands every preview of the same attachment its own url over one request', async () => {

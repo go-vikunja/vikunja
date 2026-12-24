@@ -60,7 +60,7 @@ import Editor from '@/components/input/AsyncEditor'
 
 import { clearEditorDraft } from '@/helpers/editorDraftStorage'
 import { isEditorContentEmpty } from '@/helpers/editorContentEmpty'
-import {generateAttachmentUrl} from '@/helpers/attachments'
+import {uploadTaskFiles} from '@/helpers/attachments'
 import type {Task as ITask} from '@/client/generated'
 import {ApiError} from '@/client/problem'
 import {useUploadAttachmentsMutation} from '@/client/queries/attachments'
@@ -227,18 +227,8 @@ async function save() {
 // the editor toasts the rejection itself, a mutation toast would duplicate it
 const uploadAttachments = useUploadAttachmentsMutation(() => false)
 
-function uploadCallback(files: File[] | FileList): Promise<string[]> {
-	const taskId = props.modelValue.id!
-	return Promise.all(Array.from(files).map(async file => {
-		const result = await uploadAttachments.mutateAsync({
-			taskId,
-			files: [file],
-		})
-		const [uploaded] = result.success ?? []
-		// forwarded verbatim: the editor's toast translates the error code, which a rewrapped message would lose
-		if (uploaded?.id === undefined) throw result.errors?.[0] ?? new Error('Attachment upload returned no file')
-		return generateAttachmentUrl(taskId, uploaded.id)
-	}))
+function uploadCallback(files: File[] | FileList) {
+	return uploadTaskFiles(uploadAttachments.mutateAsync, props.modelValue.id!, files)
 }
 </script>
 

@@ -190,7 +190,7 @@ describe('AudioPreview.vue', () => {
 		expect(wrapper.find('button').exists()).toBe(true)
 	})
 
-	it('revokes a blob that arrives after the component was unmounted', async () => {
+	it('hands out no url for a file that arrives after the component was unmounted', async () => {
 		const resolveBlobUrl = deferredBlobUrl()
 
 		const wrapper = mountPreview()
@@ -200,8 +200,7 @@ describe('AudioPreview.vue', () => {
 		resolveBlobUrl('blob:memo')
 		await flushPromises()
 
-		expect(revokeObjectURL).toHaveBeenCalledTimes(1)
-		expect(revokeObjectURL).toHaveBeenCalledWith('blob:memo')
+		expect(URL.createObjectURL).not.toHaveBeenCalled()
 		expect(document.querySelector('audio')).toBeNull()
 	})
 

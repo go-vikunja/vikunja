@@ -1,9 +1,9 @@
 <template>
 	<Card
 		class="filters has-overflow"
-		:title="hasTitle ? $t('filters.title') : ''"
+		:title="embedded ? '' : $t('filters.title')"
 		role="search"
-		:show-close="showClose"
+		:show-close="!embedded"
 		@close="$emit('close')"
 	>
 		<FilterEditor
@@ -47,7 +47,7 @@
 		</div>
 
 		<template
-			v-if="hasFooter"
+			v-if="!embedded"
 			#footer
 		>
 			<XButton
@@ -80,18 +80,12 @@ import FilterEditor from '@/components/input/filter/FilterEditor.vue'
 
 const props = withDefaults(defineProps<{
 	modelValue: T,
-	hasTitle?: boolean,
-	hasFooter?: boolean,
-	changeImmediately?: boolean,
+	embedded?: boolean,
 	filterFromView?: string,
-	showClose?: boolean,
 	view?: ProjectView | DeepReadonly<ProjectView>,
 }>(), {
-	hasTitle: false,
-	hasFooter: true,
-	changeImmediately: false,
+	embedded: false,
 	filterFromView: undefined,
-	showClose: false,
 	view: undefined,
 })
 
@@ -146,7 +140,7 @@ watch(
 )
 
 function change(event: 'modelValue' | 'always') {
-	if (event === 'modelValue' && !props.changeImmediately) {
+	if (event === 'modelValue' && !props.embedded) {
 		return
 	}
 

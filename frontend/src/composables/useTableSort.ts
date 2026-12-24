@@ -7,17 +7,6 @@ export function useTableSort<Field extends string>(
 	sortBy: Ref<TableSortState<Field>>,
 	onChange: () => void,
 ) {
-	function ariaSort(field: Field): 'ascending' | 'descending' | undefined {
-		const order = sortBy.value[field]
-		if (order === 'asc') {
-			return 'ascending'
-		}
-		if (order === 'desc') {
-			return 'descending'
-		}
-		return undefined
-	}
-
 	function sort(field: Field, event?: MouseEvent) {
 		const currentOrder = sortBy.value[field]
 		let newOrder: SortOrder | undefined
@@ -39,8 +28,5 @@ export function useTableSort<Field extends string>(
 		onChange()
 	}
 
-	return {
-		sort,
-		ariaSort,
-	}
+	return {sort}
 }
