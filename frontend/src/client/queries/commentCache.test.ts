@@ -529,8 +529,10 @@ it.each(['before', 'after'])('shows a comment once when its notification arrives
 		total: 2,
 		total_pages: 1,
 	}})
+	const {queryKey, queryFn} = commentsQuery(TASK, 'desc', 1)
 	const unsubscribe = new QueryObserver(client, {
-		...commentsQuery(TASK, 'desc', 1),
+		queryKey,
+		queryFn,
 		staleTime: Infinity,
 	}).subscribe(() => {})
 
