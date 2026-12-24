@@ -271,16 +271,38 @@ func (b *TaskBucket) Update(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 
-	err = updateTaskBucket(s, a, b)
+	stored, err := GetTaskByIDSimple(s, b.TaskID)
+	if err != nil {
+		return err
+	}
+	stored.Reminders, err = getRemindersForTasks(s, []int64{b.TaskID})
+	if err != nil {
+		return err
+	}
+	storedBucket := &TaskBucket{}
+	_, err = s.Where("task_id = ? AND project_view_id = ?", b.TaskID, b.ProjectViewID).Get(storedBucket)
 	if err != nil {
 		return err
 	}
 
-	if b.Task != nil {
-		events.DispatchOnCommit(s, &TaskUpdatedEvent{
-			Task: b.Task,
-			Doer: doerFromAuth(s, a),
-		})
+	err = updateTaskBucket(s, a, b)
+	if err != nil {
+		return err
 	}
+	if b.Task == nil {
+		return nil
+	}
+
+	current, err := GetTaskSimple(s, &Task{ID: b.TaskID})
+	if err != nil {
+		return err
+	}
+	current.Reminders = b.Task.Reminders
+
+	changedFields := changedTaskFields(&stored, &current)
+	if storedBucket.BucketID != b.BucketID {
+		changedFields = append(changedFields, taskPropertyBucketID)
+	}
+	events.DispatchOnCommit(s, NewTaskUpdatedEvent(b.Task, doerFromAuth(s, a), changedFields, 0))
 	return nil
 }

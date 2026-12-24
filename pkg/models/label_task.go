@@ -68,7 +68,7 @@ func (lt *LabelTask) Delete(s *xorm.Session, auth web.Auth) (err error) {
 		return err
 	}
 
-	_, err = s.Delete(&LabelTask{LabelID: lt.LabelID, TaskID: lt.TaskID})
+	removed, err := s.Delete(&LabelTask{LabelID: lt.LabelID, TaskID: lt.TaskID})
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,11 @@ func (lt *LabelTask) Delete(s *xorm.Session, auth web.Auth) (err error) {
 		return err
 	}
 
-	return triggerTaskUpdatedEventForTaskID(s, auth, lt.TaskID)
+	var changedFields []string
+	if removed > 0 {
+		changedFields = []string{taskPropertyLabels}
+	}
+	return triggerTaskUpdatedEventForTaskID(s, auth, lt.TaskID, changedFields)
 }
 
 // Create adds a label to a task
@@ -129,7 +133,7 @@ func (lt *LabelTask) Create(s *xorm.Session, auth web.Auth) (err error) {
 		return err
 	}
 
-	err = triggerTaskUpdatedEventForTaskID(s, auth, lt.TaskID)
+	err = triggerTaskUpdatedEventForTaskID(s, auth, lt.TaskID, []string{taskPropertyLabels})
 	if err != nil {
 		return err
 	}
@@ -399,6 +403,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		oldLabels[oldLabel.ID] = oldLabel
 	}
 
+	var changedFields []string
 	// Delete all labels not passed
 	if len(labelsToDelete) > 0 {
 		_, err = s.In("label_id", labelsToDelete).
@@ -407,6 +412,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		if err != nil {
 			return err
 		}
+		changedFields = []string{taskPropertyLabels}
 	}
 
 	// Loop through our labels and add them
@@ -440,6 +446,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		if err != nil {
 			return err
 		}
+		changedFields = []string{taskPropertyLabels}
 	}
 
 	// Read back in stored order so the CalDAV PUT ETag matches a GET.
@@ -452,7 +459,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		t.Labels = append(t.Labels, &l.Label)
 	}
 
-	err = triggerTaskUpdatedEventForTaskID(s, creator, t.ID)
+	err = triggerTaskUpdatedEventForTaskID(s, creator, t.ID, changedFields)
 	if err != nil {
 		return
 	}

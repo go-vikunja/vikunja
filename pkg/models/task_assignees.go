@@ -61,12 +61,12 @@ func getRawTaskAssigneesForTasks(s *xorm.Session, taskIDs []int64) (taskAssignee
 }
 
 // Create or update a bunch of task assignees
-func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer web.Auth) (err error) {
+func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer web.Auth) (added, removed int, err error) {
 
 	// Load the current assignees
 	currentAssignees, err := getRawTaskAssigneesForTasks(s, []int64{t.ID})
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 
 	t.Assignees = make([]*user.User, 0, len(currentAssignees))
@@ -79,12 +79,12 @@ func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer
 		_, err = s.Where("task_id = ?", t.ID).
 			Delete(&TaskAssginee{})
 		t.setTaskAssignees(assignees)
-		return err
+		return 0, len(currentAssignees), err
 	}
 
 	// If we didn't change anything (from 0 to zero) don't do anything.
 	if len(assignees) == 0 && len(t.Assignees) == 0 {
-		return nil
+		return 0, 0, nil
 	}
 
 	// Make a hashmap of the new assignees for easier comparison
@@ -117,7 +117,7 @@ func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer
 			And("task_id = ?", t.ID).
 			Delete(&TaskAssginee{})
 		if err != nil {
-			return err
+			return 0, 0, err
 		}
 	}
 
@@ -138,14 +138,15 @@ func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer
 		// Add the new assignee
 		err = t.addNewAssigneeByID(s, u.ID, project, doer)
 		if err != nil {
-			return err
+			return 0, 0, err
 		}
+		added++
 	}
 
 	t.setTaskAssignees(assignees)
 
 	err = updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
-	return
+	return added, len(assigneesToDelete), err
 }
 
 // Small helper functions to set the new assignees in various places
@@ -175,9 +176,13 @@ func (la *TaskAssginee) Delete(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 
-	_, err = s.Delete(&TaskAssginee{TaskID: la.TaskID, UserID: la.UserID})
+	removed, err := s.Delete(&TaskAssginee{TaskID: la.TaskID, UserID: la.UserID})
 	if err != nil {
 		return err
+	}
+	var changedFields []string
+	if removed > 0 {
+		changedFields = []string{taskPropertyAssignees}
 	}
 
 	doer := doerFromAuth(s, a)
@@ -195,10 +200,7 @@ func (la *TaskAssginee) Delete(s *xorm.Session, a web.Auth) (err error) {
 		Assignee: &user.User{ID: la.UserID},
 		Doer:     doer,
 	})
-	events.DispatchOnCommit(s, &TaskUpdatedEvent{
-		Task: &task,
-		Doer: doer,
-	})
+	events.DispatchOnCommit(s, NewTaskUpdatedEvent(&task, doer, changedFields, 0))
 	return nil
 }
 
@@ -284,10 +286,7 @@ func (t *Task) addNewAssigneeByID(s *xorm.Session, newAssigneeID int64, project 
 		Assignee: newAssignee,
 		Doer:     doer,
 	})
-	events.DispatchOnCommit(s, &TaskUpdatedEvent{
-		Task: &task,
-		Doer: doer,
-	})
+	events.DispatchOnCommit(s, NewTaskUpdatedEvent(&task, doer, []string{taskPropertyAssignees}, 0))
 	return nil
 }
 
@@ -394,6 +393,6 @@ func (ba *BulkAssignees) Create(s *xorm.Session, a web.Auth) (err error) {
 		task.Assignees = append(task.Assignees, &assignees[i].User)
 	}
 
-	err = task.updateTaskAssignees(s, ba.Assignees, a)
+	_, _, err = task.updateTaskAssignees(s, ba.Assignees, a)
 	return
 }
