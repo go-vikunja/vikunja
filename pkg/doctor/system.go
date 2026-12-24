@@ -19,6 +19,7 @@ package doctor
 import (
 	"fmt"
 	"os"
+	osuser "os/user"
 	"runtime"
 
 	"code.vikunja.io/api/pkg/version"
@@ -51,6 +52,20 @@ func checkGoVersion() CheckResult {
 
 func checkOS() CheckResult {
 	return pass("OS", fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH))
+}
+
+func checkUser() CheckResult {
+	value := "unknown"
+	if u, err := osuser.Current(); err == nil {
+		value = u.Username
+	}
+
+	// Windows has no numeric user id, Getuid returns -1 there.
+	if uid := os.Getuid(); uid != -1 {
+		value = fmt.Sprintf("%s (uid=%d)", value, uid)
+	}
+
+	return pass("User", value)
 }
 
 func checkWorkingDirectory() CheckResult {
