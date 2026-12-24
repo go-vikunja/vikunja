@@ -208,9 +208,6 @@ func makeAuthenticatedGetRequest(token, urlPart string, v interface{}) error {
 		if err != nil {
 			return err
 		}
-		if int64(len(raw)) > migration.MaxResponseBytes {
-			return migration.ErrResponseTooLarge
-		}
 		if bytes.Equal(bytes.TrimSpace(raw), []byte("[]")) {
 			return nil
 		}
@@ -418,17 +415,6 @@ func convertMicrosoftTodoData(todoData []*project, loc *time.Location) (vikunjsS
 	return
 }
 
-// Migrate gets all tasks from Microsoft Todo for a user and puts them into vikunja
-// @Summary Migrate all projects, tasks etc. from Microsoft Todo
-// @Description Migrates all tasklinsts, tasks, notes and reminders from Microsoft Todo to Vikunja.
-// @tags migration
-// @Accept json
-// @Produce json
-// @Security JWTKeyAuth
-// @Param migrationCode body microsofttodo.Migration true "The auth token previously obtained from the auth url. See the docs for /migration/microsoft-todo/auth."
-// @Success 200 {object} models.Message "A message telling you everything was migrated successfully."
-// @Failure 500 {object} models.Message "Internal server error"
-// @Router /migration/microsoft-todo/migrate [post]
 // Loaded from the DB because the migration event's user is JSON-decoded and Timezone is json:"-".
 func userLocation(userID int64) (*time.Location, error) {
 	s := db.NewSession()
@@ -444,6 +430,17 @@ func userLocation(userID int64) (*time.Location, error) {
 	return time.LoadLocation(u.Timezone)
 }
 
+// Migrate gets all tasks from Microsoft Todo for a user and puts them into vikunja
+// @Summary Migrate all projects, tasks etc. from Microsoft Todo
+// @Description Migrates all tasklinsts, tasks, notes and reminders from Microsoft Todo to Vikunja.
+// @tags migration
+// @Accept json
+// @Produce json
+// @Security JWTKeyAuth
+// @Param migrationCode body microsofttodo.Migration true "The auth token previously obtained from the auth url. See the docs for /migration/microsoft-todo/auth."
+// @Success 200 {object} models.Message "A message telling you everything was migrated successfully."
+// @Failure 500 {object} models.Message "Internal server error"
+// @Router /migration/microsoft-todo/migrate [post]
 func (m *Migration) Migrate(user *user.User) (err error) {
 
 	log.Debugf("[Microsoft Todo Migration] Start Microsoft Todo migration for user %d", user.ID)
