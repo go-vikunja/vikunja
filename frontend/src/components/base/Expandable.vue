@@ -11,15 +11,7 @@
 		@leaveCancelled="leaveCancelled"
 	>
 		<div
-			v-if="initialHeight"
-			class="expandable-initial-height"
-			:style="{ maxHeight: `${initialHeight}px` }"
-			:class="{ 'expandable-initial-height--expanded': open }"
-		>
-			<slot />
-		</div>
-		<div
-			v-else-if="open"
+			v-if="open"
 			class="expandable"
 		>
 			<slot />
@@ -31,31 +23,10 @@
 // the logic of this component is loosely based on this article
 // https://gomakethings.com/how-to-add-transition-animations-to-vanilla-javascript-show-and-hide-methods/#putting-it-all-together
 
-import {computed, ref} from 'vue'
-import {getInheritedBackgroundColor} from '@/helpers/getInheritedBackgroundColor'
-
-const props = withDefaults(defineProps<{
-  /** Whether the Expandable is open or not */
-  open?: boolean,
-  /** If there is too much content, content will be cut of here. */
-  initialHeight?: number
-  /** The hidden content is indicated by a gradient. This is the color that the gradient fades to.
-  * Makes only sense if `initialHeight` is set. */
-	backgroundColor?: string
-}>(), {
-	open: false,
-	initialHeight: undefined,
-	backgroundColor: undefined,
-})
-
-const wrapper = ref<HTMLElement | null>(null)
-
-const computedBackgroundColor = computed(() => {
-	if (wrapper.value === null) {
-		return props.backgroundColor || '#fff'
-	}
-	return props.backgroundColor || getInheritedBackgroundColor(wrapper.value)
-})
+defineProps<{
+	/** Whether the Expandable is open or not */
+	open?: boolean,
+}>()
 
 /**
  * Get the natural height of the element
@@ -151,38 +122,7 @@ $ease-in-out-quint: cubic-bezier(0.83, 0, 0.17, 1);
   overflow: hidden;
 }
 
-.expandable-slide-enter,
 .expandable-slide-leave-to {
   opacity: 0;
-}
-
-.expandable-initial-height {
-  padding: 5px;
-  margin: -5px;
-  overflow: hidden;
-  position: relative;
-
-  &::after {
-    content: "";
-    display: block;
-    background-image: linear-gradient(
-      to bottom,
-      transparent,
-      ease-in-out
-      v-bind(computedBackgroundColor)
-    );
-    position: absolute;
-    block-size: 40px;
-    inline-size: 100%;
-    inset-block-end: 0;
-  }
-}
-
-.expandable-initial-height--expanded {
-  block-size: 100% !important;
-
-  &::after {
-    display: none;
-  }
 }
 </style>

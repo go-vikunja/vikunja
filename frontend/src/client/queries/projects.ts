@@ -189,16 +189,8 @@ export function ensureProjects(): Promise<ProjectListResult> {
 	return queryClient.ensureQueryData(projectsQuery())
 }
 
-export function refreshProjects(): Promise<ProjectListResult> {
-	return queryClient.fetchQuery({...projectsQuery(), staleTime: 0})
-}
-
 export function ensureProject(id: number): Promise<ProjectResponse> {
 	return queryClient.ensureQueryData(projectQuery(id))
-}
-
-export function refreshProject(id: number): Promise<ProjectResponse> {
-	return queryClient.fetchQuery({...projectQuery(id), staleTime: 0})
 }
 
 export function getCachedProject(id: number, client: QueryClient = queryClient): ProjectResponse | undefined {
@@ -231,7 +223,7 @@ export function getProjectIdFromSavedFilterId(savedFilterId: number): number {
 	return savedFilterId > 0 ? savedFilterId * -1 - 1 : 0
 }
 
-export const FAVORITES_PSEUDO_PROJECT_ID = -1
+const FAVORITES_PSEUDO_PROJECT_ID = -1
 
 export function isFavoritesPseudoProject(project: Pick<Project, 'id'> | null | undefined): boolean {
 	return project?.id === FAVORITES_PSEUDO_PROJECT_ID

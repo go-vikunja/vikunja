@@ -22,13 +22,11 @@ import type {User as IUser} from '@/client/generated'
 import type { Label } from '@/client/generated'
 import type {ProjectResponse} from '@/client/queries/projects'
 
-export interface FilterAutocompleteOptions {
+interface FilterAutocompleteOptions {
 	projectId?: number
 }
 
 interface AutocompleteContext {
-	field: string
-	prefix: string
 	keyword: string
 	search: string
 	operator: string
@@ -45,7 +43,7 @@ interface SuggestionItem {
 	name?: string
 }
 
-export type AutocompleteField = 'labels' | 'users' | 'projects'
+type AutocompleteField = 'labels' | 'users' | 'projects'
 
 /**
  * Calculates the replacement range for autocomplete selection.
@@ -89,7 +87,6 @@ export interface AutocompleteItem {
 	title: string
 	item: Label | IUser | ProjectResponse
 	fieldType: AutocompleteField
-	context: AutocompleteContext
 }
 
 export default Extension.create<FilterAutocompleteOptions>({
@@ -109,11 +106,9 @@ export default Extension.create<FilterAutocompleteOptions>({
 		let component: VueRenderer | null = null
 		let currentAutocompleteContext: AutocompleteContext | null = null
 		let cleanupFloating: (() => void) | null = null
-		let suppressNextAutocomplete = false
 		let clickOutsideHandler: ((event: MouseEvent) => void) | null = null
 		let debounceTimer: NodeJS.Timeout | undefined
 		let updateTimer: NodeJS.Timeout | undefined
-		let lastSelectionPosition = -1
 		let lastSelectionTime = 0
 
 		const virtualReference = {
@@ -166,11 +161,6 @@ export default Extension.create<FilterAutocompleteOptions>({
 
 			// If there's a logical operator after, expression is complete (user has moved on)
 			if (trimmedAfter.startsWith('&&') || trimmedAfter.startsWith('||') || trimmedAfter.startsWith(')')) {
-				return true
-			}
-
-			// If there's a space followed by non-operator text, it's likely complete
-			if (trimmedAfter.startsWith(' ') && !trimmedAfter.match(/^\s*[&|()]/)) {
 				return true
 			}
 
@@ -285,21 +275,6 @@ export default Extension.create<FilterAutocompleteOptions>({
 		const updateAutocomplete = async (view: EditorView) => {
 			const {from} = view.state.selection
 
-			if (suppressNextAutocomplete) {
-				suppressNextAutocomplete = false
-				hidePopup()
-				return
-			}
-
-			// Check if we're too close to a recent selection (position-based suppression)
-			if (lastSelectionPosition >= 0 && Math.abs(from - lastSelectionPosition) <= 2) {
-				const timeSinceLastSelection = Date.now() - lastSelectionTime
-				if (timeSinceLastSelection < 500) {
-					hidePopup()
-					return
-				}
-			}
-
 			const text = view.state.doc.textContent
 			const textUpToCursor = text.substring(0, from)
 
@@ -325,8 +300,6 @@ export default Extension.create<FilterAutocompleteOptions>({
 					const isComplete = isFilterExpressionComplete(textAfterExpression, keyword, operator)
 
 					autocompleteContext = {
-						field,
-						prefix,
 						keyword,
 						search,
 						operator,
@@ -361,10 +334,8 @@ export default Extension.create<FilterAutocompleteOptions>({
 			const items = suggestions.map(item => ({
 				id: item.id,
 				title: fieldType === 'users' ? item.username : item.title,
-				description: fieldType === 'users' ? `${item.name || item.username}` : item.title,
 				item,
 				fieldType,
-				context: autocompleteContext,
 			}))
 
 			if (items.length === 0) {
@@ -416,8 +387,6 @@ export default Extension.create<FilterAutocompleteOptions>({
 							tr.setSelection(view.state.selection.constructor.near(tr.doc.resolve(newPos)))
 							view.dispatch(tr)
 							
-							// Update selection tracking
-							lastSelectionPosition = newPos
 							lastSelectionTime = Date.now()
 
 							// Return focus to editor and position cursor
@@ -425,9 +394,7 @@ export default Extension.create<FilterAutocompleteOptions>({
 								view.focus()
 							}, 0)
 
-							// Always suppress and hide after selection
 							// User can type comma manually if they want to add more values
-							suppressNextAutocomplete = true
 							hidePopup()
 						},
 					},
@@ -504,8 +471,6 @@ export default Extension.create<FilterAutocompleteOptions>({
 								popupElement.parentNode.removeChild(popupElement)
 							}
 							popupElement = null
-							suppressNextAutocomplete = false
-							lastSelectionPosition = -1
 							lastSelectionTime = 0
 							if (component) {
 								component.destroy()

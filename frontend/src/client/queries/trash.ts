@@ -39,13 +39,6 @@ import {
 import {i18n} from '@/i18n'
 import {removeProjectFromHistory} from '@/modules/projectHistory'
 
-export {
-	projectInTrashFromError,
-	taskInTrashFromError,
-	type ProjectInTrash,
-	type TaskInTrash,
-} from './trashErrors'
-
 export const trashKeys = {
 	all: ['trash'] as const,
 	tasks: ['trash', 'tasks'] as const,
@@ -80,11 +73,11 @@ export function projectTrashCountQuery() {
 // Matches the server's hard-coded retention.
 export const TRASH_RETENTION_DAYS = 30
 
-export type TrashedTaskResponse = TaskResponse & {
+type TrashedTaskResponse = TaskResponse & {
 	can_delete_permanently: boolean
 }
 export type TrashedTaskPage = Paginated<TrashedTaskResponse>
-export type TrashedProjectResponse = ProjectResponse & {
+type TrashedProjectResponse = ProjectResponse & {
 	trashed_sub_projects: TrashedSubProject[]
 }
 export type TrashedProjectPage = Paginated<TrashedProjectResponse>
@@ -277,7 +270,7 @@ export function restoreProjectMutationOptions() {
 	})
 }
 
-export function deleteProjectPermanentlyMutationOptions() {
+function deleteProjectPermanentlyMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (id: number) => { await projectsDeletePermanently({path: {id}}) },
 		onSuccess: (_data, id, client) => removeFromPages<ProjectResponse>(
@@ -290,7 +283,7 @@ export function deleteProjectPermanentlyMutationOptions() {
 	})
 }
 
-export function emptyProjectTrashMutationOptions() {
+function emptyProjectTrashMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({includeOthers}: EmptyTrashInput) => {
 			await projectsTrashEmpty({query: {include_others: includeOthers}})
