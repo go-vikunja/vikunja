@@ -352,9 +352,10 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 				11,
 				9,
 			},
+			// Between 29@250 and 10@310 of the source bucket.
 			wantFrom: map[int64]float64{
-				11: 400,
-				9:  550,
+				11: 270,
+				9:  290,
 			},
 		},
 		{
@@ -400,10 +401,10 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 				29,
 				9,
 			},
-			// Between 27@100 and 30@700.
+			// Between 27@100 and 10@310 of the source bucket.
 			wantFrom: map[int64]float64{
-				29: 300,
-				9:  500,
+				29: 170,
+				9:  240,
 			},
 		},
 		{
@@ -506,24 +507,6 @@ func TestBulkTask_BucketMove_OrderSpecialCases(t *testing.T) {
 		}, b.target, 27)
 		require.NoError(t, s.Commit())
 		assertMoveOrder(t, s, b.target, 27, 47, 9, 29, 30)
-	})
-
-	t.Run("a computed position taken in another bucket is resolved", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		b := newMoveBoard(t, s)
-		// Two cards between 250 and 700 land on 400 and 550.
-		setMovePosition(t, s, 31, 400)
-
-		mustBulkMove(t, s, []int64{
-			11,
-			9,
-		}, b.target, 29)
-		require.NoError(t, s.Commit())
-		assertMoveOrder(t, s, b.target, 27, 29, 11, 9, 30)
-		assertMoveOrder(t, s, b.other, 12, 31)
-		assertUniqueViewPositions(t, s)
 	})
 
 	t.Run("no card of the view has a position", func(t *testing.T) {
@@ -1515,6 +1498,35 @@ func TestBulkTask_BucketMove_SavedFilter(t *testing.T) {
 			12,
 			31,
 		}))
+	})
+
+	t.Run("a stale card of another bucket right behind the target card does not block the move", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		bucket := savedFilterBucket(t, s, 0)
+		mustBulkMove(t, s, []int64{
+			1,
+			10,
+		}, bucket.ID, 0)
+		// Task 9 keeps its row in the view after it stopped matching.
+		updateMoveTask(t, s, 9, &Task{Done: true}, "done")
+		target := positionsForTasks(t, s, bucket.ProjectViewID, []int64{1})
+		require.NoError(t, upsertTaskPosition(s, &TaskPosition{
+			TaskID:        9,
+			ProjectViewID: bucket.ProjectViewID,
+			Position:      target[1],
+		}))
+
+		mustBulkMove(t, s, []int64{11}, bucket.ID, 1)
+		require.NoError(t, s.Commit())
+		order, _ := moveBucketOrder(t, s, bucket.ProjectViewID, bucket.ID)
+		assert.Equal(t, []int64{
+			1,
+			11,
+			10,
+		}, order)
+		assert.Empty(t, positionsForTasks(t, s, bucket.ProjectViewID, []int64{9}), "the recalculation drops stale rows")
 	})
 
 	t.Run("the limit counts only tasks which still match", func(t *testing.T) {

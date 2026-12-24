@@ -235,17 +235,7 @@ func setPositionsInView(s *xorm.Session, viewID int64, tasks map[int64]*Task) er
 
 // positionsInBucket needs the lock on the view, as it depends on the neighbours.
 func positionsInBucket(s *xorm.Session, a web.Auth, view *ProjectView, bucketID, afterTaskID int64, tasks []*Task) ([]*TaskPosition, error) {
-	g := &bucketGap{
-		view:        view,
-		bucketID:    bucketID,
-		afterTaskID: afterTaskID,
-		moved:       make(map[int64]bool, len(tasks)),
-	}
-	for _, task := range tasks {
-		g.moved[task.ID] = true
-	}
-
-	unpositioned, err := g.bucketTasks(s, "LEFT").And("task_positions.task_id IS NULL").Exist()
+	unpositioned, err := tasksInBucket(s, view.ID, bucketID, "LEFT").And("task_positions.task_id IS NULL").Exist()
 	if err != nil {
 		return nil, err
 	}
@@ -255,26 +245,14 @@ func positionsInBucket(s *xorm.Session, a web.Auth, view *ProjectView, bucketID,
 		}
 	}
 
-	values, err := g.spread(s)
+	positions, err := spreadAfter(s, view.ID, bucketID, afterTaskID, tasks)
 	if IsErrNeedsFullRecalculation(err) {
 		if err := RecalculateTaskPositions(s, view, a); err != nil {
 			return nil, err
 		}
-		values, err = g.spread(s)
+		return spreadAfter(s, view.ID, bucketID, afterTaskID, tasks)
 	}
-	if err != nil {
-		return nil, err
-	}
-
-	positions := make([]*TaskPosition, 0, len(tasks))
-	for i, task := range tasks {
-		positions = append(positions, &TaskPosition{
-			TaskID:        task.ID,
-			ProjectViewID: view.ID,
-			Position:      values[i],
-		})
-	}
-	return positions, nil
+	return positions, err
 }
 
 // addMissingPositions keeps the order the board shows.
@@ -292,27 +270,20 @@ func addMissingPositions(s *xorm.Session, a web.Auth, view *ProjectView) error {
 	return err
 }
 
-type bucketGap struct {
-	view        *ProjectView
-	bucketID    int64
-	afterTaskID int64
-	moved       map[int64]bool
-}
-
-func (g *bucketGap) bucketTasks(s *xorm.Session, positionJoin string) *xorm.Session {
+func tasksInBucket(s *xorm.Session, viewID, bucketID int64, positionJoin string) *xorm.Session {
 	return s.Table("task_buckets").
 		Join("INNER", "tasks", "tasks.id = task_buckets.task_id").
 		Join(positionJoin, "task_positions", "task_positions.task_id = task_buckets.task_id AND task_positions.project_view_id = task_buckets.project_view_id").
-		Where("task_buckets.project_view_id = ? AND task_buckets.bucket_id = ?", g.view.ID, g.bucketID).
+		Where("task_buckets.project_view_id = ? AND task_buckets.bucket_id = ?", viewID, bucketID).
 		And(taskNotDeletedCond("tasks"))
 }
 
-// spread returns one free position per moved task, or ErrNeedsFullRecalculation if the gap is too small.
-func (g *bucketGap) spread(s *xorm.Session) ([]float64, error) {
+// spreadAfter returns one free position per task, or ErrNeedsFullRecalculation if the gap is too small.
+func spreadAfter(s *xorm.Session, viewID, bucketID, afterTaskID int64, tasks []*Task) ([]*TaskPosition, error) {
 	after := &TaskPosition{}
-	if g.afterTaskID != 0 {
-		exists, err := g.bucketTasks(s, "INNER").
-			And("task_buckets.task_id = ?", g.afterTaskID).
+	if afterTaskID != 0 {
+		exists, err := tasksInBucket(s, viewID, bucketID, "INNER").
+			And("task_buckets.task_id = ?", afterTaskID).
 			Select("task_positions.*").
 			Get(after)
 		if err != nil {
@@ -322,66 +293,40 @@ func (g *bucketGap) spread(s *xorm.Session) ([]float64, error) {
 			return nil, ErrInvalidData{Message: "The task to move the tasks after is not in the bucket."}
 		}
 	}
-	if len(g.moved) == 0 {
+	if len(tasks) == 0 {
 		return nil, nil
 	}
 
-	following := g.bucketTasks(s, "INNER")
-	if g.afterTaskID != 0 {
-		following.And("(task_positions.position > ? OR (task_positions.position = ? AND task_positions.task_id > ?))",
-			after.Position, after.Position, after.TaskID)
+	ids := make([]int64, 0, len(tasks))
+	for _, task := range tasks {
+		ids = append(ids, task.ID)
 	}
-	values, err := g.spreadUpToNext(following, after.Position)
-	if err != nil {
-		return nil, err
+	// Buckets share the positions of the view, so the next task of any bucket ends the gap.
+	following := s.Where("project_view_id = ?", viewID).NotIn("task_id", ids)
+	if afterTaskID != 0 {
+		following.And("(position > ? OR (position = ? AND task_id > ?))", after.Position, after.Position, after.TaskID)
 	}
-
-	taken, err := g.taken(s, values)
-	if err != nil || !taken {
-		return values, err
-	}
-	// Buckets share the positions of the view, but nothing is taken before the view's next task.
-	return g.spreadUpToNext(s.Table("task_positions").
-		Where("task_positions.project_view_id = ? AND task_positions.position > ?", g.view.ID, after.Position), after.Position)
-}
-
-func (g *bucketGap) spreadUpToNext(following *xorm.Session, lower float64) ([]float64, error) {
-	rows := []*TaskPosition{}
-	err := following.
-		Select("task_positions.*").
-		OrderBy("task_positions.position ASC, task_positions.task_id ASC").
-		// Skipping moved tasks here instead of in SQL avoids binding up to 1000 ids.
-		Limit(len(g.moved) + 1).
-		Find(&rows)
+	next := &TaskPosition{}
+	exists, err := following.OrderBy("position ASC, task_id ASC").Get(next)
 	if err != nil {
 		return nil, err
 	}
 
 	step := calculateDefaultPosition(1, 0)
-	if next := slices.IndexFunc(rows, func(tp *TaskPosition) bool { return !g.moved[tp.TaskID] }); next >= 0 {
-		step = (rows[next].Position - lower) / float64(len(g.moved)+1)
+	if exists {
+		step = (next.Position - after.Position) / float64(len(tasks)+1)
 	}
 	if step < MinPositionSpacing {
-		return nil, &ErrNeedsFullRecalculation{ProjectViewID: g.view.ID}
+		return nil, &ErrNeedsFullRecalculation{ProjectViewID: viewID}
 	}
 
-	values := make([]float64, 0, len(g.moved))
-	for i := range len(g.moved) {
-		values = append(values, lower+step*float64(i+1))
+	positions := make([]*TaskPosition, 0, len(tasks))
+	for i, task := range tasks {
+		positions = append(positions, &TaskPosition{
+			TaskID:        task.ID,
+			ProjectViewID: viewID,
+			Position:      after.Position + step*float64(i+1),
+		})
 	}
-	return values, nil
-}
-
-func (g *bucketGap) taken(s *xorm.Session, values []float64) (bool, error) {
-	for batch := range slices.Chunk(values, idChunkSize) {
-		rows := []*TaskPosition{}
-		err := s.Where("project_view_id = ?", g.view.ID).In("position", batch).Find(&rows)
-		if err != nil {
-			return false, err
-		}
-		if slices.ContainsFunc(rows, func(tp *TaskPosition) bool { return !g.moved[tp.TaskID] }) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return positions, nil
 }
