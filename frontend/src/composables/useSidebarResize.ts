@@ -1,5 +1,6 @@
 import {useUpdateFrontendSettingsMutation} from '@/client/queries/account'
 import {ref, computed, onUnmounted} from 'vue'
+import {useEventListener} from '@vueuse/core'
 import {useAuthStore} from '@/stores/auth'
 
 import {useIsMobile} from '@/composables/useIsMobile'
@@ -39,11 +40,6 @@ export function useSidebarResize() {
 		event.preventDefault()
 		isResizing.value = true
 
-		document.addEventListener('mousemove', handleResize)
-		document.addEventListener('mouseup', stopResize)
-		document.addEventListener('touchmove', handleResize)
-		document.addEventListener('touchend', stopResize)
-
 		// Capture current styles and set new values
 		previousUserSelect = document.body.style.userSelect
 		previousCursor = document.body.style.cursor
@@ -74,11 +70,6 @@ export function useSidebarResize() {
 
 		isResizing.value = false
 
-		document.removeEventListener('mousemove', handleResize)
-		document.removeEventListener('mouseup', stopResize)
-		document.removeEventListener('touchmove', handleResize)
-		document.removeEventListener('touchend', stopResize)
-
 		// Restore previous styles
 		if (previousUserSelect !== undefined) {
 			document.body.style.userSelect = previousUserSelect
@@ -108,7 +99,9 @@ export function useSidebarResize() {
 		if (dragWidth.value === width) dragWidth.value = null
 	}
 
-	// Cleanup on unmount
+	const dragTarget = () => isResizing.value ? document : null
+	useEventListener(dragTarget, ['mousemove', 'touchmove'], handleResize)
+	useEventListener(dragTarget, ['mouseup', 'touchend'], stopResize)
 	onUnmounted(stopResize)
 
 	return {
