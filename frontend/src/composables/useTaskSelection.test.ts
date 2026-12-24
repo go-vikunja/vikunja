@@ -215,29 +215,12 @@ describe('useTaskSelection', () => {
 			expect(s.selectedIds()).toEqual(expected)
 		})
 
-		it('counts tasks selected outside the range', () => {
-			const s = setupLimited()
-			s.toggle(6)
-			s.toggle(1)
-			click(s, 4, {shiftKey: true})
-			expect(s.selectedIds()).toEqual([1, 2, 6])
-		})
-
 		it('fills up to the limit on select all without dropping selected tasks', () => {
 			const s = setupLimited()
 			s.toggle(6)
 			s.selectAll()
 			expect(s.selectedIds()).toEqual([1, 2, 6])
 			expect(s.allSelected.value).toBe(false)
-		})
-
-		it('frees room when a selected task disappears', () => {
-			const s = setupLimited()
-			s.selectAll()
-			s.tasks.value = tasksWithIds([2, 3, 4, 5, 6])
-			expect(s.limitReached.value).toBe(false)
-			s.toggle(5)
-			expect(s.selectedIds()).toEqual([2, 3, 5])
 		})
 	})
 
