@@ -14,6 +14,7 @@
   "scripts": {
     "build:frontend": "cd ../frontend && pnpm run build && cd ../desktop && node build.js prepare",
     "start": "electron .",
+    "test": "node --test",
     "pack": "electron-builder --dir",
     "dist": "electron-builder --publish never"
   },
