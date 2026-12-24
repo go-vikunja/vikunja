@@ -18,18 +18,36 @@ package unsplash
 
 import (
 	"testing"
+	"time"
+
+	"code.vikunja.io/api/pkg/modules/keyvalue"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSearchEmptyQueryPageBeyondMax(t *testing.T) {
-	emptySearchResult = nil
-	t.Cleanup(func() { emptySearchResult = nil })
+	keyvalue.InitStorage()
 
 	result, err := (&Provider{}).Search(nil, "", maxEmptySearchPage+1)
 
 	require.NoError(t, err)
 	assert.Empty(t, result)
-	assert.Nil(t, emptySearchResult)
+	keys, err := keyvalue.ListKeys(featuredCachePrefix)
+	require.NoError(t, err)
+	assert.Empty(t, keys)
+}
+
+func TestSearchEmptyQueryServesCachedPage(t *testing.T) {
+	keyvalue.InitStorage()
+	_, err := keyvalue.RememberFor(featuredCachePrefix+"1", time.Hour, func() ([]*Photo, error) {
+		return []*Photo{{ID: "cached"}}, nil
+	})
+	require.NoError(t, err)
+
+	result, err := (&Provider{}).Search(nil, "", 0)
+
+	require.NoError(t, err)
+	require.Len(t, result, 1)
+	assert.Equal(t, "cached", result[0].ID)
 }
