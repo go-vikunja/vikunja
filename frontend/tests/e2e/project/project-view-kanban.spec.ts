@@ -152,7 +152,6 @@ test.describe('Project View Kanban', () => {
 		await expect(cards).toHaveCount(25)
 		await cards.filter({hasText: tasks[0].title}).first().dragTo(page.locator('.kanban .bucket:nth-child(2) .tasks'))
 		await expect(cards).toHaveCount(24)
-		await cards.last().scrollIntoViewIfNeeded()
 		await page.locator('.kanban .bucket:nth-child(1) .tasks').evaluate(el => new Promise<void>(resolve => {
 			el.scrollTop = el.scrollHeight
 			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
