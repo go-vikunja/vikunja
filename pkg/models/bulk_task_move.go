@@ -235,16 +235,6 @@ func setPositionsInView(s *xorm.Session, viewID int64, tasks map[int64]*Task) er
 
 // positionsInBucket needs the lock on the view, as it depends on the neighbours.
 func positionsInBucket(s *xorm.Session, a web.Auth, view *ProjectView, bucketID, afterTaskID int64, tasks []*Task) ([]*TaskPosition, error) {
-	unpositioned, err := tasksInBucket(s, view.ID, bucketID, "LEFT").And("task_positions.task_id IS NULL").Exist()
-	if err != nil {
-		return nil, err
-	}
-	if unpositioned {
-		if err := addMissingPositions(s, a, view); err != nil {
-			return nil, err
-		}
-	}
-
 	positions, err := spreadAfter(s, view.ID, bucketID, afterTaskID, tasks)
 	if IsErrNeedsFullRecalculation(err) {
 		if err := RecalculateTaskPositions(s, view, a); err != nil {
@@ -255,36 +245,16 @@ func positionsInBucket(s *xorm.Session, a web.Auth, view *ProjectView, bucketID,
 	return positions, err
 }
 
-// addMissingPositions keeps the order the board shows.
-func addMissingPositions(s *xorm.Session, a web.Auth, view *ProjectView) error {
-	if view.ProjectID > 0 {
-		return RecalculateTaskPositions(s, view, a)
-	}
-	// Reading a filter's view adds them. Tasks which stopped matching never get one, so recalculating would repeat on every move.
-	tc := &TaskCollection{
-		ProjectID:      view.ProjectID,
-		ProjectViewID:  view.ID,
-		forceFlatTasks: true,
-	}
-	_, _, _, err := tc.ReadAll(s, a, "", 1, 1)
-	return err
-}
-
-func tasksInBucket(s *xorm.Session, viewID, bucketID int64, positionJoin string) *xorm.Session {
-	return s.Table("task_buckets").
-		Join("INNER", "tasks", "tasks.id = task_buckets.task_id").
-		Join(positionJoin, "task_positions", "task_positions.task_id = task_buckets.task_id AND task_positions.project_view_id = task_buckets.project_view_id").
-		Where("task_buckets.project_view_id = ? AND task_buckets.bucket_id = ?", viewID, bucketID).
-		And(taskNotDeletedCond("tasks"))
-}
-
 // spreadAfter returns one free position per task, or ErrNeedsFullRecalculation if the gap is too small.
 func spreadAfter(s *xorm.Session, viewID, bucketID, afterTaskID int64, tasks []*Task) ([]*TaskPosition, error) {
 	after := &TaskPosition{}
 	if afterTaskID != 0 {
-		exists, err := tasksInBucket(s, viewID, bucketID, "INNER").
-			And("task_buckets.task_id = ?", afterTaskID).
+		exists, err := s.
 			Select("task_positions.*").
+			Join("INNER", "tasks", "tasks.id = task_positions.task_id").
+			Join("INNER", "task_buckets", "task_buckets.task_id = task_positions.task_id AND task_buckets.project_view_id = task_positions.project_view_id").
+			Where("task_positions.project_view_id = ? AND task_positions.task_id = ? AND task_buckets.bucket_id = ?", viewID, afterTaskID, bucketID).
+			And(taskNotDeletedCond("tasks")).
 			Get(after)
 		if err != nil {
 			return nil, err

@@ -508,58 +508,6 @@ func TestBulkTask_BucketMove_OrderSpecialCases(t *testing.T) {
 		require.NoError(t, s.Commit())
 		assertMoveOrder(t, s, b.target, 27, 47, 9, 29, 30)
 	})
-
-	t.Run("no card of the view has a position", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		// The fixtures hold no positions for view 4; bucket 2 has the tasks 3, 4 and 5.
-		mustBulkMove(t, s, []int64{5}, 2, 3)
-		require.NoError(t, s.Commit())
-		assertMoveOrder(t, s, 2, 3, 5, 4)
-	})
-
-	t.Run("a card without a position stays where the board shows it", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		b := newMoveBoard(t, s)
-		_, err := s.Where("task_id = ? AND project_view_id = ?", 29, moveView).Delete(&TaskPosition{})
-		require.NoError(t, err)
-
-		shown := func() (ids []int64) {
-			tc := &TaskCollection{
-				ProjectID:     1,
-				ProjectViewID: moveView,
-			}
-			result, _, _, err := tc.ReadAll(s, &user.User{ID: 1}, "", 1, 50)
-			require.NoError(t, err)
-			for _, bucket := range result.([]*Bucket) {
-				if bucket.ID != b.target {
-					continue
-				}
-				for _, task := range bucket.Tasks {
-					ids = append(ids, task.ID)
-				}
-			}
-			return ids
-		}
-		require.Equal(t, []int64{
-			27,
-			30,
-			29,
-		}, shown())
-
-		mustBulkMove(t, s, []int64{9}, b.target, 27)
-		require.NoError(t, s.Commit())
-		assert.Equal(t, []int64{
-			27,
-			9,
-			30,
-			29,
-		}, shown())
-	})
 }
 
 func TestBulkTask_BucketMove_TightGap(t *testing.T) {
@@ -1461,43 +1409,6 @@ func TestBulkTask_BucketMove_SavedFilter(t *testing.T) {
 		can, err := newBucketMove([]int64{19}, bucket.ID, 0).CanUpdate(s, &user.User{ID: 6})
 		require.NoError(t, err)
 		assert.False(t, can)
-	})
-
-	t.Run("a stale card without a position does not cause a recalculation", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		bucket := savedFilterBucket(t, s, 0)
-		mustBulkMove(t, s, []int64{
-			1,
-			9,
-			10,
-		}, bucket.ID, 0)
-		// Task 9 stays in the bucket after it stopped matching, recalculations drop its position.
-		updateMoveTask(t, s, 9, &Task{Done: true}, "done")
-		_, err := s.Where("task_id = ? AND project_view_id = ?", 9, bucket.ProjectViewID).Delete(&TaskPosition{})
-		require.NoError(t, err)
-		before := positionsForTasks(t, s, bucket.ProjectViewID, []int64{
-			1,
-			10,
-			12,
-			31,
-		})
-
-		mustBulkMove(t, s, []int64{11}, bucket.ID, 1)
-		require.NoError(t, s.Commit())
-		order, _ := moveBucketOrder(t, s, bucket.ProjectViewID, bucket.ID)
-		assert.Equal(t, []int64{
-			1,
-			11,
-			10,
-		}, order)
-		assert.Equal(t, before, positionsForTasks(t, s, bucket.ProjectViewID, []int64{
-			1,
-			10,
-			12,
-			31,
-		}))
 	})
 
 	t.Run("a stale card of another bucket right behind the target card does not block the move", func(t *testing.T) {
