@@ -79,6 +79,12 @@ func TestBotUser_ReadAll(t *testing.T) {
 		}
 	}
 	assert.True(t, found)
+
+	result, _, total, err := list.ReadAll(s, owner, "ReadAll", 1, 50)
+	require.NoError(t, err)
+	require.Len(t, result, 1)
+	assert.Equal(t, bot.ID, result.([]*BotUser)[0].ID)
+	assert.Equal(t, int64(1), total)
 }
 
 func TestBotUser_CanRead_NotOwned(t *testing.T) {
