@@ -1,4 +1,4 @@
-import {queryOptions, useMutation} from '@tanstack/vue-query'
+import {queryOptions, useMutation, type QueryClient} from '@tanstack/vue-query'
 import {
 	migrationCsvStatus,
 	migrationMicrosoftTodoStatus,
@@ -132,14 +132,9 @@ export function startMigrationMutationOptions() {
 		toastError: () => false,
 	})
 }
-export function migrationCompletedMutationOptions() {
-	return contextMutationOptions({
-		mutationFn: async () => undefined,
-		onSettled: (_input, client) => Promise.all([
-			client.invalidateQueries({queryKey: projectKeys.all}),
-			client.invalidateQueries({queryKey: taskKeys.all}),
-		]),
-	})
+export function invalidateMigratedData(client: QueryClient) {
+	void client.invalidateQueries({queryKey: projectKeys.all})
+	void client.invalidateQueries({queryKey: taskKeys.all})
 }
 export function detectCsvMutationOptions() {
 	return contextMutationOptions({
