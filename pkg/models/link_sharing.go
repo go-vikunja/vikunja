@@ -255,7 +255,7 @@ func (share *LinkSharing) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 		where = append(where, db.ILIKE("name", search))
 	}
 
-	query := s.Where(builder.And(where...))
+	query := s.Where(builder.And(where...)).OrderBy("id")
 
 	if limit > 0 {
 		query = query.Limit(limit, start)

@@ -136,13 +136,16 @@ func TestLinkSharing_ReadAll(t *testing.T) {
 		share := &LinkSharing{
 			ProjectID: 1,
 		}
+		// PostgreSQL may move updated rows to the end unless the query sorts them.
+		_, err := s.ID(1).Cols("name").Update(&LinkSharing{Name: "first"})
+		require.NoError(t, err)
 		all, _, _, err := share.ReadAll(s, doer, "", 0, 0)
 		require.NoError(t, err)
 		require.Len(t, all, 2)
 		page, _, _, err := share.ReadAll(s, doer, "", 2, 1)
 		require.NoError(t, err)
 		require.Len(t, page, 1)
-		assert.Contains(t, []int64{1, 4}, page.([]*LinkSharing)[0].ID)
+		assert.Equal(t, int64(4), page.([]*LinkSharing)[0].ID)
 	})
 	t.Run("search", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)

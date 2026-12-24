@@ -228,7 +228,8 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		Table("teams").
 		Join("INNER", "team_projects", "team_id = teams.id").
 		Where("team_projects.project_id = ?", tl.ProjectID).
-		Where(db.ILIKE("teams.name", search))
+		Where(db.ILIKE("teams.name", search)).
+		OrderBy("team_projects.id")
 	searchReadableTeamsOnly := search != "" && !IsInstanceAdmin(s, a)
 	if searchReadableTeamsOnly {
 		query = query.Where(readableTeamSearchCond(a))
