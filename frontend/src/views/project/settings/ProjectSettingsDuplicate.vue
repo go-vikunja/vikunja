@@ -23,6 +23,7 @@
 
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
+import {useQuery} from '@tanstack/vue-query'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 
@@ -32,10 +33,9 @@ import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import ErrorMessage from '@/components/misc/Error.vue'
 
 import {useTitle} from '@/composables/useTitle'
-import {useProject} from '@/composables/useProject'
 import {useProjects} from '@/composables/useProjects'
 import type {ProjectResponse} from '@/client/queries/projects'
-import {useDuplicateProjectMutation} from '@/client/queries/projects'
+import {projectQuery, useDuplicateProjectMutation} from '@/client/queries/projects'
 
 const {t} = useI18n({useScope: 'global'})
 useTitle(() => t('project.duplicate.title'))
@@ -44,7 +44,7 @@ const route = useRoute()
 const router = useRouter()
 const projectList = useProjects()
 
-const {project, isLoading, isLoaded, error: loadError} = useProject(() => Number(route.params.projectId))
+const {data: project, isFetching, error: loadError} = useQuery(computed(() => projectQuery(Number(route.params.projectId))))
 const duplicateProject = useDuplicateProjectMutation()
 
 const parentProject = ref<ProjectResponse | null>(null)
@@ -52,19 +52,19 @@ const duplicateShares = ref(true)
 const isDuplicating = ref(false)
 
 const loadingModel = computed({
-	get: () => isDuplicating.value || isLoading.value,
+	get: () => isDuplicating.value || isFetching.value,
 	set(value: boolean) {
 		isDuplicating.value = value
 	},
 })
 watch(
-	() => projectList.projects[project.value.parent_project_id],
+	() => projectList.projects[project.value?.parent_project_id ?? 0],
 	parent => parentProject.value = parent ?? null,
 	{immediate: true},
 )
 
 async function duplicate() {
-	if (isDuplicating.value || !isLoaded.value) {
+	if (isDuplicating.value || !project.value) {
 		return
 	}
 	isDuplicating.value = true

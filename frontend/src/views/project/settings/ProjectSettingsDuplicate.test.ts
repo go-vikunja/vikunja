@@ -1,11 +1,11 @@
-import {defineComponent, nextTick, reactive, ref, type Ref} from 'vue'
+import {defineComponent, nextTick, reactive, ref} from 'vue'
 import {shallowMount} from '@vue/test-utils'
+import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {normalizeProject, type ProjectResponse} from '@/client/queries/projects'
+import {normalizeProject, projectKeys, type ProjectResponse} from '@/client/queries/projects'
 
 const state = vi.hoisted(() => ({
-	project: undefined as Ref<ProjectResponse> | undefined,
 	projects: undefined as Record<number, ProjectResponse> | undefined,
 }))
 
@@ -14,15 +14,6 @@ vi.mock('@/client/queries/projects', async importOriginal => ({
 	useDuplicateProjectMutation: () => ({
 		isPending: ref(false),
 		mutateAsync: vi.fn(),
-	}),
-}))
-
-vi.mock('@/composables/useProject', () => ({
-	useProject: () => ({
-		project: state.project,
-		isLoading: ref(false),
-		isLoaded: ref(true),
-		error: ref(null),
 	}),
 }))
 
@@ -52,13 +43,15 @@ import ProjectSettingsDuplicate from './ProjectSettingsDuplicate.vue'
 
 describe('ProjectSettingsDuplicate', () => {
 	beforeEach(() => {
-		state.project = ref(normalizeProject({id: 101, parent_project_id: 100}))
 		state.projects = reactive({})
 	})
 
 	it('selects the parent when navigation projects load after project detail', async () => {
+		const queryClient = new QueryClient({defaultOptions: {queries: {staleTime: Infinity}}})
+		queryClient.setQueryData(projectKeys.detail(101), normalizeProject({id: 101, parent_project_id: 100}))
 		const wrapper = shallowMount(ProjectSettingsDuplicate, {
 			global: {
+				plugins: [[VueQueryPlugin, {queryClient}]],
 				stubs: {
 					CreateEdit: SlotStub,
 					FancyCheckbox: SlotStub,
