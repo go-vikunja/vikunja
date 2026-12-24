@@ -19,78 +19,69 @@
 			<GanttVerticalGridLines
 				:timeline-data="timelineData"
 				:total-width="totalWidth"
-				:height="ganttRows.length * 40"
+				:height="totalHeight"
 				:day-width-pixels="dayWidthPixels"
 			/>
 
-			<GanttChartBody
-				ref="ganttChartBodyRef"
-				:rows="ganttRows"
-				:cells-by-row="cellsByRow"
-				@update:focused="handleFocusChange"
-				@enterPressed="handleEnterPressed"
+			<div
+				class="gantt-rows-container"
+				role="grid"
+				tabindex="0"
+				:aria-rowcount="ganttBars.length"
+				:aria-colcount="timelineData.length"
 			>
-				<template #default="{ focusedRow, focusedCell }">
-					<div class="gantt-rows-container">
-						<!-- Group background bands for parent-child visual grouping -->
-						<div
-							v-for="(band, bandIndex) in parentGroupBands"
-							:key="`band-${bandIndex}`"
-							class="gantt-group-band"
-							:style="{
-								top: `${band.startIndex * ROW_HEIGHT}px`,
-								height: `${(band.endIndex - band.startIndex + 1) * ROW_HEIGHT}px`,
-								left: `${band.left}px`,
-								width: `${band.width}px`,
-							}"
-						/>
-						<div class="gantt-rows">
-							<GanttRow
-								v-for="(rowId, index) in ganttRows"
-								:id="rowId"
-								:key="rowId"
-								:index="index"
-							>
-								<div class="gantt-row-content">
-									<GanttRowBars
-										:bars="ganttBars[index] ?? []"
-										:total-width="totalWidth"
-										:date-from-date="dateFromDate"
-										:date-to-date="dateToDate"
-										:day-width-pixels="dayWidthPixels"
-										:is-dragging="isDragging"
-										:is-resizing="isResizing"
-										:drag-state="dragState"
-										:focused-row="focusedRow ?? null"
-										:focused-cell="focusedCell"
-										:row-id="rowId"
-										:is-parent="ganttBars[index]?.[0]?.meta?.isParent ?? false"
-										:is-collapsed="collapsedTaskIds.has(Number(ganttBars[index]?.[0]?.id))"
-										@barPointerDown="handleBarPointerDown"
-										@startResize="startResize"
-										@updateTask="updateGanttTask"
-										@toggleCollapse="toggleCollapse(Number(ganttBars[index]?.[0]?.id))"
-									/>
-								</div>
-							</GanttRow>
-						</div>
-						<GanttRelationArrows
-							v-if="relationArrows.length > 0"
-							:arrows="relationArrows"
-							:width="totalWidth"
-							:height="totalHeight"
-							:row-height="ROW_HEIGHT"
+				<!-- Group background bands for parent-child visual grouping -->
+				<div
+					v-for="(band, bandIndex) in parentGroupBands"
+					:key="`band-${bandIndex}`"
+					class="gantt-group-band"
+					:style="{
+						top: `${band.startIndex * ROW_HEIGHT}px`,
+						height: `${(band.endIndex - band.startIndex + 1) * ROW_HEIGHT}px`,
+						left: `${band.left}px`,
+						width: `${band.width}px`,
+					}"
+				/>
+				<div class="gantt-rows">
+					<div
+						v-for="(bar, index) in ganttBars"
+						:key="bar.id"
+						class="gantt-row"
+						role="row"
+						tabindex="-1"
+						@keydown.space.prevent
+					>
+						<GanttRowBars
+							:bar="bar"
+							:x="barPositions.get(Number(bar.id))!.x"
+							:width="barPositions.get(Number(bar.id))!.width"
+							:total-width="totalWidth"
+							:date-from-date="dateFromDate"
+							:date-to-date="dateToDate"
+							:row-id="`row-${index}`"
+							:is-collapsed="collapsedTaskIds.has(Number(bar.id))"
+							@barPointerDown="handleBarPointerDown"
+							@startResize="dragBar"
+							@moveBar="moveBar"
+							@openTask="openTask"
+							@toggleCollapse="toggleCollapse(Number(bar.id))"
 						/>
 					</div>
-				</template>
-			</GanttChartBody>
+				</div>
+				<GanttRelationArrows
+					v-if="relationArrows.length > 0"
+					:arrows="relationArrows"
+					:width="totalWidth"
+					:height="totalHeight"
+				/>
+			</div>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {computed, ref, watch, toRefs, nextTick, onMounted, onBeforeUnmount, onUnmounted} from 'vue'
+import {computed, ref, watch, toRefs, nextTick, onBeforeUnmount, onUnmounted} from 'vue'
 import {useRouter} from 'vue-router'
 import dayjs from 'dayjs'
 import {useDayjsLanguageSync} from '@/i18n/useDayjsLanguageSync'
@@ -104,12 +95,9 @@ import type {TaskResponse} from '@/client/queries/tasks'
 type ITaskPartialWithId = ITask & Required<Pick<ITask, 'id'>>
 import type {DateISO} from '@/types/DateISO'
 import type {GanttFilters} from '@/views/project/helpers/useGanttFilters'
-import type {GanttBarModel, GanttBarDateType} from '@/composables/useGanttBar'
 import {useProjects} from '@/composables/useProjects'
 
-import GanttChartBody from '@/components/gantt/GanttChartBody.vue'
-import GanttRow from '@/components/gantt/GanttRow.vue'
-import GanttRowBars from '@/components/gantt/GanttRowBars.vue'
+import GanttRowBars, {type GanttBarModel, type GanttBarDateType} from '@/components/gantt/GanttRowBars.vue'
 import GanttVerticalGridLines from '@/components/gantt/GanttVerticalGridLines.vue'
 import GanttTimelineHeader from '@/components/gantt/GanttTimelineHeader.vue'
 import GanttRelationArrows from '@/components/gantt/GanttRelationArrows.vue'
@@ -141,26 +129,13 @@ const projectList = useProjects()
 
 const dayjsLanguageLoading = useDayjsLanguageSync(dayjs)
 const ganttContainer = ref<HTMLElement | null>(null)
-const ganttChartBodyRef = ref<InstanceType<typeof GanttChartBody> | null>(null)
 const router = useRouter()
-
-const isDragging = ref(false)
-const isResizing = ref(false)
-
-const currentFocusedRow = ref<string | null>(null)
-const currentFocusedCell = ref<number | null>(null)
 
 const dragState = ref<{
 	barId: string
-	startX: number
-	originalStart: Date
-	originalEnd: Date
-	currentDays: number
+	days: number
 	edge?: 'start' | 'end'
 } | null>(null)
-
-let dragMoveHandler: ((e: PointerEvent) => void) | null = null
-let dragStopHandler: (() => void) | null = null
 
 const dateFromDate = computed(() => dayjs(filters.value.dateFrom).startOf('day').toDate())
 const dateToDate = computed(() => dayjs(filters.value.dateTo).endOf('day').toDate())
@@ -185,9 +160,7 @@ const timelineData = computed(() => {
 	return dates
 })
 
-const ganttBars = ref<GanttBarModel[][]>([])
-const ganttRows = ref<string[]>([])
-const cellsByRow = ref<Record<string, string[]>>({})
+const ganttBars = ref<GanttBarModel[]>([])
 
 // Hierarchy state
 const collapsedTaskIds = ref(new Set<number>())
@@ -313,7 +286,6 @@ function transformTaskToGanttBar(node: GanttTaskTreeNode): GanttBarModel {
 		meta: {
 			label: t.title,
 			projectTitle: getTaskProjectTitle(t),
-			task: t,
 			color: taskColor,
 			hasActualDates: Boolean(
 				parseDateOrNull(t.start_date)
@@ -350,7 +322,7 @@ function updateDayWidthPixels() {
 }
 
 // The container only exists once loading finished, so measure and observe when the element appears
-// instead of on mount - otherwise the day width stays 0 until the next window resize.
+// instead of on mount.
 watch(ganttContainer, el => {
 	resizeObserver?.disconnect()
 	resizeObserver = undefined
@@ -364,12 +336,7 @@ watch(ganttContainer, el => {
 	resizeObserver.observe(el)
 }, {flush: 'post', immediate: true})
 
-onMounted(() => window.addEventListener('resize', updateDayWidthPixels))
-
-onBeforeUnmount(() => {
-	resizeObserver?.disconnect()
-	window.removeEventListener('resize', updateDayWidthPixels)
-})
+onBeforeUnmount(() => resizeObserver?.disconnect())
 
 watch(
 	[dateFromDate, dateToDate],
@@ -389,15 +356,13 @@ watch(
 	{deep: true, immediate: true},
 )
 
-// Derive bars, rows, and cells from visible nodes
+// Derive bars from visible nodes
 watch(
 	[visibleNodes, filters],
 	() => {
 		const bars: GanttBarModel[] = []
-		const rows: string[] = []
-		const cells: Record<string, string[]> = {}
 
-		visibleNodes.value.forEach((node, index) => {
+		visibleNodes.value.forEach(node => {
 			const bar = transformTaskToGanttBar(node)
 
 			// Check if task is visible in the current date range
@@ -415,74 +380,39 @@ watch(
 			}
 
 			bars.push(bar)
-
-			const rowId = `row-${index}`
-			rows.push(rowId)
-
-			const rowCells: string[] = []
-			timelineData.value.forEach((_, dayIndex) => {
-				rowCells.push(`${rowId}-cell-${dayIndex}`)
-			})
-			cells[rowId] = rowCells
 		})
 
-		ganttBars.value = bars.map(bar => [bar])
-		ganttRows.value = rows
-		cellsByRow.value = cells
+		ganttBars.value = bars
 	},
 	{deep: true, immediate: true},
 )
 
-// Compute bar positions for arrow rendering
 const ROW_HEIGHT = 40
 
 const barPositions = computed(() => {
 	const positions = new Map<number, GanttBarPosition>()
-	const ds = dragState.value
-	const dragPixelOffset = ds ? ds.currentDays * dayWidthPixels.value : 0
 
-	ganttBars.value.forEach((rowBars, rowIndex) => {
-		for (const bar of rowBars) {
-			const taskId = Number(bar.id)
-			let x = computeBarX(bar.start)
-			let width = computeBarWidth(bar)
-			const y = rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2
+	ganttBars.value.forEach((bar, rowIndex) => {
+		const {start, end} = dragState.value?.barId === bar.id
+			? shiftDates(bar, dragState.value.days, dragState.value.edge)
+			: bar
 
-			// Apply drag/resize offset for the active bar
-			if (ds && bar.id === ds.barId && dragPixelOffset !== 0) {
-				if (isDragging.value) {
-					x += dragPixelOffset
-				} else if (isResizing.value) {
-					if (ds.edge === 'start') {
-						x += dragPixelOffset
-						width -= dragPixelOffset
-					} else {
-						width += dragPixelOffset
-					}
-				}
-			}
-
-			positions.set(taskId, {x, y, width, rowIndex})
-		}
+		positions.set(Number(bar.id), {
+			x: getCalendarDayDiff(dateFromDate.value, start) * dayWidthPixels.value,
+			y: rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2,
+			width: getNaturalDayCount(start, end) * dayWidthPixels.value,
+		})
 	})
 
 	return positions
 })
-
-function computeBarX(date: Date): number {
-	return getCalendarDayDiff(dateFromDate.value, date) * dayWidthPixels.value
-}
-
-function computeBarWidth(bar: GanttBarModel): number {
-	return getNaturalDayCount(bar.start, bar.end) * dayWidthPixels.value
-}
 
 // Compute relation arrows
 const relationArrows = computed<GanttArrow[]>(() => {
 	return buildRelationArrows(tasks.value, barPositions.value, hiddenToAncestor.value)
 })
 
-const totalHeight = computed(() => ganttRows.value.length * ROW_HEIGHT)
+const totalHeight = computed(() => ganttBars.value.length * ROW_HEIGHT)
 
 // Compute parent-child group bands for visual grouping background
 const GROUP_BAND_PADDING = 12
@@ -493,16 +423,15 @@ const parentGroupBands = computed(() => {
 	const positions = barPositions.value
 
 	for (let i = 0; i < bars.length; i++) {
-		const bar = bars[i]?.[0]
-		if (!bar?.meta?.isParent) continue
+		const bar = bars[i]
+		if (!bar.meta?.isParent) continue
 
 		const parentLevel = bar.meta.indentLevel ?? 0
 		let endIndex = i
 
 		// Find last consecutive child with deeper indent
 		for (let j = i + 1; j < bars.length; j++) {
-			const childBar = bars[j]?.[0]
-			const childLevel = childBar?.meta?.indentLevel ?? 0
+			const childLevel = bars[j].meta?.indentLevel ?? 0
 			if (childLevel <= parentLevel) break
 			endIndex = j
 		}
@@ -514,26 +443,46 @@ const parentGroupBands = computed(() => {
 			let maxX = -Infinity
 
 			for (let k = i; k <= endIndex; k++) {
-				const taskId = Number(bars[k]?.[0]?.id)
-				const pos = positions.get(taskId)
-				if (!pos) continue
-				minX = Math.min(minX, pos.x)
-				maxX = Math.max(maxX, pos.x + pos.width)
+				const {x, width} = positions.get(Number(bars[k].id))!
+				minX = Math.min(minX, x)
+				maxX = Math.max(maxX, x + width)
 			}
 
-			if (minX < Infinity) {
-				bands.push({
-					startIndex: i,
-					endIndex,
-					left: minX - GROUP_BAND_PADDING,
-					width: maxX - minX + GROUP_BAND_PADDING * 2,
-				})
-			}
+			bands.push({
+				startIndex: i,
+				endIndex,
+				left: minX - GROUP_BAND_PADDING,
+				width: maxX - minX + GROUP_BAND_PADDING * 2,
+			})
 		}
 	}
 
 	return bands
 })
+
+function shiftDates(bar: GanttBarModel, days: number, edge?: 'start' | 'end') {
+	const start = new Date(bar.start)
+	const end = new Date(bar.end)
+	if (edge !== 'end') {
+		start.setDate(start.getDate() + days)
+	}
+	if (edge !== 'start') {
+		end.setDate(end.getDate() + days)
+	}
+	return {start, end}
+}
+
+function moveBar(bar: GanttBarModel, days: number, edge?: 'start' | 'end') {
+	const {start, end} = shiftDates(bar, days, edge)
+	if (edge && start >= end) {
+		return
+	}
+
+	// The next key press has to continue from here, even while this one is being saved.
+	bar.start = start
+	bar.end = end
+	updateGanttTask(bar.id, start, end)
+}
 
 function updateGanttTask(id: string, newStart: Date, newEnd: Date) {
 	const task = tasks.value.get(Number(id))
@@ -583,247 +532,79 @@ function openTask(bar: GanttBarModel) {
 	})
 }
 
-// Double-click and drag detection
-let lastClickTime = 0
-let dragStarted = false
+let stopTracking = () => {}
+
+function trackPointer(onMove: (event: PointerEvent) => void, onEnd = () => {}) {
+	function stop() {
+		document.removeEventListener('pointermove', onMove)
+		document.removeEventListener('pointerup', end)
+	}
+	function end() {
+		stop()
+		onEnd()
+	}
+
+	document.addEventListener('pointermove', onMove)
+	document.addEventListener('pointerup', end)
+	stopTracking = stop
+	return stop
+}
 
 const DOUBLE_CLICK_THRESHOLD_MS = 500
 const DRAG_THRESHOLD_PIXELS = 5
 
+let lastClickTime = 0
+
 function handleBarPointerDown(bar: GanttBarModel, event: PointerEvent) {
-	event.preventDefault()
-	
-	const barIndex = ganttBars.value.findIndex(barGroup => barGroup.some(b => b.id === bar.id))
-	if (barIndex !== -1 && ganttRows.value[barIndex]) {
-		focusTaskBar(ganttRows.value[barIndex])
-	}
-	
+	const slider = (event.target as Element).closest<SVGElement>('[role="slider"]')
+	setTimeout(() => slider?.focus({preventScroll: true}))
+
 	const currentTime = Date.now()
-	const timeDiff = currentTime - lastClickTime
-	
-	if (timeDiff < DOUBLE_CLICK_THRESHOLD_MS) {	
+	if (currentTime - lastClickTime < DOUBLE_CLICK_THRESHOLD_MS) {
 		openTask(bar)
 		lastClickTime = 0
 		return
 	}
-	
 	lastClickTime = currentTime
-	dragStarted = false
-	
-	const startX = event.clientX
-	const startY = event.clientY
-	
-	const handleMove = (e: PointerEvent) => {
-		const diffX = Math.abs(e.clientX - startX)
-		const diffY = Math.abs(e.clientY - startY)
-		
-		// Start drag if mouse moved more than threshhold
-		if (!dragStarted && (diffX > DRAG_THRESHOLD_PIXELS || diffY > DRAG_THRESHOLD_PIXELS)) {	
-			dragStarted = true
-			document.removeEventListener('pointermove', handleMove)
-			document.removeEventListener('pointerup', handleStop)
-			startDrag(bar, event)
+
+	const stop = trackPointer(({clientX, clientY}) => {
+		const distance = Math.max(Math.abs(clientX - event.clientX), Math.abs(clientY - event.clientY))
+		if (distance > DRAG_THRESHOLD_PIXELS) {
+			stop()
+			dragBar(bar, event)
 		}
-	}
-	
-	const handleStop = () => {
-		document.removeEventListener('pointermove', handleMove)
-		document.removeEventListener('pointerup', handleStop)
-		// If no drag was started, this was just a click (do nothing)
-	}
-	
-	document.addEventListener('pointermove', handleMove)
-	document.addEventListener('pointerup', handleStop)
+	})
 }
 
-function setCursor(cursor: string, barElement?: Element | null) {
-	document.body.style.setProperty('cursor', cursor, 'important')
-	if (barElement) {
-		(barElement as HTMLElement).style.setProperty('cursor', cursor, 'important')
-	}
-}
+function dragBar(bar: GanttBarModel, event: PointerEvent, edge?: 'start' | 'end') {
+	const barElement = (event.target as Element).closest('[role="slider"]')!.querySelector<SVGElement>('.gantt-bar')!
+	const styles = [document.body.style, barElement.style]
+	styles.forEach(style => style.setProperty('cursor', edge ? 'col-resize' : 'grabbing', 'important'))
 
-function clearCursor(barElement?: Element | null) {
-	document.body.style.removeProperty('cursor')
-	if (barElement) {
-		(barElement as HTMLElement).style.removeProperty('cursor')
-	}
-}
-
-function startDrag(bar: GanttBarModel, event: PointerEvent) {
-	event.preventDefault()
-	
-	isDragging.value = true
 	dragState.value = {
 		barId: bar.id,
-		startX: event.clientX,
-		originalStart: new Date(bar.start),
-		originalEnd: new Date(bar.end),
-		currentDays: 0,
-	}
-	
-	const barGroup = (event.target as Element).closest('g')
-	const barElement = barGroup?.querySelector('.gantt-bar')
-	setCursor('grabbing', barElement)
-	
-	const handleMove = (e: PointerEvent) => {
-		if (!dragState.value || !isDragging.value) return
-		
-		const diff = e.clientX - dragState.value.startX
-		const days = Math.round(diff / dayWidthPixels.value)
-		
-		if (days !== dragState.value.currentDays) {
-			dragState.value.currentDays = days
-		}
-	}
-	
-	const handleStop = () => {
-		if (dragMoveHandler) {
-			document.removeEventListener('pointermove', dragMoveHandler)
-			dragMoveHandler = null
-		}
-		if (dragStopHandler) {
-			document.removeEventListener('pointerup', dragStopHandler)
-			dragStopHandler = null
-		}
-		
-		clearCursor(barElement)
-		
-		if (dragState.value && dragState.value.currentDays !== 0) {
-			const newStart = new Date(dragState.value.originalStart)
-			newStart.setDate(newStart.getDate() + dragState.value.currentDays)
-			const newEnd = new Date(dragState.value.originalEnd)
-			newEnd.setDate(newEnd.getDate() + dragState.value.currentDays)
-			
-			updateGanttTask(bar.id, newStart, newEnd)
-		}
-		
-		isDragging.value = false
-		dragState.value = null
-	}
-	
-	// Store handlers for cleanup
-	dragMoveHandler = handleMove
-	dragStopHandler = handleStop
-	
-	document.addEventListener('pointermove', handleMove)
-	document.addEventListener('pointerup', handleStop)
-}
-
-function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEvent) {
-	event.preventDefault()
-	event.stopPropagation() // Prevent drag from triggering
-	
-	isResizing.value = true
-	dragState.value = {
-		barId: bar.id,
-		startX: event.clientX,
-		originalStart: new Date(bar.start),
-		originalEnd: new Date(bar.end),
-		currentDays: 0,
+		days: 0,
 		edge,
 	}
-	
-	const barGroup = (event.target as Element).closest('g')
-	const barElement = barGroup?.querySelector('.gantt-bar')
-	setCursor('col-resize', barElement)
-	
-	const handleMove = (e: PointerEvent) => {
-		if (!dragState.value || !isResizing.value) return
-		
-		const diff = e.clientX - dragState.value.startX
-		const days = Math.round(diff / dayWidthPixels.value)
-		
-		if (edge === 'start') {
-			const newStart = new Date(dragState.value.originalStart)
-			newStart.setDate(newStart.getDate() + days)
-			if (newStart >= dragState.value.originalEnd) return
-		} else {
-			const newEnd = new Date(dragState.value.originalEnd)
-			newEnd.setDate(newEnd.getDate() + days)
-			if (newEnd <= dragState.value.originalStart) return
+	const state = dragState.value
+
+	trackPointer(({clientX}) => {
+		const days = Math.round((clientX - event.clientX) / dayWidthPixels.value)
+		const {start, end} = shiftDates(bar, days, edge)
+		if (!edge || start < end) {
+			state.days = days
 		}
-		
-		if (days !== dragState.value.currentDays) {
-			dragState.value.currentDays = days
-		}
-	}
-	
-	const handleStop = () => {
-		if (dragMoveHandler) {
-			document.removeEventListener('pointermove', dragMoveHandler)
-			dragMoveHandler = null
-		}
-		if (dragStopHandler) {
-			document.removeEventListener('pointerup', dragStopHandler)
-			dragStopHandler = null
-		}
-		
-		clearCursor(barElement)
-		
-		if (dragState.value && dragState.value.currentDays !== 0) {
-			if (edge === 'start') {
-				const newStart = new Date(dragState.value.originalStart)
-				newStart.setDate(newStart.getDate() + dragState.value.currentDays)
-				
-				// Ensure start doesn't go past end
-				if (newStart < dragState.value.originalEnd) {
-					updateGanttTask(bar.id, newStart, dragState.value.originalEnd)
-				}
-			} else {
-				const newEnd = new Date(dragState.value.originalEnd)
-				newEnd.setDate(newEnd.getDate() + dragState.value.currentDays)
-				
-				// Ensure end doesn't go before start
-				if (newEnd > dragState.value.originalStart) {
-					updateGanttTask(bar.id, dragState.value.originalStart, newEnd)
-				}
-			}
-		}
-		
-		isResizing.value = false
+	}, () => {
+		styles.forEach(style => style.removeProperty('cursor'))
 		dragState.value = null
-	}
-	
-	// Store handlers for cleanup
-	dragMoveHandler = handleMove
-	dragStopHandler = handleStop
-	
-	document.addEventListener('pointermove', handleMove)
-	document.addEventListener('pointerup', handleStop)
-}
-
-function handleFocusChange(payload: { row: string | null; cell: number | null }) {
-	currentFocusedRow.value = payload.row
-	currentFocusedCell.value = payload.cell
-}
-
-function handleEnterPressed(payload: { row: string; cell: number }) {
-	const rowIndex = ganttRows.value.indexOf(payload.row)
-	if (rowIndex !== -1 && ganttBars.value[rowIndex]?.[0]) {
-		const bar = ganttBars.value[rowIndex][0]
-		openTask(bar)
-	}
-}
-
-function focusTaskBar(rowId: string) {
-	setTimeout(() => {
-		const taskBarElement = document.querySelector(`[data-row-id="${rowId}"] [role="slider"]`) as HTMLElement
-		if (taskBarElement) {
-			taskBarElement.focus({preventScroll: true})
+		if (state.days !== 0) {
+			moveBar(bar, state.days, edge)
 		}
-	}, 0)
+	})
 }
 
 onUnmounted(() => {
-	if (dragMoveHandler) {
-		document.removeEventListener('pointermove', dragMoveHandler)
-		dragMoveHandler = null
-	}
-	if (dragStopHandler) {
-		document.removeEventListener('pointerup', dragStopHandler)
-		dragStopHandler = null
-	}
+	stopTracking()
 	document.body.style.removeProperty('cursor')
 })
 </script>
@@ -858,9 +639,13 @@ onUnmounted(() => {
 	z-index: 2;
 }
 
-.gantt-row-content {
+.gantt-row {
 	position: relative;
 	min-block-size: 40px;
-	inline-size: 100%;
+	background: hsla(var(--white-h), var(--white-s), var(--white-l), .15);
+
+	&:nth-child(even) {
+		background: hsla(var(--grey-100-hsl), .5);
+	}
 }
 </style>
