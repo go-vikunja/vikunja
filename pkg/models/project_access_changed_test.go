@@ -1,0 +1,208 @@
+// Vikunja is a to-do list application to facilitate your life.
+// Copyright 2018-present Vikunja and contributors. All rights reserved.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package models
+
+import (
+	"context"
+	"maps"
+	"testing"
+
+	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/user"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"xorm.io/xorm"
+)
+
+func projectAccessChanges(t *testing.T, s *xorm.Session, change func() error) []*ProjectAccessChangedEvent {
+	t.Helper()
+	events.CleanupPending(s)
+	events.ClearDispatchedEvents()
+
+	require.NoError(t, change())
+	require.Empty(t, events.GetDispatchedEvents((&ProjectAccessChangedEvent{}).Name()), "dispatched before the commit")
+	require.NoError(t, s.Commit())
+	events.DispatchPending(context.Background(), s)
+
+	changes := []*ProjectAccessChangedEvent{}
+	for _, e := range events.GetDispatchedEvents((&ProjectAccessChangedEvent{}).Name()) {
+		changes = append(changes, e.(*ProjectAccessChangedEvent))
+	}
+	return changes
+}
+
+func assertProjectAccessChanged(t *testing.T, s *xorm.Session, userIDs, projectIDs []int64, change func() error) {
+	t.Helper()
+	assert.Equal(t, []*ProjectAccessChangedEvent{
+		{
+			UserIDs:    userIDs,
+			ProjectIDs: projectIDs,
+		},
+	}, projectAccessChanges(t, s, change))
+}
+
+func (f *accessLossFixture) subtree() []int64 {
+	return []int64{
+		f.parent.ID,
+		f.child.ID,
+	}
+}
+
+func newFixtureSession(t *testing.T) *xorm.Session {
+	t.Helper()
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func TestProjectAccessChanged_Lost(t *testing.T) {
+	t.Run("user share removed", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionRead)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, f.subtree(), func() error {
+			return (&ProjectUser{
+				ProjectID: f.parent.ID,
+				Username:  f.member.Username,
+			}).Delete(f.s, f.owner)
+		})
+	})
+	t.Run("user share removed while a team still grants access", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionAdmin)
+		f.shareViaTeam(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, f.subtree(), func() error {
+			return (&ProjectUser{
+				ProjectID: f.parent.ID,
+				Username:  f.member.Username,
+			}).Delete(f.s, f.owner)
+		})
+	})
+	t.Run("team share removed", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.owner.ID, f.member.ID}, f.subtree(), func() error {
+			return (&TeamProject{
+				TeamID:    team.ID,
+				ProjectID: f.parent.ID,
+			}).Delete(f.s, f.owner)
+		})
+	})
+	t.Run("team member removed", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, f.subtree(), func() error {
+			return (&TeamMember{
+				TeamID:   team.ID,
+				Username: f.member.Username,
+			}).Delete(f.s, f.owner)
+		})
+	})
+	t.Run("team member removed by the external team sync", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, f.subtree(), func() error {
+			return removeUserFromTeamsByIDs(f.s, f.member, []int64{team.ID})
+		})
+	})
+	t.Run("team deleted", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.owner.ID, f.member.ID}, f.subtree(), func() error {
+			return team.Delete(f.s, f.owner)
+		})
+	})
+	t.Run("skips trashed descendants", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionRead)
+		require.NoError(t, f.child.Delete(f.s, f.owner))
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, []int64{f.parent.ID}, func() error {
+			return (&ProjectUser{
+				ProjectID: f.parent.ID,
+				Username:  f.member.Username,
+			}).Delete(f.s, f.owner)
+		})
+	})
+	t.Run("owner changed", func(t *testing.T) {
+		f := setupAccessLoss(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.owner.ID, f.member.ID}, f.subtree(), func() error {
+			_, err := ReassignProjectOwner(f.s, f.owner, f.parent.ID, f.member.ID)
+			return err
+		})
+	})
+	t.Run("owner kept", func(t *testing.T) {
+		f := setupAccessLoss(t)
+
+		assert.Empty(t, projectAccessChanges(t, f.s, func() error {
+			_, err := ReassignProjectOwner(f.s, f.owner, f.parent.ID, f.owner.ID)
+			return err
+		}))
+	})
+	t.Run("rollback", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionRead)
+		events.ClearDispatchedEvents()
+
+		require.NoError(t, (&ProjectUser{
+			ProjectID: f.parent.ID,
+			Username:  f.member.Username,
+		}).Delete(f.s, f.owner))
+		require.NoError(t, f.s.Rollback())
+		events.CleanupPending(f.s)
+		events.DispatchPending(context.Background(), f.s)
+
+		assert.Zero(t, events.CountDispatchedEvents((&ProjectAccessChangedEvent{}).Name()))
+	})
+}
+
+func TestProjectAccessChanged_Internal(t *testing.T) {
+	webhookEvents := maps.Clone(availableWebhookEvents)
+	userDirectedEvents := maps.Clone(userDirectedWebhookEvents)
+	config.AuditEnabled.Set(true)
+	t.Cleanup(func() {
+		availableWebhookEvents = webhookEvents
+		userDirectedWebhookEvents = userDirectedEvents
+		config.AuditEnabled.Set(false)
+	})
+	RegisterListeners()
+	name := (&ProjectAccessChangedEvent{}).Name()
+
+	require.Contains(t, GetAvailableWebhookEvents(), (&ProjectSharedWithUserEvent{}).Name())
+	assert.NotContains(t, GetAvailableWebhookEvents(), name)
+	assert.Empty(t, events.ListenersFor(name))
+
+	s := newFixtureSession(t)
+	err := (&Webhook{
+		TargetURL: "https://example.com/access-changed",
+		Events:    []string{name},
+		ProjectID: 1,
+	}).Create(s, &user.User{ID: 1})
+	var invalid ValidationHTTPError
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, []string{"events"}, invalid.InvalidFields)
+}

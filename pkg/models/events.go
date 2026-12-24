@@ -378,6 +378,18 @@ func (p *ProjectSharedWithTeamEvent) Name() string {
 	return "project.shared.team"
 }
 
+// ProjectAccessChangedEvent tells the listed users to recheck their access to the listed projects.
+// Internal: must not be registered for webhooks or the audit log.
+type ProjectAccessChangedEvent struct {
+	UserIDs    []int64 `json:"user_ids"`
+	ProjectIDs []int64 `json:"project_ids"`
+}
+
+// Name defines the name for ProjectAccessChangedEvent
+func (p *ProjectAccessChangedEvent) Name() string {
+	return "project.access.changed"
+}
+
 /////////////////
 // Team Events //
 /////////////////
