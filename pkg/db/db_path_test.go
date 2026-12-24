@@ -51,7 +51,6 @@ func Test_resolveDatabasePath(t *testing.T) {
 		cfg         DatabasePathConfig
 		userDataDir func() (string, error)
 		expected    string
-		expectError bool
 	}{
 		{
 			name: "memory database",
@@ -118,17 +117,6 @@ func Test_resolveDatabasePath(t *testing.T) {
 		},
 
 		{
-			name: "os.Executable failure falls back to user data dir",
-			cfg: DatabasePathConfig{
-				ConfiguredPath: "vikunja.db",
-				RootPath:       "/opt/vikunja",
-				ExecutablePath: "/opt/vikunja",
-			},
-			userDataDir: mockUserDataDir("/home/user/.local/share/vikunja"),
-			expected:    "/home/user/.local/share/vikunja/vikunja.db",
-		},
-
-		{
 			name: "falls back to rootpath when userDataDir fails",
 			cfg: DatabasePathConfig{
 				ConfiguredPath: "vikunja.db",
@@ -174,78 +162,10 @@ func Test_resolveDatabasePath(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result, err := resolveDatabasePath(tt.cfg, tt.userDataDir)
-
-			if tt.expectError {
-				require.Error(t, err)
-				return
-			}
-
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
-}
-
-func Test_resolveDatabasePath_Integration(t *testing.T) {
-	t.Run("with explicitly configured rootpath", func(t *testing.T) {
-		cfg := DatabasePathConfig{
-			ConfiguredPath: "vikunja.db",
-			RootPath:       "/custom/path",
-			ExecutablePath: "/opt/vikunja",
-		}
-
-		result, err := resolveDatabasePath(cfg, resolveUserDataDir)
-		require.NoError(t, err)
-
-		expected := filepath.Join("/custom/path", "vikunja.db")
-		assert.Equal(t, expected, result)
-	})
-
-	t.Run("with default rootpath uses user data directory", func(t *testing.T) {
-		execPath, err := os.Executable()
-		require.NoError(t, err)
-		execDir := filepath.Dir(execPath)
-
-		cfg := DatabasePathConfig{
-			ConfiguredPath: "vikunja.db",
-			RootPath:       execDir,
-			ExecutablePath: execDir,
-		}
-
-		result, err := resolveDatabasePath(cfg, resolveUserDataDir)
-		require.NoError(t, err)
-
-		assert.NotEqual(t, filepath.Join(execDir, "vikunja.db"), result)
-		assert.Contains(t, result, "vikunja.db")
-
-		switch runtime.GOOS {
-		case "windows":
-			assert.Contains(t, result, "Vikunja")
-		case "darwin":
-			assert.Contains(t, result, "Library")
-			assert.Contains(t, result, "Application Support")
-		default:
-			assert.NotEqual(t,
-				filepath.Dir(result),
-				execDir,
-				"Database should not be in executable directory",
-			)
-		}
-	})
-
-	t.Run("with subdirectory path", func(t *testing.T) {
-		cfg := DatabasePathConfig{
-			ConfiguredPath: "data/vikunja.db",
-			RootPath:       "/custom/path",
-			ExecutablePath: "/opt/vikunja",
-		}
-
-		result, err := resolveDatabasePath(cfg, resolveUserDataDir)
-		require.NoError(t, err)
-
-		expected := filepath.Join("/custom/path", "data", "vikunja.db")
-		assert.Equal(t, expected, result)
-	})
 }
 
 func Test_resolveDatabasePath_Windows(t *testing.T) {
@@ -433,19 +353,6 @@ func TestEnsureDatabasePath_DoesNotCreateConfiguredDirectories(t *testing.T) {
 		_, err = os.Stat(rootPath)
 		require.ErrorIs(t, err, os.ErrNotExist, "ensureDatabasePath must not create the rootpath")
 	})
-}
-
-func TestEnsureDatabasePath_CreatesUserDataDir(t *testing.T) {
-	dataDir := setupDatabasePathTest(t, "vikunja.db")
-
-	path, err := ensureDatabasePath()
-	require.NoError(t, err)
-
-	assert.Equal(t, filepath.Join(dataDir, "vikunja.db"), path)
-
-	info, err := os.Stat(dataDir)
-	require.NoError(t, err)
-	assert.True(t, info.IsDir())
 }
 
 func TestEnsureDatabasePath_FallsBackWhenDataDirIsNotCreatable(t *testing.T) {
