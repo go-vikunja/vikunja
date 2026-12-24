@@ -182,7 +182,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {eventToShortcutString} from '@/helpers/shortcut'
+import {eventToShortcutString, isTypingTarget} from '@/helpers/shortcut'
 
 import EditorToolbar from './EditorToolbar.vue'
 
@@ -657,20 +657,8 @@ async function setReplyContent(value: string) {
 defineExpose({setReplyContent})
 
 
-// See https://github.com/github/hotkey/discussions/85#discussioncomment-5214660
 function setFocusToEditor(event: KeyboardEvent) {
-	const target = event.target
-	if (!(target instanceof HTMLElement)) return
-	if (target.shadowRoot) {
-		return
-	}
-
-	const shortcutString = eventToShortcutString(event)
-	if (!shortcutString) return
-	if (shortcutString !== props.editShortcut ||
-		target.tagName.toLowerCase() === 'input' ||
-		target.tagName.toLowerCase() === 'textarea' ||
-		target.contentEditable === 'true') {
+	if (isTypingTarget(event) || eventToShortcutString(event) !== props.editShortcut) {
 		return
 	}
 
