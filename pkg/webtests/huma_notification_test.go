@@ -17,7 +17,6 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -49,7 +48,7 @@ func TestHumaNotification(t *testing.T) {
 			rec, err := testHandler.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
 
-			ids := notificationIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.ElementsMatch(t, []int64{1, 2}, ids,
 				"ReadAll must return exactly {1,2}; body: %s", rec.Body.String())
 			assert.NotContains(t, ids, int64(3), "user2's notification #3 must be hidden")
@@ -120,12 +119,12 @@ func TestHumaNotification_DeleteAll(t *testing.T) {
 
 	list := humaRequest(t, e, http.MethodGet, "/api/v2/notifications", "", token, "")
 	require.Equal(t, http.StatusOK, list.Code, "body: %s", list.Body.String())
-	assert.Empty(t, notificationIDsFromReadAll(t, list.Body.Bytes()),
+	assert.Empty(t, listIDs(t, list.Body.Bytes()),
 		"caller must have no notifications left after delete-all; body: %s", list.Body.String())
 
 	otherList := humaRequest(t, e, http.MethodGet, "/api/v2/notifications", "", humaTokenFor(t, &testuser2), "")
 	require.Equal(t, http.StatusOK, otherList.Code, "body: %s", otherList.Body.String())
-	assert.ElementsMatch(t, []int64{3}, notificationIDsFromReadAll(t, otherList.Body.Bytes()),
+	assert.ElementsMatch(t, []int64{3}, listIDs(t, otherList.Body.Bytes()),
 		"another user's notification #3 must survive delete-all; body: %s", otherList.Body.String())
 }
 
@@ -160,19 +159,4 @@ func TestHumaNotification_LinkShareForbidden(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodDelete, "/api/v2/notifications", "", token, "")
 		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
 	})
-}
-
-func notificationIDsFromReadAll(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
 }

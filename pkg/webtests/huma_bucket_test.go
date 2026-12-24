@@ -17,7 +17,6 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
@@ -301,16 +300,13 @@ func TestHumaBucket(t *testing.T) {
 // paginated list body so the visible set can be asserted exactly.
 func bucketsFromReadAll(t *testing.T, body []byte) (ids []int64, viewIDs []int64) {
 	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID            int64 `json:"id"`
-			ProjectViewID int64 `json:"project_view_id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids = make([]int64, 0, len(resp.Items))
-	viewIDs = make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
+	items := listItems[struct {
+		ID            int64 `json:"id"`
+		ProjectViewID int64 `json:"project_view_id"`
+	}](t, body)
+	ids = make([]int64, 0, len(items))
+	viewIDs = make([]int64, 0, len(items))
+	for _, it := range items {
 		ids = append(ids, it.ID)
 		viewIDs = append(viewIDs, it.ProjectViewID)
 	}

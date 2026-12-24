@@ -17,7 +17,6 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -74,14 +73,10 @@ func TestHumaProjectUserSearch(t *testing.T) {
 
 func usersFromSearch(t *testing.T, body []byte) (usernames, emails []string) {
 	t.Helper()
-	var resp struct {
-		Items []struct {
-			Username string `json:"username"`
-			Email    string `json:"email"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "search body must be a paginated envelope: %s", string(body))
-	for _, it := range resp.Items {
+	for _, it := range listItems[struct {
+		Username string `json:"username"`
+		Email    string `json:"email"`
+	}](t, body) {
 		usernames = append(usernames, it.Username)
 		emails = append(emails, it.Email)
 	}

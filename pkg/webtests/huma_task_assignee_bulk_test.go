@@ -55,7 +55,7 @@ func TestHumaTaskAssigneeBulk(t *testing.T) {
 		}
 		// PUT defaults to 200 from the Register wrapper for a non-create verb.
 		assert.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-		return assigneeIDsFromReadAll(t, rec.Body.Bytes()), nil
+		return listIDs(t, rec.Body.Bytes()), nil
 	}
 	// readAssignees fetches the current assignee set so a replace is verified
 	// against persisted state, not just the response echo.
@@ -63,7 +63,7 @@ func TestHumaTaskAssigneeBulk(t *testing.T) {
 		h := &webHandlerTestV2{user: u, basePath: "/api/v2/tasks/" + taskID + "/assignees", idParam: "user", t: t, e: base.e}
 		rec, err := h.testReadAllWithUser(nil, nil)
 		require.NoError(t, err)
-		return assigneeIDsFromReadAll(t, rec.Body.Bytes())
+		return listIDs(t, rec.Body.Bytes())
 	}
 
 	t.Run("Replace removes assignees not in the list", func(t *testing.T) {

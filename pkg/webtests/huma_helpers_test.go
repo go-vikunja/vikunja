@@ -17,6 +17,7 @@
 package webtests
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -58,4 +59,25 @@ func humaRequest(t *testing.T, e *echo.Echo, method, path, body, token, contentT
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	return rec
+}
+
+func listItems[T any](t *testing.T, body []byte) []T {
+	t.Helper()
+	var resp struct {
+		Items []T `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(body, &resp), "list body must be a paginated envelope: %s", string(body))
+	return resp.Items
+}
+
+func listIDs(t *testing.T, body []byte) []int64 {
+	t.Helper()
+	items := listItems[struct {
+		ID int64 `json:"id"`
+	}](t, body)
+	ids := make([]int64, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return ids
 }
