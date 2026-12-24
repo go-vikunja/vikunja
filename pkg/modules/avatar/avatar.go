@@ -76,9 +76,6 @@ func GetAvatarForUsername(ctx context.Context, username string, size int64) (dat
 		// Unknown user: serve the default placeholder.
 		provider = &empty.Provider{}
 	}
-	if found && u.IsBot() {
-		provider = &botmarble.Provider{}
-	}
 
 	data, mime, err = provider.GetAvatar(ctx, u, normalizeAvatarSize(size))
 	if err != nil {
@@ -135,6 +132,10 @@ func DataURI(ctx context.Context, u *user.User, size int64) (string, error) {
 
 // GetProvider returns the appropriate avatar provider for a user
 func GetProvider(u *user.User) Provider {
+	if u.IsBot() {
+		return &botmarble.Provider{}
+	}
+
 	provider := u.AvatarProvider
 	if provider == "" {
 		provider = "empty"

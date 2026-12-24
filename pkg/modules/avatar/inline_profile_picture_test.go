@@ -17,10 +17,15 @@
 package avatar
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 
+	"code.vikunja.io/api/pkg/modules/avatar/botmarble"
 	"code.vikunja.io/api/pkg/user"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDataURI(t *testing.T) {
@@ -44,4 +49,19 @@ func TestDataURI(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDataURIForBot(t *testing.T) {
+	bot := &user.User{
+		ID:             1,
+		Username:       "bot-test",
+		BotOwnerID:     2,
+		AvatarProvider: "initials",
+	}
+	want, _, err := (&botmarble.Provider{}).GetAvatar(t.Context(), bot, 20)
+	require.NoError(t, err)
+
+	result, err := DataURI(t.Context(), bot, 20)
+	require.NoError(t, err)
+	assert.Equal(t, "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString(want), result)
 }
