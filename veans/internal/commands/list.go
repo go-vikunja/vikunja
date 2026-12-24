@@ -122,8 +122,7 @@ func runList(cmd *cobra.Command, rt *runtime, f *listFlags) ([]*client.Task, err
 						"--branch given without a value but no current git branch detected")
 				}
 			}
-			label := branchLabel(want)
-			if !taskHasLabel(t, label) {
+			if findLabelOnTask(t, branchLabel(want)) == nil {
 				continue
 			}
 		}
@@ -173,17 +172,8 @@ func taskAssignedTo(t *client.Task, userID int64) bool {
 	return false
 }
 
-func taskHasLabel(t *client.Task, title string) bool {
-	for _, l := range t.Labels {
-		if l.Title == title {
-			return true
-		}
-	}
-	return false
-}
-
 func branchLabel(branch string) string {
-	return "veans:branch:" + branch
+	return labelNamespace + "branch:" + branch
 }
 
 // currentGitBranch returns the current git branch as reported by

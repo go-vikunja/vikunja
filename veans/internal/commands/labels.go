@@ -78,8 +78,7 @@ func attachLabels(ctx context.Context, rt *runtime, taskID int64, labels []strin
 }
 
 // findLabelOnTask returns the label with the given (already-normalized)
-// title attached to the task, or nil. Used by --label-remove to know which
-// label ID to detach.
+// title attached to the task, or nil.
 func findLabelOnTask(t *client.Task, title string) *client.Label {
 	for _, l := range t.Labels {
 		if l.Title == title {

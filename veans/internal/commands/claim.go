@@ -81,7 +81,7 @@ func runClaim(ctx context.Context, rt *runtime, id int64) (*client.Task, error) 
 
 	if branch := currentGitBranch(ctx); branch != "" {
 		title := branchLabel(branch)
-		if !taskHasLabel(current, title) {
+		if findLabelOnTask(current, title) == nil {
 			if err := attachLabels(ctx, rt, id, []string{title}, "label ", progress); err != nil {
 				return nil, err
 			}
