@@ -32,6 +32,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/labstack/echo/v5"
 	"xorm.io/xorm"
 )
 
@@ -164,6 +165,29 @@ func resolveLoginUser(ctx context.Context, s *xorm.Session, login *user.Login) (
 
 	u, err = user.CheckUserCredentials(ctx, s, login)
 	return u, nil, err
+}
+
+func RefreshUserToken(c *echo.Context) (accessToken string, err error) {
+	cookie, err := c.Cookie(auth.RefreshTokenCookieName)
+	if err != nil || cookie.Value == "" {
+		return "", &models.ErrNoRefreshToken{}
+	}
+
+	result, err := auth.RefreshSession(cookie.Value)
+	if err != nil {
+		if auth.IsUnusableRefreshToken(err) {
+			auth.ClearRefreshTokenCookie(c)
+		}
+		return "", err
+	}
+
+	cookieMaxAge := int(config.ServiceJWTTTL.GetInt64())
+	if result.IsLongSession {
+		cookieMaxAge = int(config.ServiceJWTTTLLong.GetInt64())
+	}
+	auth.SetRefreshTokenCookie(c, result.NewRefreshToken, cookieMaxAge)
+
+	return result.AccessToken, nil
 }
 
 // LogoutSession deletes the session and returns its OIDC RP-Initiated Logout URL

@@ -19,7 +19,6 @@ package v1
 import (
 	"net/http"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
@@ -127,27 +126,13 @@ func RenewToken(c *echo.Context) (err error) {
 // @Failure 401 {object} web.HTTPError "Invalid, expired or already-used refresh token, or no refresh token cookie sent (codes 16002-16005)."
 // @Router /user/token/refresh [post]
 func RefreshToken(c *echo.Context) (err error) {
-	cookie, err := c.Cookie(auth.RefreshTokenCookieName)
-	if err != nil || cookie.Value == "" {
-		return &models.ErrNoRefreshToken{}
-	}
-
-	result, err := auth.RefreshSession(cookie.Value)
+	token, err := shared.RefreshUserToken(c)
 	if err != nil {
-		if auth.IsUnusableRefreshToken(err) {
-			auth.ClearRefreshTokenCookie(c)
-		}
 		return err
 	}
 
-	cookieMaxAge := int(config.ServiceJWTTTL.GetInt64())
-	if result.IsLongSession {
-		cookieMaxAge = int(config.ServiceJWTTTLLong.GetInt64())
-	}
-	auth.SetRefreshTokenCookie(c, result.NewRefreshToken, cookieMaxAge)
-
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.JSON(http.StatusOK, auth.Token{Token: result.AccessToken})
+	return c.JSON(http.StatusOK, auth.Token{Token: token})
 }
 
 type LogoutResponse struct {
