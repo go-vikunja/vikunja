@@ -57,7 +57,6 @@
 
 		<XButton
 			v-if="resettable && !isEmpty"
-			:disabled="isEmpty"
 			class="is-small mis-2"
 			:shadow="false"
 			variant="secondary"
@@ -69,8 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue'
-import {createRandomID} from '@/helpers/randomId'
+import {computed, ref, useId, watch} from 'vue'
 import XButton from '@/components/input/Button.vue'
 
 const {resettable = true} = defineProps<{
@@ -99,7 +97,7 @@ const DEFAULT_COLORS = [
 
 const color = ref('')
 const defaultColors = ref(DEFAULT_COLORS)
-const colorListID = ref(createRandomID())
+const colorListID = useId()
 
 watch(
 	model,
@@ -135,8 +133,6 @@ function update(force = false) {
 }
 
 function reset() {
-	// FIXME: I havn't found a way to make it clear to the user the color war reset.
-	//  Not sure if verte is capable of this - it does not show the change when setting this.color = ''
 	color.value = ''
 	update(true)
 	emit('change', '')
