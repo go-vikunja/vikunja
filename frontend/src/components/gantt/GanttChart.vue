@@ -598,8 +598,7 @@ function dragBar(bar: GanttBarModel, event: PointerEvent, edge?: 'start' | 'end'
 		styles.forEach(style => style.removeProperty('cursor'))
 		dragState.value = null
 		if (state.days !== 0) {
-			const {start, end} = shiftDates(bar, state.days, edge)
-			updateGanttTask(bar.id, start, end)
+			moveBar(bar, state.days, edge)
 		}
 	})
 }

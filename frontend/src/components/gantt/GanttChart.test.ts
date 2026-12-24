@@ -166,6 +166,7 @@ describe('GanttChart.vue bars', () => {
 			await release()
 
 			expect(saved()).toEqual([update(13, 18)])
+			expect(position()).toEqual([12, 6])
 			expect(document.body.style.cursor).toBe('')
 			expect(push).not.toHaveBeenCalled()
 		})
@@ -403,11 +404,11 @@ describe('GanttChart.vue bars', () => {
 			await release()
 
 			await pull(handle('right', 0), -1)
-			expect(arrow()).toEqual([14 * DAY, 20, 19 * DAY, 60])
+			expect(arrow()).toEqual([16 * DAY, 20, 19 * DAY, 60])
 			await release()
 
 			await pull(handle('left', 1), -1)
-			expect(arrow()).toEqual([15 * DAY, 20, 18 * DAY, 60])
+			expect(arrow()).toEqual([16 * DAY, 20, 18 * DAY, 60])
 		})
 
 		it('end at the parent while its subtasks are collapsed', async () => {
