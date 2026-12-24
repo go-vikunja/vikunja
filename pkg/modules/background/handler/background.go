@@ -37,22 +37,8 @@ import (
 	"xorm.io/xorm"
 )
 
-// BackgroundProvider represents a thing which holds a background provider
-// Lets us get a new fresh provider every time we need one.
-type BackgroundProvider struct {
-	Provider func() background.Provider
-}
-
-// SearchBackgrounds is the web handler to search for backgrounds
-func (bp *BackgroundProvider) SearchBackgrounds(c *echo.Context) error {
-	p := bp.Provider()
-
-	err := c.Bind(p)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "No or invalid model provided: "+err.Error()).Wrap(err)
-	}
-
-	search := c.QueryParam("s")
+// SearchUnsplashBackgrounds is the web handler to search for backgrounds
+func SearchUnsplashBackgrounds(c *echo.Context) (err error) {
 	var page int64 = 1
 	pg := c.QueryParam("p")
 	if pg != "" {
@@ -62,17 +48,9 @@ func (bp *BackgroundProvider) SearchBackgrounds(c *echo.Context) error {
 		}
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-
-	result, err := p.Search(s, search, page)
+	p := &unsplash.Provider{}
+	result, err := p.Search(nil, c.QueryParam("s"), page)
 	if err != nil {
-		_ = s.Rollback()
-		return echo.NewHTTPError(http.StatusBadRequest, "An error occurred: "+err.Error()).Wrap(err)
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return echo.NewHTTPError(http.StatusBadRequest, "An error occurred: "+err.Error()).Wrap(err)
 	}
 
@@ -80,7 +58,7 @@ func (bp *BackgroundProvider) SearchBackgrounds(c *echo.Context) error {
 }
 
 // This function does all kinds of preparations for setting and uploading a background
-func (bp *BackgroundProvider) setBackgroundPreparations(s *xorm.Session, c *echo.Context) (project *models.Project, auth web.Auth, err error) {
+func setBackgroundPreparations(s *xorm.Session, c *echo.Context) (project *models.Project, auth web.Auth, err error) {
 	auth, err = auth2.GetAuthFromClaims(c)
 	if err != nil {
 		return nil, nil, echo.NewHTTPError(http.StatusBadRequest, "Invalid auth token: "+err.Error()).Wrap(err)
@@ -106,18 +84,16 @@ func (bp *BackgroundProvider) setBackgroundPreparations(s *xorm.Session, c *echo
 	return
 }
 
-// SetBackground sets an Image as project background
-func (bp *BackgroundProvider) SetBackground(c *echo.Context) error {
+// SetUnsplashBackground sets an Image as project background
+func SetUnsplashBackground(c *echo.Context) error {
 	s := db.NewSession()
 	defer s.Close()
 
-	project, auth, err := bp.setBackgroundPreparations(s, c)
+	project, auth, err := setBackgroundPreparations(s, c)
 	if err != nil {
 		_ = s.Rollback()
 		return err
 	}
-
-	p := bp.Provider()
 
 	image := &background.Image{}
 	err = c.Bind(image)
@@ -126,6 +102,7 @@ func (bp *BackgroundProvider) SetBackground(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "No or invalid model provided: "+err.Error()).Wrap(err)
 	}
 
+	p := &unsplash.Provider{}
 	err = p.Set(s, image, project, auth)
 	if err != nil {
 		_ = s.Rollback()
@@ -145,9 +122,25 @@ func (bp *BackgroundProvider) SetBackground(c *echo.Context) error {
 	return c.JSON(http.StatusOK, project)
 }
 
-// UploadBackground uploads a background and passes the id of the uploaded file as an Image to the Set function of the BackgroundProvider.
-func (bp *BackgroundProvider) UploadBackground(c *echo.Context) error {
-	if err := bp.checkBackgroundWritable(c); err != nil {
+// UploadBackground handles setting a background through a file upload
+// @Summary Upload a project background
+// @Description Upload a project background.
+// @tags project
+// @Accept mpfd
+// @Produce json
+// @Param id path int true "Project ID"
+// @Param background formData string true "The file as single file."
+// @Security JWTKeyAuth
+// @Success 200 {object} models.Message "The background was set successfully."
+// @Failure 400 {object} models.Message "File is no image."
+// @Failure 403 {object} models.Message "No access to the project."
+// @Failure 403 {object} models.Message "File too large."
+// @Failure 404 {object} models.Message "The project does not exist."
+// @Failure 503 {object} models.Message "The server is busy decoding other images."
+// @Failure 500 {object} models.Message "Internal error"
+// @Router /projects/{id}/backgrounds/upload [put]
+func UploadBackground(c *echo.Context) error {
+	if err := checkBackgroundWritable(c); err != nil {
 		return err
 	}
 
@@ -170,7 +163,7 @@ func (bp *BackgroundProvider) UploadBackground(c *echo.Context) error {
 	defer s.Close()
 
 	// Re-checked because the decode may have queued long enough for permissions to change.
-	project, auth, err := bp.setBackgroundPreparations(s, c)
+	project, auth, err := setBackgroundPreparations(s, c)
 	if err != nil {
 		_ = s.Rollback()
 		return err
@@ -191,10 +184,10 @@ func (bp *BackgroundProvider) UploadBackground(c *echo.Context) error {
 	return c.JSON(http.StatusOK, project)
 }
 
-func (bp *BackgroundProvider) checkBackgroundWritable(c *echo.Context) error {
+func checkBackgroundWritable(c *echo.Context) error {
 	s := db.NewReadSession()
 	defer s.Close()
-	_, _, err := bp.setBackgroundPreparations(s, c)
+	_, _, err := setBackgroundPreparations(s, c)
 	return err
 }
 
