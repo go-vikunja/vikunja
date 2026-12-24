@@ -2694,12 +2694,6 @@ func (t *Task) ReadOne(s *xorm.Session, a web.Auth) (err error) {
 		return
 	}
 
-	if len(taskMap) == 0 {
-		return ErrTaskDoesNotExist{t.ID}
-	}
-
-	*t = *taskMap[t.ID]
-
 	subs, err := GetSubscriptionForUser(s, SubscriptionEntityTask, t.ID, a)
 	if err != nil && IsErrProjectDoesNotExist(err) {
 		return nil
