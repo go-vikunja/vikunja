@@ -23,63 +23,60 @@
 				:day-width-pixels="dayWidthPixels"
 			/>
 
-			<GanttChartBody
-				ref="ganttChartBodyRef"
-				:rows="ganttRows"
-				:cells-by-row="cellsByRow"
-				@update:focused="handleFocusChange"
+			<div
+				class="gantt-rows-container"
+				role="grid"
+				tabindex="0"
+				:aria-rowcount="ganttRows.length"
+				:aria-colcount="timelineData.length"
 			>
-				<template #default>
-					<div class="gantt-rows-container">
-						<!-- Group background bands for parent-child visual grouping -->
-						<div
-							v-for="(band, bandIndex) in parentGroupBands"
-							:key="`band-${bandIndex}`"
-							class="gantt-group-band"
-							:style="{
-								top: `${band.startIndex * ROW_HEIGHT}px`,
-								height: `${(band.endIndex - band.startIndex + 1) * ROW_HEIGHT}px`,
-								left: `${band.left}px`,
-								width: `${band.width}px`,
-							}"
-						/>
-						<div class="gantt-rows">
-							<GanttRow
-								v-for="(rowId, index) in ganttRows"
-								:id="rowId"
-								:key="rowId"
-								:index="index"
-							>
-								<div class="gantt-row-content">
-									<GanttRowBars
-										:bars="ganttBars[index] ?? []"
-										:x="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.x ?? 0"
-										:width="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.width ?? 0"
-										:total-width="totalWidth"
-										:date-from-date="dateFromDate"
-										:date-to-date="dateToDate"
-										:row-id="rowId"
-										:is-parent="ganttBars[index]?.[0]?.meta?.isParent ?? false"
-										:is-collapsed="collapsedTaskIds.has(Number(ganttBars[index]?.[0]?.id))"
-										@barPointerDown="handleBarPointerDown"
-										@startResize="startResize"
-										@updateTask="updateGanttTask"
-										@openTask="openTask"
-										@toggleCollapse="toggleCollapse(Number(ganttBars[index]?.[0]?.id))"
-									/>
-								</div>
-							</GanttRow>
+				<!-- Group background bands for parent-child visual grouping -->
+				<div
+					v-for="(band, bandIndex) in parentGroupBands"
+					:key="`band-${bandIndex}`"
+					class="gantt-group-band"
+					:style="{
+						top: `${band.startIndex * ROW_HEIGHT}px`,
+						height: `${(band.endIndex - band.startIndex + 1) * ROW_HEIGHT}px`,
+						left: `${band.left}px`,
+						width: `${band.width}px`,
+					}"
+				/>
+				<div class="gantt-rows">
+					<GanttRow
+						v-for="(rowId, index) in ganttRows"
+						:id="rowId"
+						:key="rowId"
+						:index="index"
+					>
+						<div class="gantt-row-content">
+							<GanttRowBars
+								:bars="ganttBars[index] ?? []"
+								:x="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.x ?? 0"
+								:width="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.width ?? 0"
+								:total-width="totalWidth"
+								:date-from-date="dateFromDate"
+								:date-to-date="dateToDate"
+								:row-id="rowId"
+								:is-parent="ganttBars[index]?.[0]?.meta?.isParent ?? false"
+								:is-collapsed="collapsedTaskIds.has(Number(ganttBars[index]?.[0]?.id))"
+								@barPointerDown="handleBarPointerDown"
+								@startResize="startResize"
+								@updateTask="updateGanttTask"
+								@openTask="openTask"
+								@toggleCollapse="toggleCollapse(Number(ganttBars[index]?.[0]?.id))"
+							/>
 						</div>
-						<GanttRelationArrows
-							v-if="relationArrows.length > 0"
-							:arrows="relationArrows"
-							:width="totalWidth"
-							:height="totalHeight"
-							:row-height="ROW_HEIGHT"
-						/>
-					</div>
-				</template>
-			</GanttChartBody>
+					</GanttRow>
+				</div>
+				<GanttRelationArrows
+					v-if="relationArrows.length > 0"
+					:arrows="relationArrows"
+					:width="totalWidth"
+					:height="totalHeight"
+					:row-height="ROW_HEIGHT"
+				/>
+			</div>
 		</div>
 	</div>
 </template>
@@ -103,7 +100,6 @@ import type {GanttFilters} from '@/views/project/helpers/useGanttFilters'
 import type {GanttBarModel, GanttBarDateType} from '@/composables/useGanttBar'
 import {useProjects} from '@/composables/useProjects'
 
-import GanttChartBody from '@/components/gantt/GanttChartBody.vue'
 import GanttRow from '@/components/gantt/GanttRow.vue'
 import GanttRowBars from '@/components/gantt/GanttRowBars.vue'
 import GanttVerticalGridLines from '@/components/gantt/GanttVerticalGridLines.vue'
@@ -137,14 +133,10 @@ const projectList = useProjects()
 
 const dayjsLanguageLoading = useDayjsLanguageSync(dayjs)
 const ganttContainer = ref<HTMLElement | null>(null)
-const ganttChartBodyRef = ref<InstanceType<typeof GanttChartBody> | null>(null)
 const router = useRouter()
 
 const isDragging = ref(false)
 const isResizing = ref(false)
-
-const currentFocusedRow = ref<string | null>(null)
-const currentFocusedCell = ref<number | null>(null)
 
 const dragState = ref<{
 	barId: string
@@ -183,7 +175,6 @@ const timelineData = computed(() => {
 
 const ganttBars = ref<GanttBarModel[][]>([])
 const ganttRows = ref<string[]>([])
-const cellsByRow = ref<Record<string, string[]>>({})
 
 // Hierarchy state
 const collapsedTaskIds = ref(new Set<number>())
@@ -385,13 +376,12 @@ watch(
 	{deep: true, immediate: true},
 )
 
-// Derive bars, rows, and cells from visible nodes
+// Derive bars and rows from visible nodes
 watch(
 	[visibleNodes, filters],
 	() => {
 		const bars: GanttBarModel[] = []
 		const rows: string[] = []
-		const cells: Record<string, string[]> = {}
 
 		visibleNodes.value.forEach((node, index) => {
 			const bar = transformTaskToGanttBar(node)
@@ -412,19 +402,11 @@ watch(
 
 			bars.push(bar)
 
-			const rowId = `row-${index}`
-			rows.push(rowId)
-
-			const rowCells: string[] = []
-			timelineData.value.forEach((_, dayIndex) => {
-				rowCells.push(`${rowId}-cell-${dayIndex}`)
-			})
-			cells[rowId] = rowCells
+			rows.push(`row-${index}`)
 		})
 
 		ganttBars.value = bars.map(bar => [bar])
 		ganttRows.value = rows
-		cellsByRow.value = cells
 	},
 	{deep: true, immediate: true},
 )
@@ -786,11 +768,6 @@ function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEv
 	
 	document.addEventListener('pointermove', handleMove)
 	document.addEventListener('pointerup', handleStop)
-}
-
-function handleFocusChange(payload: { row: string | null; cell: number | null }) {
-	currentFocusedRow.value = payload.row
-	currentFocusedCell.value = payload.cell
 }
 
 function focusTaskBar(rowId: string) {
