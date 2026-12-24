@@ -122,7 +122,7 @@ func DownloadUserDataExport(c *echo.Context) error {
 // @Success 200 {object} models.UserExportStatus
 // @Router /user/export [get]
 func GetUserExportStatus(c *echo.Context) error {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := user.GetCurrentUserFromDB(s, c)

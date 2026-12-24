@@ -199,7 +199,7 @@ func UserTOTPDisable(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error."
 // @Router /user/settings/totp/qrcode [get]
 func UserTOTPQrCode(c *echo.Context) error {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := getLocalUserFromContext(s, c)
@@ -209,12 +209,6 @@ func UserTOTPQrCode(c *echo.Context) error {
 
 	qrcode, err := user.GetTOTPQrCodeAsJpegForUser(s, u)
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -232,7 +226,7 @@ func UserTOTPQrCode(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error."
 // @Router /user/settings/totp [get]
 func UserTOTP(c *echo.Context) error {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := getLocalUserFromContext(s, c)
@@ -242,12 +236,6 @@ func UserTOTP(c *echo.Context) error {
 
 	t, err := user.GetTOTPForUser(s, u)
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 

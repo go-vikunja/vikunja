@@ -35,7 +35,7 @@ import (
 // @Failure 404 {object} web.HTTPError
 // @Router /admin/overview [get]
 func GetOverview(c *echo.Context) error {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	overview, err := models.BuildOverview(s)
