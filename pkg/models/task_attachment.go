@@ -328,10 +328,6 @@ func (ta *TaskAttachment) ReadAll(s *xorm.Session, a web.Auth, _ string, page in
 		return nil, 0, 0, err
 	}
 
-	if len(attachments) == 0 {
-		return attachments, 0, 0, nil
-	}
-
 	err = addDetailsToAttachments(s, attachments)
 	if err != nil {
 		return nil, 0, 0, err
