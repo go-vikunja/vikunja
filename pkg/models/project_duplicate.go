@@ -86,20 +86,13 @@ func (pd *ProjectDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 	wasArchived := pd.Project.IsArchived
 	pd.Project.IsArchived = false
 	pd.Project.ID = 0
-	pd.Project.Identifier = "" // Reset the identifier to trigger regenerating a new one
+	pd.Project.Identifier = ""
 	pd.Project.ParentProjectID = &pd.ParentProjectID
-	// Set the owner to the current user
-	pd.Project.OwnerID = doer.GetID()
 	pd.Project.Title += " - duplicate"
 	sourceBackgroundFileID, sourceBlurHash := pd.Project.BackgroundFileID, pd.Project.BackgroundBlurHash
 	err = CreateProject(s, pd.Project, doer, false, false)
 	if err != nil {
-		// If there is no available unique project identifier, just reset it.
-		if IsErrProjectIdentifierIsNotUnique(err) {
-			pd.Project.Identifier = ""
-		} else {
-			return err
-		}
+		return
 	}
 
 	log.Debugf("Duplicated project %d into new project %d", pd.ProjectID, pd.Project.ID)
