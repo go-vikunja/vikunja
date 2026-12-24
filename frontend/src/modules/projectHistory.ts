@@ -23,31 +23,10 @@ function saveHistory(history: ProjectHistory[]) {
 const MAX_SAVED_PROJECTS = 6
 
 export function saveProjectToHistory(project: ProjectHistory) {
-	const history: ProjectHistory[] = getHistory()
-
-	// Remove the element if it already exists in history, preventing duplicates and essentially moving it to the beginning
-	history.forEach((l, i) => {
-		if (l.id === project.id) {
-			history.splice(i, 1)
-		}
-	})
-
-	// Add the new project to the beginning of the project
-	history.unshift(project)
-
-	if (history.length > MAX_SAVED_PROJECTS) {
-		history.pop()
-	}
-	saveHistory(history)
+	const others = getHistory().filter(({id}) => id !== project.id)
+	saveHistory([project, ...others].slice(0, MAX_SAVED_PROJECTS))
 }
 
 export function removeProjectFromHistory(project: ProjectHistory) {
-	const history: ProjectHistory[] = getHistory()
-
-	history.forEach((l, i) => {
-		if (l.id === project.id) {
-			history.splice(i, 1)
-		}
-	})
-	saveHistory(history)
+	saveHistory(getHistory().filter(({id}) => id !== project.id))
 }
