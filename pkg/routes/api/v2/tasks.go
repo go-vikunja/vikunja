@@ -141,12 +141,12 @@ func tasksRead(ctx context.Context, in *struct {
 	}
 	expand, err := parseTaskExpand(in.Expand)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	task := &models.Task{ID: in.ID, Expand: expand}
 	maxPermission, err := handler.DoReadOne(ctx, task, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &taskReadOneBody{Task: *task, MaxPermission: models.Permission(maxPermission)}
 	convertTasksToMarkdown(ctx, &body.Task)
@@ -174,7 +174,7 @@ func tasksReadByIndex(ctx context.Context, in *struct {
 	}
 	expand, err := parseTaskExpand(in.Expand)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	projectID, err := resolveProjectIdentifier(a, in.Project)
 	if err != nil {
@@ -197,7 +197,7 @@ func tasksReadByIndex(ctx context.Context, in *struct {
 		}, nil
 	}
 	if !models.IsErrTaskDoesNotExist(err) {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	s := db.NewSession()
@@ -206,7 +206,7 @@ func tasksReadByIndex(ctx context.Context, in *struct {
 	// Otherwise 307/403 vs 404 lets callers probe retired indexes of projects they cannot read.
 	canReadProject, _, err := (&models.Project{ID: projectID}).CanRead(s, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !canReadProject {
 		return nil, errReadForbidden(a)
@@ -214,13 +214,13 @@ func tasksReadByIndex(ctx context.Context, in *struct {
 
 	taskID, err := models.GetTaskIDByIndexAlias(s, projectID, in.Index)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	task = &models.Task{ID: taskID}
 	canRead, _, err := task.CanRead(s, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !canRead {
 		return nil, errReadForbidden(a)
@@ -254,10 +254,10 @@ func tasksCreate(ctx context.Context, in *struct {
 	task := &in.Body
 	task.ProjectID = in.Project // URL wins over body
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, task, projectMentionScope(a, in.Project), &task.Description), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := addPositionsToTasks(task); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertTasksToMarkdown(ctx, task)
 	return &singleBody[models.Task]{Body: task}, nil
@@ -282,7 +282,7 @@ func tasksUpdate(ctx context.Context, in *struct {
 	task := &in.Body.Task
 	task.ID = in.ID // URL wins over body
 	if err := handler.DoUpdate(ctx, withMarkdown(ctx, task, taskMentionScope(a, in.ID), &task.Description), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertTasksToMarkdown(ctx, task)
 	return &singleBody[models.Task]{Body: task}, nil
@@ -296,7 +296,7 @@ func tasksDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.Task{ID: in.ID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }
@@ -313,7 +313,7 @@ func resolveProjectIdentifier(a web.Auth, raw string) (int64, error) {
 	defer s.Close()
 	project, err := models.GetProjectSimpleByIdentifier(s, a, raw)
 	if err != nil {
-		return 0, translateDomainError(err)
+		return 0, err
 	}
 	return project.ID, nil
 }

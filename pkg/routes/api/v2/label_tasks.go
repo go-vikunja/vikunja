@@ -80,7 +80,7 @@ func labelTasksList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.LabelTask{TaskID: in.TaskID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.LabelWithTaskID)
 	if !ok {
@@ -99,7 +99,7 @@ func labelTasksCreate(ctx context.Context, in *struct {
 	}
 	in.Body.TaskID = in.TaskID // parent from the path, not the body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.LabelTask]{Body: &in.Body}, nil
 }
@@ -113,7 +113,7 @@ func labelTasksDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.LabelTask{TaskID: in.TaskID, LabelID: in.LabelID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

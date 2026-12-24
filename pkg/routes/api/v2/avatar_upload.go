@@ -77,7 +77,7 @@ func avatarUpload(ctx context.Context, in *avatarUploadInput) (*avatarUploadBody
 		return nil, huma.Error400BadRequest("Uploaded file is no image.")
 	}
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	s := db.NewSession()
@@ -88,17 +88,17 @@ func avatarUpload(ctx context.Context, in *avatarUploadInput) (*avatarUploadBody
 	u, err := user.GetUserByID(s, authUser.ID)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := avatar.SaveUploaded(s, u, prepared); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 

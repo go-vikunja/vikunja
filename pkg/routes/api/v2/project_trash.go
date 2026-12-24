@@ -102,7 +102,7 @@ func projectsTrashList(ctx context.Context, in *ListParams) (*projectTrashListBo
 
 	projects, total, err := models.GetTrashedProjects(s, a, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &projectTrashListBody{Body: NewPaginated(projects, total, in.Page, in.PerPage)}, nil
 }
@@ -123,7 +123,7 @@ func projectsRestore(ctx context.Context, in *struct {
 	can, err := project.CanRestore(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -131,19 +131,19 @@ func projectsRestore(ctx context.Context, in *struct {
 	}
 	if err := project.Restore(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	restored, err := models.GetProjectSimpleByID(s, project.ID)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := restored.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	// CanRestore already required admin.
@@ -167,7 +167,7 @@ func projectsDeletePermanently(ctx context.Context, in *struct {
 	can, err := project.CanDeletePermanently(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -175,10 +175,10 @@ func projectsDeletePermanently(ctx context.Context, in *struct {
 	}
 	if err := project.DeletePermanently(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
@@ -197,10 +197,10 @@ func projectsTrashEmpty(ctx context.Context, in *struct {
 
 	if _, err := models.EmptyProjectTrash(s, a, in.IncludeOthers); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
@@ -218,7 +218,7 @@ func projectsCount(ctx context.Context, in *struct {
 
 	count, err := models.GetProjectCount(s, a, in.ID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.ProjectCount]{Body: count}, nil
 }
@@ -233,7 +233,7 @@ func projectsTrashCount(ctx context.Context, _ *struct{}) (*singleBody[models.Tr
 
 	count, err := models.CountProjectTrash(s, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TrashCount]{Body: count}, nil
 }

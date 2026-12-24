@@ -40,7 +40,7 @@ func adminTeamsList(_ context.Context, in *ListParams) (*adminTeamListBody, erro
 	defer s.Close()
 	teams, total, err := models.ListTeamsAsAdmin(s, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &adminTeamListBody{Body: NewPaginated(teams, total, in.Page, in.PerPage)}, nil
 }

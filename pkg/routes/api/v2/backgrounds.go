@@ -170,10 +170,10 @@ func backgroundUnsplashSearch(ctx context.Context, in *struct {
 	result, err := p.Search(s, in.Q, page)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	// Unsplash paginates server-side and p.Search discards the total, so the
@@ -197,7 +197,7 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 	can, err := project.CanWrite(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -206,20 +206,20 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 	project, err = models.GetProjectSimpleByID(s, in.ProjectID)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	p := &unsplash.Provider{}
 	if err := p.Set(s, &in.Body, project, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := project.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[models.Project]{Body: project}, nil
@@ -270,10 +270,10 @@ func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBo
 	}
 	if err := project.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[models.Project]{Body: project}, nil
@@ -290,14 +290,14 @@ func writableProjectForBackground(s *xorm.Session, a web.Auth, projectID int64) 
 	project := &models.Project{ID: projectID}
 	can, err := project.CanWrite(s, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		return nil, huma.Error403Forbidden("forbidden")
 	}
 	project, err = models.GetProjectSimpleByID(s, projectID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return project, nil
 }
@@ -306,7 +306,7 @@ func translateBackgroundUploadError(err error) error {
 	if backgroundHandler.IsErrFileIsNoImage(err) || backgroundHandler.IsErrFileUnsupportedImageFormat(err) {
 		return huma.Error400BadRequest(err.Error())
 	}
-	return translateDomainError(err)
+	return err
 }
 
 // backgroundGet owns auth, the session and the permission check because there is no
@@ -327,7 +327,7 @@ func backgroundGet(ctx context.Context, in *struct {
 	can, _, err := project.CanRead(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -337,7 +337,7 @@ func backgroundGet(ctx context.Context, in *struct {
 	bgFile, stat, err := backgroundHandler.LoadProjectBackgroundForDownload(s, project)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	// The file reader comes from object storage, not the DB session, so it stays
@@ -346,7 +346,7 @@ func backgroundGet(ctx context.Context, in *struct {
 		_ = s.Rollback()
 		// The stream callback (which closes the reader) won't run on this error path.
 		_ = bgFile.File.Close()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
@@ -364,7 +364,7 @@ func backgroundUnsplashImage(ctx context.Context, in *struct {
 	}
 	body, err := unsplash.FetchUnsplashImageByID(in.ImageID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return streamUnsplashProxy(body), nil
 }
@@ -377,7 +377,7 @@ func backgroundUnsplashThumb(ctx context.Context, in *struct {
 	}
 	body, err := unsplash.FetchUnsplashThumbByID(in.ImageID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return streamUnsplashProxy(body), nil
 }
@@ -415,14 +415,14 @@ func backgroundRemove(ctx context.Context, in *struct {
 
 	if err := project.RemoveBackground(s); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := project.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 

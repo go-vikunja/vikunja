@@ -96,7 +96,7 @@ func tasksTrashList(ctx context.Context, in *struct {
 
 	tasks, total, err := models.GetTrashedTasks(s, a, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	plain := make([]*models.Task, 0, len(tasks))
 	for _, task := range tasks {
@@ -122,7 +122,7 @@ func tasksRestore(ctx context.Context, in *struct {
 	can, err := task.CanRestore(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -130,16 +130,16 @@ func tasksRestore(ctx context.Context, in *struct {
 	}
 	if err := task.Restore(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	// A fresh struct so the queued event keeps its own task
 	restored := &models.Task{ID: task.ID}
 	if err := restored.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	convertTasksToMarkdown(ctx, restored)
@@ -161,7 +161,7 @@ func tasksDeletePermanently(ctx context.Context, in *struct {
 	can, err := task.CanDeletePermanently(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -169,10 +169,10 @@ func tasksDeletePermanently(ctx context.Context, in *struct {
 	}
 	if err := task.DeletePermanently(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
@@ -191,10 +191,10 @@ func tasksTrashEmpty(ctx context.Context, in *struct {
 
 	if err := models.EmptyTaskTrash(s, a, in.IncludeOthers); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
@@ -210,7 +210,7 @@ func tasksTrashCount(ctx context.Context, _ *struct{}) (*singleBody[models.Trash
 
 	count, err := models.CountTaskTrash(s, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TrashCount]{Body: count}, nil
 }

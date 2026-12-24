@@ -65,7 +65,7 @@ func tasksMarkRead(ctx context.Context, in *struct {
 	}
 	t := &models.TaskUnreadStatus{TaskID: in.TaskID}
 	if err := handler.DoUpdate(ctx, t, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	out := &taskReadBody{}
 	out.Body.Message = "success"

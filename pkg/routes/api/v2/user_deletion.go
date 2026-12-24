@@ -94,7 +94,7 @@ func authUserFromCtx(ctx context.Context, s *xorm.Session) (*user.User, error) {
 	// The auth user from the JWT claims is partial; re-fetch for the password hash.
 	u, err := user.GetUserByID(s, authUser.ID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return u, nil
 }
@@ -112,17 +112,17 @@ func userDeletionRequest(ctx context.Context, in *userDeletionPasswordBody) (*em
 	if u.IsLocalUser() {
 		if err := user.CheckReauthPassword(ctx, s, u, in.Body.Password); err != nil {
 			_ = s.Rollback()
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 	}
 
 	if err := user.RequestDeletion(s, u); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }
@@ -139,11 +139,11 @@ func userDeletionConfirm(ctx context.Context, in *userDeletionConfirmBody) (*emp
 
 	if err := user.ConfirmDeletion(s, u, in.Body.Token); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }
@@ -161,17 +161,17 @@ func userDeletionCancel(ctx context.Context, in *userDeletionPasswordBody) (*emp
 	if u.IsLocalUser() {
 		if err := user.CheckReauthPassword(ctx, s, u, in.Body.Password); err != nil {
 			_ = s.Rollback()
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 	}
 
 	if err := user.CancelDeletion(s, u); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

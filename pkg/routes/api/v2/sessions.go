@@ -65,7 +65,7 @@ func sessionsList(ctx context.Context, in *ListParams) (*sessionListBody, error)
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Session{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.Session)
 	if !ok {
@@ -83,7 +83,7 @@ func sessionsDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.Session{ID: in.Session}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

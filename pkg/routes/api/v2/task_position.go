@@ -57,7 +57,7 @@ func tasksPositionUpdate(ctx context.Context, in *struct {
 	tp := &in.Body
 	tp.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoUpdate(ctx, tp, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskPosition]{Body: tp}, nil
 }

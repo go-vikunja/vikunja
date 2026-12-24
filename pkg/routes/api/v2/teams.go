@@ -99,7 +99,7 @@ func teamsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Team{IncludePublic: in.IncludePublic}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.Team)
 	if !ok {
@@ -128,7 +128,7 @@ func teamsRead(ctx context.Context, in *struct {
 	team := &models.Team{ID: in.ID}
 	maxPermission, err := handler.DoReadOne(ctx, team, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &teamReadBody{Team: *team, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Description)
@@ -144,7 +144,7 @@ func teamsCreate(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertToMarkdown(ctx, &in.Body.Description)
 	return &singleBody[models.Team]{Body: &in.Body}, nil
@@ -163,7 +163,7 @@ func teamsUpdate(ctx context.Context, in *struct {
 	team := &in.Body.Team
 	team.ID = in.ID // URL wins over body
 	if err := handler.DoUpdate(ctx, withMarkdown(ctx, team, nil, &team.Description), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertToMarkdown(ctx, &team.Description)
 	return &singleBody[models.Team]{Body: team}, nil
@@ -185,7 +185,7 @@ func teamsDelete(ctx context.Context, in *struct {
 		},
 	}
 	if err := handler.DoDelete(ctx, team, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

@@ -87,7 +87,7 @@ func adminProjectsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, list, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.Project)
 	if !ok {
@@ -101,10 +101,10 @@ func adminProjectsPatchOwner(ctx context.Context, in *struct {
 	Body adminOwnerPatchBody
 }) (*adminProjectBody, error) {
 	if in.ID < 1 {
-		return nil, translateDomainError(models.ErrProjectDoesNotExist{ID: in.ID})
+		return nil, models.ErrProjectDoesNotExist{ID: in.ID}
 	}
 	if in.Body.OwnerID < 1 {
-		return nil, translateDomainError(models.ErrInvalidData{Message: "invalid body"})
+		return nil, models.ErrInvalidData{Message: "invalid body"}
 	}
 
 	doer, err := adminDoerFromCtx(ctx)
@@ -119,11 +119,11 @@ func adminProjectsPatchOwner(ctx context.Context, in *struct {
 	if err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &adminProjectBody{Body: p}, nil

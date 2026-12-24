@@ -171,7 +171,7 @@ func userShow(ctx context.Context, _ *struct{}) (*singleBody[userInfoBody], erro
 
 	u, err := models.GetUserOrLinkShareUserWithEmail(s, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	info := &userInfoBody{
@@ -187,7 +187,7 @@ func userShow(ctx context.Context, _ *struct{}) (*singleBody[userInfoBody], erro
 	// no context; threading one would change those signatures across both APIs.
 	info.AuthProvider, err = shared.GetAuthProviderName(u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[userInfoBody]{Body: info}, nil
@@ -230,7 +230,7 @@ func runUserAction(ctx context.Context, action func(*xorm.Session, *user.User) e
 	}
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	s := db.NewSession()
@@ -239,11 +239,11 @@ func runUserAction(ctx context.Context, action func(*xorm.Session, *user.User) e
 
 	if err := action(s, doer); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 
@@ -270,7 +270,7 @@ func userGetSettings(ctx context.Context, _ *struct{}) (*singleBody[models.UserG
 	}
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	s := db.NewSession()
@@ -279,10 +279,10 @@ func userGetSettings(ctx context.Context, _ *struct{}) (*singleBody[models.UserG
 	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[models.UserGeneralSettings]{Body: models.NewUserGeneralSettings(u)}, nil
@@ -295,7 +295,7 @@ func userGetAvatarProvider(ctx context.Context, _ *struct{}) (*singleBody[userAv
 	}
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	s := db.NewSession()
@@ -304,10 +304,10 @@ func userGetAvatarProvider(ctx context.Context, _ *struct{}) (*singleBody[userAv
 	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[userAvatarProviderBody]{Body: &userAvatarProviderBody{AvatarProvider: u.AvatarProvider}}, nil
@@ -322,7 +322,7 @@ func userSetAvatarProvider(ctx context.Context, in *struct {
 	}
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	s := db.NewSession()
@@ -331,16 +331,16 @@ func userSetAvatarProvider(ctx context.Context, in *struct {
 	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := models.UpdateUserAvatarProvider(s, u, in.Body.AvatarProvider); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[userAvatarProviderBody]{Body: &userAvatarProviderBody{AvatarProvider: u.AvatarProvider}}, nil

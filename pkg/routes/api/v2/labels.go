@@ -97,7 +97,7 @@ func labelsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Label{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.LabelWithTaskID)
 	if !ok {
@@ -126,7 +126,7 @@ func labelsRead(ctx context.Context, in *struct {
 	label := &models.Label{ID: in.ID}
 	maxPermission, err := handler.DoReadOne(ctx, label, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &labelReadBody{Label: *label, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Description)
@@ -142,7 +142,7 @@ func labelsCreate(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertToMarkdown(ctx, &in.Body.Description)
 	return &singleBody[models.Label]{Body: &in.Body}, nil
@@ -161,7 +161,7 @@ func labelsUpdate(ctx context.Context, in *struct {
 	label := &in.Body.Label
 	label.ID = in.ID // URL wins over body
 	if err := handler.DoUpdate(ctx, withMarkdown(ctx, label, nil, &label.Description), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertToMarkdown(ctx, &label.Description)
 	return &singleBody[models.Label]{Body: label}, nil
@@ -175,7 +175,7 @@ func labelsDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.Label{ID: in.ID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

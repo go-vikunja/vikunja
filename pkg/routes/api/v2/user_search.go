@@ -69,16 +69,16 @@ func usersSearch(ctx context.Context, in *struct {
 	currentUser, err := user.GetFromAuth(a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	users, err := user.SearchUsers(s, in.Q, currentUser)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &userListBody{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil
@@ -99,21 +99,21 @@ func projectUsersSearch(ctx context.Context, in *struct {
 	currentUser, err := user.GetFromAuth(a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	project := &models.Project{ID: in.ProjectID}
 	users, canRead, err := models.SearchUsersForProject(s, project, a, currentUser, in.Q)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !canRead {
 		_ = s.Rollback()
 		return nil, huma.Error403Forbidden("forbidden")
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &userListBody{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil

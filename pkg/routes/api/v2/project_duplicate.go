@@ -57,7 +57,7 @@ func projectsDuplicate(ctx context.Context, in *struct {
 	pd := &in.Body
 	pd.ProjectID = in.ProjectID
 	if err := handler.DoCreate(ctx, pd, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.ProjectDuplicate]{Body: pd}, nil
 }

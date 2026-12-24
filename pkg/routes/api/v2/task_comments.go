@@ -105,7 +105,7 @@ func taskCommentsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TaskComment{TaskID: in.TaskID, OrderBy: in.OrderBy}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.TaskComment)
 	if !ok {
@@ -139,7 +139,7 @@ func taskCommentsRead(ctx context.Context, in *struct {
 	comment := &models.TaskComment{ID: in.ID, TaskID: in.TaskID}
 	maxPermission, err := handler.DoReadOne(ctx, comment, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &taskCommentReadBody{TaskComment: *comment, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Comment)
@@ -157,7 +157,7 @@ func taskCommentsCreate(ctx context.Context, in *struct {
 	}
 	in.Body.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, taskMentionScope(a, in.TaskID), &in.Body.Comment), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertToMarkdown(ctx, &in.Body.Comment)
 	return &singleBody[models.TaskComment]{Body: &in.Body}, nil
@@ -178,7 +178,7 @@ func taskCommentsUpdate(ctx context.Context, in *struct {
 	comment.ID = in.ID         // URL wins over body
 	comment.TaskID = in.TaskID // parent from the path scopes the update
 	if err := handler.DoUpdate(ctx, withMarkdown(ctx, comment, taskMentionScope(a, in.TaskID), &comment.Comment), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	convertToMarkdown(ctx, &comment.Comment)
 	return &singleBody[models.TaskComment]{Body: comment}, nil
@@ -193,7 +193,7 @@ func taskCommentsDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.TaskComment{ID: in.ID, TaskID: in.TaskID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

@@ -86,7 +86,7 @@ func projectTeamsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TeamProject{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.TeamWithPermission)
 	if !ok {
@@ -105,7 +105,7 @@ func projectTeamsCreate(ctx context.Context, in *struct {
 	}
 	in.Body.ProjectID = in.ProjectID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TeamProject]{Body: &in.Body}, nil
 }
@@ -123,7 +123,7 @@ func projectTeamsUpdate(ctx context.Context, in *struct {
 	tp.ProjectID = in.ProjectID // URL wins over body
 	tp.TeamID = in.TeamID
 	if err := handler.DoUpdate(ctx, tp, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TeamProject]{Body: tp}, nil
 }
@@ -145,7 +145,7 @@ func projectTeamsDelete(ctx context.Context, in *struct {
 			RevokeLinkShares: in.RevokeLinkShares,
 		},
 	}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

@@ -43,7 +43,7 @@ func adminInviteLinksList(_ context.Context, in *ListParams) (*inviteLinkListBod
 	defer s.Close()
 	links, total, err := models.ListInviteLinksAsAdmin(s, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &inviteLinkListBody{Body: NewPaginated(links, total, in.Page, in.PerPage)}, nil
 }
@@ -59,10 +59,10 @@ func adminInviteLinksCreate(ctx context.Context, in *struct{ Body models.CreateI
 	link, err := models.CreateInviteLinkAsAdmin(s, doer, &in.Body)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &singleBody[models.UserInviteLink]{Body: link}, nil
@@ -80,10 +80,10 @@ func adminInviteLinksDelete(ctx context.Context, in *struct {
 	defer events.CleanupPending(s)
 	if err := models.DeleteInviteLinkAsAdmin(s, doer, in.ID); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil

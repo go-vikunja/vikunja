@@ -116,7 +116,7 @@ func userWebhooksList(ctx context.Context, in *ListParams) (*userWebhookListBody
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Webhook{UserID: a.GetID()}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.Webhook)
 	if !ok {
@@ -140,7 +140,7 @@ func userWebhooksCreate(ctx context.Context, in *struct {
 	in.Body.UserID = a.GetID()
 	in.Body.ProjectID = 0
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Webhook]{Body: &in.Body}, nil
 }
@@ -157,7 +157,7 @@ func userWebhooksUpdate(ctx context.Context, in *struct {
 	in.Body.UserID = a.GetID()
 	in.Body.ProjectID = 0
 	if err := handler.DoUpdate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Webhook]{Body: &in.Body}, nil
 }
@@ -180,7 +180,7 @@ func userWebhooksDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.Webhook{ID: in.ID, UserID: a.GetID()}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

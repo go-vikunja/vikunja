@@ -55,10 +55,10 @@ func tasksDuplicate(ctx context.Context, in *struct {
 	}
 	td := &models.TaskDuplicate{TaskID: in.TaskID}
 	if err := handler.DoCreate(ctx, td, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := addPositionsToTasks(td.Task); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskDuplicate]{Body: td}, nil
 }

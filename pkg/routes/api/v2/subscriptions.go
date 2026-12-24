@@ -65,7 +65,7 @@ func subscriptionsCreate(ctx context.Context, in *subscriptionPathParams) (*sing
 	}
 	sb := &models.Subscription{Entity: in.Entity, EntityID: in.EntityID}
 	if err := handler.DoCreate(ctx, sb, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Subscription]{Body: sb}, nil
 }
@@ -77,7 +77,7 @@ func subscriptionsDelete(ctx context.Context, in *subscriptionPathParams) (*empt
 	}
 	sb := &models.Subscription{Entity: in.Entity, EntityID: in.EntityID}
 	if err := handler.DoDelete(ctx, sb, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

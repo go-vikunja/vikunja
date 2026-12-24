@@ -78,7 +78,7 @@ func avatarGet(ctx context.Context, in *avatarInput) (*avatarResponse, error) {
 	// shared with the v1 handler; only the transport differs.
 	a, mimeType, err := avatar.GetAvatarForUsername(ctx, in.Username, in.Size)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &avatarResponse{ContentType: mimeType, Body: a}, nil

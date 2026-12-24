@@ -54,7 +54,7 @@ func taskAssigneesBulk(ctx context.Context, in *struct {
 	}
 	in.Body.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.BulkAssignees]{Body: &in.Body}, nil
 }

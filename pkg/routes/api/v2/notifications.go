@@ -95,7 +95,7 @@ func notificationsList(ctx context.Context, in *ListParams) (*notificationListBo
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.DatabaseNotifications{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*notifications.DatabaseNotification)
 	if !ok {
@@ -115,7 +115,7 @@ func notificationsMarkRead(ctx context.Context, in *struct {
 	n := &in.Body
 	n.ID = in.ID // URL wins over body
 	if err := handler.DoUpdate(ctx, n, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.DatabaseNotifications]{Body: n}, nil
 }
@@ -136,10 +136,10 @@ func notificationsMarkAllRead(ctx context.Context, _ *struct{}) (*markAllReadBod
 
 	if err := notifications.MarkAllNotificationsAsRead(s, a.GetID()); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	out := &markAllReadBody{}
@@ -153,7 +153,7 @@ func notificationsDeleteAll(ctx context.Context, _ *struct{}) (*emptyBody, error
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.DatabaseNotifications{}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

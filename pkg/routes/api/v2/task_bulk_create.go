@@ -60,10 +60,10 @@ func tasksBulkCreate(ctx context.Context, in *struct {
 		}
 	}
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, projectMentionScope(a, in.Project), descriptions...), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := addPositionsToTasks(in.Body.Tasks...); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	convertTasksToMarkdown(ctx, in.Body.Tasks...)

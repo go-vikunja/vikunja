@@ -92,7 +92,7 @@ func botUsersList(ctx context.Context, in *ListParams) (*botUserListBody, error)
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.BotUser{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.BotUser)
 	if !ok {
@@ -118,7 +118,7 @@ func botUsersRead(ctx context.Context, in *struct {
 	bot.ID = in.ID
 	maxPermission, err := handler.DoReadOne(ctx, bot, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &botUserReadBody{BotUser: *bot, MaxPermission: models.Permission(maxPermission)}
 	return conditionalReadResponse(&in.Params, body, bot.Updated)
@@ -132,7 +132,7 @@ func botUsersCreate(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.BotUser]{Body: &in.Body}, nil
 }
@@ -158,7 +158,7 @@ func botUsersUpdate(ctx context.Context, in *struct {
 	bot.ID = in.ID // URL wins over body
 	bot.Status = &in.Body.Status
 	if err := handler.DoUpdate(ctx, bot, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.BotUser]{Body: bot}, nil
 }
@@ -173,7 +173,7 @@ func botUsersDelete(ctx context.Context, in *struct {
 	bot := &models.BotUser{}
 	bot.ID = in.ID
 	if err := handler.DoDelete(ctx, bot, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

@@ -112,12 +112,12 @@ func csvStatus(ctx context.Context, _ *struct{}) (*migrationStatusBody, error) {
 	}
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	status, err := migration.GetMigrationStatus(&csv.Migrator{}, u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &migrationStatusBody{Body: status}, nil
 }
@@ -132,7 +132,7 @@ func csvDetect(ctx context.Context, in *csvDetectInput) (*csvDetectBody, error) 
 
 	result, err := csv.DetectCSVStructure(src, src.Size)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &csvDetectBody{Body: result}, nil
 }
@@ -152,7 +152,7 @@ func csvPreview(ctx context.Context, in *csvImportInput) (*csvPreviewBody, error
 
 	result, err := csv.PreviewImport(src, src.Size, cfg)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &csvPreviewBody{Body: result}, nil
 }
@@ -164,14 +164,14 @@ func csvMigrate(ctx context.Context, in *csvImportInput) (*migrationStartedBody,
 	}
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	src := in.RawBody.Data().Import
 	defer func() { _ = src.Close() }()
 
 	if err := migrationHandler.StartFileMigration(&csv.Migrator{}, u, src, src.Size, []byte(in.RawBody.Data().Config)); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	out := &migrationStartedBody{}

@@ -84,7 +84,7 @@ func reactionsList(ctx context.Context, in *reactionPathParams) (*reactionListBo
 	r := &models.Reaction{EntityID: in.EntityID, EntityKindString: in.EntityKind}
 	result, _, _, err := handler.DoReadAll(ctx, r, a, "", 1, -1)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	reactions, ok := result.(models.ReactionMap)
 	if !ok {
@@ -111,7 +111,7 @@ func reactionsCreate(ctx context.Context, in *struct {
 	r.EntityID = in.EntityID
 	r.EntityKindString = in.EntityKind
 	if err := handler.DoCreate(ctx, r, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Reaction]{Body: r}, nil
 }
@@ -129,7 +129,7 @@ func reactionsDelete(ctx context.Context, in *struct {
 	r.EntityID = in.EntityID
 	r.EntityKindString = in.EntityKind
 	if err := handler.DoDelete(ctx, r, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

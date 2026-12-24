@@ -137,10 +137,10 @@ func authRegister(ctx context.Context, in *struct{ Body registerUserRequest }) (
 		created, err := models.RegisterUserViaInviteLink(s, *in.Body.InviteToken, &user.User{Username: in.Body.Username, Password: in.Body.Password, Email: in.Body.Email, Language: in.Body.Language})
 		if err != nil {
 			_ = s.Rollback()
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 		if err := shared.CommitRegistration(ctx, s); err != nil {
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 		return &registerUserBody{Body: created}, nil
 	}
@@ -149,14 +149,14 @@ func authRegister(ctx context.Context, in *struct{ Body registerUserRequest }) (
 	}
 	newUser, err := shared.RegisterUser(ctx, &in.Body.UserRegister)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &registerUserBody{Body: newUser}, nil
 }
 
 func authRequestPasswordToken(_ context.Context, in *struct{ Body user.PasswordTokenRequest }) (*messageBody, error) {
 	if err := shared.RequestPasswordResetToken(&in.Body); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	out := &messageBody{}
 	out.Body.Message = "Token was sent."
@@ -165,7 +165,7 @@ func authRequestPasswordToken(_ context.Context, in *struct{ Body user.PasswordT
 
 func authResetPassword(_ context.Context, in *struct{ Body user.PasswordReset }) (*messageBody, error) {
 	if err := shared.ResetPassword(&in.Body); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	out := &messageBody{}
 	out.Body.Message = "The password was updated successfully."
@@ -174,7 +174,7 @@ func authResetPassword(_ context.Context, in *struct{ Body user.PasswordReset })
 
 func authConfirmEmail(_ context.Context, in *struct{ Body user.EmailConfirm }) (*messageBody, error) {
 	if err := shared.ConfirmEmail(&in.Body); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	out := &messageBody{}
 	out.Body.Message = "The email was confirmed successfully."
@@ -196,7 +196,7 @@ func authLinkShare(_ context.Context, in *struct {
 
 	token, err := shared.AuthenticateLinkShare(in.Share, password)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &linkShareTokenBody{Body: token}, nil
 }

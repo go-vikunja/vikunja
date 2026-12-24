@@ -74,7 +74,7 @@ func teamMembersAdd(ctx context.Context, in *struct {
 	}
 	in.Body.TeamID = in.TeamID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TeamMember]{Body: &in.Body}, nil
 }
@@ -97,7 +97,7 @@ func teamMembersRemove(ctx context.Context, in *struct {
 		},
 	}
 	if err := handler.DoDelete(ctx, tm, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }
@@ -113,7 +113,7 @@ func teamMembersToggleAdmin(ctx context.Context, in *struct {
 	}
 	tm := &models.TeamMember{TeamID: in.TeamID, Username: in.Username}
 	if err := handler.DoUpdate(ctx, tm, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TeamMember]{Body: tm}, nil
 }

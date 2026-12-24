@@ -67,7 +67,7 @@ func tasksRelationsCreate(ctx context.Context, in *struct {
 	rel := &in.Body
 	rel.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoCreate(ctx, rel, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskRelation]{Body: rel}, nil
 }
@@ -88,7 +88,7 @@ func tasksRelationsDelete(ctx context.Context, in *struct {
 		OtherTaskID:  in.OtherTaskID,
 	}
 	if err := handler.DoDelete(ctx, rel, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

@@ -52,7 +52,7 @@ func inviteLinksCheck(_ context.Context, in *struct {
 	defer s.Close()
 	link, err := models.GetInviteLinkByToken(s, in.Body.Token)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[publicInviteLink]{Body: &publicInviteLink{Name: link.Name, Teams: link.Teams, SkipEmailConfirm: link.SkipEmailConfirm}}, nil
 }

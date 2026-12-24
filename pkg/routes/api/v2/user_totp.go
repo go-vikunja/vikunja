@@ -155,13 +155,13 @@ func localUserFromCtx(ctx context.Context) (*user.User, *xorm.Session, error) {
 	u, err := models.GetUserOrLinkShareUser(s, a)
 	if err != nil {
 		s.Close()
-		return nil, nil, translateDomainError(err)
+		return nil, nil, err
 	}
 	// A link share resolves to a synthetic, non-local user; any other auth type
 	// yields nil. Both must be refused — totp is a real-account-only feature.
 	if u == nil || !u.IsLocalUser() {
 		s.Close()
-		return nil, nil, translateDomainError(&user.ErrAccountIsNotLocal{})
+		return nil, nil, &user.ErrAccountIsNotLocal{}
 	}
 
 	return u, s, nil
@@ -177,10 +177,10 @@ func totpGet(ctx context.Context, _ *struct{}) (*totpStatusBody, error) {
 	t, err := user.GetTOTPForUser(s, u)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &totpStatusBody{Body: t.APICopy()}, nil
 }
@@ -195,10 +195,10 @@ func totpEnroll(ctx context.Context, in *totpEnrollBody) (*totpStatusBody, error
 	t, err := user.EnrollTOTP(ctx, s, u, in.Body.Password)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &totpStatusBody{Body: t}, nil
 }
@@ -213,14 +213,14 @@ func totpEnable(ctx context.Context, in *totpEnableBody) (*totpMessageBody, erro
 
 	if err := user.EnableTOTP(ctx, s, u, in.Body.Password, in.Body.Passcode); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := models.DeleteAllUserSessions(s, u.ID); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &totpMessageBody{Body: models.Message{Message: "TOTP was enabled successfully."}}, nil
@@ -235,10 +235,10 @@ func totpDisable(ctx context.Context, in *totpDisableBody) (*totpMessageBody, er
 
 	if err := user.DisableTOTPWithReauth(ctx, s, u, in.Body.Password, in.Body.TOTPPasscode); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &totpMessageBody{Body: models.Message{Message: "TOTP was disabled successfully."}}, nil
 }
@@ -253,10 +253,10 @@ func totpQrCode(ctx context.Context, _ *struct{}) (*totpQrCodeResponse, error) {
 	qrcode, err := user.GetTOTPQrCodeAsJpegForUser(s, u)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &totpQrCodeResponse{ContentType: "image/jpeg", Body: qrcode}, nil
 }

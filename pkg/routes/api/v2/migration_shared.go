@@ -60,12 +60,12 @@ func migrationStatus(ctx context.Context, factory func() migration.Migrator) (*m
 	}
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	status, err := migration.GetMigrationStatus(factory(), u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &migrationStatusBody{Body: status}, nil
 }
@@ -77,7 +77,7 @@ func migrationMigrate(ctx context.Context, factory func() migration.Migrator, bo
 	}
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	ms := factory()
@@ -93,7 +93,7 @@ func migrationMigrate(ctx context.Context, factory func() migration.Migrator, bo
 	}
 
 	if err := migrationHandler.StartMigration(ctx, ms, u); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	out := &migrationStartedBody{}

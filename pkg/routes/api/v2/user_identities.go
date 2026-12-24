@@ -88,7 +88,7 @@ func userIdentitiesList(ctx context.Context, _ *struct{}) (*userIdentityListBody
 
 	identities, err := openid.ListIdentities(s, u) //nolint:contextcheck // provider discovery runs on its own background context.
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	total := int64(len(identities))
 	return &userIdentityListBody{Body: NewPaginated(identities, total, 1, max(len(identities), 1))}, nil
@@ -110,7 +110,7 @@ func userIdentitiesLink(ctx context.Context, in *struct {
 		return nil, translateOpenIDError(err)
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &singleBody[openid.LinkedIdentity]{Body: identity}, nil
@@ -154,10 +154,10 @@ func userIdentitiesUnlink(ctx context.Context, in *struct {
 
 	if err := openid.UnlinkIdentity(ctx, s, u, in.Identity, in.Body.Password, in.Body.TOTPPasscode); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

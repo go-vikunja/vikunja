@@ -93,7 +93,7 @@ func bucketsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Bucket{ProjectID: in.ProjectID, ProjectViewID: in.ViewID, Expand: models.BucketExpandable(in.Expand)}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	buckets, ok := result.([]*models.Bucket)
 	if !ok {
@@ -115,7 +115,7 @@ func bucketsCreate(ctx context.Context, in *struct {
 	b.ProjectID = in.ProjectID  // URL wins over body
 	b.ProjectViewID = in.ViewID // URL wins over body
 	if err := handler.DoCreate(ctx, b, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Bucket]{Body: b}, nil
 }
@@ -135,7 +135,7 @@ func bucketsUpdate(ctx context.Context, in *struct {
 	b.ProjectID = in.ProjectID  // URL wins over body
 	b.ProjectViewID = in.ViewID // URL wins over body
 	if err := handler.DoUpdate(ctx, b, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Bucket]{Body: b}, nil
 }
@@ -150,7 +150,7 @@ func bucketsDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.Bucket{ID: in.BucketID, ProjectID: in.ProjectID, ProjectViewID: in.ViewID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

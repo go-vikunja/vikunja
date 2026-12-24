@@ -98,7 +98,7 @@ func projectViewsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.ProjectView{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.ProjectView)
 	if !ok {
@@ -126,7 +126,7 @@ func projectViewsRead(ctx context.Context, in *struct {
 	view := &models.ProjectView{ID: in.ID, ProjectID: in.ProjectID}
 	maxPermission, err := handler.DoReadOne(ctx, view, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &projectViewReadBody{ProjectView: *view, MaxPermission: models.Permission(maxPermission)}
 	return conditionalReadResponse(&in.Params, body, view.Updated)
@@ -142,7 +142,7 @@ func projectViewsCreate(ctx context.Context, in *struct {
 	}
 	in.Body.ProjectID = in.ProjectID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.ProjectView]{Body: &in.Body}, nil
 }
@@ -161,7 +161,7 @@ func projectViewsUpdate(ctx context.Context, in *struct {
 	view.ID = in.ID               // URL wins over body
 	view.ProjectID = in.ProjectID // parent from the path scopes the update
 	if err := handler.DoUpdate(ctx, view, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.ProjectView]{Body: view}, nil
 }
@@ -175,7 +175,7 @@ func projectViewsDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.ProjectView{ID: in.ID, ProjectID: in.ProjectID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

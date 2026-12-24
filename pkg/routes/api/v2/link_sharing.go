@@ -96,7 +96,7 @@ func linkSharesList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.LinkSharing{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.LinkSharing)
 	if !ok {
@@ -124,7 +124,7 @@ func linkSharesRead(ctx context.Context, in *struct {
 	share := &models.LinkSharing{ID: in.ID, ProjectID: in.ProjectID}
 	maxPermission, err := handler.DoReadOne(ctx, share, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &linkShareReadBody{LinkSharing: *share, MaxPermission: models.Permission(maxPermission)}
 	return conditionalReadResponse(&in.Params, body, share.Updated)
@@ -140,7 +140,7 @@ func linkSharesCreate(ctx context.Context, in *struct {
 	}
 	in.Body.ProjectID = in.ProjectID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.LinkSharing]{Body: &in.Body}, nil
 }
@@ -154,7 +154,7 @@ func linkSharesDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.LinkSharing{ID: in.ID, ProjectID: in.ProjectID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

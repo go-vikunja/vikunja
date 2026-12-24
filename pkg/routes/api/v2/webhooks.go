@@ -107,7 +107,7 @@ func webhooksList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Webhook{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.Webhook)
 	if !ok {
@@ -127,7 +127,7 @@ func webhooksCreate(ctx context.Context, in *struct {
 	in.Body.ProjectID = in.ProjectID // URL wins over body
 	in.Body.UserID = 0
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Webhook]{Body: &in.Body}, nil
 }
@@ -148,7 +148,7 @@ func webhooksUpdate(ctx context.Context, in *struct {
 	in.Body.ProjectID = in.ProjectID
 	in.Body.UserID = 0
 	if err := handler.DoUpdate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Webhook]{Body: &in.Body}, nil
 }
@@ -171,7 +171,7 @@ func enableWebhook(a web.Auth, webhook *models.Webhook) (*singleBody[models.Webh
 	can, err := webhook.CanUpdate(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -179,10 +179,10 @@ func enableWebhook(a web.Auth, webhook *models.Webhook) (*singleBody[models.Webh
 	}
 	if err := webhook.Enable(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Webhook]{Body: webhook}, nil
 }
@@ -196,7 +196,7 @@ func webhooksDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.Webhook{ID: in.ID, ProjectID: in.ProjectID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

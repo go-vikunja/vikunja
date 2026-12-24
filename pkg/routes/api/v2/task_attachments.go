@@ -149,7 +149,7 @@ func taskAttachmentsList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TaskAttachment{TaskID: in.TaskID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.TaskAttachment)
 	if !ok {
@@ -180,13 +180,13 @@ func taskAttachmentsUpload(ctx context.Context, in *taskAttachmentUploadInput) (
 	if err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 
@@ -206,7 +206,7 @@ func taskAttachmentsDownload(ctx context.Context, in *struct {
 
 	file, err := models.GetTaskAttachmentForDownload(a, in.TaskID, in.AttachmentID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	// Reader is independent of the session; stays valid for the StreamResponse callback.
@@ -229,7 +229,7 @@ func taskAttachmentsPreview(ctx context.Context, in *struct {
 
 	preview, err := models.GetTaskAttachmentPreview(ctx, a, in.TaskID, in.AttachmentID, models.GetPreviewSizeFromString(in.Size))
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
@@ -246,7 +246,7 @@ func taskAttachmentsDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.TaskAttachment{ID: in.AttachmentID, TaskID: in.TaskID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

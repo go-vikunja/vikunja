@@ -91,12 +91,12 @@ func migrationFileStatus(ctx context.Context, factory func() migration.FileMigra
 	}
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	status, err := migration.GetMigrationStatus(factory(), u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &migrationStatusBody{Body: status}, nil
 }
@@ -108,14 +108,14 @@ func migrationFileMigrate(ctx context.Context, factory func() migration.FileMigr
 	}
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	src := in.RawBody.Data().Import
 	defer func() { _ = src.Close() }()
 
 	if err := migrationHandler.StartFileMigration(factory(), u, src, src.Size, nil); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	out := &migrationStartedBody{}

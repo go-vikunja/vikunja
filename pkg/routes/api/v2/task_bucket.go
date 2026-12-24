@@ -63,7 +63,7 @@ func taskBucketUpdate(ctx context.Context, in *struct {
 	tb.ProjectViewID = in.ViewID // URL wins over body
 	tb.BucketID = in.BucketID    // URL wins over body
 	if err := handler.DoUpdate(ctx, tb, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskBucket]{Body: tb}, nil
 }

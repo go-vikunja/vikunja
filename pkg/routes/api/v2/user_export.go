@@ -97,7 +97,7 @@ func confirmExportPassword(ctx context.Context, s *xorm.Session, password string
 	}
 	if u.IsLocalUser() {
 		if err := user.CheckReauthPassword(ctx, s, u, password); err != nil {
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 	}
 	return u, nil
@@ -118,7 +118,7 @@ func userExportRequest(ctx context.Context, in *userExportPasswordBody) (*messag
 	if err := s.Commit(); err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 
@@ -140,16 +140,16 @@ func userExportDownload(ctx context.Context, in *userExportPasswordBody) (*huma.
 	exportFile, err := models.GetUserDataExportFile(s, u)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := models.OpenUserDataExportFile(exportFile); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
@@ -172,10 +172,10 @@ func userExportStatus(ctx context.Context, _ *struct{}) (*userExportStatusBody, 
 	status, err := models.GetUserDataExportStatus(s, u)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &userExportStatusBody{Body: status}, nil

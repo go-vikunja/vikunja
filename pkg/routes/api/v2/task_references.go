@@ -95,7 +95,7 @@ func taskReferencesList(ctx context.Context, in *struct {
 	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TaskReference{TaskID: in.TaskID}, a, "", in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	items, ok := result.([]*models.TaskReference)
 	if !ok {
@@ -115,7 +115,7 @@ func taskReferencesUpsert(ctx context.Context, in *struct {
 	in.Body.ID = 0
 	in.Body.TaskID = in.TaskID
 	if err := handler.DoUpdate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskReference]{Body: &in.Body}, nil
 }
@@ -132,7 +132,7 @@ func taskReferencesRead(ctx context.Context, in *struct {
 	ref := &models.TaskReference{ID: in.ReferenceID, TaskID: in.TaskID}
 	maxPermission, err := handler.DoReadOne(ctx, ref, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &taskReferenceReadBody{TaskReference: *ref, MaxPermission: models.Permission(maxPermission)}
 	return conditionalReadResponse(&in.Params, body, ref.Updated)
@@ -147,7 +147,7 @@ func taskReferencesDelete(ctx context.Context, in *struct {
 		return nil, err
 	}
 	if err := handler.DoDelete(ctx, &models.TaskReference{ID: in.ReferenceID, TaskID: in.TaskID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

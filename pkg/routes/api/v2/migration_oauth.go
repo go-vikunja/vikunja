@@ -82,11 +82,11 @@ func registerOAuthMigrator(api huma.API, enabled bool, factory func() migration.
 		}
 		u, err := user.GetFromAuth(a)
 		if err != nil {
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 		authURL, err := migration.AuthURLForUser(factory(), u.ID)
 		if err != nil {
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 		return &migrationAuthURLBody{Body: migrationHandler.AuthURL{URL: authURL}}, nil
 	})
