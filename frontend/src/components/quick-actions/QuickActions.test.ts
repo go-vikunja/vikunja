@@ -1,12 +1,13 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest'
 import {defineComponent, h} from 'vue'
-import {mount, flushPromises} from '@vue/test-utils'
+import {mount, flushPromises, type VueWrapper} from '@vue/test-utils'
 import {setActivePinia, createPinia} from 'pinia'
 import {createI18n} from 'vue-i18n'
 import {createRouter, createMemoryHistory} from 'vue-router'
 import {VueQueryPlugin, QueryClient} from '@tanstack/vue-query'
 
 import QuickActions from '@/components/quick-actions/QuickActions.vue'
+import SingleTaskInlineReadonly from '@/components/tasks/partials/SingleTaskInlineReadonly.vue'
 import {useBaseStore} from '@/stores/base'
 import {normalizeProject, type ProjectResponse} from '@/client/queries/projects'
 import en from '@/i18n/lang/en.json'
@@ -15,7 +16,7 @@ import type {QuickAddPrefill} from '@/helpers/quickAddPrefill'
 
 const sdk = vi.hoisted(() => ({
 	teamsList: vi.fn(async () => ({data: {items: []}})),
-	tasksList: vi.fn(async () => ({data: {items: [] as Task[]}})),
+	tasksList: vi.fn(async (_options: {query: {q?: string}}) => ({data: {items: [] as Task[]}})),
 	labelsList: vi.fn(async () => ({data: {items: [{id: 7, title: 'urgent'}], total_pages: 1}})),
 	projectsList: vi.fn(async () => ({data: {items: [{id: 5, title: 'Garden'}], total_pages: 1}})),
 	projectsRead: vi.fn(async () => ({data: {id: 1, title: 'Test'}})),
@@ -69,6 +70,10 @@ async function mountQuickActions(project: ProjectResponse | null, prefill: Quick
 	return {wrapper, errors}
 }
 
+function foundTaskIds(wrapper: VueWrapper) {
+	return wrapper.findAllComponents(SingleTaskInlineReadonly).map(task => task.props('task').id)
+}
+
 describe('QuickActions', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
@@ -113,20 +118,28 @@ describe('QuickActions', () => {
 		})))
 	})
 
-	it('forgets the found tasks when it closes', async () => {
+	it('lists tasks before anything is typed', async () => {
 		sdk.tasksList.mockResolvedValueOnce({data: {items: [{id: 3, title: 'Water the plants'}]}})
 		const {wrapper} = await mountQuickActions(null)
-		const hasTasks = () => wrapper.find('single-task-inline-readonly-stub').exists()
+
+		await vi.waitFor(() => expect(foundTaskIds(wrapper)).toEqual([3]))
+	})
+
+	it('forgets the search when it closes', async () => {
+		sdk.tasksList.mockImplementation(async ({query}) => ({
+			data: {items: [query.q === 'plants' ? {id: 3, title: 'Water the plants'} : {id: 4, title: 'Buy soil'}]},
+		}))
+		const {wrapper} = await mountQuickActions(null)
 
 		await wrapper.get('input.input').setValue('plants')
-		await vi.waitFor(() => expect(hasTasks()).toBe(true))
+		await vi.waitFor(() => expect(foundTaskIds(wrapper)).toEqual([3]))
 
 		const baseStore = useBaseStore()
 		baseStore.setQuickActionsActive(false)
 		await flushPromises()
 		baseStore.setQuickActionsActive(true)
 
-		await vi.waitFor(() => expect(hasTasks()).toBe(false))
+		await vi.waitFor(() => expect(foundTaskIds(wrapper)).toEqual([4]))
 	})
 
 	it('opens the new task command with a prefill', async () => {

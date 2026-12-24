@@ -463,7 +463,7 @@ const isNewTaskCommand = computed(() => (
 ))
 
 const taskSearch = refDebounced(computed<TaskFilterParams | null>(() => {
-	if (query.value === '' || selectedCmd.value !== null || searchMode.value === SEARCH_MODE.TEAMS) {
+	if (!active.value || selectedCmd.value !== null || searchMode.value === SEARCH_MODE.TEAMS) {
 		return null
 	}
 
