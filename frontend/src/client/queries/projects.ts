@@ -169,6 +169,7 @@ export function projectsQuery() {
 		queryKey: projectKeys.list(),
 		queryFn: fetchAllProjects,
 		staleTime: 5 * 60 * 1000,
+		meta: {liveScopes: 'projects'},
 	})
 }
 
@@ -180,8 +181,11 @@ export function projectQuery(id: number) {
 			return normalizeProject(data)
 		},
 		enabled: id !== 0,
-		// All consumers suppress trash errors; ProjectView renders the notice.
-		meta: {handlesError: isProjectInTrashError},
+		meta: {
+			// All consumers suppress trash errors; ProjectView renders the notice.
+			handlesError: isProjectInTrashError,
+			liveScopes: 'projects',
+		},
 	})
 }
 
@@ -428,7 +432,7 @@ export function setProjectSubscriptionMutationOptions() {
 	})
 }
 
-function descendantIds(projects: readonly ProjectResponse[], projectId: number): number[] {
+export function descendantIds(projects: readonly ProjectResponse[], projectId: number): number[] {
 	const children = projects.filter(project => project.parent_project_id === projectId)
 	return [projectId, ...children.flatMap(project => descendantIds(projects, project.id))]
 }

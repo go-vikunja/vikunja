@@ -56,6 +56,7 @@ export function commentsQuery(taskId: number, order: CommentOrder, page: number)
 	return queryOptions<CommentPage, Error, CommentPage, ReturnType<typeof commentKeys.page>>({
 		queryKey: commentKeys.page(taskId, order, page),
 		enabled: taskId > 0,
+		meta: {liveScopes: {task: taskId}},
 		queryFn: async ({signal}): Promise<CommentPage> => {
 			const {data} = await taskCommentsList({
 				path: {task: taskId},

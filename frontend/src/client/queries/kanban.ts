@@ -127,6 +127,13 @@ export function kanbanQuery(project: number, view: number, params: TaskFilterPar
 		queryKey: kanbanKeys.board(project, view, params),
 		queryFn: ({signal}): Promise<BoardData> => fetchBoard(project, view, params, signal),
 		enabled: project !== 0 && view !== 0,
+		meta: {
+			liveScopes: {
+				project,
+				view,
+				includeSubprojects: false,
+			},
+		},
 	})
 }
 
