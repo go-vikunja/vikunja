@@ -230,3 +230,36 @@ func TestWebhookListenerDisabledUserOwner(t *testing.T) {
 	events.TestListener(t, &TaskReminderFiredEvent{Task: f.task, User: f.owner, Project: f.child}, &WebhookListener{EventName: "task.reminder.fired"})
 	assert.NotContains(t, webhookDeliveriesByID(t), hook.ID)
 }
+
+func TestWebhookListener_DeliversEventsAboutInactiveUsers(t *testing.T) {
+	for _, status := range []user.Status{user.StatusDisabled, user.StatusAccountLocked} {
+		t.Run(status.String(), func(t *testing.T) {
+			f := setupAccessLoss(t)
+			require.NoError(t, user.SetUserStatus(f.s, f.member, status))
+			hook := &Webhook{
+				ProjectID:   f.child.ID,
+				OwnerID:     f.owner.ID,
+				CreatedByID: f.owner.ID,
+				IsEnabled:   true,
+				TargetURL:   "https://example.com/unassigned",
+				Events:      []string{"task.assignee.deleted"},
+			}
+			_, err := f.s.Insert(hook)
+			require.NoError(t, err)
+			require.NoError(t, f.s.Commit())
+
+			events.ClearDispatchedEvents()
+			events.TestListener(t, &TaskAssigneeDeletedEvent{
+				Task:     f.task,
+				Assignee: &user.User{ID: f.member.ID},
+				Doer:     f.owner,
+			}, &WebhookListener{EventName: "task.assignee.deleted"})
+
+			delivery := webhookDeliveriesByID(t)[hook.ID]
+			require.NotNil(t, delivery)
+			assignee, ok := delivery.Payload.Data.(map[string]interface{})["assignee"].(*user.User)
+			require.True(t, ok, "assignee should be reloaded")
+			assert.Equal(t, f.member.Username, assignee.Username)
+		})
+	}
+}

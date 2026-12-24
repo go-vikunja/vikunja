@@ -1072,7 +1072,8 @@ func reloadUserInEvent(s *xorm.Session, event map[string]interface{}, key string
 	if user.IsErrUserDoesNotExist(err) {
 		return nil
 	}
-	if err != nil {
+	// Disabled and locked users come back populated, next to the error
+	if err != nil && !user.IsErrUserStatusError(err) {
 		return err
 	}
 	event[key] = fullUser
