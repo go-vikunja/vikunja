@@ -27,53 +27,12 @@
 							class="columns-filter"
 							:class="{'is-open': isOpen}"
 						>
-							<FancyCheckbox v-model="activeColumns.index">
-								#
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.done">
-								{{ $t('task.attributes.done') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.project">
-								{{ $t('task.attributes.project') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.title">
-								{{ $t('task.attributes.title') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.priority">
-								{{ $t('task.attributes.priority') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.labels">
-								{{ $t('task.attributes.labels') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.assignees">
-								{{ $t('task.attributes.assignees') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.dueDate">
-								{{ $t('task.attributes.dueDate') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.commentCount">
-								{{ $t('task.attributes.commentCount') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.startDate">
-								{{ $t('task.attributes.startDate') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.endDate">
-								{{ $t('task.attributes.endDate') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.percentDone">
-								{{ $t('task.attributes.percentDone') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.doneAt">
-								{{ $t('task.attributes.doneAt') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.created">
-								{{ $t('task.attributes.created') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.updated">
-								{{ $t('task.attributes.updated') }}
-							</FancyCheckbox>
-							<FancyCheckbox v-model="activeColumns.createdBy">
-								{{ $t('task.attributes.createdBy') }}
+							<FancyCheckbox
+								v-for="(label, key) in columnLabels"
+								:key="key"
+								v-model="activeColumns[key]"
+							>
+								{{ label }}
 							</FancyCheckbox>
 						</Card>
 					</template>
@@ -100,87 +59,20 @@
 						<table class="table has-actions is-hoverable is-fullwidth mbe-0">
 							<thead>
 								<tr>
-									<SortableHeader
-										v-if="activeColumns.index"
-										label="#"
-										:order="sortBy.index"
-										@sort="sort('index', $event)"
-									/>
-									<SortableHeader
-										v-if="activeColumns.done"
-										:label="$t('task.attributes.done')"
-										:order="sortBy.done"
-										@sort="sort('done', $event)"
-									/>
-									<th v-if="activeColumns.project">
-										{{ $t('task.attributes.project') }}
-									</th>
-									<SortableHeader
-										v-if="activeColumns.title"
-										:label="$t('task.attributes.title')"
-										:order="sortBy.title"
-										@sort="sort('title', $event)"
-									/>
-									<SortableHeader
-										v-if="activeColumns.priority"
-										:label="$t('task.attributes.priority')"
-										:order="sortBy.priority"
-										@sort="sort('priority', $event)"
-									/>
-									<th v-if="activeColumns.labels">
-										{{ $t('task.attributes.labels') }}
-									</th>
-									<th v-if="activeColumns.assignees">
-										{{ $t('task.attributes.assignees') }}
-									</th>
-									<SortableHeader
-										v-if="activeColumns.dueDate"
-										:label="$t('task.attributes.dueDate')"
-										:order="sortBy.due_date"
-										@sort="sort('due_date', $event)"
-									/>
-									<th v-if="activeColumns.commentCount">
-										{{ $t('task.attributes.commentCount') }}
-									</th>
-									<SortableHeader
-										v-if="activeColumns.startDate"
-										:label="$t('task.attributes.startDate')"
-										:order="sortBy.start_date"
-										@sort="sort('start_date', $event)"
-									/>
-									<SortableHeader
-										v-if="activeColumns.endDate"
-										:label="$t('task.attributes.endDate')"
-										:order="sortBy.end_date"
-										@sort="sort('end_date', $event)"
-									/>
-									<SortableHeader
-										v-if="activeColumns.percentDone"
-										:label="$t('task.attributes.percentDone')"
-										:order="sortBy.percent_done"
-										@sort="sort('percent_done', $event)"
-									/>
-									<SortableHeader
-										v-if="activeColumns.doneAt"
-										:label="$t('task.attributes.doneAt')"
-										:order="sortBy.done_at"
-										@sort="sort('done_at', $event)"
-									/>
-									<SortableHeader
-										v-if="activeColumns.created"
-										:label="$t('task.attributes.created')"
-										:order="sortBy.created"
-										@sort="sort('created', $event)"
-									/>
-									<SortableHeader
-										v-if="activeColumns.updated"
-										:label="$t('task.attributes.updated')"
-										:order="sortBy.updated"
-										@sort="sort('updated', $event)"
-									/>
-									<th v-if="activeColumns.createdBy">
-										{{ $t('task.attributes.createdBy') }}
-									</th>
+									<template
+										v-for="(label, key) in columnLabels"
+										:key="key"
+									>
+										<SortableHeader
+											v-if="activeColumns[key] && SORT_KEYS[key]"
+											:label="label"
+											:order="sortBy[SORT_KEYS[key]]"
+											@sort="sort(SORT_KEYS[key], $event)"
+										/>
+										<th v-else-if="activeColumns[key]">
+											{{ label }}
+										</th>
+									</template>
 								</tr>
 							</thead>
 							<tbody>
@@ -304,6 +196,7 @@
 import {computed, ref, type ComponentPublicInstance, type Ref, watch} from 'vue'
 
 import {useStorage} from '@vueuse/core'
+import {useI18n} from 'vue-i18n'
 
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import Done from '@/components/misc/Done.vue'
@@ -344,6 +237,7 @@ const props = defineProps<{
 	view: ProjectView,
 }>()
 
+const i18n = useI18n({useScope: 'global'})
 const projectList = useProjects()
 const {canWrite} = useCurrentProject()
 
@@ -367,6 +261,40 @@ const ACTIVE_COLUMNS_DEFAULT = {
 	createdBy: false,
 	doneAt: false,
 	commentCount: false,
+}
+
+// Has to follow the order of the cells in the template
+const columnLabels = computed<Record<keyof typeof ACTIVE_COLUMNS_DEFAULT, string>>(() => ({
+	index: '#',
+	done: i18n.t('task.attributes.done'),
+	project: i18n.t('task.attributes.project'),
+	title: i18n.t('task.attributes.title'),
+	priority: i18n.t('task.attributes.priority'),
+	labels: i18n.t('task.attributes.labels'),
+	assignees: i18n.t('task.attributes.assignees'),
+	dueDate: i18n.t('task.attributes.dueDate'),
+	commentCount: i18n.t('task.attributes.commentCount'),
+	startDate: i18n.t('task.attributes.startDate'),
+	endDate: i18n.t('task.attributes.endDate'),
+	percentDone: i18n.t('task.attributes.percentDone'),
+	doneAt: i18n.t('task.attributes.doneAt'),
+	created: i18n.t('task.attributes.created'),
+	updated: i18n.t('task.attributes.updated'),
+	createdBy: i18n.t('task.attributes.createdBy'),
+}))
+
+const SORT_KEYS: Partial<Record<keyof typeof ACTIVE_COLUMNS_DEFAULT, keyof SortBy>> = {
+	index: 'index',
+	done: 'done',
+	title: 'title',
+	priority: 'priority',
+	dueDate: 'due_date',
+	startDate: 'start_date',
+	endDate: 'end_date',
+	percentDone: 'percent_done',
+	doneAt: 'done_at',
+	created: 'created',
+	updated: 'updated',
 }
 
 const SORT_BY_DEFAULT: SortBy = {
