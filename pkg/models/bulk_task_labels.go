@@ -50,7 +50,11 @@ func (bt *BulkTaskUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 		if err := bt.validateBucketMove(); err != nil {
 			return false, err
 		}
-		return bt.canWriteTasks(s, a, maxTasks)
+		can, err := bt.canWriteTasks(s, a, maxTasks)
+		if err != nil || !can {
+			return false, err
+		}
+		return bt.BucketMove.canMove(s, a, bt.TaskIDs)
 	}
 	if bt.LabelChanges.empty() {
 		return bt.canUpdate(s, a, maxTasks)
@@ -59,6 +63,9 @@ func (bt *BulkTaskUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (bt *BulkTaskUpdate) Update(s *xorm.Session, a web.Auth) error {
+	if bt.BucketMove != nil {
+		return bt.moveToBucket(s, a)
+	}
 	return bt.update(s, a, bt.LabelChanges, true)
 }
 
