@@ -24,6 +24,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,15 +39,15 @@ import (
 // each group to emit as it completes.
 func CheckOptionalServices(emit func(CheckGroup)) {
 	if config.RedisEnabled.GetBool() {
-		emit(checkRedis())
+		emit(checkConnection("Redis", "Connection", connectRedis))
 	}
 
 	if config.MailerEnabled.GetBool() {
-		emit(checkMailer())
+		emit(checkConnection("Mailer", "SMTP connection", connectMailer))
 	}
 
 	if config.AuthLdapEnabled.GetBool() {
-		emit(checkLDAP())
+		emit(checkConnection("LDAP", "Connection", connectLDAP))
 	}
 
 	if config.AuthOpenIDEnabled.GetBool() {
@@ -54,42 +55,37 @@ func CheckOptionalServices(emit func(CheckGroup)) {
 	}
 }
 
-func checkRedis() CheckGroup {
-	group := CheckGroup{Name: "Redis"}
-
-	// Initialize Redis
-	red.InitRedis()
-
-	r := red.GetRedis()
-	if r == nil {
-		group.Results = []CheckResult{fail("Connection", errors.New("Redis client not initialized"))}
-		return group
+func checkConnection(service, name string, connect func() (address string, err error)) CheckGroup {
+	address, err := connect()
+	if err != nil {
+		return CheckGroup{
+			Name:    service,
+			Results: []CheckResult{fail(name, err)},
+		}
 	}
+
+	return CheckGroup{
+		Name:    service,
+		Results: []CheckResult{pass(name, fmt.Sprintf("OK (%s)", address))},
+	}
+}
+
+func connectRedis() (string, error) {
+	red.InitRedis()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := r.Ping(ctx).Err(); err != nil {
-		group.Results = []CheckResult{fail("Connection", err)}
-		return group
-	}
-
-	group.Results = []CheckResult{pass("Connection", fmt.Sprintf("OK (%s)", config.RedisHost.GetString()))}
-	return group
+	return config.RedisHost.GetString(), red.GetRedis().Ping(ctx).Err()
 }
 
-func checkMailer() CheckGroup {
-	group := CheckGroup{Name: "Mailer"}
-
+func connectMailer() (string, error) {
 	host := config.MailerHost.GetString()
-	port := config.MailerPort.GetInt()
-
 	if host == "" {
-		group.Results = []CheckResult{fail("SMTP connection", errors.New("mailer host not configured"))}
-		return group
+		return "", errors.New("mailer host not configured")
 	}
 
-	address := net.JoinHostPort(host, fmt.Sprintf("%d", port))
+	address := net.JoinHostPort(host, strconv.Itoa(config.MailerPort.GetInt()))
 
 	// Simple TCP dial test with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -98,39 +94,28 @@ func checkMailer() CheckGroup {
 	dialer := &net.Dialer{}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
-		group.Results = []CheckResult{fail("SMTP connection", err)}
-		return group
+		return "", err
 	}
 	defer conn.Close()
 
-	group.Results = []CheckResult{pass("SMTP connection", fmt.Sprintf("OK (%s)", address))}
-	return group
+	return address, nil
 }
 
-func checkLDAP() CheckGroup {
-	group := CheckGroup{Name: "LDAP"}
-
-	host := config.AuthLdapHost.GetString()
-	port := config.AuthLdapPort.GetInt()
-	useTLS := config.AuthLdapUseTLS.GetBool()
-
-	address := net.JoinHostPort(host, fmt.Sprintf("%d", port))
-
+func connectLDAP() (string, error) {
 	protocol := "ldap"
-	if useTLS {
+	if config.AuthLdapUseTLS.GetBool() {
 		protocol = "ldaps"
 	}
 
 	// Use the actual LDAP connection function which tests bind credentials
 	l, err := ldap.ConnectAndBindToLDAPDirectory()
 	if err != nil {
-		group.Results = []CheckResult{fail("Connection", err)}
-		return group
+		return "", err
 	}
 	defer l.Close()
 
-	group.Results = []CheckResult{pass("Connection", fmt.Sprintf("OK (%s://%s)", protocol, address))}
-	return group
+	address := net.JoinHostPort(config.AuthLdapHost.GetString(), strconv.Itoa(config.AuthLdapPort.GetInt()))
+	return protocol + "://" + address, nil
 }
 
 func checkOpenID() CheckGroup {
