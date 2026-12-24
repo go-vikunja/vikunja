@@ -18,6 +18,7 @@ package models
 
 import (
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
@@ -914,4 +915,53 @@ func TestTaskPosition_CanUpdate_SubprojectTaskWithoutParentAccess(t *testing.T) 
 	canUpdatePosition, err := (&TaskPosition{TaskID: 24, ProjectViewID: 125, Position: 10}).CanUpdate(s, u)
 	require.NoError(t, err)
 	assert.False(t, canUpdatePosition)
+}
+
+func TestRecalculateTaskPositions_UsesFilterOwnerTimezone(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	owner := &user.User{ID: 1}
+
+	_, err := s.ID(owner.ID).Cols("timezone").Update(&user.User{Timezone: "Pacific/Kiritimati"})
+	require.NoError(t, err)
+	loc, err := time.LoadLocation("Pacific/Kiritimati")
+	require.NoError(t, err)
+	now := time.Now().In(loc)
+	_, err = s.ID(1).Cols("due_date").Update(&Task{
+		DueDate: time.Date(now.Year(), now.Month(), now.Day(), 0, 30, 0, 0, loc),
+	})
+	require.NoError(t, err)
+
+	// Task 11 matches in every timezone.
+	sf := &SavedFilter{
+		Title:   "due in the first hour of today",
+		Filters: &TaskCollection{Filter: "(due_date >= now/d && due_date < now/d+1h) || id = 11"},
+	}
+	require.NoError(t, sf.Create(s, owner))
+	view := &ProjectView{}
+	has, err := s.Where("project_id = ? AND view_kind = ?", getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
+	require.NoError(t, err)
+	require.True(t, has)
+	for _, taskID := range []int64{
+		1,
+		11,
+	} {
+		require.NoError(t, upsertTaskPosition(s, &TaskPosition{
+			TaskID:        taskID,
+			ProjectViewID: view.ID,
+			Position:      100,
+		}))
+	}
+
+	require.NoError(t, RecalculateTaskPositions(s, view, owner))
+
+	// 2^32 split between two tasks.
+	assert.Equal(t, map[int64]float64{
+		1:  2147483648,
+		11: 4294967296,
+	}, positionsForTasks(t, s, view.ID, []int64{
+		1,
+		11,
+	}))
 }
