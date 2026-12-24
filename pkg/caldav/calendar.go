@@ -82,7 +82,7 @@ func LoadCalendar(id int64) (Calendar, error) {
 
 func calendarOf(p *models.Project) Calendar {
 	if p.ID == models.FavoritesPseudoProjectID {
-		return &favoritesCalendar{project: p}
+		return &favoritesCalendar{savedFilterCalendar{project: p}}
 	}
 	if filterID := models.GetSavedFilterIDFromProjectID(p.ID); filterID > 0 {
 		return &savedFilterCalendar{
@@ -222,38 +222,12 @@ func (c *savedFilterCalendar) DeletedSince(*xorm.Session, time.Time) ([]*models.
 
 // Like a saved filter, its tasks live in other projects.
 type favoritesCalendar struct {
-	project *models.Project
+	savedFilterCalendar
 }
-
-func (c *favoritesCalendar) Project() *models.Project { return c.project }
 
 func (c *favoritesCalendar) CanRead(s *xorm.Session, a web.Auth) (bool, error) {
 	can, _, err := (&models.Project{ID: models.FavoritesPseudoProjectID}).CanRead(s, a)
 	return can, err
-}
-
-func (c *favoritesCalendar) CanCreate(*xorm.Session, web.Auth) (bool, error) {
-	return false, nil
-}
-
-func (c *favoritesCalendar) CanWrite(*xorm.Session, web.Auth) (bool, error) {
-	return true, nil
-}
-
-func (c *favoritesCalendar) CanUpdate(*xorm.Session, web.Auth) (bool, error) {
-	return false, nil
-}
-
-func (c *favoritesCalendar) TasksByUIDs(s *xorm.Session, a web.Auth, uids []string) ([]*models.Task, error) {
-	return (&models.TaskCollection{ProjectID: models.FavoritesPseudoProjectID}).TasksByUIDs(s, a, uids)
-}
-
-func (c *favoritesCalendar) Tasks(s *xorm.Session, a web.Auth) ([]*models.Task, error) {
-	return collectionTasks(s, a, models.FavoritesPseudoProjectID)
-}
-
-func (c *favoritesCalendar) TasksUpdated(s *xorm.Session, a web.Auth) (time.Time, error) {
-	return (&models.TaskCollection{ProjectID: models.FavoritesPseudoProjectID}).TasksLastUpdated(s, a)
 }
 
 // Everyone has their own favorites.
