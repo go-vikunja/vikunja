@@ -47,15 +47,19 @@ const renderErrors: unknown[] = []
 
 // Mirrors TaskDetailView: the task detail query owns the attachment list, the component only renders it.
 const TaskHost = defineComponent({
-	setup() {
+	props: {editEnabled: Boolean},
+	setup(props) {
 		const query = useQuery(taskQuery(1))
 		return () => query.data.value === undefined
 			? null
-			: h(Attachments, {task: query.data.value as ITask})
+			: h(Attachments, {
+				task: query.data.value as ITask,
+				editEnabled: props.editEnabled,
+			})
 	},
 })
 
-function mountAttachments(attachments = [attachment]) {
+function mountAttachments(attachments = [attachment], editEnabled = true) {
 	const queryClient = new QueryClient({defaultOptions: {queries: {
 		retry: false,
 		staleTime: Infinity,
@@ -64,6 +68,7 @@ function mountAttachments(attachments = [attachment]) {
 
 	const wrapper = mount(TaskHost, {
 		attachTo: document.body,
+		props: {editEnabled},
 		global: {
 			plugins: [createPinia(), [VueQueryPlugin, {queryClient}]],
 			components: {XButton, BaseButton, Modal},
@@ -452,6 +457,98 @@ describe('Attachments upload', () => {
 
 		finishUpload({data: {success: []}})
 		await flushPromises()
+	})
+})
+
+describe('Attachments drop overlay', () => {
+	async function drag(type: 'dragenter' | 'dragleave' | 'drop', target: Element, types = ['Files']) {
+		const event = new DragEvent(type, {
+			bubbles: true,
+			cancelable: true,
+		})
+		Object.defineProperty(event, 'dataTransfer', {
+			value: {
+				files: type === 'drop' ? [new File(['x'], 'dropped.png', {type: 'image/png'})] : [],
+				items: [],
+				types,
+				dropEffect: 'none',
+			},
+		})
+		target.dispatchEvent(event)
+		await nextTick()
+		return event
+	}
+
+	function overlay() {
+		return document.querySelector('.dropzone:not(.hidden)')
+	}
+
+	it('shows while files are dragged over the page', async () => {
+		mountAttachments()
+		await flushPromises()
+		expect(overlay()).toBeNull()
+
+		await drag('dragenter', document.body, ['text/html'])
+		expect(overlay()).toBeNull()
+		await drag('dragleave', document.body, ['text/html'])
+
+		await drag('dragenter', document.body)
+		expect(overlay()?.parentElement).toBe(document.body)
+
+		await drag('dragleave', document.body)
+		expect(overlay()).toBeNull()
+	})
+
+	it('leaves files dragged onto the editor to the editor', async () => {
+		mountAttachments()
+		await flushPromises()
+		const editor = document.body.appendChild(document.createElement('div'))
+		editor.innerHTML = '<div class="tiptap"><p>text</p></div>'
+
+		await drag('dragenter', editor.querySelector('p')!)
+		expect(overlay()).toBeNull()
+
+		await drag('drop', editor.querySelector('p')!)
+		await flushPromises()
+		expect(sdk.taskAttachmentsUpload).not.toHaveBeenCalled()
+	})
+
+	it('goes into the topmost open dialog, which paints above the page', async () => {
+		mountAttachments()
+		await flushPromises()
+		const dialog = document.body.appendChild(document.createElement('dialog'))
+		dialog.className = 'modal-dialog'
+		dialog.setAttribute('open', '')
+
+		await drag('dragenter', dialog)
+
+		expect(overlay()?.parentElement).toBe(dialog)
+	})
+
+	it('uploads dropped files and hides', async () => {
+		sdk.taskAttachmentsUpload.mockResolvedValue({data: {success: []}})
+		mountAttachments()
+		await flushPromises()
+
+		await drag('dragenter', document.body)
+		await drag('drop', document.body)
+		await flushPromises()
+
+		expect(overlay()).toBeNull()
+		expect(sdk.taskAttachmentsUpload).toHaveBeenCalledOnce()
+	})
+
+	it('ignores a dropped file without the permission to edit, and keeps the browser from opening it', async () => {
+		mountAttachments([attachment], false)
+		await flushPromises()
+
+		await drag('dragenter', document.body)
+		expect(overlay()).toBeNull()
+
+		const drop = await drag('drop', document.body)
+		await flushPromises()
+		expect(sdk.taskAttachmentsUpload).not.toHaveBeenCalled()
+		expect(drop.defaultPrevented).toBe(true)
 	})
 })
 

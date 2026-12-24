@@ -271,7 +271,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref, computed, nextTick, watch, onMounted, onBeforeUnmount, type ComponentPublicInstance} from 'vue'
+import {ref, computed, nextTick, watch, type ComponentPublicInstance} from 'vue'
 import {useDropZone, useStorage} from '@vueuse/core'
 
 import User from '@/components/misc/User.vue'
@@ -389,6 +389,7 @@ const {isOverDropZone} = useDropZone(document, {
 			return
 		}
 
+		syncDropzoneTeleportTarget()
 		isDraggingFiles.value = true
 		isDragOverEditor.value = eventTargetsEditor(event)
 	},
@@ -435,30 +436,13 @@ const showDropzone = computed(() =>
 // A <dialog> opened with showModal() (e.g. the Kanban task detail) renders in
 // the browser's top layer, so the full-screen dropzone overlay teleported to
 // <body> would paint behind it regardless of z-index. Teleport it into the
-// topmost open dialog instead, mirroring Notification.vue.
+// topmost open dialog instead.
 const dropzoneTeleportTarget = ref<string | HTMLElement>('body')
-let dialogObserver: MutationObserver | null = null
 
 function syncDropzoneTeleportTarget() {
 	const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog.modal-dialog[open]')
 	dropzoneTeleportTarget.value = dialogs.item(dialogs.length - 1) ?? 'body'
 }
-
-onMounted(() => {
-	syncDropzoneTeleportTarget()
-	dialogObserver = new MutationObserver(syncDropzoneTeleportTarget)
-	dialogObserver.observe(document.body, {
-		attributes: true,
-		attributeFilter: ['open'],
-		childList: true,
-		subtree: true,
-	})
-})
-
-onBeforeUnmount(() => {
-	dialogObserver?.disconnect()
-	dialogObserver = null
-})
 
 watch(() => props.editEnabled, enabled => {
 	if (!enabled) {
