@@ -96,9 +96,6 @@ type Options struct {
 
 	Trust *trust.Gate
 
-	// Prompter is the seam tests use to script prompt answers. Defaults
-	// to auth.NewStdPrompter() (reads stdin, writes prompts to stderr)
-	// when nil.
 	Prompter auth.Prompter
 }
 
@@ -113,20 +110,7 @@ type Result struct {
 // each prints a one-line progress note to opts.Out; failures are wrapped
 // with output.Error codes so cobra's error handler renders them cleanly.
 func Init(ctx context.Context, opts *Options) (*Result, error) {
-	if opts == nil {
-		opts = &Options{}
-	}
-	if opts.Out == nil {
-		opts.Out = io.Discard
-	}
-	if opts.ConfigPath == "" {
-		return nil, output.New(output.CodeValidation, "ConfigPath is required")
-	}
-
 	prompter := opts.Prompter
-	if prompter == nil {
-		prompter = auth.NewStdPrompter()
-	}
 	store := credentials.Default()
 
 	// 1. Repo root, opened before the overwrite check so it sees symlinks.
@@ -175,11 +159,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	gate := opts.Trust
-	if gate == nil {
-		gate = trust.Default(nil)
-	}
-	if err := trustServer(gate, opts.Server, canonical); err != nil {
+	if err := trustServer(opts.Trust, opts.Server, canonical); err != nil {
 		return nil, err
 	}
 	opts.Server = canonical
@@ -679,9 +659,6 @@ func bucketID(m map[status.Status]*client.Bucket, s status.Status) int64 {
 }
 
 func progress(w io.Writer, format string, args ...any) {
-	if w == nil {
-		return
-	}
 	fmt.Fprintf(w, "  → "+format+"\n", args...)
 }
 
