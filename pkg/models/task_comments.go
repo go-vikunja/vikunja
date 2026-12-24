@@ -376,15 +376,12 @@ func getAllCommentsForTasksWithoutPermissionCheck(s *xorm.Session, taskIDs []int
 
 	limit, start := getLimitFromPageIndex(page, perPage)
 	comments := []*TaskComment{}
-	where := []builder.Cond{
-		builder.In("task_id", taskIDs),
-	}
-
+	cond := builder.In("task_id", taskIDs)
 	if search != "" {
-		where = append(where, db.ILIKE("comment", search))
+		cond = builder.And(cond, db.ILIKE("comment", search))
 	}
 	query := s.
-		Where(builder.And(where...)).
+		Where(cond).
 		Join("LEFT", "users", "users.id = task_comments.author_id").
 		OrderBy("task_comments.created " + order)
 	if limit > 0 {
@@ -420,10 +417,6 @@ func getAllCommentsForTasksWithoutPermissionCheck(s *xorm.Session, taskIDs []int
 		}
 	}
 
-	var totalItemsQuery = s.In("task_id", taskIDs)
-	if search != "" {
-		totalItemsQuery = totalItemsQuery.And("comment like ?", "%"+search+"%")
-	}
-	numberOfTotalItems, err = totalItemsQuery.Count(&TaskCommentWithAuthor{})
+	numberOfTotalItems, err = s.Where(cond).Count(&TaskCommentWithAuthor{})
 	return comments, len(comments), numberOfTotalItems, err
 }
