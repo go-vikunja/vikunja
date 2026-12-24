@@ -60,10 +60,6 @@ const props = defineProps<{
 	canCollapse?: boolean,
 }>()
 
-const emit = defineEmits<{
-	(e: 'update:modelValue', projects: ProjectResponse[]): void
-}>()
-
 const draggable = draggableFor<ProjectResponse>()
 
 const {isDraggingProject} = useProjectDragState()
@@ -78,8 +74,6 @@ const {
 	cancel: cancelAccessLoss,
 } = useAccessLossConfirmation()
 
-// Vue draggable will modify the projects list as it changes their position which will not work on a prop.
-// Hence, we'll clone the prop and work on the clone.
 const availableProjects = ref<ProjectResponse[]>([])
 // Mid-drag, Sortable has moved the dragged item's DOM node, possibly into another list. Patching
 // the list then anchors on that node, throws NotFoundError and leaves the sidebar half patched.
@@ -143,9 +137,7 @@ async function saveProjectPosition(e: SortableEvent) {
 		}))
 		if (!moved) {
 			availableProjects.value = props.modelValue || []
-			return
 		}
-		emit('update:modelValue', availableProjects.value)
 	} finally {
 		projectUpdating.value[project.id] = false
 	}

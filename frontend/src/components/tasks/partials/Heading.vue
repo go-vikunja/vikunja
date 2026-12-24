@@ -84,8 +84,7 @@ const props = defineProps<{
 	hasClose: boolean,
 }>()
 
-const emit = defineEmits<{
-	'update:task': [task: ITask],
+defineEmits<{
 	'close': [],
 }>()
 
@@ -154,11 +153,10 @@ async function save(element: HTMLElement) {
 		return
 	}
 
-	const newTask = await updateTask.mutateAsync({
+	await updateTask.mutateAsync({
 		id: props.task.id!,
 		title,
 	})
-	emit('update:task', newTask)
 	titleHasChanges.value = false
 	showSavedMessage.value = true
 	setTimeout(() => {

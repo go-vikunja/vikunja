@@ -121,11 +121,6 @@ defineProps<{
 	highlightHintIcon?: boolean,
 }>()
 
-const emit = defineEmits<{
-	opened: []
-	closed: []
-}>()
-
 const authStore = useAuthStore()
 const {isQuickAddMode} = useQuickAddMode()
 
@@ -136,12 +131,10 @@ const prefixes = computed(() => PREFIXES[mode.value])
 
 function open() {
 	visible.value = true
-	emit('opened')
 }
 
 function close() {
 	visible.value = false
-	emit('closed')
 }
 </script>
 
