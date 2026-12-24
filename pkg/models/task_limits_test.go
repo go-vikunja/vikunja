@@ -17,6 +17,7 @@
 package models
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -146,5 +147,109 @@ func TestTaskLimits(t *testing.T) {
 
 		task = &Task{ID: 1, Title: "task #1", ProjectID: 1, Reminders: remindersForTest(MaxRemindersPerTask + 2)}
 		assertInvalidField(t, task.Update(s, u), "reminders")
+	})
+}
+
+func TestTaskValueRanges(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	invalid := []struct {
+		name  string
+		field string
+		task  Task
+	}{
+		{
+			name:  "unknown repeat mode",
+			field: "repeat_mode",
+			task:  Task{RepeatMode: TaskRepeatModeFromCurrentDate + 1},
+		},
+		{
+			name:  "negative repeat mode",
+			field: "repeat_mode",
+			task:  Task{RepeatMode: -1},
+		},
+		{
+			name:  "percent done below 0",
+			field: "percent_done",
+			task:  Task{PercentDone: -0.1},
+		},
+		{
+			name:  "percent done above 1",
+			field: "percent_done",
+			task:  Task{PercentDone: 1.1},
+		},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			create := tc.task
+			create.Title = "x"
+			create.ProjectID = 1
+			assertInvalidField(t, create.Create(s, u), tc.field)
+
+			update := tc.task
+			update.ID = 1
+			update.Title = "task #1"
+			update.ProjectID = 1
+			assertInvalidField(t, update.Update(s, u), tc.field)
+
+			values := tc.task
+			bulk := &BulkTask{
+				TaskIDs: []int64{1},
+				Fields:  []string{tc.field},
+				Values:  &values,
+			}
+			assertInvalidField(t, bulk.Update(s, u), tc.field)
+		})
+	}
+
+	valid := []Task{
+		{RepeatMode: TaskRepeatModeDefault, PercentDone: 0},
+		{RepeatMode: TaskRepeatModeMonth, PercentDone: 0.5},
+		{RepeatMode: TaskRepeatModeFromCurrentDate, PercentDone: 1},
+	}
+	for _, task := range valid {
+		t.Run(fmt.Sprintf("accepts repeat mode %d and percent done %v", task.RepeatMode, task.PercentDone), func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			create := task
+			create.Title = "x"
+			create.ProjectID = 1
+			require.NoError(t, create.Create(s, u))
+
+			update := task
+			update.ID = 1
+			update.Title = "task #1"
+			update.ProjectID = 1
+			require.NoError(t, update.Update(s, u))
+		})
+	}
+
+	t.Run("update keeps existing out of range values", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.ID(1).
+			Cols("repeat_mode", "percent_done").
+			Update(&Task{
+				RepeatMode:  99,
+				PercentDone: 2,
+			})
+		require.NoError(t, err)
+
+		task := &Task{
+			ID:          1,
+			Title:       "renamed",
+			ProjectID:   1,
+			RepeatMode:  99,
+			PercentDone: 2,
+		}
+		require.NoError(t, task.Update(s, u))
 	})
 }
