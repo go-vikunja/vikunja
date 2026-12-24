@@ -645,7 +645,7 @@ func TestConvertTodoistToVikunja(t *testing.T) {
 
 	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = spool.Close() })
+	t.Cleanup(spool.Close)
 
 	doneItems := make(map[string]*doneItem)
 	hierachie, err := convertTodoistToVikunja(testSync, doneItems, spool, "")
@@ -735,7 +735,7 @@ func TestConvertTodoistToVikunjaFailsOnSpoolError(t *testing.T) {
 	}
 	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
-	require.NoError(t, spool.Close())
+	spool.Close()
 
 	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "")
 	assert.True(t, migration.IsErrSpoolFailed(err), "got %v", err)
@@ -783,7 +783,7 @@ func TestConvertTodoistToVikunjaSkipsFailedDownload(t *testing.T) {
 	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		require.NoError(t, spool.Close())
+		spool.Close()
 	})
 
 	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "")
@@ -825,7 +825,7 @@ func TestConvertTodoistToVikunjaAttachmentOverBudget(t *testing.T) {
 	}
 	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = spool.Close() })
+	t.Cleanup(spool.Close)
 
 	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "")
 	var budget *migration.ErrImportBudgetExceeded
@@ -878,7 +878,7 @@ func TestConvertTodoistToVikunjaTodoistHostedAttachment(t *testing.T) {
 		}
 		spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = spool.Close() })
+		t.Cleanup(spool.Close)
 
 		hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, token)
 		require.NoError(t, err)

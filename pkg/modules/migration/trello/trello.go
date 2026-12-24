@@ -539,11 +539,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if cerr := spool.Close(); cerr != nil {
-			log.Errorf("[Trello Migration] Could not remove downloaded attachments: %s", cerr)
-		}
-	}()
+	defer spool.Close()
 
 	organizationMap := getTrelloOrganizationsWithBoards(boards)
 	for organizationID, boards := range organizationMap {

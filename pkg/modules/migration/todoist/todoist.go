@@ -806,11 +806,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	if err != nil {
 		return
 	}
-	defer func() {
-		if cerr := spool.Close(); cerr != nil {
-			log.Errorf("[Todoist Migration] Could not remove downloaded attachments: %s", cerr)
-		}
-	}()
+	defer spool.Close()
 
 	fullVikunjaHierachie, err := convertTodoistToVikunja(syncResponse, doneItems, spool, token)
 	if err != nil {

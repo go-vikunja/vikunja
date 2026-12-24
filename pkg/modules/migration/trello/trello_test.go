@@ -542,7 +542,7 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 	for organizationID, boards := range organizationMap {
 		spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = spool.Close() })
+		t.Cleanup(spool.Close)
 
 		hierarchy, err := convertTrelloDataToVikunja(organizationID, boards, &trello.Client{}, nil, spool)
 
@@ -620,7 +620,7 @@ func TestDownloadAttachmentDropsTokenOnRedirect(t *testing.T) {
 
 	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = spool.Close() })
+	t.Cleanup(spool.Close)
 
 	attachment, err := downloadAttachment(spool, origin.URL, "secret-token", "file.txt")
 	require.NoError(t, err)
@@ -644,7 +644,7 @@ func TestConvertTrelloBackgroundOverBudget(t *testing.T) {
 
 	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = spool.Close() })
+	t.Cleanup(spool.Close)
 
 	board := &trello.Board{Name: "board", Prefs: trello.BoardPrefs{BackgroundImage: srv.URL + "/background.jpg"}}
 	_, err = convertTrelloDataToVikunja("org", []*trello.Board{board}, &trello.Client{}, nil, spool)

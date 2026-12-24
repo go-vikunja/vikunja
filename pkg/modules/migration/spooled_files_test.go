@@ -62,7 +62,7 @@ func TestSpooledFiles(t *testing.T) {
 		t.Cleanup(func() { _ = config.SetMaxFileSizeMBytesFromString(config.FilesMaxSize.GetString()) })
 		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = spool.Close() })
+		t.Cleanup(spool.Close)
 
 		big := serveFile(t, bytes.Repeat([]byte("x"), 2*1024*1024))
 		_, err = spool.DownloadAttachment(hc, big, nil, "big")
@@ -77,7 +77,7 @@ func TestSpooledFiles(t *testing.T) {
 	t.Run("does not open empty attachments", func(t *testing.T) {
 		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = spool.Close() })
+		t.Cleanup(spool.Close)
 
 		empty, err := spool.DownloadAttachment(hc, serveFile(t, nil), nil, "empty")
 		require.NoError(t, err)
@@ -90,7 +90,7 @@ func TestSpooledFiles(t *testing.T) {
 	t.Run("does not report an aborted download as a spool error", func(t *testing.T) {
 		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = spool.Close() })
+		t.Cleanup(spool.Close)
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Length", "100")
 			_, _ = w.Write([]byte("short"))
@@ -115,7 +115,7 @@ func TestSpooledFiles(t *testing.T) {
 	t.Run("keeps the spool path out of the error message", func(t *testing.T) {
 		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
-		require.NoError(t, spool.Close())
+		spool.Close()
 
 		_, err = spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt")
 		require.EqualError(t, err, "could not store a downloaded attachment on disk: no such file or directory")
@@ -125,7 +125,7 @@ func TestSpooledFiles(t *testing.T) {
 	t.Run("keeps the spool path out of the open error message", func(t *testing.T) {
 		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = spool.Close() })
+		t.Cleanup(spool.Close)
 
 		attachment, err := spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt")
 		require.NoError(t, err)
@@ -144,7 +144,7 @@ func TestSpooledFiles(t *testing.T) {
 		files.InitTestFileFixtures(t)
 		spool, err := newSpooledFiles(math.MaxInt64)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = spool.Close() })
+		t.Cleanup(spool.Close)
 
 		attachment, err := spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt")
 		require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestSpoolBackground(t *testing.T) {
 	hc := utils.NewSSRFSafeHTTPClient()
 	spool, err := newSpooledFiles(4)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = spool.Close() })
+	t.Cleanup(spool.Close)
 	project := &models.ProjectWithTasksAndBuckets{}
 	other := &models.ProjectWithTasksAndBuckets{}
 

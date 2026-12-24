@@ -21,10 +21,10 @@ import (
 	"net/http"
 	"os"
 
-	"code.vikunja.io/api/pkg/user"
-
 	"code.vikunja.io/api/pkg/files"
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/user"
 )
 
 // SpooledFiles is a FileProvider which keeps downloaded attachments and backgrounds on disk, not in memory.
@@ -62,8 +62,10 @@ func newSpooledFiles(remaining int64) (*SpooledFiles, error) {
 	}, nil
 }
 
-func (s *SpooledFiles) Close() error {
-	return os.RemoveAll(s.dir)
+func (s *SpooledFiles) Close() {
+	if err := os.RemoveAll(s.dir); err != nil {
+		log.Errorf("[Migration] Could not remove the temporary files of an import: %s", err)
+	}
 }
 
 // DownloadAttachment returns files.ErrFileIsTooLarge for a file above files.maxsize.
