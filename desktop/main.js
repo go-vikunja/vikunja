@@ -409,8 +409,6 @@ function createQuickEntryWindow() {
 
 	guardNavigation(quickEntryWindow)
 
-	quickEntryWindow.loadURL(`http://127.0.0.1:${serverPort}/?mode=quick-add`)
-
 	// Hide on blur (user clicked outside)
 	let blurTimeout = null
 	quickEntryWindow.on('blur', () => {
@@ -429,14 +427,19 @@ function createQuickEntryWindow() {
 	})
 }
 
+function revealQuickEntry() {
+	quickEntryWindow.show()
+	quickEntryWindow.focus()
+	quickEntryWindow.webContents.focus()
+}
+
 function showQuickEntry() {
+	const url = `http://127.0.0.1:${serverPort}/?mode=quick-add`
+
 	if (!quickEntryWindow) {
 		createQuickEntryWindow()
-		quickEntryWindow.once('ready-to-show', () => {
-			quickEntryWindow.show()
-			quickEntryWindow.focus()
-			quickEntryWindow.webContents.focus()
-		})
+		quickEntryWindow.loadURL(url)
+		quickEntryWindow.once('ready-to-show', revealQuickEntry)
 		return
 	}
 
@@ -446,13 +449,9 @@ function showQuickEntry() {
 	quickEntryWindow.setPosition(x, y)
 
 	// Reload to reset Vue state (clear previous input)
-	quickEntryWindow.loadURL(`http://127.0.0.1:${serverPort}/?mode=quick-add`)
+	quickEntryWindow.loadURL(url)
 	// Wait for page to finish loading before showing, so the input gets focused
-	quickEntryWindow.webContents.once('did-finish-load', () => {
-		quickEntryWindow.show()
-		quickEntryWindow.focus()
-		quickEntryWindow.webContents.focus()
-	})
+	quickEntryWindow.webContents.once('did-finish-load', revealQuickEntry)
 }
 
 function hideQuickEntry() {
