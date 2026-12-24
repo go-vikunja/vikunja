@@ -1,13 +1,9 @@
-import {nextTick, ref, type Ref} from 'vue'
+import {nextTick} from 'vue'
 import {flushPromises, shallowMount} from '@vue/test-utils'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
-import type {Project, ProjectView} from '@/client/generated'
-
-const state = vi.hoisted(() => ({
-	project: undefined as Ref<Project> | undefined,
-}))
+import type {ProjectView} from '@/client/generated'
 
 const transport = vi.hoisted(() => ({
 	createProjectView: vi.fn(),
@@ -18,17 +14,6 @@ const transport = vi.hoisted(() => ({
 // Mutations invalidate the project, so a reload has to answer with the same views the
 // cache was seeded with instead of dropping them.
 const server = vi.hoisted(() => ({viewsByProject: {} as Record<number, unknown[]>}))
-
-vi.mock('@/composables/useProject', async () => {
-	const {ref} = await import('vue')
-	return {
-		useProject: () => ({
-			project: state.project,
-			isLoading: ref(false),
-			error: ref(null),
-		}),
-	}
-})
 
 vi.mock('@/client/generated', async importOriginal => ({
 	...await importOriginal<typeof import('@/client/generated')>(),
@@ -48,6 +33,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 import ProjectSettingsViews from './ProjectSettingsViews.vue'
 import {normalizeProject, projectKeys} from '@/client/queries/projects'
+import {PERMISSIONS} from '@/constants/permissions'
 import {error, success} from '@/message'
 
 const {createProjectView, deleteProjectView, updateProjectView} = transport
@@ -60,6 +46,7 @@ type ProjectSettingsViewsVm = {
 	viewToEdit: ProjectView | null
 	views: ProjectView[]
 	isSaving: boolean
+	isAdmin: boolean
 	createView: () => Promise<void>
 	deleteView: (viewId: number | null) => Promise<void>
 	saveView: (view: ProjectView) => Promise<void>
@@ -106,7 +93,6 @@ describe('ProjectSettingsViews', () => {
 		client = new QueryClient({defaultOptions: {queries: {staleTime: Infinity, retry: false}}})
 		server.viewsByProject = {}
 		seedViews()
-		state.project = ref({id: 1, max_permission: 2})
 		vi.clearAllMocks()
 	})
 
@@ -119,6 +105,16 @@ describe('ProjectSettingsViews', () => {
 		await nextTick()
 
 		expect(vm.views.map(view => view.id)).toEqual([10])
+	})
+
+	it('knows the permission of a cached project while it reloads', () => {
+		client = new QueryClient()
+		client.setQueryData(projectKeys.detail(1), normalizeProject({id: 1, max_permission: PERMISSIONS.ADMIN}))
+
+		const vm = mountView().vm as unknown as ProjectSettingsViewsVm
+
+		expect(client.isFetching()).toBe(1)
+		expect(vm.isAdmin).toBe(true)
 	})
 
 	it('resets route-scoped editor state when the project changes', async () => {
