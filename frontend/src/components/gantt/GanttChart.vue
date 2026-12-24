@@ -397,40 +397,22 @@ const ROW_HEIGHT = 40
 
 const barPositions = computed(() => {
 	const positions = new Map<number, GanttBarPosition>()
-	const ds = dragState.value
-	const dragPixelOffset = ds ? ds.days * dayWidthPixels.value : 0
 
 	ganttBars.value.forEach((bar, rowIndex) => {
-		const taskId = Number(bar.id)
-		let x = computeBarX(bar.start)
-		let width = computeBarWidth(bar)
-		const y = rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2
+		const {start, end} = dragState.value?.barId === bar.id
+			? shiftDates(bar, dragState.value.days, dragState.value.edge)
+			: bar
 
-		// Apply drag/resize offset for the active bar
-		if (ds && bar.id === ds.barId && dragPixelOffset !== 0) {
-			if (ds.edge === 'end') {
-				width += dragPixelOffset
-			} else {
-				x += dragPixelOffset
-			}
-			if (ds.edge === 'start') {
-				width -= dragPixelOffset
-			}
-		}
-
-		positions.set(taskId, {x, y, width, rowIndex})
+		positions.set(Number(bar.id), {
+			x: getCalendarDayDiff(dateFromDate.value, start) * dayWidthPixels.value,
+			y: rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2,
+			width: getNaturalDayCount(start, end) * dayWidthPixels.value,
+			rowIndex,
+		})
 	})
 
 	return positions
 })
-
-function computeBarX(date: Date): number {
-	return getCalendarDayDiff(dateFromDate.value, date) * dayWidthPixels.value
-}
-
-function computeBarWidth(bar: GanttBarModel): number {
-	return getNaturalDayCount(bar.start, bar.end) * dayWidthPixels.value
-}
 
 // Compute relation arrows
 const relationArrows = computed<GanttArrow[]>(() => {

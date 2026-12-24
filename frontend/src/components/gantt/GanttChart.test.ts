@@ -243,6 +243,17 @@ describe('GanttChart.vue bars', () => {
 			expect(document.body.style.cursor).toBe('')
 		})
 
+		it('draws the saved length of a task that starts and ends on the same morning', async () => {
+			await mountTasks(task(1, {end_date: august(10, 11)}))
+
+			await pull(handle('right'), 1)
+			const preview = position()
+			await release()
+			await chart.setProps({tasks: new Map([[1, task(1, saved()[0])]])})
+
+			expect(position()).toEqual(preview)
+		})
+
 		it.each([
 			['right', -5, update(10, 10)],
 			['left', 5, update(15, 15)],
