@@ -32,6 +32,17 @@ describe('Pagination', () => {
 		)
 	})
 
+	it('shows a gap on both sides of the current page', () => {
+		const wrapper = mountPagination({
+			totalPages: 20,
+			currentPage: 10,
+		})
+
+		expect(wrapper.findAll('.pagination-list li').map(item => item.text())).toEqual(
+			['1', '…', '9', '10', '11', '…', '20'],
+		)
+	})
+
 	it('reports the page to a listener instead of linking to it', async () => {
 		const onPageChanged = vi.fn()
 		const wrapper = mountPagination({

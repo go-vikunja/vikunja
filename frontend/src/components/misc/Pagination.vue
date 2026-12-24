@@ -87,8 +87,7 @@ function createPagination(totalPages: number, currentPage: number): PaginationPa
 			(i + 1) < totalPages &&
 			((i + 1) > currentPage + 1 || (i + 1) < currentPage - 1)
 		) {
-			const prevPage = pages[i - 1]
-			if (prevPage && !prevPage.isEllipsis) {
+			if (!pages.at(-1)?.isEllipsis) {
 				pages.push({
 					number: 0,
 					isEllipsis: true,
