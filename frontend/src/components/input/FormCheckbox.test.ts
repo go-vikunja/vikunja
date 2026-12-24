@@ -26,13 +26,6 @@ describe('FormCheckbox', () => {
 		expect(wrapper.props('modelValue')).toBe(true)
 	})
 
-	it('applies disabled', () => {
-		const wrapper = mount(FormCheckbox, {
-			props: {label: 'X', disabled: true},
-		})
-		expect(wrapper.find('input').attributes('disabled')).toBe('')
-	})
-
 	it('renders slot content instead of label prop when slot is provided', () => {
 		const wrapper = mount(FormCheckbox, {
 			slots: {default: '<span>Custom <b>content</b></span>'},

@@ -2,7 +2,6 @@
 interface Props {
 	modelValue?: boolean
 	label?: string
-	disabled?: boolean
 }
 
 defineProps<Props>()
@@ -20,7 +19,6 @@ function handleChange(event: Event) {
 		<input
 			type="checkbox"
 			:checked="modelValue"
-			:disabled="disabled || undefined"
 			@change="handleChange"
 		>
 		<slot>{{ label }}</slot>
@@ -43,12 +41,6 @@ label.checkbox {
 
 	&:hover {
 		color: var(--input-hover-color);
-	}
-
-	&[disabled],
-	input[disabled] {
-		color: var(--input-disabled-color);
-		cursor: not-allowed;
 	}
 
 	input {
