@@ -372,6 +372,26 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 	return
 }
 
+func notifySubscribers(sess *xorm.Session, subscribers []*SubscriptionWithUser, doer *user.User, skip map[int64]*user.User, build func(subscriber *user.User) notifications.Notification) error {
+	for _, subscriber := range subscribers {
+		if subscriber.UserID == doer.ID {
+			continue
+		}
+
+		if _, has := skip[subscriber.UserID]; has {
+			continue
+		}
+
+		// Return so the event is retried: on SQLite the insert can hit
+		// SQLITE_BUSY_SNAPSHOT when a sibling listener wrote first.
+		if err := notifications.Notify(subscriber.User, build(subscriber.User), sess); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 type SendTaskCommentNotification struct {
 }
 
@@ -454,28 +474,16 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 
 	log.Debugf("Sending task comment notifications to %d subscribers for task %d", len(subscribers), event.Task.ID)
 
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		if _, has := mentionedUsers[subscriber.UserID]; has {
-			continue
-		}
-
-		n := &TaskCommentNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, mentionedUsers, func(*user.User) notifications.Notification {
+		return &TaskCommentNotification{
 			Doer:    event.Doer,
 			Task:    event.Task,
 			Comment: event.Comment,
 			Project: project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			// Return so the event is retried: on SQLite the insert can hit
-			// SQLITE_BUSY_SNAPSHOT when a sibling listener wrote first.
-			_ = sess.Rollback()
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -559,32 +567,17 @@ func (s *SendTaskAssignedNotification) Handle(msg *message.Message) (err error) 
 
 	task.setIdentifier(project)
 
-	notifiedUsers := make(map[int64]bool)
-
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		if notifiedUsers[subscriber.UserID] {
-			// Users may be subscribed to the task and the project itself, which leads to double notifications
-			continue
-		}
-
-		n := &TaskAssignedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, nil, func(subscriber *user.User) notifications.Notification {
+		return &TaskAssignedNotification{
 			Doer:     event.Doer,
 			Task:     &task,
 			Assignee: event.Assignee,
-			Target:   subscriber.User,
+			Target:   subscriber,
 			Project:  project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			_ = sess.Rollback()
-			return err
-		}
-
-		notifiedUsers[subscriber.UserID] = true
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -633,35 +626,15 @@ func (s *SendTaskCreatedNotification) Handle(msg *message.Message) (err error) {
 		return err
 	}
 
-	notifiedUsers := make(map[int64]bool)
-
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		if notifiedUsers[subscriber.UserID] {
-			continue
-		}
-
-		if _, has := mentioned[subscriber.UserID]; has {
-			continue
-		}
-
-		n := &TaskCreatedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, mentioned, func(*user.User) notifications.Notification {
+		return &TaskCreatedNotification{
 			Doer:    event.Doer,
 			Task:    event.Task,
 			Project: project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			// Return so the event is retried: on SQLite the insert can hit
-			// SQLITE_BUSY_SNAPSHOT when a sibling listener wrote first.
-			_ = sess.Rollback()
-			return err
-		}
-
-		notifiedUsers[subscriber.UserID] = true
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -695,20 +668,14 @@ func (s *SendTaskDeletedNotification) Handle(msg *message.Message) (err error) {
 
 	log.Debugf("Sending task deleted notifications to %d subscribers for task %d", len(subscribers), event.Task.ID)
 
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		n := &TaskDeletedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, nil, func(*user.User) notifications.Notification {
+		return &TaskDeletedNotification{
 			Doer: event.Doer,
 			Task: event.Task,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			_ = sess.Rollback()
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -936,20 +903,14 @@ func (s *SendProjectCreatedNotification) Handle(msg *message.Message) (err error
 
 	log.Debugf("Sending project created notifications to %d subscribers for project %d", len(subscribers), event.Project.ID)
 
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		n := &ProjectCreatedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, nil, func(*user.User) notifications.Notification {
+		return &ProjectCreatedNotification{
 			Doer:    event.Doer,
 			Project: event.Project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			_ = sess.Rollback()
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
