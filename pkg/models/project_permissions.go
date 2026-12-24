@@ -228,26 +228,44 @@ const (
 func GetProjectReadAccess(s *xorm.Session, projectID int64, userIDs []int64) (map[int64]ProjectReadAccess, error) {
 	access := make(map[int64]ProjectReadAccess, len(userIDs))
 	for _, userID := range userIDs {
-		u := &user.User{ID: userID}
-		permissions, err := checkReadPermissionsForProjects(s, u, []int64{projectID})
-		if IsErrProjectDoesNotExist(err) {
-			return map[int64]ProjectReadAccess{}, nil
-		}
+		userAccess, err := GetProjectsReadAccess(s, userID, []int64{projectID})
 		if err != nil {
-			return nil, fmt.Errorf("check read access of user %d to project %d: %w", userID, projectID, err)
+			return nil, err
 		}
-		if !permissions[projectID].canRead {
+		if a, canRead := userAccess[projectID]; canRead {
+			access[userID] = a
+		}
+	}
+	return access, nil
+}
+
+// GetProjectsReadAccess is GetProjectReadAccess for one user and several projects, without a query per project.
+func GetProjectsReadAccess(s *xorm.Session, userID int64, projectIDs []int64) (map[int64]ProjectReadAccess, error) {
+	u := &user.User{ID: userID}
+	grants, err := checkPermissionsForProjects(s, u, projectIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load grants of user %d: %w", userID, err)
+	}
+
+	access := make(map[int64]ProjectReadAccess, len(grants))
+	withoutGrant := []int64{}
+	for _, projectID := range projectIDs {
+		if _, granted := grants[projectID]; granted {
+			access[projectID] = ProjectReadAccessGranted
 			continue
 		}
+		withoutGrant = append(withoutGrant, projectID)
+	}
+	if len(withoutGrant) == 0 || !IsInstanceAdmin(s, u) {
+		return access, nil
+	}
 
-		grants, err := checkPermissionsForProjects(s, u, []int64{projectID})
-		if err != nil {
-			return nil, fmt.Errorf("load grants of user %d: %w", userID, err)
-		}
-		access[userID] = ProjectReadAccessAdminBypass
-		if _, granted := grants[projectID]; granted {
-			access[userID] = ProjectReadAccessGranted
-		}
+	existing, err := GetProjectsMapByIDs(s, withoutGrant)
+	if err != nil {
+		return nil, fmt.Errorf("load projects without a grant for user %d: %w", userID, err)
+	}
+	for projectID := range existing {
+		access[projectID] = ProjectReadAccessAdminBypass
 	}
 	return access, nil
 }
