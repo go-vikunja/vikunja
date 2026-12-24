@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"time"
 
 	"code.vikunja.io/api/pkg/audit"
@@ -973,73 +972,23 @@ func (wdl *WebhookDeliveryListener) Handle(msg *message.Message) error {
 	return nil
 }
 
+// Event payloads are decoded JSON, where every number is a float64.
 func getIDAsInt64(id interface{}) int64 {
-	if id == nil {
-		return 0
-	}
-
-	switch v := id.(type) {
-	case int64:
-		return v
-	case float64:
-		return int64(v)
-	case float32:
-		return int64(v)
-	case int:
-		return int64(v)
-	case int32:
-		return int64(v)
-	case json.Number:
-		if i, err := v.Int64(); err == nil {
-			return i
-		}
-		if f, err := v.Float64(); err == nil {
-			return int64(f)
-		}
-		return 0
-	case string:
-		if i, err := strconv.ParseInt(v, 10, 64); err == nil {
-			return i
-		}
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			return int64(f)
-		}
-		return 0
-	default:
-		return 0
-	}
+	f, _ := id.(float64)
+	return int64(f)
 }
 
-func getProjectIDFromAnyEvent(eventPayload map[string]interface{}) int64 {
-	if task, has := eventPayload["task"]; has {
-		t := task.(map[string]interface{})
-		if projectID, has := t["project_id"]; has {
-			return getIDAsInt64(projectID)
-		}
-	}
-
-	if project, has := eventPayload["project"]; has {
-		t := project.(map[string]interface{})
-		if projectID, has := t["id"]; has {
-			return getIDAsInt64(projectID)
-		}
-	}
-
-	return 0
+func getEntityIDFromEvent(event map[string]interface{}, key string) int64 {
+	entity, _ := event[key].(map[string]interface{})
+	return getIDAsInt64(entity["id"])
 }
 
-func getUserIDFromAnyEvent(eventPayload map[string]interface{}) int64 {
-	if u, has := eventPayload["user"]; has {
-		userMap, ok := u.(map[string]interface{})
-		if !ok {
-			return 0
-		}
-		if userID, has := userMap["id"]; has {
-			return getIDAsInt64(userID)
-		}
+func getProjectIDFromAnyEvent(event map[string]interface{}) int64 {
+	task, _ := event["task"].(map[string]interface{})
+	if projectID, has := task["project_id"]; has {
+		return getIDAsInt64(projectID)
 	}
-
-	return 0
+	return getEntityIDFromEvent(event, "project")
 }
 
 func reloadDoerInEvent(s *xorm.Session, event map[string]interface{}) (doerID int64, err error) {
@@ -1075,17 +1024,9 @@ func reloadDoerInEvent(s *xorm.Session, event map[string]interface{}) (doerID in
 	return doerID, nil
 }
 
-func getTaskIDFromEvent(event map[string]interface{}) int64 {
-	t, ok := event["task"].(map[string]interface{})
-	if !ok {
-		return 0
-	}
-	return getIDAsInt64(t["id"])
-}
-
 // The payload's project_id is not trusted for routing; a stored task's project wins.
 func getProjectIDForEvent(s *xorm.Session, event map[string]interface{}) (int64, error) {
-	if id := getTaskIDFromEvent(event); id > 0 {
+	if id := getEntityIDFromEvent(event, "task"); id > 0 {
 		t, err := GetTaskByIDSimple(s, id)
 		if err == nil {
 			return t.ProjectID, nil
@@ -1099,7 +1040,7 @@ func getProjectIDForEvent(s *xorm.Session, event map[string]interface{}) (int64,
 
 // Loads as the webhook owner since ReadOne never checks what relations, buckets and the subscription expose.
 func reloadTaskInEvent(s *xorm.Session, event map[string]interface{}, ownerID int64) (canRead bool, err error) {
-	id := getTaskIDFromEvent(event)
+	id := getEntityIDFromEvent(event, "task")
 	if id <= 0 {
 		return true, nil
 	}
@@ -1410,7 +1351,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 
 	// Look up user-level webhooks for user-directed events
 	if isUserDirected {
-		userID := getUserIDFromAnyEvent(event)
+		userID := getEntityIDFromEvent(event, "user")
 		if userID > 0 {
 			userWebhooks := []*Webhook{}
 			err = s.Where("user_id = ? AND (project_id IS NULL OR project_id = 0)", userID).
