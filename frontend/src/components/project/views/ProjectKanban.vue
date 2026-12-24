@@ -559,6 +559,15 @@ function updateBucket(patch: BucketPatch, mutation = updateBucketMutation) {
 		bucket: {title: cached.title, limit: cached.limit, position: cached.position, ...patch},
 	})
 }
+
+// A failed move rolls back to a snapshot that may hold another unsaved move or lack the server's answer to it.
+const needsRefetch = ref(false)
+watch([needsRefetch, board.dragBuckets], async ([needed, dragged]) => {
+	if (!needed || dragged) return
+	await board.refetch()
+	// The next move cancels the refetch.
+	needsRefetch.value = board.dragBuckets.value !== null
+})
 const initialLoading = board.isLoading
 const projectIdWithFallback = computed<number>(() => project.value?.id || projectId.value)
 
@@ -620,6 +629,8 @@ function loadNextBucketPage(id: number) {
 	const bucket = board.data.value?.buckets.find(item => item.id === id)
 	// Until the move is saved, the server still returns the moved cards in their old bucket.
 	if (moveGroupMutation.isPending.value) return
+	// The refetch drops all but the first page, a later one would leave a gap.
+	if (needsRefetch.value) return
 	if (bucketPageMutation.isPending.value || !bucket || !bucketHasMore(bucket)) return
 	return bucketPageMutation.mutateAsync({
 		project: projectId.value,
@@ -662,7 +673,7 @@ async function fillUnderfilledBuckets() {
 		fillingBuckets = false
 	}
 }
-watch([() => board.data.value, drag, moveGroupMutation.isPending], fillUnderfilledBuckets, {flush: 'post'})
+watch([() => board.data.value, drag, moveGroupMutation.isPending, needsRefetch], fillUnderfilledBuckets, {flush: 'post'})
 
 function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 	if (!board.dragBuckets.value) board.startDrag()
@@ -716,7 +727,10 @@ async function moveTaskGroup(e: TaskDropEvent, {cardId, taskIds}: DragGroup) {
 			taskIds,
 			...target,
 		})
-	} catch { /* Mutation reports the error. */ } finally {
+	} catch {
+		// Mutation reports the error.
+		needsRefetch.value = true
+	} finally {
 		board.endDrag(snapshot)
 	}
 }

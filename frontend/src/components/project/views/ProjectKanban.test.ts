@@ -489,6 +489,7 @@ describe('ProjectKanban', () => {
 			const {wrapper, drag} = await mountWithSelection([11, 12])
 			await (await drag(11, 0, 1, 1))()
 			await (await drag(11, 1, 2, 0))()
+			loadBoard.mockReturnValue(new Promise(() => {}))
 			first.reject(new Error('denied'))
 			await flushPromises()
 			second.resolve(moved([[11, 3, 100], [12, 3, 200]]))
@@ -504,12 +505,81 @@ describe('ProjectKanban', () => {
 			const {wrapper, drag, layout} = await mountWithSelection([11, 12])
 			await (await drag(11, 0, 1, 1))()
 			const drop = await drag(11, 1, 1, 1)
+			loadBoard.mockClear()
 			first.reject(new Error('denied'))
 			await flushPromises()
 			expect(layout()).toEqual([[13, 14], [21, 11, 12, 22, 23], []])
+			expect(loadBoard).not.toHaveBeenCalled()
 			await drop()
 			expect(layout()).toEqual([[11, 12, 13, 14], [21, 22, 23], []])
+			expect(loadBoard).toHaveBeenCalledTimes(1)
 			expect(sdk.tasksBulkUpdate).toHaveBeenCalledTimes(1)
+			wrapper.unmount()
+		})
+
+		it.each([
+			{
+				name: 'both fail',
+				settleFirst: (first: PromiseWithResolvers<unknown>) => first.reject(new Error('denied')),
+				stored: board,
+				expected: [[11, 12, 13, 14], [21, 22, 23], []],
+			},
+			{
+				name: 'the first is saved in another bucket and the second fails',
+				settleFirst: (first: PromiseWithResolvers<unknown>) => first.resolve(moved([[11, 3, 100], [12, 3, 250]])),
+				stored: [
+					{...board[0], count: 2, tasks: [card(13, 1, 300), card(14, 1, 700)]},
+					board[1],
+					{...board[2], count: 2, tasks: [card(11, 3, 100), card(12, 3, 250)]},
+				],
+				expected: [[13, 14], [21, 22, 23], [11, 12]],
+			},
+		])('shows the stored board after two overlapping moves when $name', async ({settleFirst, stored, expected}) => {
+			const first = Promise.withResolvers<unknown>()
+			const second = Promise.withResolvers<unknown>()
+			sdk.tasksBulkUpdate.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+			const {wrapper, drag, layout} = await mountWithSelection([11, 12])
+			await (await drag(11, 0, 1, 1))()
+			await (await drag(23, 1, 0, 0))()
+			loadBoard.mockClear()
+			loadBoard.mockResolvedValue({data: {items: stored}})
+			settleFirst(first)
+			await flushPromises()
+			expect(loadBoard).not.toHaveBeenCalled()
+			second.reject(new Error('denied'))
+			await flushPromises()
+			expect(layout()).toEqual(expected)
+			wrapper.unmount()
+		})
+
+		it('refetches again when the next move cancels the refetch after a failed one', async () => {
+			sdk.tasksBulkUpdate
+				.mockRejectedValueOnce(new Error('denied'))
+				.mockResolvedValueOnce(moved([[23, 1, 50]]))
+			const {wrapper, drag} = await mountWithSelection([11, 12])
+			loadBoard.mockClear()
+			loadBoard.mockReturnValueOnce(new Promise(() => {}))
+			await (await drag(11, 0, 1, 1))()
+			expect(loadBoard).toHaveBeenCalledTimes(1)
+			await (await drag(23, 1, 0, 0))()
+			expect(loadBoard).toHaveBeenCalledTimes(2)
+			wrapper.unmount()
+		})
+
+		it('loads no bucket page while the board is refetched after a failed move', async () => {
+			loadBoard.mockResolvedValue({data: {items: [{...board[0], count: 6}, board[1], board[2]]}})
+			sdk.tasksBulkUpdate.mockRejectedValueOnce(new Error('denied'))
+			const {wrapper, drag} = await mountWithSelection([11, 12], false)
+			const refetch = Promise.withResolvers<unknown>()
+			loadBoard.mockReturnValue(refetch.promise)
+			loadBucketPage.mockClear()
+			await (await drag(11, 0, 1, 1))()
+			expect(loadBucketPage).not.toHaveBeenCalled()
+
+			loadBucketPage.mockResolvedValue({data: {items: [card(15, 1, 800), card(16, 1, 900)]}})
+			refetch.resolve({data: {items: [{...board[0], count: 6}, board[1], board[2]]}})
+			await flushPromises()
+			expect(cachedLayout()).toEqual([[11, 12, 13, 14, 15, 16], [21, 22, 23], []])
 			wrapper.unmount()
 		})
 
