@@ -28,12 +28,10 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
-	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/routes"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
@@ -45,46 +43,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// These are the test users, the same way they are in the test database
 var (
 	testuser1 = user.User{
 		ID:       1,
 		Username: "user1",
-		Password: "$2a$14$dcadBoMBL9jQoOcZK8Fju.cy0Ptx2oZECkKLnaa8ekRoTFe1w7To.",
-		Email:    "user1@example.com",
-		Issuer:   "local",
 	}
 	testuser2 = user.User{
 		ID:       2,
 		Username: "user2",
-		Password: "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Email:    "user2@example.com",
-		Issuer:   "local",
 	}
 	testuser10 = user.User{
 		ID:       10,
 		Username: "user10",
-		Password: "$2a$14$dcadBoMBL9jQoOcZK8Fju.cy0Ptx2oZECkKLnaa8ekRoTFe1w7To.",
-		Email:    "user10@example.com",
-		Issuer:   "local",
 	}
 	testuser15 = user.User{
 		ID:       15,
 		Username: "user15",
-		Password: "$2a$14$dcadBoMBL9jQoOcZK8Fju.cy0Ptx2oZECkKLnaa8ekRoTFe1w7To.",
-		Email:    "user15@example.com",
-		Issuer:   "local",
 	}
 	testuser6 = user.User{
 		ID:       6,
 		Username: "user6",
-		Password: "$2a$14$dcadBoMBL9jQoOcZK8Fju.cy0Ptx2oZECkKLnaa8ekRoTFe1w7To.",
-		Email:    "user6@example.com",
-		Issuer:   "local",
 	}
 )
 
-func setupTestEnv() (e *echo.Echo, err error) {
+// InitTestEnv sets up config, database and fixtures, without any routes.
+func InitTestEnv() error {
 	config.InitDefaultConfig()
 	config.ServicePublicURL.Set("https://localhost")
 
@@ -95,10 +78,12 @@ func setupTestEnv() (e *echo.Echo, err error) {
 	files.InitTests()
 	user.InitTests()
 	models.SetupTests()
-	events.Fake()
-	keyvalue.InitStorage()
 
-	err = db.LoadFixtures()
+	return db.LoadFixtures()
+}
+
+func setupTestEnv() (e *echo.Echo, err error) {
+	err = InitTestEnv()
 	if err != nil {
 		return
 	}
