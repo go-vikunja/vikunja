@@ -20,11 +20,18 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/base64"
+	"reflect"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/files"
+	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/notifications"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -173,6 +180,45 @@ func TestConvertFieldValue(t *testing.T) {
 			assert.InEpsilon(t, -123.45, result, 0.0001)
 		})
 	})
+}
+
+// TestFloatFieldsCoversAllColumns fails when a registered table gains a float column that
+// floatFields does not list, which would make a Postgres restore reject it (SQLSTATE 22P02).
+func TestFloatFieldsCoversAllColumns(t *testing.T) {
+	config.InitDefaultConfig()
+	log.InitLogger()
+	engine, err := db.CreateTestEngine()
+	require.NoError(t, err)
+
+	beanGroups := [][]any{
+		models.GetTables(),
+		user.GetTables(),
+		files.GetTables(),
+		notifications.GetTables(),
+		migration.GetTables(),
+		license.GetTables(),
+	}
+
+	for _, group := range beanGroups {
+		for _, bean := range group {
+			info, err := engine.TableInfo(bean)
+			require.NoError(t, err)
+
+			beanType := reflect.TypeOf(bean).Elem()
+			for _, col := range info.Columns() {
+				fieldType := beanType.FieldByIndex(col.FieldIndex).Type
+				if fieldType.Kind() == reflect.Pointer {
+					fieldType = fieldType.Elem()
+				}
+				if fieldType.Kind() != reflect.Float32 && fieldType.Kind() != reflect.Float64 {
+					continue
+				}
+				assert.Containsf(t, floatFields[info.Name], col.Name,
+					"float column %q of table %q is missing from floatFields in restore.go; a Postgres restore would reject it",
+					col.Name, info.Name)
+			}
+		}
+	}
 }
 
 func TestDotEnvKeys(t *testing.T) {
