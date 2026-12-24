@@ -8,10 +8,14 @@ const SELECTOR = {project_id: 1, project_view_id: 2, filter: 'done = false'}
 
 const tasksWithIds = (ids: number[]) => ids.map(id => ({id}) as TaskResponse)
 
-function setup(initial: number[], initialMatching: MatchingTasks = {selector: SELECTOR, total: undefined}) {
+function setup(
+	initial: number[],
+	initialMatching: MatchingTasks = {selector: SELECTOR, total: undefined},
+	options?: {limit: number},
+) {
 	const tasks = ref(tasksWithIds(initial))
 	const matching = ref(initialMatching)
-	const selection = effectScope().run(() => useTaskSelection(tasks, matching))!
+	const selection = effectScope().run(() => useTaskSelection(tasks, matching, options))!
 	return {
 		tasks,
 		matching,
@@ -170,6 +174,70 @@ describe('useTaskSelection', () => {
 			s.matching.value = {selector: {...SELECTOR, s: 'invoice'}, total: 40}
 			expect(s.target.value).toEqual({kind: 'ids', taskIds: []})
 			expect(s.hasSelection.value).toBe(false)
+		})
+	})
+
+	describe('with a limit', () => {
+		const setupLimited = (limit = 3) => setup([1, 2, 3, 4, 5, 6], undefined, {limit})
+
+		it('ignores further tasks once the limit is reached and accepts them again below it', () => {
+			const s = setupLimited()
+			s.toggle(1)
+			s.toggle(2)
+			expect(s.limitReached.value).toBe(false)
+			s.toggle(3)
+			expect(s.limitReached.value).toBe(true)
+			s.toggle(4)
+			expect(s.selectedIds()).toEqual([1, 2, 3])
+			s.toggle(1)
+			s.toggle(4)
+			expect(s.selectedIds()).toEqual([2, 3, 4])
+		})
+
+		it('keeps the anchor when a toggle is refused', () => {
+			const s = setupLimited()
+			s.toggle(1)
+			s.toggle(3)
+			s.toggle(2)
+			s.toggle(6)
+			s.tasks.value = tasksWithIds([2, 3, 4, 5, 6])
+			click(s, 4, {shiftKey: true})
+			expect(s.selectedIds()).toEqual([2, 3, 4])
+		})
+
+		it.each([
+			{anchor: 2, end: 6, expected: [2, 3, 4]},
+			{anchor: 5, end: 1, expected: [3, 4, 5]},
+		])('cuts a range from $anchor to $end at the far end', ({anchor, end, expected}) => {
+			const s = setupLimited()
+			s.toggle(anchor)
+			click(s, end, {shiftKey: true})
+			expect(s.selectedIds()).toEqual(expected)
+		})
+
+		it('counts tasks selected outside the range', () => {
+			const s = setupLimited()
+			s.toggle(6)
+			s.toggle(1)
+			click(s, 4, {shiftKey: true})
+			expect(s.selectedIds()).toEqual([1, 2, 6])
+		})
+
+		it('fills up to the limit on select all without dropping selected tasks', () => {
+			const s = setupLimited()
+			s.toggle(6)
+			s.selectAll()
+			expect(s.selectedIds()).toEqual([1, 2, 6])
+			expect(s.allSelected.value).toBe(false)
+		})
+
+		it('frees room when a selected task disappears', () => {
+			const s = setupLimited()
+			s.selectAll()
+			s.tasks.value = tasksWithIds([2, 3, 4, 5, 6])
+			expect(s.limitReached.value).toBe(false)
+			s.toggle(5)
+			expect(s.selectedIds()).toEqual([2, 3, 5])
 		})
 	})
 

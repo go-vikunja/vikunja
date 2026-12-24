@@ -20,7 +20,11 @@ export type MatchingTasks = {
 	total: number | undefined
 }
 
-export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: Ref<MatchingTasks>) {
+export function useTaskSelection(
+	orderedTasks: Ref<TaskResponse[]>,
+	matching?: Ref<MatchingTasks>,
+	{limit = Infinity}: {limit?: number} = {},
+) {
 	const selection = shallowRef(new Set<number>())
 	const query = shallowRef<{selector: BulkTaskSelector, total: number} | null>(null)
 	const anchor = ref<number | null>(null)
@@ -34,6 +38,7 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 	const count = computed(() => total.value ?? selectedTasks.value.length)
 	const hasSelection = computed(() => count.value > 0)
 	const allSelected = computed(() => selectedTasks.value.length === orderedIds.value.length)
+	const limitReached = computed(() => selectedTasks.value.length >= limit)
 
 	const matchingTotal = computed(() => {
 		const known = matching?.value.total
@@ -65,6 +70,16 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 		}
 	}
 
+	function addUpToLimit(selected: Set<number>, ids: number[]) {
+		for (const id of ids) {
+			if (selected.size >= limit) {
+				break
+			}
+			selected.add(id)
+		}
+		return selected
+	}
+
 	function toggle(id: number) {
 		if (!orderedIds.value.includes(id)) {
 			return
@@ -72,6 +87,9 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 		leaveQuery()
 		const next = new Set(selection.value)
 		if (!next.delete(id)) {
+			if (limitReached.value) {
+				return
+			}
 			next.add(id)
 		}
 		selection.value = next
@@ -85,7 +103,7 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 		const from = anchor.value === null ? -1 : ids.indexOf(anchor.value)
 		const to = ids.indexOf(id)
 		if (from === -1) {
-			selection.value = new Set(selection.value).add(id)
+			selection.value = addUpToLimit(new Set(selection.value), [id])
 			anchor.value = id
 			rangeEnd.value = null
 			return
@@ -97,13 +115,14 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 		if (previousEnd !== -1) {
 			between(previousEnd).forEach(rangeId => next.delete(rangeId))
 		}
-		between(to).forEach(rangeId => next.add(rangeId))
-		selection.value = next
+		const range = between(to)
+		// From the anchor outwards, so the limit cuts off the far end.
+		selection.value = addUpToLimit(next, to < from ? range.reverse() : range)
 		rangeEnd.value = id
 	}
 
 	function selectAll() {
-		selection.value = new Set(orderedIds.value)
+		selection.value = addUpToLimit(new Set(selection.value), orderedIds.value)
 	}
 
 	function clear() {
@@ -168,6 +187,7 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 		count,
 		hasSelection,
 		allSelected,
+		limitReached,
 		matchingTotal,
 		selectAllMatching,
 		isSelected,
