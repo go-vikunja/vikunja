@@ -34,69 +34,6 @@ import (
 	"golang.org/x/image/colornames"
 )
 
-func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectTasks []*models.TaskWithComments) string {
-
-	// Make caldav todos from Vikunja todos
-	var caldavtodos []*Todo
-	for _, t := range projectTasks {
-		caldavtodos = append(caldavtodos, taskTodo(&t.Task))
-	}
-
-	caldavConfig := &Config{
-		Name:   project.Title,
-		ProdID: "Vikunja Todo App",
-	}
-
-	return ParseTodos(caldavConfig, caldavtodos)
-}
-
-func taskTodo(t *models.Task) *Todo {
-	var categories []string
-	for _, label := range t.Labels {
-		categories = append(categories, label.Title)
-	}
-	var alarms []Alarm
-	for _, reminder := range t.Reminders {
-		alarms = append(alarms, Alarm{
-			Time:       reminder.Reminder,
-			Duration:   time.Duration(reminder.RelativePeriod) * time.Second,
-			RelativeTo: reminder.RelativeTo,
-		})
-	}
-
-	var relations []Relation
-	// Map order is random and would flip the ETag.
-	for _, reltype := range []models.RelationKind{models.RelationKindParenttask, models.RelationKindSubtask} {
-		for _, r := range t.RelatedTasks[reltype] {
-			relations = append(relations, Relation{
-				Type: reltype,
-				UID:  r.UID,
-			})
-		}
-	}
-
-	return &Todo{
-		Timestamp:   t.Updated,
-		UID:         t.UID,
-		Summary:     t.Title,
-		Description: t.Description,
-		Done:        t.Done,
-		Completed:   t.DoneAt,
-		Categories:  categories,
-		Priority:    t.Priority,
-		Color:       t.HexColor,
-		Start:       t.StartDate,
-		End:         t.EndDate,
-		Created:     t.Created,
-		Updated:     t.Updated,
-		DueDate:     t.DueDate,
-		RepeatAfter: t.RepeatAfter,
-		RepeatMode:  t.RepeatMode,
-		Alarms:      alarms,
-		Relations:   relations,
-	}
-}
-
 func getHexColorFromCaldavColor(caldavColor string) string {
 	if caldavColor == "" {
 		return ""
