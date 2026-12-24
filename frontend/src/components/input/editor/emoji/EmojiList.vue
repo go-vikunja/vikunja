@@ -1,10 +1,12 @@
 <template>
-	<div class="emoji-items">
+	<div
+		ref="list"
+		class="emoji-items"
+	>
 		<template v-if="items.length">
 			<button
 				v-for="(item, index) in items"
 				:key="item.shortcode"
-				:ref="el => setItemRef(el, index)"
 				type="button"
 				class="emoji-item"
 				:class="{ 'is-selected': index === selectedIndex }"
@@ -31,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref, watch, nextTick, type ComponentPublicInstance} from 'vue'
+import {useTemplateRef} from 'vue'
 
 import {useSuggestionList} from '@/composables/useSuggestionList'
 import type {EmojiEntry} from './emojiData'
@@ -41,24 +43,7 @@ const props = defineProps<{
 	command: (item: EmojiEntry) => void
 }>()
 
-const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, ['Enter', 'Tab'])
-
-const itemEls = ref<HTMLElement[]>([])
-
-function setItemRef(el: Element | ComponentPublicInstance | null, index: number) {
-	if (el instanceof HTMLElement) {
-		itemEls.value[index] = el
-	}
-}
-
-watch(() => props.items, () => {
-	itemEls.value = []
-})
-
-watch(selectedIndex, async idx => {
-	await nextTick()
-	itemEls.value[idx]?.scrollIntoView({block: 'nearest'})
-})
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'), ['Enter', 'Tab'])
 
 defineExpose({onKeyDown})
 </script>

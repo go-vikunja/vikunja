@@ -1,5 +1,8 @@
 <template>
-	<div class="mention-items">
+	<div
+		ref="list"
+		class="mention-items"
+	>
 		<template v-if="items.length">
 			<button
 				v-for="(item, index) in items"
@@ -36,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import {useTemplateRef} from 'vue'
 import type {MentionNodeAttrs} from '@tiptap/extension-mention'
 
 import UserAvatar from '@/components/misc/UserAvatar.vue'
@@ -52,7 +56,7 @@ const props = defineProps<{
 	command: (item: MentionItem) => void
 }>()
 
-const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props)
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'))
 
 defineExpose({onKeyDown})
 </script>

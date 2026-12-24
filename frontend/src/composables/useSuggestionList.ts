@@ -1,7 +1,8 @@
-import {ref, watch} from 'vue'
+import {ref, watch, type Ref} from 'vue'
 
 export function useSuggestionList<T>(
 	props: {items: T[], command: (item: T) => void},
+	list: Readonly<Ref<HTMLElement | null>>,
 	acceptKeys = ['Enter'],
 ) {
 	const selectedIndex = ref(0)
@@ -9,6 +10,10 @@ export function useSuggestionList<T>(
 	watch(() => props.items, () => {
 		selectedIndex.value = 0
 	})
+
+	watch(selectedIndex, () => {
+		list.value?.querySelector('.is-selected')?.scrollIntoView({block: 'nearest'})
+	}, {flush: 'post'})
 
 	function selectItem(index: number) {
 		const item = props.items[index]

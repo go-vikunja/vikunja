@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from 'vitest'
 import {mount} from '@vue/test-utils'
-import type {Component} from 'vue'
+import {nextTick, type Component} from 'vue'
 
 import CommandsList from './CommandsList.vue'
 import EmojiList from './emoji/EmojiList.vue'
@@ -38,6 +38,19 @@ describe.each([
 		}
 
 		expect(command).toHaveBeenCalledExactlyOnceWith(items[index])
+	})
+
+	it('keeps the selected row in view', async () => {
+		const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+		mountList(items).press('ArrowDown')
+		await nextTick()
+
+		expect(scrollIntoView.mock.contexts).toEqual([expect.objectContaining({
+			className: expect.stringContaining('is-selected'),
+			textContent: expect.stringContaining('two'),
+		})])
+		scrollIntoView.mockRestore()
 	})
 
 	it('leaves Enter alone while an input method is composing', () => {

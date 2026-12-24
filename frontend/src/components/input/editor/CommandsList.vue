@@ -1,5 +1,8 @@
 <template>
-	<div class="items">
+	<div
+		ref="list"
+		class="items"
+	>
 		<template v-if="items.length">
 			<button
 				v-for="(item, index) in items"
@@ -25,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import {useTemplateRef} from 'vue'
 import type {IconProp} from '@fortawesome/fontawesome-svg-core'
 
 import {useSuggestionList} from '@/composables/useSuggestionList'
@@ -41,7 +45,7 @@ const props = defineProps<{
 	command: (item: CommandItem) => void
 }>()
 
-const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props)
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'))
 
 defineExpose({onKeyDown})
 </script>
