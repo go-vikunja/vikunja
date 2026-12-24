@@ -331,9 +331,6 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 
 	viewIDs := []int64{}
 	for _, v := range views {
-		if projectsMap[v.ProjectID].Views == nil {
-			projectsMap[v.ProjectID].Views = []*ProjectView{}
-		}
 		projectsMap[v.ProjectID].Views = append(projectsMap[v.ProjectID].Views, v)
 		viewIDs = append(viewIDs, v.ID)
 	}
@@ -382,17 +379,8 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 
 	bucketIDs := []int64{}
 	for _, b := range buckets {
-		view, exists := views[b.ProjectViewID]
-		if !exists {
-			log.Debugf("[User Data Export] Project view %d does not exist for bucket %d, omitting", b.ProjectViewID, b.ID)
-			continue
-		}
-		_, exists = projectsMap[view.ProjectID]
-		if !exists {
-			log.Debugf("[User Data Export] Project %d does not exist for bucket %d, omitting", view.ProjectID, b.ID)
-			continue
-		}
-		projectsMap[view.ProjectID].Buckets = append(projectsMap[view.ProjectID].Buckets, b)
+		p := projectsMap[views[b.ProjectViewID].ProjectID]
+		p.Buckets = append(p.Buckets, b)
 		bucketIDs = append(bucketIDs, b.ID)
 	}
 
@@ -408,17 +396,8 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 			log.Debugf("[User Data Export] Project view %d does not exist, omitting", tb.ProjectViewID)
 			continue
 		}
-		_, exists = projectsMap[view.ProjectID]
-		if !exists {
-			log.Debugf("[User Data Export] Project %d does not exist, omitting", view.ProjectID)
-			continue
-		}
-
-		if projectsMap[view.ProjectID].TaskBuckets == nil {
-			projectsMap[view.ProjectID].TaskBuckets = []*TaskBucket{}
-		}
-
-		projectsMap[view.ProjectID].TaskBuckets = append(projectsMap[view.ProjectID].TaskBuckets, tb)
+		p := projectsMap[view.ProjectID]
+		p.TaskBuckets = append(p.TaskBuckets, tb)
 	}
 
 	taskPositions := []*TaskPosition{}
@@ -427,23 +406,9 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 		return
 	}
 
-	for _, p := range taskPositions {
-		view, exists := views[p.ProjectViewID]
-		if !exists {
-			log.Debugf("[User Data Export] Project view %d does not exist, omitting", p.ProjectViewID)
-			continue
-		}
-		_, exists = projectsMap[view.ProjectID]
-		if !exists {
-			log.Debugf("[User Data Export] Project %d does not exist, omitting", view.ProjectID)
-			continue
-		}
-
-		if projectsMap[view.ProjectID].Positions == nil {
-			projectsMap[view.ProjectID].Positions = []*TaskPosition{}
-		}
-
-		projectsMap[view.ProjectID].Positions = append(projectsMap[view.ProjectID].Positions, p)
+	for _, tp := range taskPositions {
+		p := projectsMap[views[tp.ProjectViewID].ProjectID]
+		p.Positions = append(p.Positions, tp)
 	}
 
 	data, err := marshalExportProjects(s, projects, taskIDs)
