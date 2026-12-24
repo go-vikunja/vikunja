@@ -681,99 +681,22 @@ func runAddTaskToFilterViewCron() {
 
 	log.Debugf("%sFound %d kanban filter views with dates", logPrefix, len(kanbanFilterViews))
 
-	filterTasksCache := make(map[int64][]*Task)
-	filterTaskIDsCache := make(map[int64]map[int64]struct{})
-	newTaskBuckets := []*TaskBucket{}
-	newTaskPositions := []*TaskPosition{}
-
-	viewsToRecalc := map[int64]struct {
-		view    *ProjectView
-		ownerID int64
-	}{}
-	staleTaskIDsByView := map[int64][]int64{}
-	staleViews := []*ProjectView{}
+	state := &filterViewCronState{
+		filterTasksCache:   make(map[int64][]*Task),
+		filterTaskIDsCache: make(map[int64]map[int64]struct{}),
+		newTaskBuckets:     []*TaskBucket{},
+		newTaskPositions:   []*TaskPosition{},
+		viewsToRecalc:      map[int64]filterViewRecalc{},
+		staleTaskIDsByView: map[int64][]int64{},
+		staleViews:         []*ProjectView{},
+	}
 	for _, view := range kanbanFilterViews {
-		filterID := GetSavedFilterIDFromProjectID(view.ProjectID)
-		filter := filters[filterID]
-
-		// currently saved
-		tasks, has := filterTasksCache[filterID]
-		if !has {
-			tc := &TaskCollection{
-				ProjectID: view.ProjectID,
-			}
-			// Page 0 reads every matching task. Page 1 would cap at one page, so any
-			// task beyond it counts as stale and loses its bucket and position each run.
-			resultTasks, _, _, err := tc.ReadAll(s, &user.User{ID: filter.OwnerID}, "", 0, -1)
-			if err != nil {
-				log.Errorf("%sError fetching tasks for filter %d: %s", logPrefix, filterID, err)
-				continue
-			}
-			tasks = resultTasks.([]*Task)
-			filterTasksCache[filterID] = tasks
-			filterTaskIDsCache[filterID] = taskIDSet(tasks)
-		}
-
-		// Get saved tasks in task_buckets and task_positions
-		savedTaskBuckets := []*TaskBucket{}
-		err = s.Where("project_view_id = ?", view.ID).Find(&savedTaskBuckets)
-		if err != nil {
-			log.Errorf("%sError fetching saved task buckets: %s", logPrefix, err)
-			continue
-		}
-		savedTaskBucketMap := make(map[int64]*TaskBucket)
-		for _, tb := range savedTaskBuckets {
-			savedTaskBucketMap[tb.TaskID] = tb
-		}
-
-		savedTaskPositions := []*TaskPosition{}
-		err = s.Where("project_view_id = ?", view.ID).Find(&savedTaskPositions)
-		if err != nil {
-			log.Errorf("%sError fetching saved task positions: %s", logPrefix, err)
-			continue
-		}
-		savedTaskPositionMap := make(map[int64]*TaskPosition)
-		for _, tp := range savedTaskPositions {
-			savedTaskPositionMap[tp.TaskID] = tp
-		}
-
-		// Collect new tasks to task_buckets and task_positions
-		for _, task := range tasks {
-			if _, exists := savedTaskBucketMap[task.ID]; !exists {
-				view.DefaultBucketID, err = getDefaultBucketID(s, view)
-				if err != nil {
-					log.Errorf("%sError fetching default bucket for view %d: %s", logPrefix, view.ID, err)
-					continue
-				}
-				tb := &TaskBucket{
-					TaskID:        task.ID,
-					ProjectViewID: view.ID,
-					BucketID:      view.DefaultBucketID,
-				}
-				newTaskBuckets = append(newTaskBuckets, tb)
-			}
-			if _, exists := savedTaskPositionMap[task.ID]; !exists {
-				// Mark view for recalculation - RecalculateTaskPositions will create
-				// positions for all tasks including new ones
-				if _, ok := viewsToRecalc[view.ID]; !ok {
-					viewsToRecalc[view.ID] = struct {
-						view    *ProjectView
-						ownerID int64
-					}{view: view, ownerID: filter.OwnerID}
-				}
-			}
-		}
-
-		// Remove tasks that should not be there
-		if staleIDs := staleFilterTaskIDs(savedTaskBucketMap, filterTaskIDsCache[filterID]); len(staleIDs) > 0 {
-			staleTaskIDsByView[view.ID] = staleIDs
-			staleViews = append(staleViews, view)
-		}
+		collectFilterViewTaskChanges(s, logPrefix, filters, view, state)
 	}
 
 	// The loop above reads for seconds; only lock the views actually written, right before writing them.
-	viewsToLock := staleViews
-	for _, data := range viewsToRecalc {
+	viewsToLock := state.staleViews
+	for _, data := range state.viewsToRecalc {
 		viewsToLock = append(viewsToLock, data.view)
 	}
 	if len(viewsToLock) > 0 {
@@ -783,13 +706,13 @@ func runAddTaskToFilterViewCron() {
 		}
 	}
 
-	for viewID, staleIDs := range staleTaskIDsByView {
+	for viewID, staleIDs := range state.staleTaskIDsByView {
 		deleteStaleFilterTasks(s, logPrefix, viewID, staleIDs)
 	}
 
-	upsertRelatedTaskProperties(s, logPrefix, newTaskBuckets, newTaskPositions)
+	upsertRelatedTaskProperties(s, logPrefix, state.newTaskBuckets, state.newTaskPositions)
 
-	for _, data := range viewsToRecalc {
+	for _, data := range state.viewsToRecalc {
 		if err := RecalculateTaskPositions(s, data.view, &user.User{ID: data.ownerID}); err != nil {
 			log.Errorf("%sError recalculating task positions for view %d: %s", logPrefix, data.view.ID, err)
 		}
@@ -797,6 +720,99 @@ func runAddTaskToFilterViewCron() {
 
 	if err := s.Commit(); err != nil {
 		log.Errorf("%sError committing: %s", logPrefix, err)
+	}
+}
+
+type filterViewRecalc struct {
+	view    *ProjectView
+	ownerID int64
+}
+
+type filterViewCronState struct {
+	filterTasksCache   map[int64][]*Task
+	filterTaskIDsCache map[int64]map[int64]struct{}
+	newTaskBuckets     []*TaskBucket
+	newTaskPositions   []*TaskPosition
+	viewsToRecalc      map[int64]filterViewRecalc
+	staleTaskIDsByView map[int64][]int64
+	staleViews         []*ProjectView
+}
+
+// collectFilterViewTaskChanges records the buckets, positions and stale tasks for one view.
+// A bare return skips to the next view, matching the continue in the loop this was extracted from.
+func collectFilterViewTaskChanges(s *xorm.Session, logPrefix string, filters map[int64]*SavedFilter, view *ProjectView, state *filterViewCronState) {
+	filterID := GetSavedFilterIDFromProjectID(view.ProjectID)
+	filter := filters[filterID]
+
+	// currently saved
+	tasks, has := state.filterTasksCache[filterID]
+	if !has {
+		tc := &TaskCollection{
+			ProjectID: view.ProjectID,
+		}
+		// Page 0 reads every matching task. Page 1 would cap at one page, so any
+		// task beyond it counts as stale and loses its bucket and position each run.
+		resultTasks, _, _, err := tc.ReadAll(s, &user.User{ID: filter.OwnerID}, "", 0, -1)
+		if err != nil {
+			log.Errorf("%sError fetching tasks for filter %d: %s", logPrefix, filterID, err)
+			return
+		}
+		tasks = resultTasks.([]*Task)
+		state.filterTasksCache[filterID] = tasks
+		state.filterTaskIDsCache[filterID] = taskIDSet(tasks)
+	}
+
+	// Get saved tasks in task_buckets and task_positions
+	savedTaskBuckets := []*TaskBucket{}
+	err := s.Where("project_view_id = ?", view.ID).Find(&savedTaskBuckets)
+	if err != nil {
+		log.Errorf("%sError fetching saved task buckets: %s", logPrefix, err)
+		return
+	}
+	savedTaskBucketMap := make(map[int64]*TaskBucket)
+	for _, tb := range savedTaskBuckets {
+		savedTaskBucketMap[tb.TaskID] = tb
+	}
+
+	savedTaskPositions := []*TaskPosition{}
+	err = s.Where("project_view_id = ?", view.ID).Find(&savedTaskPositions)
+	if err != nil {
+		log.Errorf("%sError fetching saved task positions: %s", logPrefix, err)
+		return
+	}
+	savedTaskPositionMap := make(map[int64]*TaskPosition)
+	for _, tp := range savedTaskPositions {
+		savedTaskPositionMap[tp.TaskID] = tp
+	}
+
+	// Collect new tasks to task_buckets and task_positions
+	for _, task := range tasks {
+		if _, exists := savedTaskBucketMap[task.ID]; !exists {
+			view.DefaultBucketID, err = getDefaultBucketID(s, view)
+			if err != nil {
+				log.Errorf("%sError fetching default bucket for view %d: %s", logPrefix, view.ID, err)
+				continue
+			}
+			tb := &TaskBucket{
+				TaskID:        task.ID,
+				ProjectViewID: view.ID,
+				BucketID:      view.DefaultBucketID,
+			}
+			state.newTaskBuckets = append(state.newTaskBuckets, tb)
+		}
+		if _, exists := savedTaskPositionMap[task.ID]; !exists {
+			// Mark view for recalculation - RecalculateTaskPositions will create
+			// positions for all tasks including new ones
+			if _, ok := state.viewsToRecalc[view.ID]; !ok {
+				state.viewsToRecalc[view.ID] = filterViewRecalc{view: view, ownerID: filter.OwnerID}
+			}
+		}
+	}
+
+	// Remove tasks that should not be there
+	if staleIDs := staleFilterTaskIDs(savedTaskBucketMap, state.filterTaskIDsCache[filterID]); len(staleIDs) > 0 {
+		state.staleTaskIDsByView[view.ID] = staleIDs
+		state.staleViews = append(state.staleViews, view)
 	}
 }
 
