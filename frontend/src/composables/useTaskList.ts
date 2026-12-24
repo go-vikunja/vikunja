@@ -9,9 +9,7 @@ import {
 	type TaskFilterParams,
 } from '@/client/queries/tasks'
 import {normalizePageNumber} from '@/client/queries/pagination'
-import {isRequestContextAbort} from '@/client/requestContext'
 import {useTasks} from '@/composables/useTasks'
-import {error} from '@/message'
 import {useAuthStore} from '@/stores/auth'
 import {useViewFiltersStore} from '@/stores/viewFilters'
 import {useIncludeSubprojects} from '@/composables/useIncludeSubprojects'
@@ -241,10 +239,6 @@ export function useTaskList(
 	})
 	const loading = query.isFetching
 	const {tasks, totalPages} = query
-
-	watch(query.error, cause => {
-		if (cause && !isRequestContextAbort(cause)) error(cause)
-	})
 
 	async function loadTasks() {
 		await query.refetch()

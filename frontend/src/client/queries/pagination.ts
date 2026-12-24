@@ -1,5 +1,6 @@
 import {
 	hashKey,
+	partialMatchKey,
 	type QueryClient,
 	type QueryKey,
 } from '@tanstack/vue-query'
@@ -13,6 +14,12 @@ export type Paginated<T> = {
 }
 
 export const PICKER_PAGE_SIZE = 20
+
+// Unlike keepPreviousData, never shows results of another parent, e.g. another task's comments.
+export function keepPreviousDataWithin(parentKey: QueryKey) {
+	return <T>(previousData: T | undefined, previousQuery: {queryKey: QueryKey} | undefined) =>
+		previousQuery && partialMatchKey(previousQuery.queryKey, parentKey) ? previousData : undefined
+}
 
 export function totalPagesFor(
 	page: Pick<Paginated<unknown>, 'per_page' | 'total_pages'>,

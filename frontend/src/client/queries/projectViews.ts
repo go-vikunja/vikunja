@@ -10,7 +10,7 @@ import type {
 	ProjectViewWritable,
 } from '@/client/generated'
 import {contextMutationOptions} from './contextMutation'
-import {mapProjectNavigationItem, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
+import {mapProjectEverywhere, projectKeys} from './projects'
 import {i18n} from '@/i18n'
 
 export type ProjectViewDraft = Required<Omit<ProjectViewWritable, 'bucket_configuration'>> & {
@@ -73,16 +73,8 @@ function replaceView(views: readonly ProjectView[] | null | undefined, view: Pro
 
 // Every project response embeds its views, so they live in the project caches instead of their own.
 function updateProjectViews(client: QueryClient, projectId: number, update: (views: ProjectView[]) => ProjectView[]) {
-	const updateProject = (project: ProjectResponse) => ({...project, views: update(project.views)})
-	client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-		current ? mapProjectNavigationItem(current, projectId, updateProject) : current,
-	)
-	client.setQueryData<ProjectResponse>(projectKeys.detail(projectId), current =>
-		current ? updateProject(current) : current,
-	)
+	mapProjectEverywhere(client, projectId, project => ({...project, views: update(project.views)}))
 }
-
-type ShouldNotify = (input: {projectId: number}) => boolean
 
 function invalidateProjectViews(client: QueryClient, projectId: number) {
 	return Promise.all([
@@ -92,7 +84,7 @@ function invalidateProjectViews(client: QueryClient, projectId: number) {
 	])
 }
 
-export function createProjectViewMutationOptions(shouldNotify: ShouldNotify = () => true) {
+export function createProjectViewMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({projectId, view}: CreateProjectViewInput) => {
 			const {data} = await projectViewsCreate({path: {project: projectId}, body: view})
@@ -102,12 +94,11 @@ export function createProjectViewMutationOptions(shouldNotify: ShouldNotify = ()
 			updateProjectViews(client, input.projectId, views => replaceView(views, created))
 		},
 		onSettled: ({projectId}, client) => invalidateProjectViews(client, projectId),
-		successMessage: (_created, input) => shouldNotify(input) ? i18n.global.t('project.views.createSuccess') : undefined,
-		toastError: shouldNotify,
+		successMessage: () => i18n.global.t('project.views.createSuccess'),
 	})
 }
 
-export function updateProjectViewMutationOptions(successMessage?: string, shouldNotify: ShouldNotify = () => true) {
+export function updateProjectViewMutationOptions(successMessage?: string) {
 	return contextMutationOptions({
 		mutationFn: async ({projectId, viewId, view}: UpdateProjectViewInput) => {
 			const {data} = await projectViewsUpdate({path: {project: projectId, view: viewId}, body: view})
@@ -125,12 +116,11 @@ export function updateProjectViewMutationOptions(successMessage?: string, should
 			updateProjectViews(client, input.projectId, views => replaceView(views, updated))
 		},
 		onSettled: ({projectId}, client) => invalidateProjectViews(client, projectId),
-		successMessage: (_updated, input) => shouldNotify(input) ? successMessage ?? i18n.global.t('project.views.updateSuccess') : undefined,
-		toastError: shouldNotify,
+		successMessage: () => successMessage ?? i18n.global.t('project.views.updateSuccess'),
 	})
 }
 
-export function deleteProjectViewMutationOptions(shouldNotify: ShouldNotify = () => true) {
+export function deleteProjectViewMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({projectId, viewId}: DeleteProjectViewInput) => {
 			await projectViewsDelete({path: {project: projectId, view: viewId}})
@@ -142,18 +132,17 @@ export function deleteProjectViewMutationOptions(shouldNotify: ShouldNotify = ()
 			},
 		},
 		onSettled: ({projectId}, client) => invalidateProjectViews(client, projectId),
-		toastError: shouldNotify,
 	})
 }
 
-export function useCreateProjectViewMutation(shouldNotify?: ShouldNotify) {
-	return useMutation(createProjectViewMutationOptions(shouldNotify))
+export function useCreateProjectViewMutation() {
+	return useMutation(createProjectViewMutationOptions())
 }
 
-export function useUpdateProjectViewMutation(successMessage?: string, shouldNotify?: ShouldNotify) {
-	return useMutation(updateProjectViewMutationOptions(successMessage, shouldNotify))
+export function useUpdateProjectViewMutation(successMessage?: string) {
+	return useMutation(updateProjectViewMutationOptions(successMessage))
 }
 
-export function useDeleteProjectViewMutation(shouldNotify?: ShouldNotify) {
-	return useMutation(deleteProjectViewMutationOptions(shouldNotify))
+export function useDeleteProjectViewMutation() {
+	return useMutation(deleteProjectViewMutationOptions())
 }

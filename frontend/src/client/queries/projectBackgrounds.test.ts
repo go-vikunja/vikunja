@@ -263,11 +263,4 @@ describe('project background mutations', () => {
 		expect(queryClient.getQueryCache().getAll()).toEqual([])
 		client.clear()
 	})
-
-	it('suppresses notifications for a project the caller has left', async () => {
-		sdk.projectsBackgroundUnsplashSet.mockResolvedValue({data: backgroundResponse})
-		await execute(setUnsplashProjectBackgroundMutationOptions(() => false), {projectId: 7, imageId: 'image-1'})
-
-		expect(success).not.toHaveBeenCalled()
-	})
 })

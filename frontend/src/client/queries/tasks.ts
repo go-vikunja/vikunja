@@ -12,7 +12,7 @@ import type {
 	User,
 } from '@/client/generated'
 import {fetchAllPages} from './fetchAllPages'
-import {normalizePageNumber, type Paginated} from './pagination'
+import {normalizePageNumber, toPaginated, type Paginated} from './pagination'
 import {queryClient} from '@/client/queryClient'
 
 export type TaskFilterParams = Omit<NonNullable<TasksListData['query']>, 'format' | 'page'>
@@ -72,7 +72,7 @@ export type TaskResponse = Omit<TaskReadOneBody,
 	reactions: Record<string, User[]>
 }
 
-export type PaginatedTaskResponse = Omit<PaginatedTask, keyof Paginated<unknown>> & Paginated<TaskResponse>
+export type PaginatedTaskResponse = Paginated<TaskResponse>
 
 export function getDefaultTaskFilterParams(): TaskFilterParams {
 	return {
@@ -125,15 +125,11 @@ export function normalizeTask(task: Task): TaskResponse {
 	}
 }
 
-function normalizeTaskList(page: PaginatedTask): PaginatedTaskResponse {
-	return {
-		...page,
-		items: (page.items ?? []).map(normalizeTask),
-		total: page.total ?? 0,
-		page: page.page ?? 1,
-		per_page: page.per_page ?? 0,
-		total_pages: page.total_pages ?? 0,
-	}
+function normalizeTaskList(data: PaginatedTask, page: number): PaginatedTaskResponse {
+	return toPaginated({
+		...data,
+		items: data.items?.map(normalizeTask),
+	}, page)
 }
 
 const taskKeyRoot = ['tasks'] as const
@@ -191,7 +187,7 @@ export function tasksQuery(scope: TaskScope = {}, requestedPage = 1) {
 	const page = normalizePageNumber(requestedPage)
 	return queryOptions({
 		queryKey: taskKeys.list(scope, page),
-		queryFn: async ({signal}) => normalizeTaskList(await fetchTaskList(scope, page, signal)),
+		queryFn: async ({signal}) => normalizeTaskList(await fetchTaskList(scope, page, signal), page),
 	})
 }
 
@@ -203,7 +199,7 @@ export function allTasksQuery(scope: TaskScope) {
 	return queryOptions({
 		queryKey: taskKeys.allList(scope),
 		queryFn: ({signal}) => fetchAllPages(
-			async page => normalizeTaskList(await fetchTaskList(scope, page, signal)),
+			async page => normalizeTaskList(await fetchTaskList(scope, page, signal), page),
 		),
 	})
 }

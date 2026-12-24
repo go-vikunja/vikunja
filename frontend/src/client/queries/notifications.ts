@@ -11,7 +11,7 @@ import {
 	notificationsDeleteAll,
 	type DatabaseNotification,
 } from '@/client/generated'
-import type {Paginated} from './pagination'
+import {toPaginated, type Paginated} from './pagination'
 import {contextMutationOptions} from './contextMutation'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {i18n} from '@/i18n'
@@ -34,13 +34,7 @@ export function notificationsQuery() {
 				},
 				signal,
 			})
-			return {
-				items: data.items ?? [],
-				page: data.page ?? pageParam,
-				per_page: data.per_page ?? NOTIFICATIONS_PER_PAGE,
-				total: data.total ?? 0,
-				total_pages: data.total_pages ?? 0,
-			}
+			return toPaginated(data, pageParam)
 		},
 		initialPageParam: 1,
 		getNextPageParam: (lastPage, _pages, lastPageParam) =>

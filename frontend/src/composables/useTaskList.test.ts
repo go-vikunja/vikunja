@@ -33,7 +33,12 @@ function taskListResponse(items: ITask[], page: number) {
 
 vi.mock('@/message', () => ({error: vi.fn(), success: vi.fn()}))
 import {error} from '@/message'
-const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}})
+import {queryClient as appQueryClient} from '@/client/queryClient'
+const queryClient = new QueryClient({
+	// Failed queries toast through the app's cache.
+	queryCache: appQueryClient.getQueryCache(),
+	defaultOptions: {queries: {retry: false}},
+})
 
 beforeEach(() => {
 	queryClient.clear()
@@ -165,7 +170,7 @@ describe('useTaskList error reporting', () => {
 		await mountTaskList({})
 		await flushPromises()
 
-		expect(error).toHaveBeenCalledWith(expect.objectContaining({message: 'Server is on fire'}))
+		expect(error).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({message: 'Server is on fire'}))
 	})
 
 	it('stays silent when the request was aborted', async () => {

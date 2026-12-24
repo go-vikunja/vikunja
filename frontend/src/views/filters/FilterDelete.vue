@@ -38,7 +38,7 @@ const goBack = useGoBack()
 const filterId = computed(() => getSavedFilterIdFromProjectId(props.projectId))
 
 const alive = useIsAlive()
-const deleteMutation = useDeleteSavedFilterMutation(id => alive.value && filterId.value === id)
+const deleteMutation = useDeleteSavedFilterMutation()
 
 async function remove() {
 	const id = props.projectId

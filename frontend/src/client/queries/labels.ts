@@ -1,5 +1,4 @@
-import {mutationOptions, queryOptions, useMutation} from '@tanstack/vue-query'
-import type {QueryClient} from '@tanstack/vue-query'
+import {queryOptions, useMutation} from '@tanstack/vue-query'
 
 import {
 	labelsCreate,
@@ -9,10 +8,10 @@ import {
 } from '@/client/generated'
 import type {Label, LabelWritable} from '@/client/generated'
 import {queryClient} from '@/client/queryClient'
+import {contextMutationOptions} from './contextMutation'
 import {fetchAllPages} from './fetchAllPages'
 import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {i18n} from '@/i18n'
-import {success} from '@/message'
 
 export const labelKeys = {
 	all: ['labels'] as const,
@@ -99,77 +98,67 @@ function labelBody(label: CreateLabelInput): LabelWritable {
 	}
 }
 
+// Label callers let failures reach the global Vue error handler, which toasts them.
+const toastError = () => false
+
 export function createLabelMutationOptions() {
-	return mutationOptions({
+	return contextMutationOptions({
 		mutationFn: async (label: CreateLabelInput) => {
 			const {data} = await labelsCreate({body: labelBody(label)})
 			return data
 		},
-		onSuccess: (created, _label, _context, {client}) => {
+		onSuccess: (created, _label, client) => {
 			client.setQueryData<Label[]>(labelKeys.all, current => current ? [...current, created] : current)
 		},
-		onSettled: (_data, _error, _label, _context, {client}) =>
-			client.invalidateQueries({queryKey: labelKeys.all}),
+		onSettled: (_label, client) => client.invalidateQueries({queryKey: labelKeys.all}),
+		toastError,
 	})
 }
 
-async function snapshotLabels(client: QueryClient): Promise<Label[] | undefined> {
-	await client.cancelQueries({queryKey: labelKeys.all})
-	return client.getQueryData<Label[]>(labelKeys.all)
-}
-
-function restoreLabels(client: QueryClient, previous: Label[] | undefined) {
-	if (previous) {
-		client.setQueryData<Label[]>(labelKeys.all, previous)
-	}
-}
-
 export function updateLabelMutationOptions() {
-	return mutationOptions({
+	return contextMutationOptions({
 		mutationFn: async ({id, ...label}: UpdateLabelInput) => {
 			const {data} = await labelsUpdate({path: {id}, body: labelBody(label)})
 			return data
 		},
-		onMutate: async ({id, ...label}, {client}) => {
-			const previous = await snapshotLabels(client)
-			client.setQueryData<Label[]>(labelKeys.all, current =>
-				current?.map(existing => existing.id === id ? {...existing, ...labelBody(label)} : existing),
-			)
-			return {previous}
+		optimistic: {
+			queryKeys: () => [labelKeys.all],
+			update: ({id, ...label}, client) => {
+				client.setQueryData<Label[]>(labelKeys.all, current =>
+					current?.map(existing => existing.id === id ? {...existing, ...labelBody(label)} : existing),
+				)
+			},
 		},
-		onError: (_error, _label, context, {client}) => restoreLabels(client, context?.previous),
-		onSuccess: (updated, _label, _context, {client}) => {
+		onSuccess: (updated, _label, client) => {
 			client.setQueryData<Label[]>(labelKeys.all, current =>
 				current?.map(existing => existing.id === updated.id ? updated : existing),
 			)
-			success({message: i18n.global.t('label.edit.success')})
 		},
-		onSettled: (_data, _error, _label, _context, {client}) =>
-			client.invalidateQueries({queryKey: labelKeys.all}),
+		onSettled: (_label, client) => client.invalidateQueries({queryKey: labelKeys.all}),
+		successMessage: () => i18n.global.t('label.edit.success'),
+		toastError,
 	})
 }
 
 export function deleteLabelMutationOptions() {
-	return mutationOptions({
+	return contextMutationOptions({
 		mutationFn: async (label: Label) => {
 			if (typeof label.id === 'undefined') {
 				throw new Error('Cannot delete a label without an id')
 			}
 			await labelsDelete({path: {id: label.id}})
 		},
-		onMutate: async (label, {client}) => {
-			const previous = await snapshotLabels(client)
-			client.setQueryData<Label[]>(labelKeys.all, current =>
-				current?.filter(existing => existing.id !== label.id),
-			)
-			return {previous}
+		optimistic: {
+			queryKeys: () => [labelKeys.all],
+			update: (label, client) => {
+				client.setQueryData<Label[]>(labelKeys.all, current =>
+					current?.filter(existing => existing.id !== label.id),
+				)
+			},
 		},
-		onError: (_error, _label, context, {client}) => restoreLabels(client, context?.previous),
-		onSuccess: () => {
-			success({message: i18n.global.t('label.deleteSuccess')})
-		},
-		onSettled: (_data, _error, _label, _context, {client}) =>
-			client.invalidateQueries({queryKey: labelKeys.all}),
+		onSettled: (_label, client) => client.invalidateQueries({queryKey: labelKeys.all}),
+		successMessage: () => i18n.global.t('label.deleteSuccess'),
+		toastError,
 	})
 }
 

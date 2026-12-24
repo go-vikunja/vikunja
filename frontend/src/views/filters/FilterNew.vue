@@ -82,7 +82,7 @@ const {
 	titleValid,
 	markTitleTouched,
 } = useSavedFilterDraft()
-const createMutation = useCreateSavedFilterMutation(() => alive.value)
+const createMutation = useCreateSavedFilterMutation()
 const isLoading = createMutation.isPending
 const showLoading = useDelayedLoading(isLoading)
 

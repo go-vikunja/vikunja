@@ -147,7 +147,7 @@ describe('ProjectSettingsBackground', () => {
 		expect(goBack).toHaveBeenCalled()
 	})
 
-	it('does nothing when the route left the project while removing', async () => {
+	it('stays on the page when the route left the project while removing', async () => {
 		backgrounds.deleteProjectBackground.mockImplementation(async () => {
 			state.routeParams!.projectId = '99'
 			return project({background_information: null})
@@ -157,7 +157,7 @@ describe('ProjectSettingsBackground', () => {
 		await clickRemove(wrapper)
 
 		expect(backgrounds.deleteProjectBackground).toHaveBeenCalledWith(7)
-		expect(success).not.toHaveBeenCalled()
+		expect(success).toHaveBeenCalled()
 		expect(goBack).not.toHaveBeenCalled()
 	})
 

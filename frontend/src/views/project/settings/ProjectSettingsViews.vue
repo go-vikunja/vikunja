@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import CreateEdit from '@/components/misc/CreateEdit.vue'
 import {computed, watch, ref} from 'vue'
+import {useQuery} from '@tanstack/vue-query'
 import type {ProjectView} from '@/client/generated'
+import {projectQuery} from '@/client/queries/projects'
 import {
 	createProjectViewDraft,
 	createProjectViewUpdate,
@@ -16,8 +18,6 @@ import {PERMISSIONS} from '@/constants/permissions'
 import Message from '@/components/misc/Message.vue'
 import {draggableFor} from '@/components/base/Draggable'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
-import {useProject} from '@/composables/useProject'
-import {useProjectViews} from '@/composables/useProjectViews'
 import ErrorMessage from '@/components/misc/Error.vue'
 
 const props = defineProps<{
@@ -26,14 +26,11 @@ const props = defineProps<{
 
 const draggable = draggableFor<ProjectView>()
 
-const query = useProjectViews(() => props.projectId)
-// useProject snapshots its project, which suits the permission check but would freeze the table.
-const {project, error: projectError} = useProject(() => props.projectId)
-const loadError = computed(() => projectError.value ?? query.error.value)
+const {data: project, isPending, error: loadError} = useQuery(computed(() => projectQuery(props.projectId)))
 
 const views = ref<ProjectView[]>([])
 watch(
-	query.views,
+	() => project.value?.views ?? [],
 	allViews => {
 		views.value = [...allViews]
 	},
@@ -55,13 +52,12 @@ const viewIdToDelete = ref<number | null>(null)
 const showDeleteModal = ref(false)
 const viewToEdit = ref<ProjectView | null>(null)
 
-const isCurrentProject = ({projectId}: {projectId: number}) => props.projectId === projectId
-const create = useCreateProjectViewMutation(isCurrentProject)
-const update = useUpdateProjectViewMutation(undefined, isCurrentProject)
-const remove = useDeleteProjectViewMutation(isCurrentProject)
+const create = useCreateProjectViewMutation()
+const update = useUpdateProjectViewMutation()
+const remove = useDeleteProjectViewMutation()
 
 const isSaving = computed(() => update.isPending.value)
-const isLoading = computed(() => query.isPending.value || create.isPending.value)
+const isLoading = computed(() => isPending.value || create.isPending.value)
 
 watch(() => props.projectId, () => {
 	showCreateForm.value = false
@@ -96,7 +92,7 @@ async function createView() {
 		showCreateForm.value = false
 		newView.value = createNewView()
 	} catch {
-		// Mutation callbacks report errors for the current project.
+		// Mutation reports the error.
 	}
 }
 
@@ -163,7 +159,7 @@ async function saveViewPosition(e: {newIndex: number}) {
 			view: createProjectViewUpdate({...view, position}),
 		})
 	} catch {
-		// Mutation callbacks report errors for the current project.
+		// Mutation reports the error.
 	}
 }
 </script>

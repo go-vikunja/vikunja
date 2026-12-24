@@ -172,10 +172,9 @@ const debounceNewBackgroundSearch = useDebounceFn(() => {
 	backgroundSearchTerm.value = backgroundSearchInput.value
 }, SEARCH_DEBOUNCE)
 
-const isCurrentProject = (id: number) => projectId.value === id
-const setBackgroundMutation = useSetUnsplashProjectBackgroundMutation(isCurrentProject)
-const uploadBackgroundMutation = useUploadProjectBackgroundMutation(isCurrentProject)
-const deleteBackgroundMutation = useDeleteProjectBackgroundMutation(isCurrentProject)
+const setBackgroundMutation = useSetUnsplashProjectBackgroundMutation()
+const uploadBackgroundMutation = useUploadProjectBackgroundMutation()
+const deleteBackgroundMutation = useDeleteProjectBackgroundMutation()
 const backgroundMutationLoading = computed(() =>
 	setBackgroundMutation.isPending.value ||
 	uploadBackgroundMutation.isPending.value ||
@@ -208,7 +207,7 @@ async function uploadBackground() {
 async function removeBackground() {
 	const id = projectId.value
 	const updated = await deleteBackgroundMutation.mutateAsync({projectId: id}).catch(() => undefined)
-	if (updated && isCurrentProject(id)) {
+	if (updated && projectId.value === id) {
 		goBack()
 	}
 }

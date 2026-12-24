@@ -121,7 +121,7 @@ export function normalizeProject(project: Project): ProjectResponse {
 	}
 }
 
-function sortProjects(projects: ProjectResponse[]): ProjectResponse[] {
+export function sortProjects(projects: ProjectResponse[]): ProjectResponse[] {
 	return [...projects].sort((a, b) => a.position - b.position)
 }
 
@@ -258,7 +258,7 @@ function replaceProjectInList(
 	])}
 }
 
-export function mapProjectNavigationItem(
+function mapProjectNavigationItem(
 	current: ProjectListResult,
 	id: number,
 	updater: (project: ProjectResponse) => ProjectResponse,
@@ -269,6 +269,19 @@ export function mapProjectNavigationItem(
 		favoriteProject: current.favoriteProject ? update(current.favoriteProject) : null,
 		savedFilterProjects: sortSavedFilters(current.savedFilterProjects.map(update)),
 	}
+}
+
+export function mapProjectEverywhere(
+	client: QueryClient,
+	id: number,
+	update: (project: ProjectResponse) => ProjectResponse,
+) {
+	client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
+		current ? mapProjectNavigationItem(current, id, update) : current,
+	)
+	client.setQueryData<ProjectResponse>(projectKeys.detail(id), current =>
+		current ? update(current) : current,
+	)
 }
 
 function mergeProjectMetadata(previous: ProjectResponse, updated: ProjectResponse): ProjectResponse {
@@ -318,26 +331,14 @@ export function updateProjectMutationOptions(successMessage?: string) {
 				const previous = getCachedProject(id, client)
 				const parentChanged = !previous || previous.parent_project_id !== project.parent_project_id
 				const refetchList = parentChanged || previous.is_archived !== project.is_archived
-				client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-					current ? mapProjectNavigationItem(current, id, existing => normalizeProject({...existing, ...project})) : current,
-				)
-				client.setQueryData<ProjectResponse>(projectKeys.detail(id), current =>
-					current ? normalizeProject({...current, ...project}) : current,
-				)
+				mapProjectEverywhere(client, id, existing => normalizeProject({...existing, ...project}))
 				return {refetchList, parentChanged}
 			},
 		},
 		onSuccess: (updated, input, client, context) => {
 			// Position healing renumbers siblings whose new positions are absent from the response.
 			context.refetchList ||= updated.position !== input.position
-			client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-				current ? mapProjectNavigationItem(current, updated.id, previous =>
-					mergeProjectMetadata(previous, updated),
-				) : current,
-			)
-			client.setQueryData<ProjectResponse>(projectKeys.detail(updated.id), current =>
-				current ? mergeProjectMetadata(current, updated) : current,
-			)
+			mapProjectEverywhere(client, updated.id, previous => mergeProjectMetadata(previous, updated))
 		},
 		onSettled: ({id}, client, context) => Promise.all([
 			context.parentChanged && invalidateAccessLossCleanup(client),
@@ -364,23 +365,11 @@ export function patchProjectFavoriteMutationOptions() {
 		},
 		optimistic: {
 			queryKeys: ({id}) => [projectKeys.list(), projectKeys.detail(id)],
-			update: ({id, isFavorite}, client) => {
-				client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-					current ? mapProjectNavigationItem(current, id, project => ({...project, is_favorite: isFavorite})) : current,
-				)
-				client.setQueryData<ProjectResponse>(projectKeys.detail(id), current =>
-					current ? {...current, is_favorite: isFavorite} : current,
-				)
-			},
+			update: ({id, isFavorite}, client) =>
+				mapProjectEverywhere(client, id, project => ({...project, is_favorite: isFavorite})),
 		},
-		onSuccess: (updated, {id}, client) => {
-			client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-				current ? mapProjectNavigationItem(current, id, project => ({...project, is_favorite: updated.is_favorite})) : current,
-			)
-			client.setQueryData<ProjectResponse>(projectKeys.detail(id), current =>
-				current ? {...current, is_favorite: updated.is_favorite} : current,
-			)
-		},
+		onSuccess: (updated, {id}, client) =>
+			mapProjectEverywhere(client, id, project => ({...project, is_favorite: updated.is_favorite})),
 		onSettled: ({id}, client) => Promise.all([
 			client.invalidateQueries({queryKey: projectKeys.list(), refetchType: 'none'}),
 			client.invalidateQueries({queryKey: projectKeys.detail(id)}),
@@ -393,14 +382,8 @@ export function setProjectSubscriptionMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: ({projectId, subscribed}: {projectId: number; subscribed: boolean}) =>
 			setSubscription('project', projectId, subscribed),
-		onSuccess: (subscription, {projectId}, client) => {
-			client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-				current ? mapProjectNavigationItem(current, projectId, project => ({...project, subscription})) : current,
-			)
-			client.setQueryData<ProjectResponse>(projectKeys.detail(projectId), current =>
-				current ? {...current, subscription} : current,
-			)
-		},
+		onSuccess: (subscription, {projectId}, client) =>
+			mapProjectEverywhere(client, projectId, project => ({...project, subscription})),
 		// Refetching the list reloads every page, so it is only marked stale; sub projects
 		// inherit the subscription and pick it up on the next list load.
 		onSettled: ({projectId}, client) => {

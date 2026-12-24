@@ -18,8 +18,8 @@ import type {
 import {normalizeTask, type TaskResponse} from './tasks'
 import {contextMutationOptions} from './contextMutation'
 import {
+	removeFromPages,
 	toPaginated,
-	totalPagesFor,
 	type Paginated,
 } from './pagination'
 import {
@@ -112,16 +112,7 @@ export function patchTimeEntry(client: QueryClient, entry: TimeEntry) {
 }
 
 export function removeTimeEntry(client: QueryClient, id: number) {
-	client.setQueriesData<TimeEntryPage>({queryKey: timeEntryKeys.lists}, current => {
-		if (!current?.items.some(entry => entry.id === id)) return undefined
-		const total = Math.max(0, current.total - 1)
-		return {
-			...current,
-			items: current.items.filter(entry => entry.id !== id),
-			total,
-			total_pages: totalPagesFor(current, total),
-		}
-	})
+	removeFromPages<TimeEntryResponse>(client, timeEntryKeys.lists, entry => entry.id === id)
 	client.setQueriesData<TimeEntryResponse | null>({queryKey: timeEntryKeys.activeTimers}, current =>
 		current?.id === id ? null : undefined,
 	)

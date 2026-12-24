@@ -310,16 +310,4 @@ describe('project view cache reconciliation', () => {
 		expect(success).toHaveBeenCalledWith({message: 'Bucket updated'})
 		client.clear()
 	})
-
-	it('suppresses notifications for a project the caller has left', async () => {
-		sdk.projectViewsCreate.mockResolvedValue({data: {...views[0], id: 4}})
-		await execute(createProjectViewMutationOptions(() => false), {projectId: 7, view: {title: 'New'}})
-		sdk.projectViewsUpdate.mockRejectedValue(new Error('Failed'))
-		await expect(execute(updateProjectViewMutationOptions(undefined, () => false), {
-			projectId: 7, viewId: 2, view: {title: 'Edit'},
-		})).rejects.toThrow('Failed')
-
-		expect(success).not.toHaveBeenCalled()
-		expect(error).not.toHaveBeenCalled()
-	})
 })
