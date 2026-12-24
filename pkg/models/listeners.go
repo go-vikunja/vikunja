@@ -991,39 +991,6 @@ func getProjectIDFromAnyEvent(event map[string]interface{}) int64 {
 	return getEntityIDFromEvent(event, "project")
 }
 
-func reloadDoerInEvent(s *xorm.Session, event map[string]interface{}) (doerID int64, err error) {
-	doer, has := event["doer"]
-	if !has || doer == nil {
-		return 0, nil
-	}
-
-	// doer can be null in incoming payloads, so guard the type assertion
-	d, ok := doer.(map[string]interface{})
-	if !ok {
-		return 0, nil
-	}
-
-	rawDoerID, has := d["id"]
-	if !has || rawDoerID == nil {
-		return 0, nil
-	}
-
-	doerID = getIDAsInt64(rawDoerID)
-	if doerID <= 0 {
-		return 0, nil
-	}
-
-	fullDoer, err := user.GetUserByID(s, doerID)
-	if err != nil && !user.IsErrUserDoesNotExist(err) {
-		return 0, err
-	}
-	if err == nil {
-		event["doer"] = fullDoer
-	}
-
-	return doerID, nil
-}
-
 // The payload's project_id is not trusted for routing; a stored task's project wins.
 func getProjectIDForEvent(s *xorm.Session, event map[string]interface{}) (int64, error) {
 	if id := getEntityIDFromEvent(event, "task"); id > 0 {
@@ -1095,84 +1062,39 @@ func reloadProjectInEvent(s *xorm.Session, event map[string]interface{}, project
 	return nil
 }
 
-func reloadAssigneeInEvent(s *xorm.Session, event map[string]interface{}) error {
-	assignee, has := event["assignee"]
-	if !has || assignee == nil {
-		return nil
-	}
-
-	a, ok := assignee.(map[string]interface{})
-	if !ok {
-		return nil
-	}
-
-	assigneeID := getIDAsInt64(a["id"])
-	if assigneeID <= 0 {
-		return nil
-	}
-
-	fullAssignee, err := user.GetUserByID(s, assigneeID)
-	if err != nil && !user.IsErrUserDoesNotExist(err) {
-		return err
-	}
-	if err == nil {
-		event["assignee"] = fullAssignee
-	}
-
-	return nil
-}
-
-func reloadUserInEvent(s *xorm.Session, event map[string]interface{}) error {
-	u, has := event["user"]
-	if !has || u == nil {
-		return nil
-	}
-
-	userMap, ok := u.(map[string]interface{})
-	if !ok {
-		return nil
-	}
-
-	userID := getIDAsInt64(userMap["id"])
+func reloadUserInEvent(s *xorm.Session, event map[string]interface{}, key string) error {
+	userID := getEntityIDFromEvent(event, key)
 	if userID <= 0 {
 		return nil
 	}
 
 	fullUser, err := user.GetUserByID(s, userID)
-	if err != nil && !user.IsErrUserDoesNotExist(err) {
+	if user.IsErrUserDoesNotExist(err) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	if err == nil {
-		event["user"] = fullUser
-	}
-
+	event[key] = fullUser
 	return nil
 }
 
-func reloadEventData(s *xorm.Session, event map[string]interface{}, projectID int64) (eventWithData map[string]interface{}, doerID int64, err error) {
-	// Load event data again so that it is always populated in the webhook payload
+// Loads event data again so that it is always populated in the webhook payload.
+func reloadEventData(s *xorm.Session, event map[string]interface{}, projectID int64) (doerID int64, err error) {
+	// A link share's negative id counts as no doer
+	doerID = max(getEntityIDFromEvent(event, "doer"), 0)
 
-	doerID, err = reloadDoerInEvent(s, event)
-	if err != nil {
-		return nil, 0, err
+	for _, key := range []string{
+		"doer",
+		"assignee",
+		"user",
+	} {
+		if err := reloadUserInEvent(s, event, key); err != nil {
+			return 0, err
+		}
 	}
 
-	err = reloadProjectInEvent(s, event, projectID, doerID)
-	if err != nil {
-		return nil, doerID, err
-	}
-
-	err = reloadAssigneeInEvent(s, event)
-	if err != nil {
-		return nil, doerID, err
-	}
-
-	err = reloadUserInEvent(s, event)
-	if err != nil {
-		return nil, doerID, err
-	}
-
-	return event, doerID, nil
+	return doerID, reloadProjectInEvent(s, event, projectID, doerID)
 }
 
 // Uses the closure table, not the parent walk, so a trashed tree's ancestors see project.deleted.
@@ -1383,8 +1305,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 		return nil
 	}
 
-	var doerID int64
-	event, doerID, err = reloadEventData(s, event, projectID)
+	doerID, err := reloadEventData(s, event, projectID)
 	if err != nil {
 		return err
 	}
