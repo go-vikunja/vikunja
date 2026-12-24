@@ -393,6 +393,13 @@ func (ba *BulkAssignees) Create(s *xorm.Session, a web.Auth) (err error) {
 		task.Assignees = append(task.Assignees, &assignees[i].User)
 	}
 
-	_, _, err = task.updateTaskAssignees(s, ba.Assignees, a)
-	return
+	added, removed, err := task.updateTaskAssignees(s, ba.Assignees, a)
+	if err != nil {
+		return err
+	}
+	// Every added assignee already dispatched the event.
+	if added == 0 && removed > 0 {
+		return triggerTaskUpdatedEventForTaskID(s, a, ba.TaskID, []string{taskPropertyAssignees})
+	}
+	return nil
 }

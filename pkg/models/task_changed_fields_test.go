@@ -374,6 +374,16 @@ func TestTaskAssignees_ChangedFields(t *testing.T) {
 			expected: [][]string{nil},
 		},
 		{
+			name:     "replace with fewer",
+			change:   replace(30, 1),
+			expected: [][]string{{"assignees"}},
+		},
+		{
+			name:     "replace with none",
+			change:   replace(30),
+			expected: [][]string{{"assignees"}},
+		},
+		{
 			name: "replace with someone else",
 			prepare: func(t *testing.T, s *xorm.Session) {
 				_, err := s.Insert(&ProjectUser{
