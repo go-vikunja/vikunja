@@ -98,17 +98,22 @@ func auditActorFromUser(u *user.User) audit.Actor {
 	return audit.ActorFromDoerID(u.ID)
 }
 
+func auditEntry(action string, actor audit.Actor, target audit.Target, metadata map[string]any) *audit.Entry {
+	return &audit.Entry{
+		Action:   action,
+		Actor:    actor,
+		Target:   target,
+		Metadata: metadata,
+	}
+}
+
 // registerEventsForAuditLogging opts events into audit logging. This block is
 // the catalog of the entire audited surface — an event without a registration
 // here is not audited.
 func registerEventsForAuditLogging() {
 	// Auth boundary
 	audit.RegisterEventForAudit(func(e *user.LoginSucceededEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionLoginSucceeded,
-			Actor:  audit.UserActor(e.User.ID),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionLoginSucceeded, audit.UserActor(e.User.ID), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *user.LoginFailedEvent) *audit.Entry {
 		return &audit.Entry{
@@ -120,367 +125,168 @@ func registerEventsForAuditLogging() {
 		}
 	})
 	audit.RegisterEventForAudit(func(e *user.LogoutEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionLogout,
-			Actor:  audit.UserActor(e.UserID),
-			Target: audit.UserTarget(e.UserID),
-		}
+		return auditEntry(audit.ActionLogout, audit.UserActor(e.UserID), audit.UserTarget(e.UserID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *APITokenIssuedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionAPITokenIssued,
-			Actor:    audit.UserActor(e.DoerID),
-			Target:   audit.APITokenTarget(e.TokenID),
-			Metadata: map[string]any{"owner_id": e.OwnerID},
-		}
+		return auditEntry(audit.ActionAPITokenIssued, audit.UserActor(e.DoerID), audit.APITokenTarget(e.TokenID), map[string]any{"owner_id": e.OwnerID})
 	})
 	audit.RegisterEventForAudit(func(e *APITokenRevokedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAPITokenRevoked,
-			Actor:  audit.UserActor(e.DoerID),
-			Target: audit.APITokenTarget(e.TokenID),
-		}
+		return auditEntry(audit.ActionAPITokenRevoked, audit.UserActor(e.DoerID), audit.APITokenTarget(e.TokenID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *APITokenUsedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAPITokenUsed,
-			Actor:  audit.UserActor(e.OwnerID),
-			Target: audit.APITokenTarget(e.TokenID),
-		}
+		return auditEntry(audit.ActionAPITokenUsed, audit.UserActor(e.OwnerID), audit.APITokenTarget(e.TokenID), nil)
 	})
 
 	// Users
 	audit.RegisterEventForAudit(func(e *user.CreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionUserCreated,
-			Actor:  audit.UserActor(e.User.ID),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionUserCreated, audit.UserActor(e.User.ID), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *UserDataExportRequestedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionUserDataExportRequested,
-			Actor:  audit.UserActor(e.User.ID),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionUserDataExportRequested, audit.UserActor(e.User.ID), audit.UserTarget(e.User.ID), nil)
 	})
 
 	// Tasks
 	audit.RegisterEventForAudit(func(e *TaskCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskUpdated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskUpdated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskRestoredEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskRestored,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskRestored, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskPurgedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskPurged,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"project_id": e.Task.ProjectID},
-		}
+		return auditEntry(audit.ActionTaskPurged, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"project_id": e.Task.ProjectID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAssigneeCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAssigneeAdded,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"assignee_id": e.Assignee.ID},
-		}
+		return auditEntry(audit.ActionTaskAssigneeAdded, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"assignee_id": e.Assignee.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAssigneeDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAssigneeRemoved,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"assignee_id": e.Assignee.ID},
-		}
+		return auditEntry(audit.ActionTaskAssigneeRemoved, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"assignee_id": e.Assignee.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskCommentCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskCommentCreated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"comment_id": e.Comment.ID},
-		}
+		return auditEntry(audit.ActionTaskCommentCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"comment_id": e.Comment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskCommentUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskCommentUpdated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"comment_id": e.Comment.ID},
-		}
+		return auditEntry(audit.ActionTaskCommentUpdated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"comment_id": e.Comment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskCommentDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskCommentDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"comment_id": e.Comment.ID},
-		}
+		return auditEntry(audit.ActionTaskCommentDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"comment_id": e.Comment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAttachmentCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAttachmentCreated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"attachment_id": e.Attachment.ID},
-		}
+		return auditEntry(audit.ActionTaskAttachmentCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"attachment_id": e.Attachment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAttachmentDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAttachmentDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"attachment_id": e.Attachment.ID},
-		}
+		return auditEntry(audit.ActionTaskAttachmentDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"attachment_id": e.Attachment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskReferenceCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskReferenceCreated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"reference_id": e.Reference.ID},
-		}
+		return auditEntry(audit.ActionTaskReferenceCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"reference_id": e.Reference.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskReferenceUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskReferenceUpdated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"reference_id": e.Reference.ID},
-		}
+		return auditEntry(audit.ActionTaskReferenceUpdated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"reference_id": e.Reference.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskReferenceDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskReferenceDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"reference_id": e.Reference.ID},
-		}
+		return auditEntry(audit.ActionTaskReferenceDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"reference_id": e.Reference.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskRelationCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskRelationCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{
-				"other_task_id": e.Relation.OtherTaskID,
-				"relation_kind": e.Relation.RelationKind,
-			},
-		}
+		return auditEntry(audit.ActionTaskRelationCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{
+			"other_task_id": e.Relation.OtherTaskID,
+			"relation_kind": e.Relation.RelationKind,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *TaskRelationDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskRelationDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{
-				"other_task_id": e.Relation.OtherTaskID,
-				"relation_kind": e.Relation.RelationKind,
-			},
-		}
+		return auditEntry(audit.ActionTaskRelationDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{
+			"other_task_id": e.Relation.OtherTaskID,
+			"relation_kind": e.Relation.RelationKind,
+		})
 	})
 
 	// Projects
 	audit.RegisterEventForAudit(func(e *ProjectCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectCreated, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectUpdated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectUpdated, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectDeleted, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectRestoredEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectRestored,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectRestored, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectPurgedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectPurged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectPurged, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectSharedWithUserEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionProjectSharedWithUser,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.ProjectTarget(e.Project.ID),
-			Metadata: map[string]any{"user_id": e.User.ID},
-		}
+		return auditEntry(audit.ActionProjectSharedWithUser, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), map[string]any{"user_id": e.User.ID})
 	})
 	audit.RegisterEventForAudit(func(e *ProjectSharedWithTeamEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionProjectSharedWithTeam,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.ProjectTarget(e.Project.ID),
-			Metadata: map[string]any{"team_id": e.Team.ID},
-		}
+		return auditEntry(audit.ActionProjectSharedWithTeam, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), map[string]any{"team_id": e.Team.ID})
 	})
 
 	// Teams
 	audit.RegisterEventForAudit(func(e *TeamCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTeamCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TeamTarget(e.Team.ID),
-		}
+		return auditEntry(audit.ActionTeamCreated, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TeamDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTeamDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TeamTarget(e.Team.ID),
-		}
+		return auditEntry(audit.ActionTeamDeleted, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TeamMemberAddedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTeamMemberAdded,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TeamTarget(e.Team.ID),
-			Metadata: map[string]any{"member_id": e.Member.ID},
-		}
+		return auditEntry(audit.ActionTeamMemberAdded, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), map[string]any{"member_id": e.Member.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TeamMemberRemovedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTeamMemberRemoved,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TeamTarget(e.Team.ID),
-			Metadata: map[string]any{"member_id": e.Member.ID},
-		}
+		return auditEntry(audit.ActionTeamMemberRemoved, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), map[string]any{"member_id": e.Member.ID})
 	})
 
 	// Admin actions
 	audit.RegisterEventForAudit(func(e *AdminInviteLinkCreatedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionAdminInviteLinkCreated, Actor: auditActorFromUser(e.Doer), Target: audit.Target{Type: "user_invite_link", ID: e.Link.ID}}
+		return auditEntry(audit.ActionAdminInviteLinkCreated, auditActorFromUser(e.Doer), audit.InviteLinkTarget(e.Link.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminInviteLinkDeletedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionAdminInviteLinkDeleted, Actor: auditActorFromUser(e.Doer), Target: audit.Target{Type: "user_invite_link", ID: e.Link.ID}}
+		return auditEntry(audit.ActionAdminInviteLinkDeleted, auditActorFromUser(e.Doer), audit.InviteLinkTarget(e.Link.ID), nil)
 	})
 
 	audit.RegisterEventForAudit(func(e *AdminUserCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserCreated, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserAdminGrantedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserAdminGranted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserAdminGranted, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserAdminRevokedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserAdminRevoked,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserAdminRevoked, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserStatusChangedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserStatusChanged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-			Metadata: map[string]any{
-				"old_status": e.OldStatus,
-				"new_status": e.NewStatus,
-			},
-		}
+		return auditEntry(audit.ActionAdminUserStatusChanged, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), map[string]any{
+			"old_status": e.OldStatus,
+			"new_status": e.NewStatus,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *BotStatusChangedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionBotStatusChanged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.Bot.ID),
-			Metadata: map[string]any{
-				"old_status": e.OldStatus,
-				"new_status": e.NewStatus,
-			},
-		}
+		return auditEntry(audit.ActionBotStatusChanged, auditActorFromUser(e.Doer), audit.UserTarget(e.Bot.ID), map[string]any{
+			"old_status": e.OldStatus,
+			"new_status": e.NewStatus,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserPasswordSetEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserPasswordSet,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserPasswordSet, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserSettingsUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionAdminUserSettingsUpdated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.UserTarget(e.User.ID),
-			Metadata: map[string]any{"changed_fields": e.ChangedFields},
-		}
+		return auditEntry(audit.ActionAdminUserSettingsUpdated, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), map[string]any{"changed_fields": e.ChangedFields})
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserPasswordResetSentEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserPasswordResetSent,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserPasswordResetSent, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionAdminUserDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.UserTarget(e.User.ID),
-			Metadata: map[string]any{"mode": e.Mode},
-		}
+		return auditEntry(audit.ActionAdminUserDeleted, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), map[string]any{"mode": e.Mode})
 	})
 	audit.RegisterEventForAudit(func(e *AdminProjectOwnerChangedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminProjectOwnerChanged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-			Metadata: map[string]any{
-				"old_owner_id": e.OldOwnerID,
-				"new_owner_id": e.NewOwnerID,
-			},
-		}
+		return auditEntry(audit.ActionAdminProjectOwnerChanged, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), map[string]any{
+			"old_owner_id": e.OldOwnerID,
+			"new_owner_id": e.NewOwnerID,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *AdminUsersListedEvent) *audit.Entry {
 		return &audit.Entry{
