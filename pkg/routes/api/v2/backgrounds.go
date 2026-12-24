@@ -295,7 +295,7 @@ func translateBackgroundUploadError(err error) error {
 	return err
 }
 
-// backgroundGet owns auth, the session and the permission check because there is no
+// backgroundGet owns the session and the permission check because there is no
 // handler.Do* for a file body. CanRead hydrates the project (including its
 // BackgroundFileID), which the shared loader then needs.
 func backgroundGet(_ context.Context, a web.Auth, in *struct {

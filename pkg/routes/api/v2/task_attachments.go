@@ -155,7 +155,7 @@ func taskAttachmentsList(ctx context.Context, a web.Auth, in *struct {
 	return &taskAttachmentListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
 }
 
-// taskAttachmentsUpload owns auth, the session and the permission check because
+// taskAttachmentsUpload owns the session and the permission check because
 // there is no handler.Do* for multipart uploads (see the api-v2-routes skill's
 // "Non-CRUDable / custom routes" section).
 func taskAttachmentsUpload(ctx context.Context, a web.Auth, in *taskAttachmentUploadInput) (*taskAttachmentUploadBody, error) {

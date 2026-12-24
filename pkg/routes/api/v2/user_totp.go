@@ -25,6 +25,7 @@ import (
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 	"xorm.io/xorm"
@@ -75,7 +76,7 @@ func RegisterTOTPRoutes(api huma.API) {
 
 	tags := []string{"user"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "totp-get",
 		Summary:     "Get totp status",
 		Description: "Returns the authenticated user's current totp setting. Fails with 412 if totp was never enrolled. Local accounts only.",
@@ -84,7 +85,7 @@ func RegisterTOTPRoutes(api huma.API) {
 		Tags:        tags,
 	}, totpGet)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "totp-enroll",
 		Summary:     "Enroll into totp",
 		Description: "Creates the totp secret for the authenticated user. Requires the current password; wrong passwords are throttled per user (429). The setup must still be confirmed via the enable endpoint before it takes effect. Local accounts only.",
@@ -95,7 +96,7 @@ func RegisterTOTPRoutes(api huma.API) {
 		Tags:          tags,
 	}, totpEnroll)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "totp-enable",
 		Summary:     "Enable totp",
 		Description: "Activates a previously enrolled totp setting by confirming a passcode. Requires the current password; wrong passwords are throttled per user (429). All existing sessions are invalidated. Local accounts only.",
@@ -106,7 +107,7 @@ func RegisterTOTPRoutes(api huma.API) {
 		Tags:          tags,
 	}, totpEnable)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "totp-disable",
 		Summary:       "Disable totp",
 		Description:   "Removes all totp settings for the authenticated user. Requires the current password and a current totp passcode. Wrong passwords and passcodes are throttled per user (429). Local accounts only.",
@@ -116,7 +117,7 @@ func RegisterTOTPRoutes(api huma.API) {
 		Tags:          tags,
 	}, totpDisable)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "totp-qrcode",
 		Summary:     "Get the totp enrollment qr code",
 		Description: "Returns the qr code for the authenticated user's enrolled totp setting as a jpeg image, for scanning into an authenticator app. Requires a prior enrollment. Local accounts only.",
@@ -140,17 +141,12 @@ func RegisterTOTPRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTOTPRoutes) }
 
-// localUserFromCtx resolves the authenticated user and refuses anything that is
+// localUserFromAuth resolves the authenticated user and refuses anything that is
 // not a local account, mirroring v1's getLocalUserFromContext. The caller owns
 // the returned session. The reauth password check and IsLocalUser need the full DB
 // record (password hash, issuer), so this loads it rather than trusting the
 // token claims.
-func localUserFromCtx(ctx context.Context) (*user.User, *xorm.Session, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-
+func localUserFromAuth(a web.Auth) (*user.User, *xorm.Session, error) {
 	s := db.NewSession()
 	u, err := models.GetUserOrLinkShareUser(s, a)
 	if err != nil {
@@ -167,8 +163,8 @@ func localUserFromCtx(ctx context.Context) (*user.User, *xorm.Session, error) {
 	return u, s, nil
 }
 
-func totpGet(ctx context.Context, _ *struct{}) (*totpStatusBody, error) {
-	u, s, err := localUserFromCtx(ctx)
+func totpGet(_ context.Context, a web.Auth, _ *struct{}) (*totpStatusBody, error) {
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +181,8 @@ func totpGet(ctx context.Context, _ *struct{}) (*totpStatusBody, error) {
 	return &totpStatusBody{Body: t.APICopy()}, nil
 }
 
-func totpEnroll(ctx context.Context, in *totpEnrollBody) (*totpStatusBody, error) {
-	u, s, err := localUserFromCtx(ctx)
+func totpEnroll(ctx context.Context, a web.Auth, in *totpEnrollBody) (*totpStatusBody, error) {
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -203,8 +199,8 @@ func totpEnroll(ctx context.Context, in *totpEnrollBody) (*totpStatusBody, error
 	return &totpStatusBody{Body: t}, nil
 }
 
-func totpEnable(ctx context.Context, in *totpEnableBody) (*totpMessageBody, error) {
-	u, s, err := localUserFromCtx(ctx)
+func totpEnable(ctx context.Context, a web.Auth, in *totpEnableBody) (*totpMessageBody, error) {
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -226,8 +222,8 @@ func totpEnable(ctx context.Context, in *totpEnableBody) (*totpMessageBody, erro
 	return &totpMessageBody{Body: models.Message{Message: "TOTP was enabled successfully."}}, nil
 }
 
-func totpDisable(ctx context.Context, in *totpDisableBody) (*totpMessageBody, error) {
-	u, s, err := localUserFromCtx(ctx)
+func totpDisable(ctx context.Context, a web.Auth, in *totpDisableBody) (*totpMessageBody, error) {
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -243,8 +239,8 @@ func totpDisable(ctx context.Context, in *totpDisableBody) (*totpMessageBody, er
 	return &totpMessageBody{Body: models.Message{Message: "TOTP was disabled successfully."}}, nil
 }
 
-func totpQrCode(ctx context.Context, _ *struct{}) (*totpQrCodeResponse, error) {
-	u, s, err := localUserFromCtx(ctx)
+func totpQrCode(_ context.Context, a web.Auth, _ *struct{}) (*totpQrCodeResponse, error) {
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}

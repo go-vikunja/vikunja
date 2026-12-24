@@ -69,7 +69,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:        tags,
 	}, userShow)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-change-password",
 		Summary:     "Change the current user's password",
 		Description: "Changes the authenticated user's password after verifying the old one. All of the user's existing sessions are invalidated.",
@@ -80,7 +80,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:          tags,
 	}, userChangePassword)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-update-email",
 		Summary:     "Update the current user's email address",
 		Description: "Sets a new email address for the authenticated user after verifying their password. If the mailer is enabled the change is pending until the user confirms it via a link sent to the new address; otherwise it takes effect immediately.",
@@ -89,7 +89,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:        tags,
 	}, userUpdateEmail)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-cancel-email-update",
 		Summary:     "Cancel a pending email change",
 		Description: "Discards the unconfirmed new email address and invalidates its confirmation links. The current email stays as it is.",
@@ -100,7 +100,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:          tags,
 	}, userCancelEmailUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-resend-email-confirmation",
 		Summary:     "Resend the confirmation mail for a pending email change",
 		Description: "Invalidates earlier confirmation links and sends a new one to the pending address. Fails with 412 if no email change is pending.",
@@ -120,7 +120,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:        tags,
 	}, userGetSettings)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-update-settings",
 		Summary:     "Update the current user's general settings",
 		Description: "Replaces the authenticated user's general settings (name, reminders, discoverability, default project, week start, language, timezone, frontend settings). Use PATCH to change only some of them; it merges into frontend_settings key by key.",
@@ -189,41 +189,37 @@ func userShow(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[userInfoB
 	return &singleBody[userInfoBody]{Body: info}, nil
 }
 
-func userChangePassword(ctx context.Context, in *struct {
+func userChangePassword(ctx context.Context, a web.Auth, in *struct {
 	Body struct {
 		OldPassword string `json:"old_password" doc:"The current password, for confirmation."`
 		NewPassword string `json:"new_password" valid:"bcrypt_password" minLength:"8" maxLength:"72" doc:"The new password. Max 72 bytes (a bcrypt limit), which may be fewer than 72 characters."`
 	}
 }) (*singleBody[userActionMessageBody], error) {
-	return runUserAction(ctx, func(s *xorm.Session, u *user.User) error {
+	return runUserAction(ctx, a, func(s *xorm.Session, u *user.User) error {
 		return models.ChangeUserPassword(ctx, s, u, in.Body.OldPassword, in.Body.NewPassword)
 	}, "The password was updated successfully.")
 }
 
-func userUpdateEmail(ctx context.Context, in *struct {
+func userUpdateEmail(ctx context.Context, a web.Auth, in *struct {
 	Body struct {
 		NewEmail string `json:"new_email" valid:"email,length(0|250),required" maxLength:"250" doc:"The new email address."`
 		Password string `json:"password" doc:"The current password, for confirmation."`
 	}
 }) (*singleBody[userActionMessageBody], error) {
-	return runUserAction(ctx, func(s *xorm.Session, u *user.User) error {
+	return runUserAction(ctx, a, func(s *xorm.Session, u *user.User) error {
 		return user.ChangeUserEmail(ctx, s, u, in.Body.Password, in.Body.NewEmail)
 	}, user.EmailUpdateMessage())
 }
 
-func userCancelEmailUpdate(ctx context.Context, _ *struct{}) (*singleBody[userActionMessageBody], error) {
-	return runUserAction(ctx, user.CancelEmailUpdate, "The pending email change was cancelled.")
+func userCancelEmailUpdate(ctx context.Context, a web.Auth, _ *struct{}) (*singleBody[userActionMessageBody], error) {
+	return runUserAction(ctx, a, user.CancelEmailUpdate, "The pending email change was cancelled.")
 }
 
-func userResendEmailConfirmation(ctx context.Context, _ *struct{}) (*singleBody[userActionMessageBody], error) {
-	return runUserAction(ctx, user.ResendEmailConfirmation, "We sent you email with a link to confirm your email address.")
+func userResendEmailConfirmation(ctx context.Context, a web.Auth, _ *struct{}) (*singleBody[userActionMessageBody], error) {
+	return runUserAction(ctx, a, user.ResendEmailConfirmation, "We sent you email with a link to confirm your email address.")
 }
 
-func runUserAction(ctx context.Context, action func(*xorm.Session, *user.User) error, message string) (*singleBody[userActionMessageBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func runUserAction(ctx context.Context, a web.Auth, action func(*xorm.Session, *user.User) error, message string) (*singleBody[userActionMessageBody], error) {
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
 		return nil, err
@@ -246,10 +242,10 @@ func runUserAction(ctx context.Context, action func(*xorm.Session, *user.User) e
 	return &singleBody[userActionMessageBody]{Body: &userActionMessageBody{Message: message}}, nil
 }
 
-func userUpdateSettings(ctx context.Context, in *struct {
+func userUpdateSettings(ctx context.Context, a web.Auth, in *struct {
 	Body models.UserGeneralSettings
 }) (*singleBody[userActionMessageBody], error) {
-	return runUserAction(ctx, func(s *xorm.Session, doer *user.User) error {
+	return runUserAction(ctx, a, func(s *xorm.Session, doer *user.User) error {
 		u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 		if err != nil {
 			return err

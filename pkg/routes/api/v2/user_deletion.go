@@ -23,6 +23,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 	"xorm.io/xorm"
@@ -47,7 +48,7 @@ func RegisterUserDeletionRoutes(api huma.API) {
 
 	tags := []string{"user"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "user-deletion-request",
 		Summary:       "Request account deletion",
 		Description:   "Starts deletion of the authenticated user's account. Local users must provide their password; a confirmation email is then sent and deletion only proceeds once confirmed.",
@@ -57,7 +58,7 @@ func RegisterUserDeletionRoutes(api huma.API) {
 		DefaultStatus: http.StatusNoContent,
 	}, userDeletionRequest)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "user-deletion-confirm",
 		Summary:       "Confirm account deletion",
 		Description:   "Confirms a requested account deletion using the token from the confirmation email and schedules the account for deletion.",
@@ -67,7 +68,7 @@ func RegisterUserDeletionRoutes(api huma.API) {
 		DefaultStatus: http.StatusNoContent,
 	}, userDeletionConfirm)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "user-deletion-cancel",
 		Summary:       "Cancel account deletion",
 		Description:   "Cancels a scheduled account deletion. Local users must provide their password.",
@@ -80,13 +81,9 @@ func RegisterUserDeletionRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterUserDeletionRoutes) }
 
-// authUserFromCtx resolves the full DB user for the authenticated caller, refusing
+// fullUserFromAuth resolves the full DB user for the authenticated caller, refusing
 // link shares (which have no account to delete) with a 403.
-func authUserFromCtx(ctx context.Context, s *xorm.Session) (*user.User, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func fullUserFromAuth(s *xorm.Session, a web.Auth) (*user.User, error) {
 	authUser, is := a.(*user.User)
 	if !is {
 		return nil, huma.Error403Forbidden("only users can manage account deletion")
@@ -99,11 +96,11 @@ func authUserFromCtx(ctx context.Context, s *xorm.Session) (*user.User, error) {
 	return u, nil
 }
 
-func userDeletionRequest(ctx context.Context, in *userDeletionPasswordBody) (*emptyBody, error) {
+func userDeletionRequest(ctx context.Context, a web.Auth, in *userDeletionPasswordBody) (*emptyBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := authUserFromCtx(ctx, s)
+	u, err := fullUserFromAuth(s, a)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
@@ -127,11 +124,11 @@ func userDeletionRequest(ctx context.Context, in *userDeletionPasswordBody) (*em
 	return &emptyBody{}, nil
 }
 
-func userDeletionConfirm(ctx context.Context, in *userDeletionConfirmBody) (*emptyBody, error) {
+func userDeletionConfirm(_ context.Context, a web.Auth, in *userDeletionConfirmBody) (*emptyBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := authUserFromCtx(ctx, s)
+	u, err := fullUserFromAuth(s, a)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
@@ -148,11 +145,11 @@ func userDeletionConfirm(ctx context.Context, in *userDeletionConfirmBody) (*emp
 	return &emptyBody{}, nil
 }
 
-func userDeletionCancel(ctx context.Context, in *userDeletionPasswordBody) (*emptyBody, error) {
+func userDeletionCancel(ctx context.Context, a web.Auth, in *userDeletionPasswordBody) (*emptyBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := authUserFromCtx(ctx, s)
+	u, err := fullUserFromAuth(s, a)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
