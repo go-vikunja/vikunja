@@ -149,22 +149,6 @@ func TestConfirmOverwriteExistingConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("OverwriteExistingConfig=true — no prompt", func(t *testing.T) {
-		dir := t.TempDir()
-		path := filepath.Join(dir, "config.yml")
-		if err := os.WriteFile(path, []byte("existing"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		p := &queuePrompter{}
-		opts := &Options{ConfigPath: path, OverwriteExistingConfig: true}
-		if err := confirmOverwriteExistingConfig(opts, testDest(t, opts.ConfigPath), p); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if p.calls != 0 {
-			t.Errorf("prompter called %d times, want 0", p.calls)
-		}
-	})
-
 	t.Run("answers — yes/no/error", func(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "config.yml")

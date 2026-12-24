@@ -94,20 +94,12 @@ type Options struct {
 	// Out is where progress is written.
 	Out io.Writer
 
-	// RepoRoot, if empty, is detected via git rev-parse from cwd.
-	RepoRoot string
-
 	Trust *trust.Gate
 
 	// Prompter is the seam tests use to script prompt answers. Defaults
 	// to auth.NewStdPrompter() (reads stdin, writes prompts to stderr)
 	// when nil.
 	Prompter auth.Prompter
-
-	// OverwriteExistingConfig, when true, allows Init to clobber an
-	// existing .veans.yml without prompting. Mostly for tests; the
-	// interactive flow asks the user.
-	OverwriteExistingConfig bool
 }
 
 // Result is returned on success — just the bits printPostInitSummary reads.
@@ -138,7 +130,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	store := credentials.Default()
 
 	// 1. Repo root, opened before the overwrite check so it sees symlinks.
-	repoRoot, root, err := openRepoRoot(ctx, opts.RepoRoot)
+	repoRoot, root, err := openRepoRoot(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -323,13 +315,10 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	}, nil
 }
 
-func openRepoRoot(ctx context.Context, repoRoot string) (string, *os.Root, error) {
-	if repoRoot == "" {
-		var err error
-		repoRoot, err = config.RepoRoot(ctx, "")
-		if err != nil {
-			return "", nil, output.Wrap(output.CodeUnknown, err, "detect repo root: %v", err)
-		}
+func openRepoRoot(ctx context.Context) (string, *os.Root, error) {
+	repoRoot, err := config.RepoRoot(ctx)
+	if err != nil {
+		return "", nil, output.Wrap(output.CodeUnknown, err, "detect repo root: %v", err)
 	}
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
@@ -353,7 +342,7 @@ func trustServer(gate *trust.Gate, typed, canonical string) error {
 // (server, bot-username); a blind re-init can swap the project under
 // the agent's feet AND stomp the previous token in the keyring.
 func confirmOverwriteExistingConfig(opts *Options, dest configDest, p auth.Prompter) error {
-	if opts.OverwriteExistingConfig || !dest.exists() {
+	if !dest.exists() {
 		return nil
 	}
 	ans, err := p.ReadLine(fmt.Sprintf(

@@ -95,11 +95,10 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	return c.do(ctx, method, path, query, body, out, contentTypeJSON)
 }
 
-// DoMerge is like Do but sends the body as a JSON Merge Patch
-// (application/merge-patch+json). Used for PATCH updates so only the fields
-// present in `body` are written server-side — see UpdateTask.
-func (c *Client) DoMerge(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	return c.do(ctx, method, path, query, body, out, contentTypeMergePatch)
+// DoMerge PATCHes with a JSON Merge Patch body (application/merge-patch+json),
+// so only the fields present in `body` are written server-side — see UpdateTask.
+func (c *Client) DoMerge(ctx context.Context, path string, body, out any) error {
+	return c.do(ctx, "PATCH", path, nil, body, out, contentTypeMergePatch)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body, out any, contentType string) error {

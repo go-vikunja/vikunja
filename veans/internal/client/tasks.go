@@ -123,7 +123,7 @@ func (c *Client) CreateTask(ctx context.Context, projectID int64, t *Task) (*Tas
 // canonical "todo" and "done" buckets the project view is configured with.
 func (c *Client) UpdateTask(ctx context.Context, id int64, patch *TaskPatch) (*Task, error) {
 	var out Task
-	if err := c.DoMerge(ctx, "PATCH", fmt.Sprintf("/tasks/%d", id), nil, patch, &out); err != nil {
+	if err := c.DoMerge(ctx, fmt.Sprintf("/tasks/%d", id), patch, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

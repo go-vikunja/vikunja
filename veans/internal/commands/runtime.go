@@ -37,12 +37,11 @@ import (
 	"code.vikunja.io/veans/internal/trust"
 )
 
-// runtime bundles the artifacts every non-init command needs: parsed config,
-// credential store, and an authed HTTP client. Loaded lazily by loadRuntime
+// runtime bundles the artifacts every non-init command needs: parsed config
+// and an authed HTTP client. Loaded lazily by loadRuntime
 // at command start.
 type runtime struct {
 	cfg    *config.Config
-	store  credentials.Store
 	client *client.Client
 }
 
@@ -79,7 +78,6 @@ func newRuntime(ctx context.Context, cfg *config.Config, gate *trust.Gate, store
 	}
 	rt := &runtime{
 		cfg:    cfg,
-		store:  store,
 		client: c,
 	}
 	if cfg.FrontendURL == "" {
