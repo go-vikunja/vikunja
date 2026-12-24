@@ -64,7 +64,8 @@ func (*LabelTask) TableName() string {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /tasks/{task}/labels/{label} [delete]
 func (lt *LabelTask) Delete(s *xorm.Session, auth web.Auth) (err error) {
-	if _, err = lockTaskForWrite(s, auth, lt.TaskID); err != nil {
+	task, err := lockTaskForWrite(s, auth, lt.TaskID)
+	if err != nil {
 		return err
 	}
 
@@ -73,14 +74,7 @@ func (lt *LabelTask) Delete(s *xorm.Session, auth web.Auth) (err error) {
 		return err
 	}
 
-	// Bump task and project updated times so delta syncs and the CalDAV ctag
-	// pick up the label change.
-	err = updateTaskLastUpdated(s, &Task{ID: lt.TaskID})
-	if err != nil {
-		return err
-	}
-
-	err = updateProjectByTaskID(s, lt.TaskID)
+	err = touchTaskAndProject(s, &task)
 	if err != nil {
 		return err
 	}
@@ -104,7 +98,8 @@ func (lt *LabelTask) Delete(s *xorm.Session, auth web.Auth) (err error) {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /tasks/{task}/labels [put]
 func (lt *LabelTask) Create(s *xorm.Session, auth web.Auth) (err error) {
-	if _, err = lockTaskForWrite(s, auth, lt.TaskID); err != nil {
+	task, err := lockTaskForWrite(s, auth, lt.TaskID)
+	if err != nil {
 		return err
 	}
 
@@ -123,19 +118,12 @@ func (lt *LabelTask) Create(s *xorm.Session, auth web.Auth) (err error) {
 		return err
 	}
 
-	// Bump the task updated time so delta syncs pick up the label change.
-	err = updateTaskLastUpdated(s, &Task{ID: lt.TaskID})
+	err = touchTaskAndProject(s, &task)
 	if err != nil {
 		return err
 	}
 
-	err = triggerTaskUpdatedEventForTaskID(s, auth, lt.TaskID)
-	if err != nil {
-		return err
-	}
-
-	err = updateProjectByTaskID(s, lt.TaskID)
-	return
+	return triggerTaskUpdatedEventForTaskID(s, auth, lt.TaskID)
 }
 
 // ReadAll gets all labels on a task
