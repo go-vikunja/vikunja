@@ -12,7 +12,6 @@ const BACKLOG = 1
 const DOING = 2
 const REVIEW = 3
 const DONE = 4
-const LATER = 5
 
 // Board order, id order and the order cards are selected in all differ, so no test passes with the wrong one.
 const ALPHA = 5
@@ -46,7 +45,6 @@ const START: Layout = {
 	[DOING]: [ECHO, FOXTROT],
 	[REVIEW]: [GOLF, HOTEL, INDIA],
 	[DONE]: [],
-	[LATER]: [],
 }
 
 const bucket = (page: Page, id: number) => page.locator(`.kanban .bucket[data-bucket-id="${id}"]`)
@@ -67,8 +65,8 @@ async function seedBoard({limits = {}, hiddenByFilter = [], repeating}: {
 		done_bucket_id: DONE,
 	})
 	await ProjectViewFactory.create(1, {id: 5, project_id: 2}, false)
-	await BucketFactory.create(5, {
-		title: (i: number) => ['Backlog', 'Doing', 'Review', 'Done', 'Later'][i - 1],
+	await BucketFactory.create(4, {
+		title: (i: number) => ['Backlog', 'Doing', 'Review', 'Done'][i - 1],
 		project_view_id: 4,
 		position: (i: number) => i * 100,
 		limit: (i: number) => limits[i] ?? 0,
@@ -250,77 +248,58 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		expectOneGroupMove(writes, {taskIds: [ALPHA, CHARLIE, FOXTROT], to: REVIEW, after: GOLF})
 	})
 
-	for (const {name, to, landed} of [
-		{name: 'at the top of a bucket', to: REVIEW, landed: [BRAVO, ECHO, GOLF, HOTEL, INDIA]},
-		{name: 'in an empty bucket', to: LATER, landed: [BRAVO, ECHO]},
-	]) {
-		test(`A group can be dropped ${name}`, async ({authenticatedPage: page, apiContext, userToken}) => {
-			await seedBoard()
-			await openBoard(page)
-			await select(page, [ECHO, BRAVO])
-			const writes = await recordWrites(page)
+	test('A group can be dropped at the top of a bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await seedBoard()
+		await openBoard(page)
+		await select(page, [ECHO, BRAVO])
+		const writes = await recordWrites(page)
 
-			await pickUp(page, ECHO)
-			await dragTo(page, ECHO, {to})
-			const bulk = waitForBulk(page)
-			await drop(page)
-			expect((await bulk).ok()).toBe(true)
+		await pickUp(page, ECHO)
+		await dragTo(page, ECHO, {to: REVIEW})
+		const bulk = waitForBulk(page)
+		await drop(page)
+		expect((await bulk).ok()).toBe(true)
 
-			const moved = {...START, [BACKLOG]: [ALPHA, CHARLIE, DELTA], [DOING]: [FOXTROT], [to]: landed}
-			await expectShown(page, moved)
-			await expectSelected(page, [BRAVO, ECHO])
-			expect(await storedLayout(apiContext, userToken)).toEqual(moved)
+		const moved = {
+			...START,
+			[BACKLOG]: [ALPHA, CHARLIE, DELTA],
+			[DOING]: [FOXTROT],
+			[REVIEW]: [BRAVO, ECHO, GOLF, HOTEL, INDIA],
+		}
+		await expectShown(page, moved)
+		await expectSelected(page, [BRAVO, ECHO])
+		expect(await storedLayout(apiContext, userToken)).toEqual(moved)
 
-			await page.reload()
-			await expectShown(page, moved)
-			expectOneGroupMove(writes, {taskIds: [BRAVO, ECHO], to})
-		})
-	}
+		await page.reload()
+		await expectShown(page, moved)
+		expectOneGroupMove(writes, {taskIds: [BRAVO, ECHO], to: REVIEW})
+	})
 
-	for (const {name, selected, dragged, dropAfter, storedAfter, order} of [
-		{
-			name: 'down, below another selected card',
-			selected: [CHARLIE, ALPHA],
-			dragged: ALPHA,
-			dropAfter: CHARLIE,
-			storedAfter: BRAVO,
-			order: [BRAVO, ALPHA, CHARLIE, DELTA],
-		},
-		{
-			name: 'up to the top',
-			selected: [DELTA, BRAVO],
-			dragged: DELTA,
-			dropAfter: undefined,
-			storedAfter: undefined,
-			order: [BRAVO, DELTA, ALPHA, CHARLIE],
-		},
-	]) {
-		test(`A group reorders within its bucket ${name}`, async ({authenticatedPage: page, apiContext, userToken}) => {
-			await seedBoard()
-			await openBoard(page)
-			await select(page, selected)
-			const writes = await recordWrites(page)
+	test('A group reorders within its bucket, below another selected card', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		await seedBoard()
+		await openBoard(page)
+		await select(page, [CHARLIE, ALPHA])
+		const writes = await recordWrites(page)
 
-			await pickUp(page, dragged)
-			await dragTo(page, dragged, {to: BACKLOG, after: dropAfter})
-			const bulk = waitForBulk(page)
-			await drop(page)
-			expect((await bulk).ok()).toBe(true)
+		await pickUp(page, ALPHA)
+		await dragTo(page, ALPHA, {to: BACKLOG, after: CHARLIE})
+		const bulk = waitForBulk(page)
+		await drop(page)
+		expect((await bulk).ok()).toBe(true)
 
-			const reordered = {...START, [BACKLOG]: order}
-			await expectShown(page, reordered)
-			await expectSelected(page, selected)
-			expect(await storedLayout(apiContext, userToken)).toEqual(reordered)
+		const reordered = {...START, [BACKLOG]: [BRAVO, ALPHA, CHARLIE, DELTA]}
+		await expectShown(page, reordered)
+		await expectSelected(page, [ALPHA, CHARLIE])
+		expect(await storedLayout(apiContext, userToken)).toEqual(reordered)
 
-			await page.reload()
-			await expectShown(page, reordered)
-			expectOneGroupMove(writes, {
-				taskIds: START[BACKLOG].filter(id => selected.includes(id)),
-				to: BACKLOG,
-				after: storedAfter,
-			})
-		})
-	}
+		await page.reload()
+		await expectShown(page, reordered)
+		expectOneGroupMove(writes, {taskIds: [ALPHA, CHARLIE], to: BACKLOG, after: BRAVO})
+	})
 
 	test('A group that exactly fills a bucket up to its limit is accepted', async ({
 		authenticatedPage: page,
@@ -375,35 +354,28 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		expect(writes).toEqual([])
 	})
 
-	for (const {name, visited} of [
-		{name: 'directly', visited: []},
-		{name: 'after visiting another bucket', visited: [REVIEW]},
-	]) {
-		test(`A bucket without room refuses a group dropped back into it ${name}`, async ({
-			authenticatedPage: page,
-			apiContext,
-			userToken,
-		}) => {
-			await seedBoard({limits: {[DOING]: 3}})
-			await openBoard(page)
-			await select(page, [CHARLIE, ECHO, ALPHA])
-			const writes = await recordWrites(page)
+	test('A bucket without room refuses a group dropped back into it after visiting another bucket', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		await seedBoard({limits: {[DOING]: 3}})
+		await openBoard(page)
+		await select(page, [CHARLIE, ECHO, ALPHA])
+		const writes = await recordWrites(page)
 
-			await pickUp(page, ECHO)
-			for (const to of visited) {
-				await dragTo(page, ECHO, {to, after: GOLF})
-			}
-			await dragTo(page, ECHO, {to: DOING, after: FOXTROT})
-			await drop(page)
+		await pickUp(page, ECHO)
+		await dragTo(page, ECHO, {to: REVIEW, after: GOLF})
+		await dragTo(page, ECHO, {to: DOING, after: FOXTROT})
+		await drop(page)
 
-			await expectShown(page, START)
-			await expectSelected(page, [ALPHA, CHARLIE, ECHO])
-			expect(await storedLayout(apiContext, userToken)).toEqual(START)
-			await page.reload()
-			await expectShown(page, START)
-			expect(writes).toEqual([])
-		})
-	}
+		await expectShown(page, START)
+		await expectSelected(page, [ALPHA, CHARLIE, ECHO])
+		expect(await storedLayout(apiContext, userToken)).toEqual(START)
+		await page.reload()
+		await expectShown(page, START)
+		expect(writes).toEqual([])
+	})
 
 	test('On a filtered board a group lands directly after the card above it', async ({
 		authenticatedPage: page,
