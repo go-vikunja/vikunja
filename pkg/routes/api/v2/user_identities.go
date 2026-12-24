@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
 	"code.vikunja.io/api/pkg/web"
@@ -77,11 +78,13 @@ func RegisterUserIdentityRoutes(api huma.API) {
 }
 
 func userIdentitiesList(_ context.Context, a web.Auth, _ *struct{}) (*listBody[*openid.LinkedIdentity], error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := localUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
-	defer s.Close()
 
 	identities, err := openid.ListIdentities(s, u) //nolint:contextcheck // provider discovery runs on its own background context.
 	if err != nil {
@@ -94,12 +97,14 @@ func userIdentitiesList(_ context.Context, a web.Auth, _ *struct{}) (*listBody[*
 func userIdentitiesLink(ctx context.Context, a web.Auth, in *struct {
 	Body openid.LinkIdentityRequest
 }) (*singleBody[openid.LinkedIdentity], error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewSession()
+	defer s.Close()
+	defer events.CleanupPending(s)
+
+	u, err := localUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
-	defer s.Close()
-	defer events.CleanupPending(s)
 
 	identity, err := openid.LinkIdentity(ctx, s, u, &in.Body)
 	if err != nil {
@@ -120,11 +125,12 @@ func userIdentitiesPreview(ctx context.Context, a web.Auth, in *struct {
 		RedirectURL string `json:"redirect_url" doc:"The redirect URL the authorization request was started with."`
 	}
 }) (*singleBody[openid.IdentityPreview], error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewSession()
+	u, err := localUserFromAuth(s, a)
+	s.Close()
 	if err != nil {
 		return nil, err
 	}
-	s.Close()
 	preview, err := openid.PreviewIdentity(ctx, u, &openid.LinkIdentityRequest{
 		Provider:    in.Body.Provider,
 		Code:        in.Body.Code,
@@ -143,11 +149,13 @@ func userIdentitiesUnlink(ctx context.Context, a web.Auth, in *struct {
 		TOTPPasscode string `json:"totp_passcode,omitempty" doc:"A current totp passcode. Required when the user has totp enabled."`
 	}
 }) (*emptyBody, error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := localUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
-	defer s.Close()
 
 	if err := openid.UnlinkIdentity(ctx, s, u, in.Identity, in.Body.Password, in.Body.TOTPPasscode); err != nil {
 		_ = s.Rollback()

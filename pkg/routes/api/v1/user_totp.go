@@ -29,22 +29,17 @@ import (
 	"xorm.io/xorm"
 )
 
-// getLocalUserFromContext is a helper function to get the current local user and database session
-func getLocalUserFromContext(c *echo.Context) (*user.User, *xorm.Session, error) {
-	s := db.NewSession()
-
+func getLocalUserFromContext(s *xorm.Session, c *echo.Context) (*user.User, error) {
 	u, err := user.GetCurrentUserFromDB(s, c)
 	if err != nil {
-		s.Close()
-		return nil, nil, err
+		return nil, err
 	}
 
 	if !u.IsLocalUser() {
-		s.Close()
-		return nil, nil, &user.ErrAccountIsNotLocal{UserID: u.ID}
+		return nil, &user.ErrAccountIsNotLocal{UserID: u.ID}
 	}
 
-	return u, s, nil
+	return u, nil
 }
 
 // UserTOTPEnableRequest holds the body of the totp enable request.
@@ -76,11 +71,13 @@ func UserTOTPEnroll(c *echo.Context) error {
 		return err
 	}
 
-	u, s, err := getLocalUserFromContext(c)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := getLocalUserFromContext(s, c)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
 
 	t, err := user.EnrollTOTP(c.Request().Context(), s, u, pass.Password)
 	if err != nil {
@@ -118,12 +115,14 @@ func UserTOTPEnable(c *echo.Context) error {
 		return err
 	}
 
-	u, s, err := getLocalUserFromContext(c)
+	s := db.NewSession()
+	defer s.Close()
+	defer events.CleanupPending(s)
+
+	u, err := getLocalUserFromContext(s, c)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
-	defer events.CleanupPending(s)
 
 	err = user.EnableTOTP(c.Request().Context(), s, u, body.Password, body.Passcode)
 	if err != nil {
@@ -167,11 +166,13 @@ func UserTOTPDisable(c *echo.Context) error {
 		return err
 	}
 
-	u, s, err := getLocalUserFromContext(c)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := getLocalUserFromContext(s, c)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
 
 	err = user.DisableTOTPWithReauth(c.Request().Context(), s, u, login.Password, login.TOTPPasscode)
 	if err != nil {
@@ -198,11 +199,13 @@ func UserTOTPDisable(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error."
 // @Router /user/settings/totp/qrcode [get]
 func UserTOTPQrCode(c *echo.Context) error {
-	u, s, err := getLocalUserFromContext(c)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := getLocalUserFromContext(s, c)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
 
 	qrcode, err := user.GetTOTPQrCodeAsJpegForUser(s, u)
 	if err != nil {
@@ -229,11 +232,13 @@ func UserTOTPQrCode(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error."
 // @Router /user/settings/totp [get]
 func UserTOTP(c *echo.Context) error {
-	u, s, err := getLocalUserFromContext(c)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := getLocalUserFromContext(s, c)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
 
 	t, err := user.GetTOTPForUser(s, u)
 	if err != nil {
