@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -177,18 +178,18 @@ func doList[T any](ctx context.Context, c *Client, path string, query url.Values
 }
 
 // doListAll pages through a v2 list endpoint, accumulating every item until
-// page >= total_pages.
+// page >= total_pages. query may be nil.
 //
 // Use it ONLY for endpoints whose model honours page/per_page — the
 // server-paginated lists (tasks, projects, labels, comments, bots). For the
 // endpoints whose ReadAll ignores pagination and returns every row in a single
 // page (buckets, views), call doList instead: looping those re-fetches the full
 // set on every page and duplicates it.
-func doListAll[T any](ctx context.Context, c *Client, path string) ([]T, error) {
+func doListAll[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
+	q := url.Values{"per_page": {"50"}}
+	maps.Copy(q, query)
 	return pageAll(func(page int) ([]T, int, error) {
-		q := url.Values{}
 		q.Set("page", strconv.Itoa(page))
-		q.Set("per_page", "50")
 		return doList[T](ctx, c, path, q)
 	})
 }

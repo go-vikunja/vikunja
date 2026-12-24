@@ -204,7 +204,7 @@ func (r *runtime) resolveTaskID(ctx context.Context, raw string) (int64, error) 
 // matching on Index. Not the by-index endpoint: existing bot tokens lack its
 // scope.
 func (r *runtime) lookupByIndex(ctx context.Context, index int64) (int64, error) {
-	tasks, err := r.client.ListProjectTasks(ctx, r.cfg.ProjectID, &client.TaskListOptions{
+	tasks, err := r.client.ListProjectTasks(ctx, r.cfg.ProjectID, client.TaskListOptions{
 		Filter: fmt.Sprintf("index = %d", index),
 	})
 	if err != nil {

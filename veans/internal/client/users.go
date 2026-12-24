@@ -49,7 +49,7 @@ func (c *Client) CreateBotUser(ctx context.Context, username, name string) (*Bot
 // endpoint is server-paginated (BotUser.ReadAll applies a 50-item page limit),
 // so page through to the end instead of returning only the first page.
 func (c *Client) ListBotUsers(ctx context.Context) ([]*BotUser, error) {
-	return doListAll[*BotUser](ctx, c, "/user/bots")
+	return doListAll[*BotUser](ctx, c, "/user/bots", nil)
 }
 
 // FindMyBotByUsername scans the caller's owned bots for one with the given

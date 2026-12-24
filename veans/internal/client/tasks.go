@@ -20,54 +20,21 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"strconv"
 )
 
 // TaskListOptions selects which tasks to return from ListProjectTasks.
 type TaskListOptions struct {
-	Filter  string
-	Page    int
-	PerPage int
-	Expand  []string
+	Filter string
+	Expand []string
 }
 
-func (o *TaskListOptions) values() url.Values {
-	q := url.Values{}
-	if o == nil {
-		return q
+// ListProjectTasks returns every task of a project that matches opts.
+func (c *Client) ListProjectTasks(ctx context.Context, projectID int64, opts TaskListOptions) ([]*Task, error) {
+	q := url.Values{"expand": opts.Expand}
+	if opts.Filter != "" {
+		q.Set("filter", opts.Filter)
 	}
-	if o.Filter != "" {
-		q.Set("filter", o.Filter)
-	}
-	if o.Page > 0 {
-		q.Set("page", strconv.Itoa(o.Page))
-	}
-	if o.PerPage > 0 {
-		q.Set("per_page", strconv.Itoa(o.PerPage))
-	}
-	for _, e := range o.Expand {
-		q.Add("expand", e)
-	}
-	return q
-}
-
-// ListProjectTasks paginates `GET /projects/{id}/tasks` exhaustively,
-// terminating against the list envelope's total_pages.
-func (c *Client) ListProjectTasks(ctx context.Context, projectID int64, opts *TaskListOptions) ([]*Task, error) {
-	if opts == nil {
-		opts = &TaskListOptions{}
-	}
-	per := opts.PerPage
-	if per <= 0 {
-		per = 50
-	}
-	path := fmt.Sprintf("/projects/%d/tasks", projectID)
-	return pageAll(func(page int) ([]*Task, int, error) {
-		o := *opts
-		o.Page = page
-		o.PerPage = per
-		return doList[*Task](ctx, c, path, o.values())
-	})
+	return doListAll[*Task](ctx, c, fmt.Sprintf("/projects/%d/tasks", projectID), q)
 }
 
 // GetTask fetches a single task by numeric ID. expand=buckets is requested

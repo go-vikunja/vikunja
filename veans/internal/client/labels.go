@@ -20,22 +20,12 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"strconv"
 )
 
-// ListLabels paginates GET /labels and returns every label visible to the
-// authenticated user (labels are global per user, not scoped to a project).
+// ListLabels returns every matching label visible to the authenticated user
+// (labels are global per user, not scoped to a project).
 func (c *Client) ListLabels(ctx context.Context, search string) ([]*Label, error) {
-	return pageAll(func(page int) ([]*Label, int, error) {
-		q := url.Values{}
-		q.Set("page", strconv.Itoa(page))
-		q.Set("per_page", "50")
-		if search != "" {
-			// v2's list search param is `q` (v1 used `s`).
-			q.Set("q", search)
-		}
-		return doList[*Label](ctx, c, "/labels", q)
-	})
+	return doListAll[*Label](ctx, c, "/labels", url.Values{"q": {search}})
 }
 
 // CreateLabel creates a new label owned by the authenticated user.
