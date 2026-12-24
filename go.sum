@@ -327,8 +327,12 @@ github.com/huandu/go-assert v1.1.5 h1:fjemmA7sSfYHJD7CUqs9qTwwfdNAx7/j2/ZlHXzNB3
 github.com/huandu/go-assert v1.1.5/go.mod h1:yOLvuqZwmcHIC5rIzrBhT7D3Q9c3GFnd0JrPVhn/06U=
 github.com/huandu/go-clone v1.7.5 h1:Q6RB4lv8R+DxQ4EUPbJLOD6n5ngBE3isb6Vg2ByKlgg=
 github.com/huandu/go-clone v1.7.5/go.mod h1:ReGivhG6op3GYr+UY3lS6mxjKp7MIGTknuU5TbTVaXE=
+github.com/huandu/go-clone v1.8.0 h1:/T+jxp8mnIoiiKE3jGw8aDkpc78ZTO6xdxad8EMfHgw=
+github.com/huandu/go-clone v1.8.0/go.mod h1:ReGivhG6op3GYr+UY3lS6mxjKp7MIGTknuU5TbTVaXE=
 github.com/huandu/go-clone/generic v1.7.5 h1:SHespT6J9a74WGPcw4abPR+TOZnUxMmST1jI6Y3QQLk=
 github.com/huandu/go-clone/generic v1.7.5/go.mod h1:53SMvtbQfrLqYH7pEIZq61zdG6Qrqm1n8U5sxzD/43Q=
+github.com/huandu/go-clone/generic v1.8.0 h1:R0j2DxaEnIDM+8WeYMvQZkGy5LvFpGct3kK49ThsSf8=
+github.com/huandu/go-clone/generic v1.8.0/go.mod h1:PL3FCGA75vfCw61e2gwwNmiMQxYxBiba5iRjICb0LvA=
 github.com/iancoleman/strcase v0.3.0 h1:nTXanmYxhfFAMjZL34Ov6gkzEsSJZ5DbhxWjvSASxEI=
 github.com/iancoleman/strcase v0.3.0/go.mod h1:iwCmte+B7n89clKwxIoIXy/HfoL7AsD47ZCWhYzw7ho=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
