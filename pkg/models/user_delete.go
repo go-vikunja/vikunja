@@ -260,40 +260,24 @@ func ensureProjectAdminUser(s *xorm.Session, l *Project) (hadUsers bool, err err
 		return false, nil
 	}
 
-	for _, lu := range projectUsers {
-		if lu.Permission == PermissionAdmin {
-			// Project already has more than one admin, no need to do anything
-			return true, nil
-		}
+	strongest := strongestShare(projectUsers, func(lu *ProjectUser) Permission { return lu.Permission })
+	if strongest.Permission == PermissionAdmin {
+		return true, nil
 	}
+	hasWriter := strongest.Permission == PermissionWrite
 
-	for _, lu := range projectUsers {
-		if lu.Permission == PermissionWrite {
-			lu.Permission = PermissionAdmin
-			_, err = s.Where("id = ?", lu.ID).
-				Cols("permission").
-				Update(lu)
-			return true, err
-		}
-	}
-
-	firstUser := projectUsers[0]
-	firstUser.Permission = PermissionAdmin
-	_, err = s.Where("id = ?", firstUser.ID).
+	strongest.Permission = PermissionAdmin
+	_, err = s.Where("id = ?", strongest.ID).
 		Cols("permission").
-		Update(firstUser)
-	if err != nil {
+		Update(strongest)
+	if err != nil || hasWriter {
 		return true, err
 	}
 
 	_, err = s.Unscoped().
 		Where("id = ?", l.ID).
 		Cols("owner_id").
-		Update(&Project{OwnerID: firstUser.UserID})
-	if err != nil {
-		return true, err
-	}
-
+		Update(&Project{OwnerID: strongest.UserID})
 	return true, err
 }
 
@@ -308,27 +292,26 @@ func ensureProjectAdminTeam(s *xorm.Session, l *Project) (hadTeams bool, err err
 		return false, nil
 	}
 
-	for _, lu := range projectTeams {
-		if lu.Permission == PermissionAdmin {
-			// Project already has more than one admin, no need to do anything
-			return true, nil
-		}
+	strongest := strongestShare(projectTeams, func(lt *TeamProject) Permission { return lt.Permission })
+	if strongest.Permission == PermissionAdmin {
+		return true, nil
 	}
 
-	for _, lu := range projectTeams {
-		if lu.Permission == PermissionWrite {
-			lu.Permission = PermissionAdmin
-			_, err = s.Where("id = ?", lu.ID).
-				Cols("permission").
-				Update(lu)
-			return true, err
-		}
-	}
-
-	firstTeam := projectTeams[0]
-	firstTeam.Permission = PermissionAdmin
-	_, err = s.Where("id = ?", firstTeam.ID).
+	strongest.Permission = PermissionAdmin
+	_, err = s.Where("id = ?", strongest.ID).
 		Cols("permission").
-		Update(firstTeam)
+		Update(strongest)
 	return true, err
+}
+
+// The first admin share, else the first one with write access, else the first one.
+func strongestShare[T any](shares []T, permissionOf func(T) Permission) T {
+	for _, permission := range []Permission{PermissionAdmin, PermissionWrite} {
+		for _, share := range shares {
+			if permissionOf(share) == permission {
+				return share
+			}
+		}
+	}
+	return shares[0]
 }
