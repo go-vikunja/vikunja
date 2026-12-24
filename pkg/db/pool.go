@@ -72,21 +72,32 @@ func (m *poolMonitor) oldestSeconds() float64 {
 	return time.Since(oldest).Seconds()
 }
 
+func callerName(pcs []uintptr) string {
+	frames := runtime.CallersFrames(pcs)
+	frame, _ := frames.Next()
+	// Name who called the helper, not the helper.
+	if frame.Function == "code.vikunja.io/api/pkg/events.Transaction" {
+		frame, _ = frames.Next()
+	}
+	name := strings.TrimPrefix(frame.Function, "code.vikunja.io/api/pkg/")
+	return fmt.Sprintf("%s (%s:%d)", name, filepath.Base(frame.File), frame.Line)
+}
+
 func (m *poolMonitor) callers() string {
 	type group struct {
 		count  int
 		oldest time.Time
 	}
-	groups := make(map[uintptr]group)
+	groups := make(map[string]group)
 	m.mu.Lock()
 	for cache, start := range m.active {
-		pc := cache.caller[0]
-		g := groups[pc]
+		caller := callerName(cache.caller[:])
+		g := groups[caller]
 		if g.count == 0 || start.Before(g.oldest) {
 			g.oldest = start
 		}
 		g.count++
-		groups[pc] = g
+		groups[caller] = g
 	}
 	m.mu.Unlock()
 
@@ -94,11 +105,9 @@ func (m *poolMonitor) callers() string {
 		return "none"
 	}
 	lines := make([]string, 0, len(groups))
-	for pc, g := range groups {
-		frame, _ := runtime.CallersFrames([]uintptr{pc}).Next()
-		name := strings.TrimPrefix(frame.Function, "code.vikunja.io/api/pkg/")
-		lines = append(lines, fmt.Sprintf("%s (%s:%d) count=%d oldest=%s",
-			name, filepath.Base(frame.File), frame.Line, g.count, time.Since(g.oldest).Round(time.Millisecond)))
+	for caller, g := range groups {
+		lines = append(lines, fmt.Sprintf("%s count=%d oldest=%s",
+			caller, g.count, time.Since(g.oldest).Round(time.Millisecond)))
 	}
 	slices.Sort(lines)
 	return strings.Join(lines, ", ")

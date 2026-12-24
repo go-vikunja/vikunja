@@ -39,7 +39,7 @@ type sessionCache struct {
 	mu     sync.Mutex
 	dirty  bool
 	values map[string]any
-	caller [1]uintptr
+	caller [2]uintptr
 }
 
 func (c *sessionCache) get(key string) (any, bool) {
