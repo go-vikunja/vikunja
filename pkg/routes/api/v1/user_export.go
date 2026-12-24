@@ -17,16 +17,15 @@
 package v1
 
 import (
-	"io"
 	"net/http"
-	"strconv"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	webfiles "code.vikunja.io/api/pkg/web/files"
+
 	"github.com/labstack/echo/v5"
 )
 
@@ -111,20 +110,7 @@ func DownloadUserDataExport(c *echo.Context) error {
 	}
 	defer func() { _ = exportFile.File.Close() }()
 
-	// Downloads must never be cached; no-cache overrides the global no-store
-	// directive while still allowing revalidation.
-	c.Response().Header().Set("Cache-Control", "no-cache")
-
-	if config.FilesType.GetString() == "s3" {
-		c.Response().Header().Set("Content-Disposition", "attachment; filename=\""+exportFile.Name+"\"")
-		c.Response().Header().Set("Content-Type", exportFile.Mime)
-		c.Response().Header().Set("Content-Length", strconv.FormatUint(exportFile.Size, 10))
-		c.Response().Header().Set("Last-Modified", exportFile.Created.UTC().Format(http.TimeFormat))
-		_, err = io.Copy(c.Response(), exportFile.File)
-		return err
-	}
-
-	http.ServeContent(c.Response(), c.Request(), exportFile.Name, exportFile.Created, exportFile.File.(io.ReadSeeker))
+	webfiles.WriteFileDownload(c.Response(), c.Request(), exportFile)
 	return nil
 }
 

@@ -18,8 +18,10 @@ package webtests
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
+	"code.vikunja.io/api/pkg/files"
 	apiv1 "code.vikunja.io/api/pkg/routes/api/v1"
 
 	"github.com/stretchr/testify/assert"
@@ -44,5 +46,17 @@ func TestUserExportDownload(t *testing.T) {
 		// This should return 404 when the physical file doesn't exist
 		assert.Equal(t, http.StatusNotFound, getHTTPErrorCode(err))
 		assert.Contains(t, getHTTPErrorMessage(err), "No user data export found")
+	})
+
+	t.Run("export file", func(t *testing.T) {
+		c, rec := bootstrapTestRequest(t, http.MethodPost, `{"password": "12345678"}`, nil, nil)
+		addUserTokenToContext(t, &testuser1, c)
+		content := strings.Repeat("v", 100)
+		require.NoError(t, (&files.File{ID: 1, Size: 100}).Save(strings.NewReader(content)))
+
+		require.NoError(t, apiv1.DownloadUserDataExport(c))
+		assert.Equal(t, content, rec.Body.String())
+		assert.Equal(t, "attachment; filename=test", rec.Header().Get("Content-Disposition"))
+		assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 	})
 }
