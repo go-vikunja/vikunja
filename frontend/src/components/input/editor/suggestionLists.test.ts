@@ -1,5 +1,6 @@
 import {describe, it, expect, vi} from 'vitest'
 import {mount} from '@vue/test-utils'
+import type {Component} from 'vue'
 
 import CommandsList from './CommandsList.vue'
 import EmojiList from './emoji/EmojiList.vue'
@@ -14,7 +15,7 @@ describe.each([
 ])('%s list', (_, list, items) => {
 	function mountList(rows: unknown[]) {
 		const command = vi.fn()
-		const wrapper = mount(list as never, {
+		const wrapper = mount(list as Component, {
 			props: {items: rows, command},
 			global: {stubs: {Icon: true, UserAvatar: true}, mocks: {$t: (key: string) => key}},
 		})
