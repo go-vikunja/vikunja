@@ -147,6 +147,19 @@ func TestHumaTaskComment(t *testing.T) {
 			// author is set server-side from the authenticated user.
 			assert.Contains(t, rec.Body.String(), `"username":"user1"`)
 		})
+		t.Run("Empty", func(t *testing.T) {
+			for _, body := range []string{`{"comment":""}`, `{"comment":"<p></p>"}`} {
+				_, err := onTask1.testCreateWithUser(nil, nil, body)
+				require.Error(t, err, body)
+				assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err), body)
+				assertHandlerErrorCode(t, err, models.ErrCodeInvalidData)
+			}
+		})
+		t.Run("Empty markdown", func(t *testing.T) {
+			_, err := onTask1.testCreateWithUser(url.Values{"format": []string{"markdown"}}, nil, `{"comment":"  "}`)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
+		})
 		t.Run("Nonexisting task", func(t *testing.T) {
 			// Creating a comment on a task that does not exist surfaces the
 			// task-does-not-exist domain error as a 404.
@@ -241,6 +254,15 @@ func TestHumaTaskComment(t *testing.T) {
 			rec, err := onTask1.testUpdateWithUser(nil, map[string]string{"commentid": "1"}, `{"comment":"Edited comment"}`)
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"comment":"Edited comment"`)
+		})
+		t.Run("Empty", func(t *testing.T) {
+			_, err := onTask1.testUpdateWithUser(nil, map[string]string{"commentid": "1"}, `{"comment":"<p></p>"}`)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
+			db.AssertExists(t, "task_comments", map[string]interface{}{
+				"id":      1,
+				"comment": "Edited comment",
+			}, false)
 		})
 		t.Run("Nonexisting task", func(t *testing.T) {
 			// v1 used task 99999 / comment 9999: no access to the task yields
