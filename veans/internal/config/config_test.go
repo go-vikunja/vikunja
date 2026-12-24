@@ -22,6 +22,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"code.vikunja.io/veans/internal/git"
 )
 
 func TestSuggestedBotUsername(t *testing.T) {
@@ -108,6 +110,27 @@ func TestFindAndLoadRoundtrip(t *testing.T) {
 	}
 	if loaded.ProjectID != 42 || loaded.Bot.Username != "bot-test" {
 		t.Fatalf("unexpected reload shape: %+v", loaded)
+	}
+}
+
+func TestRepoRoot_IgnoresGitEnvironment(t *testing.T) {
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git.Run(t.Context(), "init", "-q", repo); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(repo, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+	t.Setenv("GIT_DIR", t.TempDir())
+
+	got, err := RepoRoot(t.Context())
+	if err != nil || got != repo {
+		t.Errorf("got %q, %v, want %q", got, err, repo)
 	}
 }
 

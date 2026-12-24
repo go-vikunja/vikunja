@@ -17,38 +17,18 @@
 package commands
 
 import (
+	"context"
+
 	"github.com/spf13/cobra"
+
+	"code.vikunja.io/veans/internal/client"
 )
 
 func newShowCmd() *cobra.Command {
-	var (
-		fieldsRaw string
-		taskIDArg int64
-	)
-	cmd := &cobra.Command{
+	return taskCommand(&cobra.Command{
 		Use:   "show <PROJ-NN|#NN|NN> | show --id <task id>",
 		Short: "Show a task by PROJ-NN, #NN, NN (project index), or --id <task id>",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := parseFields(fieldsRaw)
-			if err != nil {
-				return err
-			}
-			rt, err := loadRuntime(cmd.Context())
-			if err != nil {
-				return err
-			}
-			id, err := rt.taskID(cmd.Context(), args, taskIDArg)
-			if err != nil {
-				return err
-			}
-			task, err := rt.client.GetTask(cmd.Context(), id)
-			if err != nil {
-				return err
-			}
-			return rt.printTask(cmd.OutOrStdout(), fields, task)
-		},
-	}
-	cmd.Args = addTaskIDFlag(cmd, &taskIDArg)
-	addFieldsFlag(cmd, &fieldsRaw)
-	return cmd
+	}, func(ctx context.Context, rt *runtime, id int64) (*client.Task, error) {
+		return rt.client.GetTask(ctx, id)
+	})
 }

@@ -45,7 +45,7 @@ type runtime struct {
 	client *client.Client
 }
 
-func loadRuntime(ctx context.Context) (*runtime, error) {
+func loadConfig() (*config.Config, error) {
 	path, err := config.Find("")
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
@@ -54,7 +54,11 @@ func loadRuntime(ctx context.Context) (*runtime, error) {
 		}
 		return nil, err
 	}
-	cfg, err := config.Load(path)
+	return config.Load(path)
+}
+
+func loadRuntime(ctx context.Context) (*runtime, error) {
+	cfg, err := loadConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +113,37 @@ func (r *runtime) backfillFrontendURL(ctx context.Context) {
 	}
 	r.cfg.FrontendURL = cmp.Or(info.FrontendURL, r.cfg.Server)
 	_ = r.cfg.Save()
+}
+
+// taskCommand makes cmd resolve one task, call run with its id and print the
+// task that run returns.
+func taskCommand(cmd *cobra.Command, run func(ctx context.Context, rt *runtime, id int64) (*client.Task, error)) *cobra.Command {
+	var (
+		fieldsRaw string
+		taskIDArg int64
+	)
+	cmd.Args = addTaskIDFlag(cmd, &taskIDArg)
+	addFieldsFlag(cmd, &fieldsRaw)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		fields, err := parseFields(fieldsRaw)
+		if err != nil {
+			return err
+		}
+		rt, err := loadRuntime(cmd.Context())
+		if err != nil {
+			return err
+		}
+		id, err := rt.taskID(cmd.Context(), args, taskIDArg)
+		if err != nil {
+			return err
+		}
+		task, err := run(cmd.Context(), rt, id)
+		if err != nil {
+			return err
+		}
+		return rt.printTask(cmd.OutOrStdout(), fields, task)
+	}
+	return cmd
 }
 
 // addTaskIDFlag registers --id and returns the Args validator that requires

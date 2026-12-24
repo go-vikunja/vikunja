@@ -246,3 +246,25 @@ func TestChain_SetWarnsOnFallback(t *testing.T) {
 		t.Fatalf("warning missing fallback backend name %q: %s", file.Name(), out)
 	}
 }
+
+func TestChain_SetSkipsReadOnlyBackend(t *testing.T) {
+	var buf bytes.Buffer
+	origStderr := ChainStderr
+	ChainStderr = &buf
+	t.Cleanup(func() { ChainStderr = origStderr })
+
+	file := NewFileBackend(filepath.Join(t.TempDir(), "credentials.yml"))
+	c := &Chain{Backends: []Store{NewEnvBackend(), file}}
+	if err := c.Set("s", "a", "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("unexpected warning %q", buf.String())
+	}
+
+	failing := &failingBackend{name: "keyring", err: errors.New("locked")}
+	c = &Chain{Backends: []Store{failing, NewEnvBackend()}}
+	if err := c.Set("s", "a", "tok"); err == nil || err.Error() != "keyring: locked" {
+		t.Errorf("got %v, want the keyring error", err)
+	}
+}
