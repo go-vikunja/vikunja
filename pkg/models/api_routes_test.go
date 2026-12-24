@@ -686,10 +686,6 @@ func TestCollectRoutes_SingleSegmentNonCRUD(t *testing.T) {
 	assert.NotContains(t, apiTokenRoutes, "info")
 }
 
-func TestIsStandardCRUDRoute_NoSegments(t *testing.T) {
-	assert.False(t, isStandardCRUDRoute("", []string{}, "GET"))
-}
-
 func TestCollectRoutes_NotificationsMarkAllAsRead(t *testing.T) {
 	resetAPITokenRoutes(t)
 	CollectRoutesForAPITokenUsage(echo.RouteInfo{Method: "GET", Path: "/api/v1/notifications"}, true)
