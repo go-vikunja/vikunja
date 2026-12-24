@@ -49,7 +49,6 @@ export const useBaseStore = defineStore('base', () => {
 	const quickActionsActive = ref(false)
 	const quickAddPrefill = ref<QuickAddPrefill | null>(null)
 	const logoVisible = ref(true)
-	const updateAvailable = ref(false)
 
 	function setCurrentProject(project: Pick<ProjectResponse, 'id'> | null, viewId?: number) {
 		currentProjectId.value = project?.id ?? 0
@@ -83,10 +82,6 @@ export const useBaseStore = defineStore('base', () => {
 
 	function setLogoVisible(visible: boolean) {
 		logoVisible.value = visible
-	}
-	
-	function setUpdateAvailable(value: boolean) {
-		updateAvailable.value = value
 	}
 
 	async function hydrateConfig() {
@@ -155,7 +150,6 @@ export const useBaseStore = defineStore('base', () => {
 		quickActionsActive: readonly(quickActionsActive),
 		quickAddPrefill: readonly(quickAddPrefill),
 		logoVisible: readonly(logoVisible),
-		updateAvailable: readonly(updateAvailable),
 
 		setCurrentProject,
 		setCurrentProjectIfNotSet,
@@ -163,7 +157,6 @@ export const useBaseStore = defineStore('base', () => {
 		setKeyboardShortcutsActive,
 		setQuickActionsActive,
 		setLogoVisible,
-		setUpdateAvailable,
 
 		...useMenuActive(),
 	}
