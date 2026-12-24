@@ -258,6 +258,22 @@ describe('Multiselect.vue — multiple value stays an array', () => {
 		wrapper.unmount()
 	})
 
+	it('emits new arrays and leaves the one of the parent alone', async () => {
+		const modelValue = [{title: 'Gamma'}]
+		const wrapper = mountMultiselect({modelValue})
+		await openResults(wrapper)
+
+		await wrapper.find('[role="option"]').trigger('click')
+		expect(lastModelValue(wrapper)).toEqual([{title: 'Gamma'}, {title: 'Alpha'}])
+
+		await wrapper.find('.tag .delete').trigger('click')
+		expect(lastModelValue(wrapper)).toEqual([{title: 'Alpha'}])
+
+		expect(modelValue).toEqual([{title: 'Gamma'}])
+
+		wrapper.unmount()
+	})
+
 	it('treats a null modelValue as no selection', async () => {
 		const wrapper = mountMultiselect({modelValue: null})
 		await openResults(wrapper)

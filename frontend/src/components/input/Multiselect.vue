@@ -539,7 +539,7 @@ function select(object: T | null) {
 	}
 
 	if (props.multiple) {
-		selectedItems.value.push(object)
+		selectedItems.value = [...selectedItems.value, object]
 		emit('update:modelValue', selectedItems.value)
 		query.value = ''
 	} else {
@@ -659,11 +659,7 @@ async function createOrSelectOnEnter() {
 }
 
 function remove(item: T) {
-	const index = selectedItems.value.findIndex((e: T) => e === item)
-	if (index !== -1) {
-		selectedItems.value.splice(index, 1)
-	}
-
+	selectedItems.value = selectedItems.value.filter((e: T) => e !== item)
 	emit('update:modelValue', selectedItems.value)
 }
 
