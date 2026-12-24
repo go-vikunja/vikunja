@@ -76,7 +76,6 @@ func runCreate(ctx context.Context, rt *runtime, title string, f *createFlags) (
 	if err != nil {
 		return nil, err
 	}
-	bucketID := status.BucketID(st, rt.cfg.Buckets)
 
 	// Resolve refs first so a typo fails before anything is created.
 	var parentID int64
@@ -98,7 +97,7 @@ func runCreate(ctx context.Context, rt *runtime, title string, f *createFlags) (
 		Description: f.description,
 		Priority:    f.priority,
 		ProjectID:   rt.cfg.ProjectID,
-		BucketID:    bucketID,
+		BucketID:    status.BucketID(st, rt.cfg.Buckets),
 		Done:        st.Done(),
 	})
 	if err != nil {
@@ -106,16 +105,6 @@ func runCreate(ctx context.Context, rt *runtime, title string, f *createFlags) (
 	}
 
 	progress := &steps{task: rt.cfg.FormatTaskID(created.Index), completed: []string{"create"}}
-
-	// Recent servers honor bucket_id on create; older ones put the task in
-	// the default bucket, so move explicitly.
-	if st != status.Todo {
-		if err := rt.client.MoveTaskToBucket(ctx,
-			rt.cfg.ProjectID, rt.cfg.ViewID, bucketID, created.ID); err != nil {
-			return nil, progress.fail("set bucket", err)
-		}
-		progress.done("set bucket")
-	}
 
 	for _, raw := range f.labels {
 		title := normalizeLabelTitle(raw)
