@@ -97,17 +97,12 @@
 					>
 						{{ $t('admin.inviteLinks.shownOnce') }}
 					</Message>
-					<FormField :label="$t('admin.inviteLinks.url')">
-						<template #default="{id}">
-							<input
-								:id="id"
-								:value="createdUrl"
-								class="input"
-								readonly
-								@focus="selectLink"
-							>
-						</template>
-					</FormField>
+					<FormField
+						:model-value="createdUrl"
+						:label="$t('admin.inviteLinks.url')"
+						readonly
+						@focus="selectLink"
+					/>
 					<XButton @click="copy(createdUrl)">
 						{{ $t(copied ? 'admin.inviteLinks.copied' : 'admin.inviteLinks.copy') }}
 					</XButton>

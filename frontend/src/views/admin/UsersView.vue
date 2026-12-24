@@ -144,16 +144,12 @@
 					</XButton>
 
 					<template v-if="!detailTarget.auth_provider">
-						<FormField :label="$t('admin.users.newPasswordLabel')">
-							<template #default="{id}">
-								<FormInput
-									:id="id"
-									v-model="newPassword"
-									type="password"
-									autocomplete="new-password"
-								/>
-							</template>
-						</FormField>
+						<FormField
+							v-model="newPassword"
+							:label="$t('admin.users.newPasswordLabel')"
+							type="password"
+							autocomplete="new-password"
+						/>
 						<div class="admin-users__password-actions">
 							<XButton
 								variant="secondary"
@@ -210,55 +206,35 @@
 					class="has-no-shadow"
 					:title="$t('admin.users.createTitle')"
 				>
-					<FormField :label="$t('user.auth.username')">
-						<template #default="{id}">
-							<FormInput
-								:id="id"
-								v-model="createForm.username"
-								type="text"
-								required
-							/>
-						</template>
-					</FormField>
-					<FormField :label="$t('user.auth.email')">
-						<template #default="{id}">
-							<FormInput
-								:id="id"
-								v-model="createForm.email"
-								type="email"
-								required
-							/>
-						</template>
-					</FormField>
-					<FormField :label="$t('admin.users.nameLabel')">
-						<template #default="{id}">
-							<FormInput
-								:id="id"
-								v-model="createForm.name"
-								type="text"
-							/>
-						</template>
-					</FormField>
-					<FormField :label="$t('user.auth.password')">
-						<template #default="{id}">
-							<FormInput
-								:id="id"
-								v-model="createForm.password"
-								type="password"
-								autocomplete="new-password"
-								required
-							/>
-						</template>
-					</FormField>
-					<FormField :label="$t('user.settings.general.language')">
-						<template #default="{id}">
-							<FormInput
-								:id="id"
-								v-model="createForm.language"
-								type="text"
-							/>
-						</template>
-					</FormField>
+					<FormField
+						v-model="createForm.username"
+						:label="$t('user.auth.username')"
+						type="text"
+						required
+					/>
+					<FormField
+						v-model="createForm.email"
+						:label="$t('user.auth.email')"
+						type="email"
+						required
+					/>
+					<FormField
+						v-model="createForm.name"
+						:label="$t('admin.users.nameLabel')"
+						type="text"
+					/>
+					<FormField
+						v-model="createForm.password"
+						:label="$t('user.auth.password')"
+						type="password"
+						autocomplete="new-password"
+						required
+					/>
+					<FormField
+						v-model="createForm.language"
+						:label="$t('user.settings.general.language')"
+						type="text"
+					/>
 					<FormCheckbox
 						v-model="createForm.is_admin"
 						:label="$t('admin.users.isAdminLabel')"
