@@ -1211,6 +1211,35 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 	return matchingWebhooks, nil
 }
 
+// Skips webhooks whose owner is inactive.
+func userWebhooksForEvent(s *xorm.Session, userID int64, eventName string) ([]*Webhook, error) {
+	if userID <= 0 {
+		return nil, nil
+	}
+
+	ws := []*Webhook{}
+	err := s.Where("user_id = ? AND (project_id IS NULL OR project_id = 0)", userID).
+		And("is_enabled = ?", true).
+		OrderBy("id ASC").
+		Find(&ws)
+	if err != nil {
+		return nil, err
+	}
+
+	ownerIDs := make([]int64, 0, len(ws))
+	for _, w := range ws {
+		ownerIDs = append(ownerIDs, w.OwnerID)
+	}
+	owners, err := user.GetUsersByIDs(s, ownerIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(ws, func(w *Webhook) bool {
+		return !slices.Contains(w.Events, eventName) || !webhookOwnerActive(owners[w.OwnerID])
+	}), nil
+}
+
 func webhookOwnerActive(owner *user.User) bool {
 	if owner == nil || owner.Status != user.StatusActive {
 		return false
@@ -1274,31 +1303,11 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 
 	// Look up user-level webhooks for user-directed events
 	if isUserDirected {
-		userID := getEntityIDFromEvent(event, "user")
-		if userID > 0 {
-			userWebhooks := []*Webhook{}
-			err = s.Where("user_id = ? AND (project_id IS NULL OR project_id = 0)", userID).
-				And("is_enabled = ?", true).
-				OrderBy("id ASC").
-				Find(&userWebhooks)
-			if err != nil {
-				return err
-			}
-
-			ids := make([]int64, 0, len(userWebhooks))
-			for _, w := range userWebhooks {
-				ids = append(ids, w.OwnerID)
-			}
-			owners, err := user.GetUsersByIDs(s, ids)
-			if err != nil {
-				return err
-			}
-			for _, w := range userWebhooks {
-				if slices.Contains(w.Events, wl.EventName) && webhookOwnerActive(owners[w.OwnerID]) {
-					matchingWebhooks = append(matchingWebhooks, w)
-				}
-			}
+		userWebhooks, err := userWebhooksForEvent(s, getEntityIDFromEvent(event, "user"), wl.EventName)
+		if err != nil {
+			return err
 		}
+		matchingWebhooks = append(matchingWebhooks, userWebhooks...)
 	}
 
 	if len(matchingWebhooks) == 0 {
@@ -1316,10 +1325,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 		// Clone the event map so each webhook gets its own, isolated payload.
 		// Otherwise adding event["project"] for one webhook would leak into
 		// payloads dispatched for later webhooks.
-		perWebhookEvent := make(map[string]interface{}, len(event)+1)
-		for k, v := range event {
-			perWebhookEvent[k] = v
-		}
+		perWebhookEvent := maps.Clone(event)
 
 		// Doer-less events (reminders, overdue) carry a server-built task and were never reloaded.
 		if doerID != 0 {
