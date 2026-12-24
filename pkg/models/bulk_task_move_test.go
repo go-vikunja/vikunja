@@ -454,6 +454,30 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 				10,
 			},
 		},
+		{
+			// Task 47 has neither a bucket nor a position in view 4.
+			name: "a task without a bucket in the view",
+			ids: []int64{
+				47,
+				9,
+			},
+			after: 27,
+			target: []int64{
+				27,
+				47,
+				9,
+				29,
+				30,
+			},
+			source: []int64{
+				10,
+				11,
+			},
+			returned: []int64{
+				47,
+				9,
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
@@ -491,23 +515,6 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 			assert.Equal(t, tc.returned, returned)
 		})
 	}
-}
-
-func TestBulkTask_BucketMove_OrderSpecialCases(t *testing.T) {
-	t.Run("a task without a bucket in the view", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		b := newMoveBoard(t, s)
-
-		// Task 47 has neither a bucket nor a position in view 4.
-		mustBulkMove(t, s, []int64{
-			47,
-			9,
-		}, b.target, 27)
-		require.NoError(t, s.Commit())
-		assertMoveOrder(t, s, b.target, 27, 47, 9, 29, 30)
-	})
 }
 
 func TestBulkTask_BucketMove_TightGap(t *testing.T) {
