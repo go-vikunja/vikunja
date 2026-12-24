@@ -31,6 +31,14 @@ func init() {
 	notifications.Register(func() notifications.PersistedNotification { return &APITokenExpiringDayNotification{} })
 }
 
+func apiTokenExpiringMail(lang, messageKey string, u *user.User, token *APIToken) *notifications.Mail {
+	return notifications.NewMail().
+		Greeting(i18n.T(lang, "notifications.greeting", u.GetName())).
+		Line(i18n.T(lang, messageKey, notifications.EscapeMarkdown(token.Title), token.ExpiresAt.Format("2006-01-02"), utils.HumanizeDuration(time.Until(token.ExpiresAt), lang))).
+		Action(i18n.T(lang, "notifications.api_token.expiring.action"), config.ServicePublicURL.GetString()+"user/settings/api-tokens").
+		Line(i18n.T(lang, "notifications.common.have_nice_day"))
+}
+
 // APITokenExpiringWeekNotification is sent 7 days before an API token expires.
 type APITokenExpiringWeekNotification struct {
 	User  *user.User `json:"user"`
@@ -42,11 +50,7 @@ func (n *APITokenExpiringWeekNotification) ToTitle(lang string) string {
 }
 
 func (n *APITokenExpiringWeekNotification) ToMail(lang string) *notifications.Mail {
-	return notifications.NewMail().
-		Greeting(i18n.T(lang, "notifications.greeting", n.User.GetName())).
-		Line(i18n.T(lang, "notifications.api_token.expiring.week.message", notifications.EscapeMarkdown(n.Token.Title), n.Token.ExpiresAt.Format("2006-01-02"), utils.HumanizeDuration(time.Until(n.Token.ExpiresAt), lang))).
-		Action(i18n.T(lang, "notifications.api_token.expiring.action"), config.ServicePublicURL.GetString()+"user/settings/api-tokens").
-		Line(i18n.T(lang, "notifications.common.have_nice_day"))
+	return apiTokenExpiringMail(lang, "notifications.api_token.expiring.week.message", n.User, n.Token)
 }
 
 func (n *APITokenExpiringWeekNotification) ToDB() any {
@@ -72,11 +76,7 @@ func (n *APITokenExpiringDayNotification) ToTitle(lang string) string {
 }
 
 func (n *APITokenExpiringDayNotification) ToMail(lang string) *notifications.Mail {
-	return notifications.NewMail().
-		Greeting(i18n.T(lang, "notifications.greeting", n.User.GetName())).
-		Line(i18n.T(lang, "notifications.api_token.expiring.day.message", notifications.EscapeMarkdown(n.Token.Title), n.Token.ExpiresAt.Format("2006-01-02"), utils.HumanizeDuration(time.Until(n.Token.ExpiresAt), lang))).
-		Action(i18n.T(lang, "notifications.api_token.expiring.action"), config.ServicePublicURL.GetString()+"user/settings/api-tokens").
-		Line(i18n.T(lang, "notifications.common.have_nice_day"))
+	return apiTokenExpiringMail(lang, "notifications.api_token.expiring.day.message", n.User, n.Token)
 }
 
 func (n *APITokenExpiringDayNotification) ToDB() any {
