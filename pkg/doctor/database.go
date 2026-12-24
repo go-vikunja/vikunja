@@ -117,12 +117,6 @@ func checkDatabaseVersion(dbType string) CheckResult {
 	return pass("Server version", version)
 }
 
-var paradeDBIndexes = []string{
-	"idx_tasks_paradedb",
-	"idx_projects_paradedb",
-	"idx_time_entries_paradedb",
-}
-
 // checkParadeDB reports whether the pg_search extension is installed and, if so,
 // whether the bm25 indexes Vikunja relies on exist. A missing extension is not a
 // failure — Vikunja falls back to substring search.
@@ -145,22 +139,23 @@ func checkParadeDB() []CheckResult {
 
 	results := []CheckResult{pass("ParadeDB", "pg_search "+version)}
 
+	indexes := db.ParadeDBIndexNames()
 	var existing []string
 	err = s.Table("pg_catalog.pg_indexes").
-		In("indexname", paradeDBIndexes).
+		In("indexname", indexes).
 		Cols("indexname").
 		Find(&existing)
 	if err != nil {
 		return append(results, fail("ParadeDB indexes", err))
 	}
 
-	if len(existing) < len(paradeDBIndexes) {
+	if len(existing) < len(indexes) {
 		found := make(map[string]bool, len(existing))
 		for _, name := range existing {
 			found[name] = true
 		}
 		var missing []string
-		for _, name := range paradeDBIndexes {
+		for _, name := range indexes {
 			if !found[name] {
 				missing = append(missing, name)
 			}
@@ -168,5 +163,5 @@ func checkParadeDB() []CheckResult {
 		return append(results, fail("ParadeDB indexes", fmt.Errorf("missing: %s (restart Vikunja to create them)", strings.Join(missing, ", "))))
 	}
 
-	return append(results, pass("ParadeDB indexes", fmt.Sprintf("%d present", len(paradeDBIndexes))))
+	return append(results, pass("ParadeDB indexes", fmt.Sprintf("%d present", len(indexes))))
 }

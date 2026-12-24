@@ -763,6 +763,14 @@ var paradeDBIndexes = []struct {
 	},
 }
 
+func ParadeDBIndexNames() []string {
+	names := make([]string, 0, len(paradeDBIndexes))
+	for _, index := range paradeDBIndexes {
+		names = append(names, index.name)
+	}
+	return names
+}
+
 func CreateParadeDBIndexes() error {
 	if !paradedbInstalled {
 		return nil
