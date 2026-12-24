@@ -24,7 +24,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -209,11 +208,7 @@ func initMysqlEngine() (engine *xorm.Engine, err error) {
 	}
 	engine.SetMaxOpenConns(config.DatabaseMaxOpenConnections.GetInt())
 	engine.SetMaxIdleConns(config.DatabaseMaxIdleConnections.GetInt())
-	maxLifetime, err := time.ParseDuration(strconv.Itoa(config.DatabaseMaxConnectionLifetime.GetInt()) + `ms`)
-	if err != nil {
-		return
-	}
-	engine.SetConnMaxLifetime(maxLifetime)
+	engine.SetConnMaxLifetime(time.Duration(config.DatabaseMaxConnectionLifetime.GetInt()) * time.Millisecond)
 	return
 }
 
@@ -343,11 +338,7 @@ func newPostgresEngine(queryExecMode string) (engine *xorm.Engine, err error) {
 	engine.SetSchema(config.DatabaseSchema.GetString())
 	engine.SetMaxOpenConns(config.DatabaseMaxOpenConnections.GetInt())
 	engine.SetMaxIdleConns(config.DatabaseMaxIdleConnections.GetInt())
-	maxLifetime, err := time.ParseDuration(strconv.Itoa(config.DatabaseMaxConnectionLifetime.GetInt()) + `ms`)
-	if err != nil {
-		return
-	}
-	engine.SetConnMaxLifetime(maxLifetime)
+	engine.SetConnMaxLifetime(time.Duration(config.DatabaseMaxConnectionLifetime.GetInt()) * time.Millisecond)
 
 	return
 }
