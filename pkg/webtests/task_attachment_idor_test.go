@@ -39,7 +39,7 @@ func TestTaskAttachmentIDOR(t *testing.T) {
 			t: t,
 		}
 
-		_, err := testHandler.testReadOneWithUser(nil, map[string]string{
+		_, err := testHandler.testReadOneWithUser(map[string]string{
 			"task":       "1", // task accessible to testuser1
 			"attachment": "4", // attachment belonging to task 34, NOT accessible to testuser1
 		})

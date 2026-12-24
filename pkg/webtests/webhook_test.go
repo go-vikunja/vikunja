@@ -58,7 +58,7 @@ func TestWebhook(t *testing.T) {
 	// Project routes must never reach user-level webhooks, which token scopes exclude.
 	t.Run("Project route ignores user_id from body", func(t *testing.T) {
 		models.RegisterEventForWebhook(&models.TaskUpdatedEvent{})
-		rec, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "1"},
+		rec, err := testHandler.testCreateWithUser(map[string]string{"project": "1"},
 			`{"target_url":"https://example.com/body-user","events":["task.updated"],"user_id":1}`)
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `"project_id":1`)
@@ -66,14 +66,14 @@ func TestWebhook(t *testing.T) {
 	})
 	t.Run("Project 0 cannot create a user webhook", func(t *testing.T) {
 		models.RegisterUserDirectedEventForWebhook(&models.TaskReminderFiredEvent{})
-		_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "0"},
+		_, err := testHandler.testCreateWithUser(map[string]string{"project": "0"},
 			`{"target_url":"https://example.com/pwned","events":["task.reminder.fired"],"user_id":1,"project_id":0}`)
 		require.Error(t, err)
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"target_url": "https://example.com/pwned"})
 	})
 	t.Run("Project route cannot delete a user webhook", func(t *testing.T) {
 		// Webhook 8 is user 1's own user-level webhook.
-		_, err := testHandler.testDeleteWithUser(nil, map[string]string{"project": "1", "webhook": "8"})
+		_, err := testHandler.testDeleteWithUser(map[string]string{"project": "1", "webhook": "8"})
 		require.Error(t, err)
 		db.AssertExists(t, "webhooks", map[string]interface{}{"id": 8}, false)
 	})

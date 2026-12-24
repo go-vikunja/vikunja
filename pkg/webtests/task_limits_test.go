@@ -50,14 +50,14 @@ func TestTaskLimits(t *testing.T) {
 		}
 
 		t.Run("create", func(t *testing.T) {
-			_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "1"}, tooManyReminders)
+			_, err := testHandler.testCreateWithUser(map[string]string{"project": "1"}, tooManyReminders)
 			var verr models.ValidationHTTPError
 			require.ErrorAs(t, err, &verr)
 			assert.Equal(t, http.StatusPreconditionFailed, verr.HTTPCode)
 			assert.Equal(t, models.ErrCodeInvalidData, verr.Code)
 		})
 		t.Run("update", func(t *testing.T) {
-			_, err := testHandler.testUpdateWithUser(nil, map[string]string{"projecttask": "1"}, tooLongTitle)
+			_, err := testHandler.testUpdateWithUser(map[string]string{"projecttask": "1"}, tooLongTitle)
 			var verr models.ValidationHTTPError
 			require.ErrorAs(t, err, &verr)
 			assert.Equal(t, http.StatusPreconditionFailed, verr.HTTPCode)
