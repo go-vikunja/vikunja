@@ -254,3 +254,16 @@ func TestWebhook_CreateSetsOwner(t *testing.T) {
 		"created_by_id": 1,
 	}, false)
 }
+
+func TestWebhook_UpdateRejectsProjectEventsForUserWebhooks(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	RegisterEventForWebhook(&TaskUpdatedEvent{})
+
+	err := (&Webhook{ID: 6, UserID: 6, Events: []string{"task.updated"}}).Update(s, &user.User{ID: 6})
+
+	var invalid ValidationHTTPError
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, []string{"events"}, invalid.InvalidFields)
+}

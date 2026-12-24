@@ -169,6 +169,19 @@ func GetUserDirectedWebhookEvents() []string {
 	return evts
 }
 
+func (w *Webhook) validateEvents() error {
+	for _, event := range w.Events {
+		if _, has := availableWebhookEvents[event]; !has {
+			return InvalidFieldError([]string{"events"})
+		}
+		// User-level webhooks can only subscribe to user-directed events
+		if w.UserID != 0 && !IsUserDirectedEvent(event) {
+			return InvalidFieldError([]string{"events"})
+		}
+	}
+	return nil
+}
+
 // Create creates a webhook target
 // @Summary Create a webhook target
 // @Description Create a webhook target which receives POST requests about specified events from a project.
@@ -196,14 +209,8 @@ func (w *Webhook) Create(s *xorm.Session, a web.Auth) (err error) {
 		return InvalidFieldError([]string{"target_url"})
 	}
 
-	for _, event := range w.Events {
-		if _, has := availableWebhookEvents[event]; !has {
-			return InvalidFieldError([]string{"events"})
-		}
-		// User-level webhooks can only subscribe to user-directed events
-		if w.UserID != 0 && !IsUserDirectedEvent(event) {
-			return InvalidFieldError([]string{"events"})
-		}
+	if err := w.validateEvents(); err != nil {
+		return err
 	}
 
 	w.CreatedByID = a.GetID()
@@ -320,10 +327,8 @@ func addWebhookUsers(s *xorm.Session, ws []*Webhook) error {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{id}/webhooks/{webhookID} [post]
 func (w *Webhook) Update(s *xorm.Session, _ web.Auth) (err error) {
-	for _, event := range w.Events {
-		if _, has := availableWebhookEvents[event]; !has {
-			return InvalidFieldError([]string{"events"})
-		}
+	if err := w.validateEvents(); err != nil {
+		return err
 	}
 
 	_, err = s.Where("id = ?", w.ID).
