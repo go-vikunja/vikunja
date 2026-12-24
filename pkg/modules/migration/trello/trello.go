@@ -49,7 +49,6 @@ func (m *Migration) OAuthState() string {
 var trelloColorMap map[string]string
 
 func init() {
-	trelloColorMap = make(map[string]string, 30)
 	trelloColorMap = map[string]string{
 		"green":        "4bce97",
 		"yellow":       "f5cd47",
@@ -295,8 +294,6 @@ func fillCardData(client *trello.Client, board *trello.Board) (err error) {
 // `trelloData` should contain all boards with their projects and cards respectively.
 func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Board, client *trello.Client, currentMember *trello.Member, spool *migration.SpooledFiles) (fullVikunjaHierachie []*models.ProjectWithTasksAndBuckets, err error) {
 
-	log.Debugf("[Trello Migration] ")
-
 	var pseudoParentID int64 = 1
 	fullVikunjaHierachie = []*models.ProjectWithTasksAndBuckets{
 		{
@@ -488,7 +485,6 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 								fullName = action.MemberCreator.FullName
 							}
 
-							//action.MemberCreator.FullName
 							comment.Comment = "*" + fullName + "*:\n\n" + comment.Comment
 						}
 

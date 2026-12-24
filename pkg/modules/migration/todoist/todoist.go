@@ -213,10 +213,9 @@ func (s *sync) itemCount() int64 {
 	return int64(len(s.Projects) + len(s.Items) + len(s.Labels) + len(s.Notes) + len(s.ProjectNotes) + len(s.Reminders) + len(s.Sections))
 }
 
-var todoistColors = map[string]string{}
+var todoistColors map[string]string
 
 func init() {
-	todoistColors = make(map[string]string, 19)
 	// The todoists colors are static, taken from https://developer.todoist.com/guides/#colors
 	todoistColors = map[string]string{
 		"berry_red":   "b8256f",
@@ -462,12 +461,6 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 	}
 
 	for _, i := range sync.Items {
-
-		if i == nil {
-			// This should never happen
-			continue
-		}
-
 		task := &models.TaskWithComments{
 			Task: models.Task{
 				Title:       i.Content,
