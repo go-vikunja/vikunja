@@ -524,6 +524,7 @@ func init() {
 		"BucketExpandable":                             reflect.ValueOf((*models.BucketExpandable)(nil)),
 		"BulkAssignees":                                reflect.ValueOf((*models.BulkAssignees)(nil)),
 		"BulkTask":                                     reflect.ValueOf((*models.BulkTask)(nil)),
+		"BulkTaskBucketMove":                           reflect.ValueOf((*models.BulkTaskBucketMove)(nil)),
 		"BulkTaskCreation":                             reflect.ValueOf((*models.BulkTaskCreation)(nil)),
 		"BulkTaskLabelChanges":                         reflect.ValueOf((*models.BulkTaskLabelChanges)(nil)),
 		"BulkTaskSelector":                             reflect.ValueOf((*models.BulkTaskSelector)(nil)),
