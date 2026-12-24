@@ -361,6 +361,15 @@ func addCommentCountToTasks(s *xorm.Session, taskIDs []int64, taskMap map[int64]
 	return nil
 }
 
+// CountTaskComments returns how many comments a task has.
+func CountTaskComments(s *xorm.Session, taskID int64) (int64, error) {
+	task := &Task{ID: taskID}
+	if err := addCommentCountToTasks(s, []int64{taskID}, map[int64]*Task{taskID: task}); err != nil {
+		return 0, err
+	}
+	return *task.CommentCount, nil
+}
+
 func getAllCommentsForTasksWithoutPermissionCheck(s *xorm.Session, taskIDs []int64, search string, page int, perPage int, orderBy string) (result []*TaskComment, resultCount int, numberOfTotalItems int64, err error) {
 	// Because we can't extend the type in general, we need to do this here.
 	// Not a good solution, but saves performance.

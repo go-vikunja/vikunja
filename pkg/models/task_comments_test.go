@@ -18,7 +18,10 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -353,4 +356,90 @@ func TestAddCommentsToTasksLimit(t *testing.T) {
 	err := addCommentsToTasks(s, []int64{taskID}, taskMap)
 	require.NoError(t, err)
 	assert.Len(t, task.Comments, 50)
+}
+
+func TestLoadCommentRecord(t *testing.T) {
+	t.Run("takes the author from the database without the email", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		record, err := LoadCommentRecord(s, 1)
+		require.NoError(t, err)
+		require.NotNil(t, record)
+		assert.Equal(t, int64(1), record.ID)
+		assert.Equal(t, "Lorem Ipsum Dolor Sit Amet", record.Comment)
+		assert.False(t, record.Created.IsZero())
+		assert.False(t, record.Updated.IsZero())
+		require.NotNil(t, record.Author)
+		assert.Equal(t, "user1", record.Author.Username)
+		assert.Empty(t, record.Author.Email)
+	})
+	t.Run("link share author", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		record, err := LoadCommentRecord(s, 17)
+		require.NoError(t, err)
+		require.NotNil(t, record)
+		require.NotNil(t, record.Author)
+		assert.Equal(t, int64(-2), record.Author.ID)
+		assert.Equal(t, "link-share-2", record.Author.Username)
+	})
+	t.Run("only shared fields are serialized", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		record, err := LoadCommentRecord(s, 1)
+		require.NoError(t, err)
+		encoded, err := json.Marshal(record)
+		require.NoError(t, err)
+		fields := map[string]any{}
+		require.NoError(t, json.Unmarshal(encoded, &fields))
+		assert.ElementsMatch(t, []string{
+			"id",
+			"comment",
+			"author",
+			"created",
+			"updated",
+		}, slices.Collect(maps.Keys(fields)))
+		assert.NotContains(t, fields["author"], "email")
+	})
+	t.Run("missing comment", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		record, err := LoadCommentRecord(s, 99999)
+		require.NoError(t, err)
+		assert.Nil(t, record)
+	})
+}
+
+func TestCountTaskComments(t *testing.T) {
+	for name, tc := range map[string]struct {
+		taskID   int64
+		expected int64
+	}{
+		"several comments": {
+			taskID:   35,
+			expected: 2,
+		},
+		"no comments": {
+			taskID:   2,
+			expected: 0,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			count, err := CountTaskComments(s, tc.taskID)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, count)
+		})
+	}
 }
