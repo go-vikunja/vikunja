@@ -37,7 +37,7 @@
 			/>
 
 			<div
-				:class="{ 'done': task.done, 'show-project': showProject && project}"
+				:class="{ 'done': task.done}"
 				class="tasktext"
 			>
 				<span>

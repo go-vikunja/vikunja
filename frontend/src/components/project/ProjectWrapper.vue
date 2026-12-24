@@ -1,10 +1,7 @@
 <template>
 	<div
 		class="loader-container"
-		:class="{
-			'is-loading': isLoadingProject,
-			'is-archived': currentProject.is_archived,
-		}"
+		:class="{'is-loading': isLoadingProject}"
 	>
 		<h1 class="project-title-print">
 			{{ getProjectTitle(currentProject) }}

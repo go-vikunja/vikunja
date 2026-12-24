@@ -3,7 +3,6 @@
 		<div
 			v-for="(r, index) in reminders"
 			:key="index"
-			:data-is-overdue="isOverdue(r) || undefined"
 			class="reminder-input"
 		>
 			<OverdueIndicator
