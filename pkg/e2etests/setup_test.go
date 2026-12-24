@@ -19,13 +19,11 @@ package e2etests
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 
 	"github.com/stretchr/testify/assert"
@@ -50,52 +48,30 @@ func TestSetupE2ETestEnvDrainsPendingHandlers(t *testing.T) {
 	e, err := setupE2ETestEnv(ctx)
 	require.NoError(t, err)
 
-	delivering := make(chan struct{}, 1)
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	// Deferred below target.Close() so it runs first: Close blocks on the
 	// in-flight delivery, which only returns once release is closed.
 	releaseNow := func() { releaseOnce.Do(func() { close(release) }) }
 
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		select {
-		case delivering <- struct{}{}:
-		default:
-		}
+	target := newWebhookCapture(func(int32) int {
 		<-release
-		w.WriteHeader(http.StatusOK)
-	}))
+		return http.StatusOK
+	})
 	defer target.Close()
 
 	// Drop the example.com fixture webhook so only the blocking target fires.
-	require.NoError(t, db.LoadFixtures())
-	s := db.NewSession()
-	_, err = s.Where("id = ?", 1).Delete(&models.Webhook{})
-	require.NoError(t, err)
-	_, err = s.Insert(&models.Webhook{
-		ID:          20,
-		TargetURL:   target.URL,
-		Events:      []string{"task.updated"},
-		ProjectID:   1,
-		CreatedByID: 1,
-		OwnerID:     1,
-		IsEnabled:   true,
+	deleteFixtureWebhook(t)
+	insertWebhook(t, models.Webhook{
+		ID:        20,
+		TargetURL: target.URL(),
+		Events:    []string{"task.updated"},
+		ProjectID: 1,
 	})
-	require.NoError(t, err)
-	require.NoError(t, s.Commit())
-	require.NoError(t, s.Close())
 
-	_, err = testUpdateWithUser(e, t, &testuser1,
-		map[string]string{"projecttask": "1"},
-		`{"title":"drain test"}`,
-	)
-	require.NoError(t, err)
+	updateTaskTitle(t, e, "drain test")
 
-	select {
-	case <-delivering:
-	case <-time.After(10 * time.Second):
-		t.Fatal("webhook delivery handler never started")
-	}
+	target.waitForPayload(t)
 
 	cancel()
 

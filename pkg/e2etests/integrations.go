@@ -20,8 +20,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -36,10 +34,9 @@ import (
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/routes"
 	"code.vikunja.io/api/pkg/user"
-	"code.vikunja.io/api/pkg/web/handler"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v5"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -108,50 +105,19 @@ func setupE2ETestEnv(ctx context.Context) (e *echo.Echo, err error) {
 	return
 }
 
-// createRequest builds an httptest request and echo context, mirroring webtests.createRequest
-func createRequest(e *echo.Echo, method string, payload string, queryParam url.Values, urlParams map[string]string) (c *echo.Context, rec *httptest.ResponseRecorder) {
-	req := httptest.NewRequest(method, "/", strings.NewReader(payload))
+// updateTaskTitle renames task 1 through the API as user1.
+func updateTaskTitle(t *testing.T, e *echo.Echo, title string) {
+	t.Helper()
+	// User JWTs need a live session, this one is a sessions.yml fixture row.
+	token, err := auth.NewUserJWTAuthtoken(&testuser1, "test-session-1")
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/1", strings.NewReader(`{"title":"`+title+`"}`))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	req.URL.RawQuery = queryParam.Encode()
-	rec = httptest.NewRecorder()
+	req.Header.Set(echo.HeaderAuthorization, "Bearer "+token)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
 
-	c = e.NewContext(req, rec)
-	if len(urlParams) > 0 {
-		pathValues := make(echo.PathValues, 0, len(urlParams))
-		for name, value := range urlParams {
-			pathValues = append(pathValues, echo.PathValue{Name: name, Value: value})
-		}
-		c.SetPathValues(pathValues)
-	}
-	return
-}
-
-// testSessionID is the sessions.yml fixture row of a fixture user; user JWTs need a live session.
-func testSessionID(u *user.User) string {
-	return "test-session-" + strconv.FormatInt(u.ID, 10)
-}
-
-// addUserTokenToContext creates a JWT for the user and sets it on the echo context
-func addUserTokenToContext(t *testing.T, u *user.User, c *echo.Context) {
-	token, err := auth.NewUserJWTAuthtoken(u, testSessionID(u))
-	require.NoError(t, err)
-	tken, err := jwt.Parse(token, func(_ *jwt.Token) (interface{}, error) {
-		return []byte(config.ServiceSecret.GetString()), nil
-	})
-	require.NoError(t, err)
-	c.Set("user", tken)
-}
-
-// testUpdateWithUser performs a POST (update) request as the given user
-func testUpdateWithUser(e *echo.Echo, t *testing.T, u *user.User, urlParams map[string]string, payload string) (rec *httptest.ResponseRecorder, err error) {
-	c, rec := createRequest(e, http.MethodPost, payload, nil, urlParams)
-	addUserTokenToContext(t, u, c)
-
-	hndl := handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Task{}
-		},
-	}
-	err = hndl.UpdateWeb(c)
-	return
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"title":"`+title+`"`)
 }

@@ -17,6 +17,7 @@
 package e2etests
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -25,7 +26,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,8 +43,7 @@ import (
 type webhookCapture struct {
 	server   *httptest.Server
 	payloads chan webhookDelivery
-	mu       sync.Mutex
-	received []webhookDelivery
+	hits     atomic.Int32
 }
 
 type webhookDelivery struct {
@@ -51,24 +51,26 @@ type webhookDelivery struct {
 	Headers http.Header
 }
 
-func newWebhookCapture() *webhookCapture {
+// newWebhookCapture answers 200 unless respond picks another status for the nth request.
+func newWebhookCapture(respond ...func(hit int32) int) *webhookCapture {
 	wc := &webhookCapture{
 		payloads: make(chan webhookDelivery, 10),
 	}
 	wc.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		delivery := webhookDelivery{
+		hit := wc.hits.Add(1)
+		select {
+		case wc.payloads <- webhookDelivery{
 			Body:    body,
 			Headers: r.Header.Clone(),
-		}
-		wc.mu.Lock()
-		wc.received = append(wc.received, delivery)
-		wc.mu.Unlock()
-		select {
-		case wc.payloads <- delivery:
+		}:
 		default:
 		}
-		w.WriteHeader(http.StatusOK)
+		status := http.StatusOK
+		if len(respond) > 0 {
+			status = respond[0](hit)
+		}
+		w.WriteHeader(status)
 	}))
 	return wc
 }
@@ -104,45 +106,27 @@ func (wc *webhookCapture) assertNoPayload(t *testing.T, wait time.Duration) {
 	}
 }
 
-// insertUserWebhook creates a user-level webhook (no project_id) in the database.
-func insertUserWebhook(t *testing.T, userID int64, targetURL string, evts []string) {
+// insertWebhook stores an enabled webhook owned by its user, or by user1 for a project webhook.
+func insertWebhook(t *testing.T, w models.Webhook) {
 	t.Helper()
+	w.OwnerID = cmp.Or(w.UserID, testuser1.ID)
+	w.CreatedByID = w.OwnerID
+	w.IsEnabled = true
 	s := db.NewSession()
 	defer s.Close()
-	_, err := s.Insert(&models.Webhook{
-		TargetURL:   targetURL,
-		Events:      evts,
-		UserID:      userID,
-		CreatedByID: userID,
-		OwnerID:     userID,
-		IsEnabled:   true,
-	})
+	_, err := s.Insert(&w)
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
 }
 
-// insertUserWebhookWithSecret creates a user-level webhook with an HMAC secret.
-func insertUserWebhookWithSecret(t *testing.T, userID int64, targetURL string, evts []string, secret string) {
+// deleteFixtureWebhook drops the example.com webhook of project 1, whose failing deliveries add noisy retries.
+func deleteFixtureWebhook(t *testing.T) {
 	t.Helper()
 	s := db.NewSession()
 	defer s.Close()
-	_, err := s.Insert(&models.Webhook{
-		TargetURL:   targetURL,
-		Events:      evts,
-		UserID:      userID,
-		CreatedByID: userID,
-		OwnerID:     userID,
-		IsEnabled:   true,
-		Secret:      secret,
-	})
+	_, err := s.Where("id = ?", 1).Delete(&models.Webhook{})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
-}
-
-// resetWebhooks reloads all fixtures to start each test from a clean database state.
-func resetWebhooks(t *testing.T) {
-	t.Helper()
-	require.NoError(t, db.LoadFixtures())
 }
 
 // parseWebhookPayload parses a webhook delivery body into a structured map.
@@ -163,8 +147,11 @@ func TestUserWebhookTaskOverdueE2E(t *testing.T) {
 	capture := newWebhookCapture()
 	defer capture.Close()
 
-	resetWebhooks(t)
-	insertUserWebhook(t, testuser1.ID, capture.URL(), []string{"task.overdue"})
+	insertWebhook(t, models.Webhook{
+		UserID:    testuser1.ID,
+		TargetURL: capture.URL(),
+		Events:    []string{"task.overdue"},
+	})
 
 	// Dispatch a TaskOverdueEvent directly — this simulates the overdue cron job
 	err = events.Dispatch(&models.TaskOverdueEvent{
@@ -199,8 +186,11 @@ func TestUserWebhookTaskReminderFiredE2E(t *testing.T) {
 	capture := newWebhookCapture()
 	defer capture.Close()
 
-	resetWebhooks(t)
-	insertUserWebhook(t, testuser1.ID, capture.URL(), []string{"task.reminder.fired"})
+	insertWebhook(t, models.Webhook{
+		UserID:    testuser1.ID,
+		TargetURL: capture.URL(),
+		Events:    []string{"task.reminder.fired"},
+	})
 
 	// Dispatch a TaskReminderFiredEvent directly — simulates the reminder cron job
 	err = events.Dispatch(&models.TaskReminderFiredEvent{
@@ -235,9 +225,12 @@ func TestUserWebhookDoesNotFireForOtherUsers(t *testing.T) {
 	capture := newWebhookCapture()
 	defer capture.Close()
 
-	resetWebhooks(t)
 	// Create a user-level webhook for user 2
-	insertUserWebhook(t, 2, capture.URL(), []string{"task.overdue"})
+	insertWebhook(t, models.Webhook{
+		UserID:    2,
+		TargetURL: capture.URL(),
+		Events:    []string{"task.overdue"},
+	})
 
 	// Dispatch an overdue event for user 1 — user 2's webhook should NOT fire
 	err = events.Dispatch(&models.TaskOverdueEvent{
@@ -266,24 +259,19 @@ func TestUserWebhookAndProjectWebhookBothFire(t *testing.T) {
 	projectCapture := newWebhookCapture()
 	defer projectCapture.Close()
 
-	resetWebhooks(t)
-
 	// User-level webhook for user 1 listening to task.overdue
-	insertUserWebhook(t, testuser1.ID, userCapture.URL(), []string{"task.overdue"})
+	insertWebhook(t, models.Webhook{
+		UserID:    testuser1.ID,
+		TargetURL: userCapture.URL(),
+		Events:    []string{"task.overdue"},
+	})
 
 	// Project-level webhook for project 1 listening to task.overdue
-	s := db.NewSession()
-	_, err = s.Insert(&models.Webhook{
-		TargetURL:   projectCapture.URL(),
-		Events:      []string{"task.overdue"},
-		ProjectID:   1,
-		CreatedByID: 1,
-		OwnerID:     1,
-		IsEnabled:   true,
+	insertWebhook(t, models.Webhook{
+		TargetURL: projectCapture.URL(),
+		Events:    []string{"task.overdue"},
+		ProjectID: 1,
 	})
-	require.NoError(t, err)
-	require.NoError(t, s.Commit())
-	s.Close()
 
 	// Dispatch overdue event — both project-level and user-level webhooks should fire
 	err = events.Dispatch(&models.TaskOverdueEvent{
@@ -317,9 +305,13 @@ func TestUserWebhookHMACSigning(t *testing.T) {
 	capture := newWebhookCapture()
 	defer capture.Close()
 
-	resetWebhooks(t)
 	secret := "test-hmac-secret-for-user-webhook"
-	insertUserWebhookWithSecret(t, testuser1.ID, capture.URL(), []string{"task.overdue"}, secret)
+	insertWebhook(t, models.Webhook{
+		UserID:    testuser1.ID,
+		TargetURL: capture.URL(),
+		Events:    []string{"task.overdue"},
+		Secret:    secret,
+	})
 
 	err = events.Dispatch(&models.TaskOverdueEvent{
 		Task: &models.Task{
@@ -355,9 +347,12 @@ func TestUserWebhookOnlyMatchesSubscribedEvents(t *testing.T) {
 	capture := newWebhookCapture()
 	defer capture.Close()
 
-	resetWebhooks(t)
 	// Subscribe only to task.reminder.fired — task.overdue should NOT trigger it
-	insertUserWebhook(t, testuser1.ID, capture.URL(), []string{"task.reminder.fired"})
+	insertWebhook(t, models.Webhook{
+		UserID:    testuser1.ID,
+		TargetURL: capture.URL(),
+		Events:    []string{"task.reminder.fired"},
+	})
 
 	err = events.Dispatch(&models.TaskOverdueEvent{
 		Task: &models.Task{
@@ -383,17 +378,16 @@ func TestUserWebhookDoesNotFireForProjectEvents(t *testing.T) {
 	capture := newWebhookCapture()
 	defer capture.Close()
 
-	resetWebhooks(t)
 	// User-level webhook subscribed to task.updated (a non-user-directed event)
-	insertUserWebhook(t, testuser1.ID, capture.URL(), []string{"task.updated"})
+	insertWebhook(t, models.Webhook{
+		UserID:    testuser1.ID,
+		TargetURL: capture.URL(),
+		Events:    []string{"task.updated"},
+	})
 
-	// Update task via the web handler — user-level webhooks should NOT fire
+	// Update a task through the API — user-level webhooks should NOT fire
 	// for project-scoped events like task.updated
-	_, err = testUpdateWithUser(e, t, &testuser1,
-		map[string]string{"projecttask": "1"},
-		`{"title":"Should not trigger user webhook"}`,
-	)
-	require.NoError(t, err)
+	updateTaskTitle(t, e, "Should not trigger user webhook")
 
 	capture.assertNoPayload(t, 3*time.Second)
 }
@@ -408,8 +402,11 @@ func TestUserWebhookTasksOverdueBatchE2E(t *testing.T) {
 	capture := newWebhookCapture()
 	defer capture.Close()
 
-	resetWebhooks(t)
-	insertUserWebhook(t, testuser1.ID, capture.URL(), []string{"tasks.overdue"})
+	insertWebhook(t, models.Webhook{
+		UserID:    testuser1.ID,
+		TargetURL: capture.URL(),
+		Events:    []string{"tasks.overdue"},
+	})
 
 	// Dispatch a batch TasksOverdueEvent
 	err = events.Dispatch(&models.TasksOverdueEvent{
