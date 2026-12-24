@@ -58,7 +58,7 @@ function insertByPosition(tasks: readonly TaskResponse[], card: TaskResponse): T
 	return index === -1 ? [...tasks, card] : [...tasks.slice(0, index), card, ...tasks.slice(index)]
 }
 
-// Applies the server's answer to a board already arranged by placeTaskGroup.
+// Applies the server's answer, whether or not the board still has the optimistic arrangement.
 export function settleTaskGroup(
 	buckets: BucketResponse[],
 	moved: readonly MovedTask[],
@@ -66,17 +66,18 @@ export function settleTaskGroup(
 ): BucketResponse[] {
 	const known = new Set(buckets.map(({id}) => id))
 	const results = new Map(moved.filter(({bucket}) => known.has(bucket)).map(task => [task.id, task]))
+	const landed = moved.filter(({bucket}) => bucket === target.bucket).map(({id}) => id)
+	const isAnchored = !target.afterTaskId || buckets.some(({id, tasks}) =>
+		id === target.bucket && tasks.some(task => task.id === target.afterTaskId))
+	// Placed by neighbour, not position: after a recalculation the neighbours' cached positions are stale.
+	const arranged = isAnchored ? placeTaskGroup(buckets, landed, target) : buckets
 	const displaced: TaskResponse[] = []
-	const remaining = buckets.map(bucket => {
-		// Cards already in place keep their order: after a recalculation the neighbours' cached positions are stale.
-		const isPlaced = bucket.id !== target.bucket
-			|| !target.afterTaskId
-			|| bucket.tasks.some(({id}) => id === target.afterTaskId)
+	const remaining = arranged.map(bucket => {
 		const tasks = bucket.tasks.flatMap(task => {
 			const result = results.get(task.id)
 			if (!result) return [task]
 			const card = {...task, bucket_id: result.bucket, position: result.position ?? task.position}
-			if (result.bucket === bucket.id && isPlaced) return [card]
+			if (result.bucket === bucket.id && isAnchored) return [card]
 			displaced.push(card)
 			return []
 		})

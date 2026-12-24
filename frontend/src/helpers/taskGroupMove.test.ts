@@ -142,6 +142,16 @@ describe('settleTaskGroup', () => {
 		expect(counts(settled)).toEqual([0, 4])
 	})
 
+	it('restores the order when another failed move rolled the board back', () => {
+		const reorder = {bucket: 1, afterTaskId: 13}
+		const settled = settleTaskGroup(board, [
+			{id: 11, bucket: 1, position: 500},
+			{id: 12, bucket: 1, position: 600},
+		], reorder)
+		expect(layout(settled)[1]).toEqual([13, 11, 12])
+		expect(counts(settled)).toEqual([3, 2])
+	})
+
 	it('leaves a card alone when its bucket is not on the board', () => {
 		const placed = placeTaskGroup(board, [11], target)
 		expect(settleTaskGroup(placed, [{id: 11, bucket: 9, position: 1}], target)).toEqual(placed)
