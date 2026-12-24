@@ -35,12 +35,11 @@
 	</div>
 </template>
 
-<script lang="ts">
-/* eslint-disable vue/component-api-style */
-import type {PropType} from 'vue'
+<script setup lang="ts">
 import type {MentionNodeAttrs} from '@tiptap/extension-mention'
 
 import UserAvatar from '@/components/misc/UserAvatar.vue'
+import {useSuggestionList} from '@/composables/useSuggestionList'
 
 interface MentionItem extends MentionNodeAttrs {
 	id: string
@@ -48,81 +47,14 @@ interface MentionItem extends MentionNodeAttrs {
 	username: string
 }
 
-export default {
-	components: {UserAvatar},
+const props = defineProps<{
+	items: MentionItem[]
+	command: (item: MentionItem) => void
+}>()
 
-	props: {
-		items: {
-			type: Array as PropType<MentionItem[]>,
-			required: true,
-		},
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props)
 
-		command: {
-			type: Function as PropType<(item: MentionItem) => void>,
-			required: true,
-		},
-	},
-
-	data() {
-		return {
-			selectedIndex: 0,
-		}
-	},
-
-	watch: {
-		items() {
-			this.selectedIndex = 0
-		},
-	},
-
-	methods: {
-		onKeyDown({event}: {event: KeyboardEvent}) {
-			if (this.items.length === 0) {
-				return false
-			}
-
-			if (event.key === 'ArrowUp') {
-				this.upHandler()
-				return true
-			}
-
-			if (event.key === 'ArrowDown') {
-				this.downHandler()
-				return true
-			}
-
-			if (event.key === 'Enter') {
-				if (event.isComposing) {
-					return false
-				}
-				this.enterHandler()
-				return true
-			}
-
-			return false
-		},
-
-		upHandler() {
-			this.selectedIndex = ((this.selectedIndex + this.items.length) - 1) % this.items.length
-		},
-
-		downHandler() {
-			this.selectedIndex = (this.selectedIndex + 1) % this.items.length
-		},
-
-		enterHandler() {
-			this.selectItem(this.selectedIndex)
-		},
-
-		selectItem(index: number) {
-			const item = this.items[index]
-
-			if (item) {
-				this.command(item)
-			}
-		},
-	},
-}
+defineExpose({onKeyDown})
 </script>
 
 <style lang="scss" scoped>

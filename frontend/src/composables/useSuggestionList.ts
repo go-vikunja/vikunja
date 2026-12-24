@@ -1,0 +1,45 @@
+import {ref, watch} from 'vue'
+
+export function useSuggestionList<T>(
+	props: {items: T[], command: (item: T) => void},
+	acceptKeys = ['Enter'],
+) {
+	const selectedIndex = ref(0)
+
+	watch(() => props.items, () => {
+		selectedIndex.value = 0
+	})
+
+	function selectItem(index: number) {
+		const item = props.items[index]
+		if (item) {
+			props.command(item)
+		}
+	}
+
+	function onKeyDown({event}: {event: KeyboardEvent}): boolean {
+		const count = props.items.length
+		if (count === 0) {
+			return false
+		}
+
+		if (event.key === 'ArrowUp') {
+			selectedIndex.value = (selectedIndex.value + count - 1) % count
+			return true
+		}
+
+		if (event.key === 'ArrowDown') {
+			selectedIndex.value = (selectedIndex.value + 1) % count
+			return true
+		}
+
+		if (acceptKeys.includes(event.key) && !event.isComposing) {
+			selectItem(selectedIndex.value)
+			return true
+		}
+
+		return false
+	}
+
+	return {selectedIndex, selectItem, onKeyDown}
+}

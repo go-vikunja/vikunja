@@ -30,8 +30,10 @@
 	</div>
 </template>
 
-<script lang="ts" setup>
+<script setup lang="ts">
 import {ref, watch, nextTick, type ComponentPublicInstance} from 'vue'
+
+import {useSuggestionList} from '@/composables/useSuggestionList'
 import type {EmojiEntry} from './emojiData'
 
 const props = defineProps<{
@@ -39,7 +41,8 @@ const props = defineProps<{
 	command: (item: EmojiEntry) => void
 }>()
 
-const selectedIndex = ref(0)
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, ['Enter', 'Tab'])
+
 const itemEls = ref<HTMLElement[]>([])
 
 function setItemRef(el: Element | ComponentPublicInstance | null, index: number) {
@@ -49,7 +52,6 @@ function setItemRef(el: Element | ComponentPublicInstance | null, index: number)
 }
 
 watch(() => props.items, () => {
-	selectedIndex.value = 0
 	itemEls.value = []
 })
 
@@ -57,30 +59,6 @@ watch(selectedIndex, async idx => {
 	await nextTick()
 	itemEls.value[idx]?.scrollIntoView({block: 'nearest'})
 })
-
-function selectItem(index: number) {
-	const item = props.items[index]
-	if (item) props.command(item)
-}
-
-function onKeyDown({event}: {event: KeyboardEvent}): boolean {
-	if (props.items.length === 0) return false
-
-	if (event.key === 'ArrowUp') {
-		selectedIndex.value = ((selectedIndex.value + props.items.length) - 1) % props.items.length
-		return true
-	}
-	if (event.key === 'ArrowDown') {
-		selectedIndex.value = (selectedIndex.value + 1) % props.items.length
-		return true
-	}
-	if (event.key === 'Enter' || event.key === 'Tab') {
-		if (event.isComposing) return false
-		selectItem(selectedIndex.value)
-		return true
-	}
-	return false
-}
 
 defineExpose({onKeyDown})
 </script>
