@@ -39,9 +39,6 @@ func (c *Client) ListBuckets(ctx context.Context, projectID, viewID int64) ([]*B
 func (c *Client) CreateBucket(ctx context.Context, projectID, viewID int64, b *Bucket) (*Bucket, error) {
 	var out Bucket
 	path := fmt.Sprintf("/projects/%d/views/%d/buckets", projectID, viewID)
-	if b == nil {
-		b = &Bucket{}
-	}
 	if err := c.Do(ctx, "POST", path, nil, b, &out); err != nil {
 		return nil, err
 	}

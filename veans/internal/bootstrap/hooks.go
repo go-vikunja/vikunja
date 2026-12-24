@@ -215,7 +215,6 @@ func ensureClaudeHook(settings map[string]any, event string) bool {
 		},
 	})
 	hooks[event] = entries
-	settings["hooks"] = hooks
 	return true
 }
 

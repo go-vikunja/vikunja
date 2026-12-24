@@ -97,7 +97,6 @@ func buildPrimeContext(ctx context.Context, cfg *config.Config, gate *trust.Gate
 	rt, err := newRuntime(ctx, cfg, gate, store)
 	switch {
 	case err == nil:
-		cfg = rt.cfg // may carry a backfilled frontend_url
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		if p, err := rt.client.GetProject(ctx, cfg.ProjectID); err == nil {
 			projectTitle = p.Title
