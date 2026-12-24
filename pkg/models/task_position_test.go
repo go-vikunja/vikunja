@@ -944,16 +944,6 @@ func TestRecalculateTaskPositions_UsesFilterOwnerTimezone(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, has)
 	assert.Equal(t, view.DefaultBucketID, moveBucketOf(t, s, 1, view.ID))
-	for _, taskID := range []int64{
-		1,
-		11,
-	} {
-		require.NoError(t, upsertTaskPosition(s, &TaskPosition{
-			TaskID:        taskID,
-			ProjectViewID: view.ID,
-			Position:      100,
-		}))
-	}
 
 	require.NoError(t, RecalculateTaskPositions(s, view, owner))
 
