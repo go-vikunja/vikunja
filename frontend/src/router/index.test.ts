@@ -133,15 +133,15 @@ describe('getAuthForRoute email confirmation', () => {
 	})
 
 	it('redirects home and reports the original error when verification fails', async () => {
-		const cause = {response: {data: {code: 4021}}}
+		const reason = new Error('nope')
 		const authStore = authStoreStub({
-			verifyEmail: vi.fn().mockRejectedValue({message: 'nope', cause} as unknown as Error),
+			verifyEmail: vi.fn().mockRejectedValue(reason),
 		})
 
 		const result = await getAuthForRoute(route({userEmailConfirm: 'token-123'}), authStore)
 
 		expect(result).toEqual({name: 'home', hash: ''})
-		expect(error).toHaveBeenCalledWith(cause)
+		expect(error).toHaveBeenCalledWith(reason)
 	})
 
 	it('ignores an empty token', async () => {

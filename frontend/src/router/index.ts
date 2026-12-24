@@ -567,8 +567,7 @@ export async function getAuthForRoute(to: RouteLocation, authStore: {
 				return {name: 'user.settings.email-update', hash: ''}
 			}
 		} catch (e) {
-			// Keep the original API error code for translation.
-			error((e as {cause?: unknown})?.cause ?? e)
+			error(e)
 		}
 		return {name: 'home', hash: ''}
 	}

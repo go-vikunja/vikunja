@@ -4,11 +4,12 @@ import {flushPromises} from '@vue/test-utils'
 import {AUTH_TYPES} from '@/constants/auth'
 
 // postMock only counts calls into the real refresh; tests stub fetch.
-const {postMock, userShowMock, openidCallbackMock, loginMock, routerMock} = vi.hoisted(() => ({
+const {postMock, userShowMock, openidCallbackMock, loginMock, registerMock, routerMock} = vi.hoisted(() => ({
 	postMock: vi.fn(),
 	userShowMock: vi.fn(),
 	openidCallbackMock: vi.fn(),
 	loginMock: vi.fn(),
+	registerMock: vi.fn(),
 	routerMock: {
 		push: vi.fn(),
 		currentRoute: {value: {name: 'home'}},
@@ -21,6 +22,7 @@ vi.mock('@/client/generated', async (importOriginal) => ({
 	userShow: userShowMock,
 	authOpenidCallback: openidCallbackMock,
 	authLogin: loginMock,
+	authRegister: registerMock,
 }))
 
 vi.mock('@/router', () => ({
@@ -451,5 +453,28 @@ describe('OpenID provider lookup', () => {
 			.rejects.toThrow('Unknown OpenID provider: missing')
 		expect(openidCallbackMock).not.toHaveBeenCalled()
 		expect(store.isLoading).toBe(false)
+	})
+})
+
+describe('registration', () => {
+	it('registers in English when the server rejects the language', async () => {
+		await loadApp()
+		const {ApiError} = await import('@/client/problem')
+		registerMock
+			.mockRejectedValueOnce(new ApiError({
+				status: 400,
+				code: 2002,
+				detail: 'invalid data',
+				errors: [{location: 'body.language', message: 'language does not validate'}],
+			}))
+			.mockResolvedValueOnce({data: {}})
+		loginMock.mockResolvedValue({data: {token: FRESH_JWT}})
+		userShowMock.mockResolvedValue({data: {id: 1, username: 'user1'}})
+		const store = useAuthStore()
+
+		await store.register({username: 'user1', email: 'user1@example.com', password: 'password'}, 'xx')
+
+		expect(registerMock.mock.calls.map(([{body}]) => body.language)).toEqual(['xx', 'en'])
+		expect(store.authenticated).toBe(true)
 	})
 })

@@ -318,16 +318,8 @@ export const useAuthStore = defineStore('auth', () => {
 			}
 			return await login(credentials)
 		} catch (e) {
-			const problem = e as VikunjaErrorModel & {message?: string}
-			if (problem.code === 2002 && parseValidationErrors(problem).language) {
+			if (e instanceof ApiError && e.code === 2002 && parseValidationErrors(e).language) {
 				return register(credentials, 'en', viaInvite)
-			}
-
-			if (problem.detail) {
-				throw {...problem, message: problem.detail}
-			}
-			if (problem.message) {
-				throw problem
 			}
 
 			throw e
@@ -546,9 +538,6 @@ export const useAuthStore = defineStore('auth', () => {
 			try {
 				await authConfirmEmail({body: {token}})
 				return true
-			} catch(e) {
-				const problem = e as {detail?: string, message?: string}
-				throw new Error(problem?.detail ?? problem?.message ?? 'Error confirming email', {cause: e})
 			} finally {
 				localStorage.removeItem('emailConfirmToken')
 				stopLoading()
