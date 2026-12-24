@@ -20,17 +20,6 @@ function withCard(bucket: BucketResponse, card: TaskResponse): BucketResponse {
 	}
 }
 
-export function repositionCard(board: BoardData, id: number, position: number): BoardData {
-	if (!board.buckets.some(({tasks}) => tasks.some(task => task.id === id && task.position !== position))) return board
-	return {
-		...board,
-		buckets: board.buckets.map(bucket => {
-			const card = bucket.tasks.find(task => task.id === id)
-			return card ? withCard(withoutCard(bucket, id), {...card, position}) : bucket
-		}),
-	}
-}
-
 // Puts the card at its bucket_id and position. undefined: the loaded pages cannot tell the outcome.
 export function placeCard(
 	board: BoardData,

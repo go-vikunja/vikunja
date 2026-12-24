@@ -549,19 +549,34 @@ describe('a board', () => {
 		expect(read).toHaveBeenCalledOnce()
 	})
 
-	it('refreshes a board with filter buckets only for the fields they use', async () => {
-		const read = openBoard(kanbanKeys.board(PROJECT, FILTER_BOARD_VIEW), board({0: [task(1)]}))
-		const placements = [placedAt(0, 100, FILTER_BOARD_VIEW)]
-		change('updated', 1, {
-			placements,
-			changed_fields: ['title'],
+	it.each([
+		['updated', ['title']],
+		['updated', ['priority']],
+		['updated', undefined],
+		['created', undefined],
+	] as const)('asks the server for the buckets when the view has no placement: %s %s', async (operation, changed_fields) => {
+		const key = kanbanKeys.board(PROJECT, FILTER_BOARD_VIEW)
+		const cached = board({
+			0: [],
+			1: [task(1)],
 		})
-		await settleRefreshes()
-		expect(read).not.toHaveBeenCalled()
-		change('updated', 1, {
-			placements,
-			changed_fields: ['priority'],
+		const read = openBoard(key, cached)
+		change(operation, 1, {
+			placements: [placedAt(DOING, 50)],
+			changed_fields: changed_fields && [...changed_fields],
 		})
+		expect(shape(key)).toEqual([
+			{
+				id: 0,
+				count: 0,
+				tasks: [],
+			},
+			{
+				id: 1,
+				count: 1,
+				tasks: [1],
+			},
+		])
 		await settleRefreshes()
 		expect(read).toHaveBeenCalledOnce()
 	})

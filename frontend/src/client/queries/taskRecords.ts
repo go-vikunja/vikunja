@@ -1,7 +1,7 @@
 import type {QueryClient, QueryKey} from '@tanstack/vue-query'
 import type {Task, TaskPosition} from '@/client/generated'
 import {mergeTask} from '@/helpers/task'
-import {placeCard, repositionCard} from './boardPlacement'
+import {placeCard} from './boardPlacement'
 import {kanbanKeys, type BoardData} from './kanban'
 import {isId, isObject, type RecordHandler, type RecordOperation} from './recordHandler'
 import {scheduleRefresh} from './refreshScheduler'
@@ -166,14 +166,11 @@ function placeOnBoard(
 function placeOnBoards(client: QueryClient, change: TaskChange, known: TaskResponse | undefined): QueryKey[] {
 	const uncertain: QueryKey[] = []
 	for (const placement of change.placements) {
+		// The view has no buckets.
+		if (placement.bucket_id === 0) continue
 		const queryKey = kanbanKeys.view(change.record.project_id, placement.project_view_id)
 		for (const [key, board] of client.getQueriesData<BoardData>({queryKey})) {
 			if (!board) continue
-			// The server decides the buckets of a filter view.
-			if (placement.bucket_id === 0) {
-				client.setQueryData(key, repositionCard(board, change.id, placement.position))
-				continue
-			}
 			const outcome = placeOnBoard(client, [key, board], placement, {
 				change,
 				known,

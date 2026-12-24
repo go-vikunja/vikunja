@@ -132,6 +132,10 @@ function isBoardAffected(client: QueryClient, query: Query, change: TaskChange):
 		isWhole,
 	})
 
+	// Filter buckets have no placement; only the server knows which one holds the task.
+	const isPlaced = change.placements.some(item => item.project_view_id === scope.view)
+	if (scope.project === change.record.project_id && !isPlaced) return true
+
 	const rules = scopeRules(client, scope)
 	if (!rules) return change.operation === 'created' || change.changed_fields.length > 0
 	if (dependsOn({...rules, sortFields: []}, contentFields(change))) return true
