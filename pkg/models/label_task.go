@@ -346,8 +346,25 @@ func addLabelCreators(s *xorm.Session, labels []*LabelWithTaskID) (err error) {
 	return nil
 }
 
+func (t *Task) loadLabels(s *xorm.Session) error {
+	stored, _, _, err := GetLabelsByTaskIDs(s, []int64{t.ID}, nil, 0)
+	if err != nil {
+		return err
+	}
+	t.Labels = make([]*Label, 0, len(stored))
+	for _, l := range stored {
+		t.Labels = append(t.Labels, &l.Label)
+	}
+	return nil
+}
+
 // Create or update a bunch of task labels
 func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Label) (err error) {
+
+	err = t.loadLabels(s)
+	if err != nil {
+		return err
+	}
 
 	// If we don't have any new labels, delete everything right away. Saves us some hassle.
 	if len(labels) == 0 && len(t.Labels) > 0 {
@@ -368,22 +385,13 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		newLabels[newLabel.ID] = newLabel
 	}
 
-	// Get old labels to delete
-	var found bool
 	var labelsToDelete []int64
 	oldLabels := make(map[int64]*Label, len(t.Labels))
 	for _, oldLabel := range t.Labels {
-		found = false
-		if newLabels[oldLabel.ID] != nil {
-			found = true // If a new label is already in the project with old labels
-		}
-
-		// Put all labels which are only on the old project to the trash
-		if !found {
+		if newLabels[oldLabel.ID] == nil {
 			labelsToDelete = append(labelsToDelete, oldLabel.ID)
 		}
 
-		// Put it in a project with all old labels, just using the loop here
 		oldLabels[oldLabel.ID] = oldLabel
 	}
 
@@ -401,7 +409,6 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 	for _, l := range labels {
 		// Check if the label is already added on the task and only add it if not
 		if oldLabels[l.ID] != nil {
-			// continue outer loop
 			continue
 		}
 
@@ -431,13 +438,9 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 	}
 
 	// Read back in stored order so the CalDAV PUT ETag matches a GET.
-	stored, _, _, err := GetLabelsByTaskIDs(s, []int64{t.ID}, nil, 0)
+	err = t.loadLabels(s)
 	if err != nil {
 		return err
-	}
-	t.Labels = make([]*Label, 0, len(stored))
-	for _, l := range stored {
-		t.Labels = append(t.Labels, &l.Label)
 	}
 
 	err = triggerTaskUpdatedEventForTaskID(s, creator, t.ID)
@@ -476,13 +479,6 @@ func (ltb *LabelTaskBulk) Create(s *xorm.Session, a web.Auth) (err error) {
 	task, err := lockTaskForWrite(s, a, ltb.TaskID)
 	if err != nil {
 		return
-	}
-	labels, _, _, err := GetLabelsByTaskIDs(s, []int64{ltb.TaskID}, nil, 0)
-	if err != nil {
-		return err
-	}
-	for i := range labels {
-		task.Labels = append(task.Labels, &labels[i].Label)
 	}
 	return task.UpdateTaskLabels(s, a, ltb.Labels)
 }
