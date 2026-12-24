@@ -1,16 +1,17 @@
 import {beforeEach, it, expect, vi} from 'vitest'
 import {QueryClient, QueryObserver} from '@tanstack/vue-query'
 import {
+	useUpdateAdminUserMutation,
+	useDeleteAdminUserMutation,
+	useUpdateAdminUserSettingsMutation,
 	adminKeys,
 	adminUsersQuery,
 	adminUserSearchQuery,
 	adminTeamsQuery,
-	updateAdminUserMutationOptions,
-	deleteAdminUserMutationOptions,
-	updateAdminUserSettingsMutationOptions,
 } from './admin'
 import {accountKeys, currentUserQuery} from './account'
 import {PICKER_PAGE_SIZE} from './pagination'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	adminUsersList: vi.fn(),
 	adminUsersPatchAdmin: vi.fn(),
@@ -34,8 +35,7 @@ it('uses server pagination and search and invalidates all user pages after a par
 	client.setQueryData(adminKeys.usersPage('', 1), {items: [{id: 2}], total: 100, total_pages: 2})
 	sdk.adminUsersPatchAdmin.mockResolvedValue({data: {id: 1, is_admin: true}})
 	sdk.adminUsersPatchStatus.mockRejectedValue(new Error('status rejected'))
-	await expect(client.getMutationCache().build(client, updateAdminUserMutationOptions())
-		.execute({id: 1, is_admin: true, status: 2})).rejects.toThrow('status rejected')
+	await expect(runMutation(client, useUpdateAdminUserMutation, {id: 1, is_admin: true, status: 2})).rejects.toThrow('status rejected')
 	expect(sdk.adminUsersList).toHaveBeenCalledWith(expect.objectContaining({query: {q: 'name', page: 2}}))
 	expect(client.getQueryState(adminKeys.usersPage('name', 2))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(adminKeys.usersPage('', 1))?.isInvalidated).toBe(true)
@@ -74,8 +74,7 @@ it('updating a user stales the user picker results', async () => {
 		total_pages: 1,
 	})
 	sdk.adminUsersPatchAdmin.mockResolvedValue({data: {id: 1, is_admin: true}})
-	await client.getMutationCache().build(client, updateAdminUserMutationOptions())
-		.execute({id: 1, is_admin: true})
+	await runMutation(client, useUpdateAdminUserMutation, {id: 1, is_admin: true})
 	expect(client.getQueryState(adminKeys.userSearch('name'))?.isInvalidated).toBe(true)
 })
 it('team picker fetches only the first page of matches', async () => {
@@ -108,8 +107,7 @@ it('deletion stales users and overview without inventing a page total', async ()
 	client.setQueryData(adminKeys.usersPage('', 1), page)
 	client.setQueryData(adminKeys.overview, {users: 101})
 	sdk.adminUsersDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteAdminUserMutationOptions())
-		.execute({id: 1, mode: 'now', username: 'Old'})
+	await runMutation(client, useDeleteAdminUserMutation, {id: 1, mode: 'now', username: 'Old'})
 	expect(client.getQueryState(adminKeys.usersPage('', 1))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(adminKeys.overview)?.isInvalidated).toBe(true)
 	expect(client.getQueryData(adminKeys.usersPage('', 1))).toEqual(page)
@@ -118,8 +116,7 @@ it('demoting the acting admin flips is_admin in the account cache', async () => 
 	const client = new QueryClient()
 	client.setQueryData(accountKeys.user(1), {id: 1, username: 'admin', is_admin: true})
 	sdk.adminUsersPatchAdmin.mockResolvedValue({data: {id: 1, username: 'admin', is_admin: false}})
-	await client.getMutationCache().build(client, updateAdminUserMutationOptions())
-		.execute({id: 1, is_admin: false})
+	await runMutation(client, useUpdateAdminUserMutation, {id: 1, is_admin: false})
 	expect(client.getQueryData(accountKeys.user(1))).toEqual({id: 1, username: 'admin', is_admin: false})
 })
 it('demoting another user leaves the account cache alone', async () => {
@@ -127,8 +124,7 @@ it('demoting another user leaves the account cache alone', async () => {
 	const account = {id: 1, username: 'admin', is_admin: true}
 	client.setQueryData(accountKeys.user(1), account)
 	sdk.adminUsersPatchAdmin.mockResolvedValue({data: {id: 2, username: 'other', is_admin: false}})
-	await client.getMutationCache().build(client, updateAdminUserMutationOptions())
-		.execute({id: 2, is_admin: false})
+	await runMutation(client, useUpdateAdminUserMutation, {id: 2, is_admin: false})
 	expect(client.getQueryData(accountKeys.user(1))).toEqual(account)
 })
 it('refetches the acting admin account when a self-targeting update fails halfway', async () => {
@@ -159,7 +155,7 @@ it('refetches the acting admin account when a self-targeting update fails halfwa
 			is_admin: false,
 		},
 	})
-	await expect(client.getMutationCache().build(client, updateAdminUserMutationOptions()).execute({
+	await expect(runMutation(client, useUpdateAdminUserMutation, {
 		id: 1,
 		is_admin: false,
 		status: 2,
@@ -189,7 +185,7 @@ it('does not refetch the acting admin account when another user is updated', asy
 		},
 	})
 	sdk.adminUsersPatchStatus.mockRejectedValue(new Error('status rejected'))
-	await expect(client.getMutationCache().build(client, updateAdminUserMutationOptions()).execute({
+	await expect(runMutation(client, useUpdateAdminUserMutation, {
 		id: 2,
 		is_admin: false,
 		status: 2,
@@ -202,8 +198,7 @@ it('admin settings update stales the cached settings and account', async () => {
 	client.setQueryData(adminKeys.userSettings(5), {settings: {}, user: {id: 5}})
 	client.setQueryData(accountKeys.user(5), {id: 5})
 	sdk.patchAdminUsersSettingsRead.mockResolvedValue({data: {}})
-	await client.getMutationCache().build(client, updateAdminUserSettingsMutationOptions())
-		.execute({id: 5, edits: {discoverable_by_name: true}})
+	await runMutation(client, useUpdateAdminUserSettingsMutation, {id: 5, edits: {discoverable_by_name: true}})
 	expect(client.getQueryState(adminKeys.userSettings(5))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(accountKeys.user(5))?.isInvalidated).toBe(true)
 })

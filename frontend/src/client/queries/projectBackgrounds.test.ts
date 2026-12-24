@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {toValue, unref} from 'vue'
-import {QueryClient, type MutationOptions} from '@tanstack/vue-query'
+import {QueryClient} from '@tanstack/vue-query'
 
 import {queryClient} from '@/client/queryClient'
 
@@ -32,19 +32,20 @@ vi.mock('@/helpers/apiUrl', () => ({
 }))
 
 import {
-	deleteProjectBackgroundMutationOptions,
+	useSetUnsplashProjectBackgroundMutation,
+	useUploadProjectBackgroundMutation,
+	useDeleteProjectBackgroundMutation,
 	projectBackgroundKeys,
 	projectBackgroundQuery,
-	setUnsplashProjectBackgroundMutationOptions,
 	unsplashAuthor,
 	unsplashBackgroundSearchQuery,
 	unsplashBackgroundThumbnailQuery,
-	uploadProjectBackgroundMutationOptions,
 } from './projectBackgrounds'
 import {normalizeProject, projectKeys, type ProjectResponse, type ProjectListResult} from './projects'
 import {success, error} from '@/message'
 
 import type {Project} from '@/client/generated'
+import {runMutation} from '@/test-run-mutation'
 
 const projectBefore: Project = {
 	id: 7,
@@ -72,14 +73,6 @@ const cachedProjectWithBackground = normalizeProject({
 	background_information: backgroundInformation,
 	background_blur_hash: blurHash,
 })
-
-function execute<TData, TVariables, TContext>(
-	options: MutationOptions<TData, Error, TVariables, TContext>,
-	variables: TVariables,
-	client = queryClient,
-) {
-	return client.getMutationCache().build(client, options).execute(variables)
-}
 
 function resetMocks() {
 	queryClient.clear()
@@ -147,14 +140,14 @@ const mutations = [
 	{
 		name: 'Unsplash',
 		mock: sdk.projectsBackgroundUnsplashSet,
-		run: () => execute(setUnsplashProjectBackgroundMutationOptions(), {projectId: 7, imageId: 'image-1'}),
+		run: () => runMutation(queryClient, useSetUnsplashProjectBackgroundMutation, {projectId: 7, imageId: 'image-1'}),
 		response: backgroundResponse,
 		expected: {background_information: backgroundInformation, background_blur_hash: blurHash},
 	},
 	{
 		name: 'upload',
 		mock: sdk.projectsBackgroundUpload,
-		run: () => execute(uploadProjectBackgroundMutationOptions(), {
+		run: () => runMutation(queryClient, useUploadProjectBackgroundMutation, {
 			projectId: 7, file: new File(['background'], 'background.png', {type: 'image/png'}),
 		}),
 		response: backgroundResponse,
@@ -163,7 +156,7 @@ const mutations = [
 	{
 		name: 'delete',
 		mock: sdk.projectsBackgroundDelete,
-		run: () => execute(deleteProjectBackgroundMutationOptions(), {projectId: 7}),
+		run: () => runMutation(queryClient, useDeleteProjectBackgroundMutation, {projectId: 7}),
 		response: {id: 7},
 		expected: {background_information: null, background_blur_hash: ''},
 	},
@@ -202,9 +195,9 @@ describe('project background mutations', () => {
 		sdk.projectsBackgroundUpload.mockResolvedValue({data: backgroundResponse})
 		sdk.projectsBackgroundDelete.mockResolvedValue({data: {id: 7}})
 
-		await execute(setUnsplashProjectBackgroundMutationOptions(), {projectId: 7, imageId: 'image-1'})
-		await execute(uploadProjectBackgroundMutationOptions(), {projectId: 7, file})
-		await execute(deleteProjectBackgroundMutationOptions(), {projectId: 7})
+		await runMutation(queryClient, useSetUnsplashProjectBackgroundMutation, {projectId: 7, imageId: 'image-1'})
+		await runMutation(queryClient, useUploadProjectBackgroundMutation, {projectId: 7, file})
+		await runMutation(queryClient, useDeleteProjectBackgroundMutation, {projectId: 7})
 
 		expect(sdk.projectsBackgroundUnsplashSet).toHaveBeenCalledWith({path: {project: 7}, body: {id: 'image-1'}})
 		expect(sdk.projectsBackgroundUpload).toHaveBeenCalledWith({path: {project: 7}, body: {background: file}})
@@ -256,7 +249,7 @@ describe('project background mutations', () => {
 		seedProjectCaches(client)
 		sdk.projectsBackgroundUpload.mockResolvedValue({data: {...backgroundResponse, title: 'Ignore', views: []}})
 
-		await execute(uploadProjectBackgroundMutationOptions(), {projectId: 7, file: new Blob(['image'])}, client)
+		await runMutation(client, useUploadProjectBackgroundMutation, {projectId: 7, file: new Blob(['image'])})
 
 		expect(client.getQueryData<ProjectResponse>(projectKeys.detail(7)))
 			.toMatchObject({title: 'Before', max_permission: 2, background_information: backgroundInformation})

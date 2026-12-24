@@ -8,8 +8,8 @@ import {
 	QueryObserver,
 } from '@tanstack/vue-query'
 import {
+	useServerCacheEventMutation,
 	parseServerCacheEvent,
-	serverCacheEventMutationOptions,
 } from './serverEvents'
 import {
 	timeEntryKeys,
@@ -24,6 +24,7 @@ import {
 	normalizeTask,
 } from './tasks'
 import {kanbanKeys} from './kanban'
+import {runMutation} from '@/test-run-mutation'
 vi.mock('@/message', () => ({
 	error: vi.fn(),
 	success: vi.fn(),
@@ -131,7 +132,7 @@ it.each([
 				name: kind === 'comment' ? 'task.comment' : 'team.member.added',
 				notification: {task: {id: 3}},
 			}, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryData(notificationKeys.all)).toEqual([{id: 1}])
 	expect(client.getQueryState(notificationKeys.all)?.isInvalidated).toBe(true)
 })
@@ -149,7 +150,7 @@ it('invalidates only the notified task comments and detail', async () => {
 		kind: 'notifications',
 		taskId: 1,
 	})
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryState(commentKeys.page(1, 'asc', 1))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(commentKeys.page(2, 'asc', 1))?.isInvalidated).toBe(false)
 	expect(client.getQueryState(taskKeys.detail(1))?.isInvalidated).toBe(true)
@@ -169,9 +170,9 @@ it('stales task collections only for a task they hold', async () => {
 		name: 'task.comment',
 		notification: {task: {id: taskId}},
 	}, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(commentOn(1))
+	await runMutation(client, useServerCacheEventMutation, commentOn(1))
 	expect(client.getQueryState(listKey)?.isInvalidated).toBe(false)
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(commentOn(5))
+	await runMutation(client, useServerCacheEventMutation, commentOn(5))
 	expect(client.getQueryState(listKey)?.isInvalidated).toBe(true)
 	expect(client.getQueryState(listKey)?.fetchStatus).toBe('idle')
 	expect(queryFn).toHaveBeenCalledTimes(1)
@@ -188,7 +189,7 @@ it('does not stale task collections for an open task none of them hold', async (
 		name: 'task.comment',
 		notification: {task: {id: 9}},
 	}, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryState(listKey)?.isInvalidated).toBe(false)
 	expect(client.getQueryState(taskKeys.detail(9))?.isInvalidated).toBe(true)
 })
@@ -209,7 +210,7 @@ it('refetches an open list for a created timer without inserting it or refetchin
 	await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
 	await vi.waitFor(() => expect(activeFn).toHaveBeenCalledTimes(1))
 	const event = parseServerCacheEvent('timer.created', RUNNING_ENTRY, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryData(timeEntryKeys.active(7))).toEqual(RUNNING_ENTRY)
 	expect(client.getQueryData<TimeEntryPage>(listKey)?.items).toEqual([])
 	expect(queryFn).toHaveBeenCalledTimes(2)
@@ -233,7 +234,7 @@ it('patches an updated timer into an open list without refetching it', async () 
 		end_time: '2026-09-19T09:00:00Z',
 	})
 	const event = parseServerCacheEvent('timer.updated', stopped, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryData<TimeEntryPage>(listKey)?.items).toEqual([stopped])
 	expect(client.getQueryData(timeEntryKeys.active(7))).toBeNull()
 	expect(client.getQueryState(listKey)?.isInvalidated).toBe(false)
@@ -250,7 +251,7 @@ it('invalidates both tasks when an updated timer moves to another task', async (
 		...TASK_ENTRY,
 		task_id: 4,
 	}, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryState(taskKeys.detail(3))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(taskKeys.detail(4))?.isInvalidated).toBe(true)
 })
@@ -264,7 +265,7 @@ it('invalidates only the timer task when an update keeps it there', async () => 
 		...TASK_ENTRY,
 		comment: 'changed',
 	}, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryState(taskKeys.detail(3))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(taskKeys.detail(4))?.isInvalidated).toBe(false)
 })
@@ -277,7 +278,7 @@ it('invalidates only the new task when the updated timer is not cached', async (
 		...TASK_ENTRY,
 		task_id: 4,
 	}, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryState(taskKeys.detail(3))?.isInvalidated).toBe(false)
 	expect(client.getQueryState(taskKeys.detail(4))?.isInvalidated).toBe(true)
 })
@@ -293,7 +294,7 @@ it('removes a deleted timer from an open list without refetching it', async () =
 	await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
 	client.setQueryData(timeEntryKeys.active(7), RUNNING_ENTRY)
 	const event = parseServerCacheEvent('timer.deleted', RUNNING_ENTRY, 7)!
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute(event)
+	await runMutation(client, useServerCacheEventMutation, event)
 	expect(client.getQueryData<TimeEntryPage>(listKey)?.items).toEqual([])
 	expect(client.getQueryData<TimeEntryPage>(listKey)?.total).toBe(0)
 	expect(client.getQueryData(timeEntryKeys.active(7))).toBeNull()
@@ -317,7 +318,7 @@ it('refetches only cache families that loaded before the first subscription', as
 	client.setQueryData(commentKey, {items: []}, {updatedAt: since - 1})
 	client.setQueryData(taskKeys.detail(1), normalizeTask({id: 1}), {updatedAt: since + 1})
 	client.setQueryData(boardKey, {buckets: []}, {updatedAt: since - 1})
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute({
+	await runMutation(client, useServerCacheEventMutation, {
 		kind: 'subscribed',
 		since,
 	})
@@ -337,7 +338,7 @@ it('leaves a query still loading at the first subscription untouched', async () 
 		queryFn,
 	}).subscribe(() => {})
 	await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute({
+	await runMutation(client, useServerCacheEventMutation, {
 		kind: 'subscribed',
 		since: Date.now() + 1000,
 	})
@@ -354,7 +355,7 @@ it('refreshes task details and marks board membership stale after reconnecting',
 	}))
 	const boardKey = kanbanKeys.board(1, 1)
 	client.setQueryData(boardKey, {buckets: []})
-	await client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute({kind: 'reconnect'})
+	await runMutation(client, useServerCacheEventMutation, {kind: 'reconnect'})
 	expect(client.getQueryState(boardKey)?.isInvalidated).toBe(true)
 	expect(client.getQueryState(taskKeys.detail(1))?.isInvalidated).toBe(true)
 })

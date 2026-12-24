@@ -1,11 +1,11 @@
 import {describe, it, expect, vi} from 'vitest'
 import {QueryClient, QueryObserver} from '@tanstack/vue-query'
 import {
-	deleteProjectMutationOptions,
-	deleteTaskPermanentlyMutationOptions,
-	emptyTaskTrashMutationOptions,
-	restoreProjectMutationOptions,
-	restoreTaskMutationOptions,
+	useRestoreTaskMutation,
+	useDeleteTaskPermanentlyMutation,
+	useEmptyTaskTrashMutation,
+	useRestoreProjectMutation,
+	useDeleteProjectMutation,
 	trashDaysLeft,
 	trashedProjectsQuery,
 	trashedTasksQuery,
@@ -22,6 +22,7 @@ import {
 } from './projects'
 import {ApiError} from '@/client/problem'
 import {error} from '@/message'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	tasksTrashList: vi.fn(),
@@ -115,7 +116,7 @@ it('drops a restored task from the trash and marks time entries stale', async ()
 		},
 	})
 
-	await client.getMutationCache().build(client, restoreTaskMutationOptions()).execute(2)
+	await runMutation(client, useRestoreTaskMutation, 2)
 
 	expect(sdk.tasksRestore).toHaveBeenCalledWith({path: {task: 2}})
 	expect(client.getQueryData(trashKeys.taskList(1))).toMatchObject({
@@ -191,7 +192,7 @@ it('patches the restored card into scrolled boards and refetches only filter boa
 		},
 	})
 
-	await client.getMutationCache().build(client, restoreTaskMutationOptions()).execute(2)
+	await runMutation(client, useRestoreTaskMutation, 2)
 	observers.forEach(stop => stop())
 
 	const board = client.getQueryData<BoardData>(kanbanKeys.board(5, 6))!
@@ -243,7 +244,7 @@ it('patches the restored card with the full task detail', async () => {
 		},
 	})
 
-	await client.getMutationCache().build(client, restoreTaskMutationOptions()).execute(2)
+	await runMutation(client, useRestoreTaskMutation, 2)
 
 	expect(sdk.tasksRead).toHaveBeenCalledWith(expect.objectContaining({path: {task: 2}}))
 	expect(client.getQueryData<BoardData>(kanbanKeys.board(5, 6))?.buckets[0].tasks[0]).toMatchObject({
@@ -265,7 +266,7 @@ it('falls back to the restore response when the task detail fails', async () => 
 	})
 	sdk.tasksRead.mockRejectedValue(new Error('network'))
 
-	const restored = await client.getMutationCache().build(client, restoreTaskMutationOptions()).execute(2)
+	const restored = await runMutation(client, useRestoreTaskMutation, 2)
 
 	expect(restored).toMatchObject({
 		id: 2,
@@ -281,7 +282,7 @@ it('drops a permanently deleted task from the trash', async () => {
 	seedTrash(client)
 	sdk.tasksDeletePermanently.mockResolvedValue({})
 
-	await client.getMutationCache().build(client, deleteTaskPermanentlyMutationOptions()).execute(1)
+	await runMutation(client, useDeleteTaskPermanentlyMutation, 1)
 
 	expect(sdk.tasksDeletePermanently).toHaveBeenCalledWith({path: {task: 1}})
 	expect(client.getQueryData(trashKeys.taskList(1))).toMatchObject({
@@ -298,7 +299,7 @@ it('marks the trash and time entries stale after emptying the trash', async () =
 
 	client.setQueryData(trashKeys.taskCount, {total: 2, by_others: 1})
 
-	await client.getMutationCache().build(client, emptyTaskTrashMutationOptions()).execute({includeOthers: false})
+	await runMutation(client, useEmptyTaskTrashMutation, {includeOthers: false})
 
 	expect(sdk.tasksTrashEmpty).toHaveBeenCalledWith({query: {include_others: false}})
 	expect(client.getQueryState(trashKeys.taskList(1))?.isInvalidated).toBe(true)
@@ -319,7 +320,7 @@ it('drops a restored project from the trash and marks time entries stale', async
 	client.setQueryData(taskKeys.detail(5), {id: 5})
 	sdk.projectsRestore.mockResolvedValue({data: {id: 2, title: 'restore'}})
 
-	await client.getMutationCache().build(client, restoreProjectMutationOptions()).execute(2)
+	await runMutation(client, useRestoreProjectMutation, 2)
 
 	expect(sdk.projectsRestore).toHaveBeenCalledWith({path: {id: 2}})
 	expect(client.getQueryData(trashKeys.projectList(1))).toMatchObject({items: [{id: 1}], total: 2})
@@ -347,7 +348,7 @@ describe('deleteProjectMutationOptions', () => {
 		}
 		sdk.projectsDelete.mockResolvedValue({data: undefined})
 
-		await client.getMutationCache().build(client, deleteProjectMutationOptions()).execute(1)
+		await runMutation(client, useDeleteProjectMutation, 1)
 
 		expect(sdk.projectsDelete).toHaveBeenCalledWith({path: {id: 1}})
 		expect(client.getQueryData<ProjectListResult>(projectKeys.list())?.projects.map(p => p.id)).toEqual([4])
@@ -364,7 +365,7 @@ describe('deleteProjectMutationOptions', () => {
 		client.setQueryData(taskKeys.detail(5), {id: 5})
 		sdk.projectsDelete.mockResolvedValue({data: undefined})
 
-		await client.getMutationCache().build(client, deleteProjectMutationOptions()).execute(1)
+		await runMutation(client, useDeleteProjectMutation, 1)
 
 		expect(client.getQueryState(timeEntryKeys.list('', 'UTC', 1))?.isInvalidated).toBe(true)
 		expect(client.getQueryState(taskKeys.list({}))?.isInvalidated).toBe(true)

@@ -1,10 +1,11 @@
 import {it, expect, vi} from 'vitest'
 import {QueryClient, keepPreviousData} from '@tanstack/vue-query'
 import {
+	useDeleteSessionMutation,
 	sessionsQuery,
 	sessionKeys,
-	deleteSessionMutationOptions,
 } from './sessions'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	sessionsList: vi.fn(),
 	sessionsDelete: vi.fn(),
@@ -58,7 +59,7 @@ it('removes a revoked session and rewrites the totals on every cached page', asy
 		total_pages: 2,
 	})
 	sdk.sessionsDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteSessionMutationOptions()).execute('revoke')
+	await runMutation(client, useDeleteSessionMutation, 'revoke')
 	expect(sdk.sessionsDelete).toHaveBeenCalledWith({path: {session: 'revoke'}})
 	expect(client.getQueryData(sessionKeys.list(1))).toEqual({
 		items: [{id: 'first'}],
@@ -89,7 +90,7 @@ it('leaves cached pages untouched when revoking fails', async () => {
 	}
 	client.setQueryData(sessionKeys.list(1), structuredClone(cached))
 	sdk.sessionsDelete.mockRejectedValue(new Error('forbidden'))
-	await expect(client.getMutationCache().build(client, deleteSessionMutationOptions()).execute('revoke'))
+	await expect(runMutation(client, useDeleteSessionMutation, 'revoke'))
 		.rejects.toThrow('forbidden')
 	expect(client.getQueryData(sessionKeys.list(1))).toEqual(cached)
 })

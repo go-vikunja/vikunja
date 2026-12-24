@@ -3,15 +3,16 @@ import {defineComponent, h} from 'vue'
 import {mount} from '@vue/test-utils'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 import {
+	useDeleteCaldavTokenMutation,
+	useDeleteCaldavApiTokenMutation,
 	caldavTokenKeys,
 	caldavTokensQuery,
 	caldavApiToken,
-	deleteCaldavApiTokenMutationOptions,
-	deleteCaldavTokenMutationOptions,
 	isCaldavOnlyToken,
 } from './caldavTokens'
 import {apiTokenKeys, useCreateApiTokenMutation} from './apiTokens'
 import {success} from '@/message'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	caldavTokensList: vi.fn(),
 	caldavTokensDelete: vi.fn(),
@@ -84,7 +85,7 @@ it('removes a deleted token and rewrites the totals on every cached page', async
 	client.setQueryData(caldavTokenKeys.list(1), tokenPage(1, [1, 2], 3))
 	client.setQueryData(caldavTokenKeys.list(2), tokenPage(2, [3], 3))
 	sdk.caldavTokensDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteCaldavTokenMutationOptions()).execute(2)
+	await runMutation(client, useDeleteCaldavTokenMutation, 2)
 	expect(sdk.caldavTokensDelete).toHaveBeenCalledWith({path: {id: 2}})
 	expect(client.getQueryData(caldavTokenKeys.list(1))).toEqual(tokenPage(1, [1], 2))
 	expect(client.getQueryData(caldavTokenKeys.list(2))).toEqual(tokenPage(2, [3], 2))
@@ -96,7 +97,7 @@ it('deletes a CalDAV API token through the API token route', async () => {
 	const client = new QueryClient()
 	client.setQueryData(apiTokenKeys.ownAll, [{id: 1}, {id: 2}])
 	sdk.tokensDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteCaldavApiTokenMutationOptions()).execute(2)
+	await runMutation(client, useDeleteCaldavApiTokenMutation, 2)
 	expect(sdk.tokensDelete).toHaveBeenCalledWith({path: {id: 2}})
 	expect(sdk.caldavTokensDelete).not.toHaveBeenCalledWith({path: {id: 2}})
 	expect(client.getQueryData(apiTokenKeys.ownAll)).toEqual([{id: 1}])

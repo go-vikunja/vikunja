@@ -13,7 +13,8 @@ import {
 	normalizeTask,
 	taskKeys,
 } from './tasks'
-import {setTaskSubscriptionMutationOptions} from './subscriptions'
+import {useSetTaskSubscriptionMutation} from './subscriptions'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	subscriptionsCreate: vi.fn(),
@@ -40,11 +41,10 @@ beforeEach(() => {
 it('sets and clears a task subscription', async () => {
 	client.setQueryData(taskKeys.detail(1), normalizeTask({id: 1}))
 	sdk.subscriptionsCreate.mockResolvedValue({data: subscription})
-	await client.getMutationCache().build(client, setTaskSubscriptionMutationOptions())
-		.execute({
-			taskId: 1,
-			subscribed: true,
-		})
+	await runMutation(client, useSetTaskSubscriptionMutation, {
+		taskId: 1,
+		subscribed: true,
+	})
 	expect(client.getQueryData(taskKeys.detail(1))).toMatchObject({subscription})
 	expect(sdk.subscriptionsCreate).toHaveBeenCalledWith({path: {
 		entity: 'task',
@@ -53,11 +53,10 @@ it('sets and clears a task subscription', async () => {
 	expect(success).toHaveBeenCalledWith({message: 'You are now subscribed to this task'})
 
 	sdk.subscriptionsDelete.mockResolvedValue({data: undefined})
-	await client.getMutationCache().build(client, setTaskSubscriptionMutationOptions())
-		.execute({
-			taskId: 1,
-			subscribed: false,
-		})
+	await runMutation(client, useSetTaskSubscriptionMutation, {
+		taskId: 1,
+		subscribed: false,
+	})
 	expect(client.getQueryData(taskKeys.detail(1))).toHaveProperty('subscription', undefined)
 	expect(sdk.subscriptionsDelete).toHaveBeenCalledWith({path: {
 		entity: 'task',
@@ -70,11 +69,10 @@ it('does not create a cache entry for an unrelated task id', async () => {
 	client.setQueryData(taskKeys.detail(1), normalizeTask({id: 1}))
 	const entryCountBefore = client.getQueryCache().getAll().length
 	sdk.subscriptionsCreate.mockResolvedValue({data: subscription})
-	await client.getMutationCache().build(client, setTaskSubscriptionMutationOptions())
-		.execute({
-			taskId: 99,
-			subscribed: true,
-		})
+	await runMutation(client, useSetTaskSubscriptionMutation, {
+		taskId: 99,
+		subscribed: true,
+	})
 	expect(client.getQueryData(taskKeys.detail(99))).toBeUndefined()
 	expect(client.getQueryCache().getAll().length).toBe(entryCountBefore)
 })
@@ -90,11 +88,10 @@ it('invalidates every cached detail expansion but leaves task lists alone', asyn
 		total_pages: 1,
 	})
 	sdk.subscriptionsCreate.mockResolvedValue({data: subscription})
-	await client.getMutationCache().build(client, setTaskSubscriptionMutationOptions())
-		.execute({
-			taskId: 1,
-			subscribed: true,
-		})
+	await runMutation(client, useSetTaskSubscriptionMutation, {
+		taskId: 1,
+		subscribed: true,
+	})
 	expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true)
 	expect(client.getQueryState(listKey)?.isInvalidated).toBe(false)
 })
@@ -105,11 +102,10 @@ it('keeps a failed subscription change out of the cache', async () => {
 		subscription,
 	}))
 	sdk.subscriptionsDelete.mockRejectedValue(new Error('nope'))
-	await expect(client.getMutationCache().build(client, setTaskSubscriptionMutationOptions())
-		.execute({
-			taskId: 1,
-			subscribed: false,
-		})).rejects.toThrow('nope')
+	await expect(runMutation(client, useSetTaskSubscriptionMutation, {
+		taskId: 1,
+		subscribed: false,
+	})).rejects.toThrow('nope')
 	expect(client.getQueryData(taskKeys.detail(1))).toMatchObject({subscription})
 	expect(error).toHaveBeenCalledTimes(1)
 	expect(success).not.toHaveBeenCalled()

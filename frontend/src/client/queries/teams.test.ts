@@ -15,7 +15,8 @@ vi.mock('@/helpers/apiUrl', () => ({getApiBaseUrl: () => '/api/v2/'}))
 
 import {PICKER_PAGE_SIZE} from './pagination'
 import {defaultAccessLossCleanup} from './accessLossCleanup'
-import {teamKeys, teamsPageQuery, teamSearchQuery, createTeamMutationOptions, updateTeamMutationOptions, deleteTeamMutationOptions, addTeamMemberMutationOptions, removeTeamMemberMutationOptions, leaveTeamMutationOptions, toggleTeamMemberAdminMutationOptions} from './teams'
+import {useCreateTeamMutation, useUpdateTeamMutation, useDeleteTeamMutation, useToggleTeamMemberAdminMutation, useRemoveTeamMemberMutation, useLeaveTeamMutation, useAddTeamMemberMutation, teamKeys, teamsPageQuery, teamSearchQuery} from './teams'
+import {runMutation} from '@/test-run-mutation'
 
 function teamPage(items: Team[], page = 1, total = items.length) {
 	return {
@@ -79,7 +80,7 @@ describe('teams', () => {
 		client.setQueryData(teamKeys.list(1), teamPage([{id: 1}], 1, 26))
 		client.setQueryData(teamKeys.list(2), teamPage([{id: 26}], 2, 26))
 		sdk.teamsCreate.mockResolvedValue({data: {id: 27}})
-		await client.getMutationCache().build(client, createTeamMutationOptions()).execute({name: 'new'})
+		await runMutation(client, useCreateTeamMutation, {name: 'new'})
 		expect(client.getQueryState(teamKeys.list(1))?.isInvalidated).toBe(true)
 		expect(client.getQueryState(teamKeys.list(2))?.isInvalidated).toBe(true)
 	})
@@ -89,7 +90,7 @@ describe('teams', () => {
 		client.setQueryData(teamKeys.search('ol'), [{id: 1, name: 'old'}])
 		client.setQueryData(teamKeys.detail(1), {id: 1, name: 'old', max_permission: 2, members: []})
 		sdk.teamsUpdate.mockResolvedValue({data: {id: 1, name: 'new'}})
-		await client.getMutationCache().build(client, updateTeamMutationOptions()).execute({id: 1, team: {name: 'new'}})
+		await runMutation(client, useUpdateTeamMutation, {id: 1, team: {name: 'new'}})
 		expect(client.getQueryData(teamKeys.list(1))).toEqual(teamPage([{id: 1, name: 'new'}]))
 		expect(client.getQueryData(teamKeys.search('ol'))).toEqual([{id: 1, name: 'new'}])
 		expect(client.getQueryData(teamKeys.detail(1))).toMatchObject({name: 'new', max_permission: 2})
@@ -103,7 +104,7 @@ describe('teams', () => {
 		client.setQueryData(teamKeys.search('t'), [{id: 1}, {id: 2}])
 		client.setQueryData(teamKeys.detail(1), {id: 1})
 		sdk.teamsDelete.mockResolvedValue({})
-		await client.getMutationCache().build(client, deleteTeamMutationOptions()).execute({
+		await runMutation(client, useDeleteTeamMutation, {
 			id: 1,
 			cleanup: defaultAccessLossCleanup(),
 		})
@@ -118,10 +119,10 @@ describe('teams', () => {
 	it('reconciles member relations by username, not the relation id', async () => {
 		client.setQueryData(teamKeys.detail(1), {id: 1, members: [{id: 7, username: 'sam', admin: false}]})
 		sdk.teamsMembersToggleAdmin.mockResolvedValue({data: {id: 99, username: 'sam', admin: true}})
-		await client.getMutationCache().build(client, toggleTeamMemberAdminMutationOptions()).execute({teamId: 1, username: 'sam'})
+		await runMutation(client, useToggleTeamMemberAdminMutation, {teamId: 1, username: 'sam'})
 		expect(client.getQueryData<TeamReadBody>(teamKeys.detail(1))?.members).toEqual([{id: 7, username: 'sam', admin: true}])
 		sdk.teamsMembersRemove.mockResolvedValue({})
-		await client.getMutationCache().build(client, removeTeamMemberMutationOptions()).execute({
+		await runMutation(client, useRemoveTeamMemberMutation, {
 			teamId: 1,
 			username: 'sam',
 			cleanup: defaultAccessLossCleanup(),
@@ -133,7 +134,7 @@ describe('teams', () => {
 		client.setQueryData(teamKeys.list(1), teamPage([{id: 1}]))
 		client.setQueryData(teamKeys.detail(1), {id: 1, members: [{username: 'sam'}]})
 		sdk.teamsMembersRemove.mockResolvedValue({})
-		await client.getMutationCache().build(client, leaveTeamMutationOptions()).execute({
+		await runMutation(client, useLeaveTeamMutation, {
 			teamId: 1,
 			username: 'sam',
 			cleanup: defaultAccessLossCleanup(),
@@ -153,7 +154,7 @@ describe('teams', () => {
 	it('invalidates the parent after adding a member without inventing a user', async () => {
 		client.setQueryData(teamKeys.detail(1), {id: 1, members: []})
 		sdk.teamsMembersAdd.mockResolvedValue({data: {id: 99, username: 'sam'}})
-		await client.getMutationCache().build(client, addTeamMemberMutationOptions()).execute({teamId: 1, username: 'sam'})
+		await runMutation(client, useAddTeamMemberMutation, {teamId: 1, username: 'sam'})
 		expect(client.getQueryData<TeamReadBody>(teamKeys.detail(1))?.members).toEqual([])
 		expect(client.getQueryState(teamKeys.detail(1))?.isInvalidated).toBe(true)
 	})
@@ -161,7 +162,7 @@ describe('teams', () => {
 	it('keeps failed membership changes out of the cache', async () => {
 		client.setQueryData(teamKeys.detail(1), {id: 1, members: [{username: 'sam', admin: false}]})
 		sdk.teamsMembersToggleAdmin.mockRejectedValue(new Error('denied'))
-		await expect(client.getMutationCache().build(client, toggleTeamMemberAdminMutationOptions()).execute({teamId: 1, username: 'sam'})).rejects.toThrow('denied')
+		await expect(runMutation(client, useToggleTeamMemberAdminMutation, {teamId: 1, username: 'sam'})).rejects.toThrow('denied')
 		expect(client.getQueryData<TeamReadBody>(teamKeys.detail(1))?.members?.[0].admin).toBe(false)
 		expect(success).not.toHaveBeenCalled()
 	})
@@ -169,7 +170,7 @@ describe('teams', () => {
 	it('fences cache writes and notifications after an identity change', async () => {
 		client.setQueryData(teamKeys.detail(1), {id: 1, name: 'other identity'})
 		sdk.teamsUpdate.mockImplementation(async () => { session.epoch++; return {data: {id: 1, name: 'old identity'}} })
-		await expect(client.getMutationCache().build(client, updateTeamMutationOptions()).execute({id: 1, team: {name: 'old identity'}})).rejects.toThrow('Client request context changed')
+		await expect(runMutation(client, useUpdateTeamMutation, {id: 1, team: {name: 'old identity'}})).rejects.toThrow('Client request context changed')
 		expect(client.getQueryData(teamKeys.detail(1))).toEqual({id: 1, name: 'other identity'})
 		expect(success).not.toHaveBeenCalled()
 	})

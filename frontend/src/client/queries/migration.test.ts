@@ -3,17 +3,17 @@ import {defineComponent, h} from 'vue'
 import {mount} from '@vue/test-utils'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 import {
-	detectCsvMutationOptions,
-	migrationAuthMutationOptions,
+	useMigrationAuthMutation,
+	useDetectCsvMutation,
+	usePreviewCsvMutation,
 	migrationKeys,
 	migrationStatusQuery,
-	previewCsvMutationOptions,
-	startMigrationMutationOptions,
 	useStartMigrationMutation,
 	type MigrationProvider,
 	type StartMigrationInput,
 } from './migration'
 import {MIGRATORS, isMigratorOfKind} from '@/views/migrate/migrators'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	migrationCsvStatus: vi.fn(),
@@ -100,7 +100,7 @@ describe('migration queries', () => {
 		const file = new File(['export'], 'export.json')
 		sdk[operation].mockResolvedValue({data: {}})
 
-		await client.getMutationCache().build(client, startMigrationMutationOptions()).execute({
+		await runMutation(client, useStartMigrationMutation, {
 			kind: 'file',
 			provider,
 			file,
@@ -117,7 +117,7 @@ describe('migration queries', () => {
 		const client = new QueryClient()
 		sdk[operation].mockResolvedValue({data: {}})
 
-		await client.getMutationCache().build(client, startMigrationMutationOptions()).execute({
+		await runMutation(client, useStartMigrationMutation, {
 			kind: 'oauth',
 			provider,
 			body: {code: `${provider}-code`},
@@ -134,7 +134,7 @@ describe('migration queries', () => {
 		const client = new QueryClient()
 		sdk[operation].mockResolvedValue({data: {url: `https://${provider}.example/auth`}})
 
-		const result = await client.getMutationCache().build(client, migrationAuthMutationOptions()).execute(provider)
+		const result = await runMutation(client, useMigrationAuthMutation, provider)
 
 		expect(result).toEqual({url: `https://${provider}.example/auth`})
 		expect(sdk[operation]).toHaveBeenCalledWith()
@@ -149,7 +149,7 @@ describe('migration queries', () => {
 		}
 		sdk.migrationPlankaMigrate.mockResolvedValue({data: {}})
 
-		await client.getMutationCache().build(client, startMigrationMutationOptions()).execute({
+		await runMutation(client, useStartMigrationMutation, {
 			kind: 'credentials',
 			provider: 'planka',
 			body,
@@ -166,7 +166,7 @@ describe('migration queries', () => {
 		}
 		sdk.migrationCsvMigrate.mockResolvedValue({data: {}})
 
-		await client.getMutationCache().build(client, startMigrationMutationOptions()).execute({
+		await runMutation(client, useStartMigrationMutation, {
 			kind: 'csv',
 			provider: 'csv',
 			body,
@@ -182,7 +182,7 @@ describe('migration queries', () => {
 			const migrateOperations = Object.entries(sdk).filter(([name]) => name.endsWith('Migrate'))
 			for (const [, operation] of migrateOperations) operation.mockResolvedValue({data: {}})
 
-			await client.getMutationCache().build(client, startMigrationMutationOptions()).execute(startInputFor(provider))
+			await runMutation(client, useStartMigrationMutation, startInputFor(provider))
 
 			expect(migrateOperations.filter(([, operation]) => operation.mock.calls.length > 0)).toHaveLength(1)
 		},
@@ -194,7 +194,7 @@ describe('migration queries', () => {
 		client.setQueryData(migrationKeys.status('trello'), {started_at: null})
 		sdk.migrationTodoistMigrate.mockResolvedValue({data: {}})
 
-		await client.getMutationCache().build(client, startMigrationMutationOptions()).execute({
+		await runMutation(client, useStartMigrationMutation, {
 			kind: 'oauth',
 			provider: 'todoist',
 			body: {code: 'code'},
@@ -240,8 +240,8 @@ describe('migration queries', () => {
 		sdk.migrationCsvDetect.mockResolvedValue({data: {delimiter: ','}})
 		sdk.migrationCsvPreview.mockResolvedValue({data: {total_rows: 1}})
 
-		await client.getMutationCache().build(client, detectCsvMutationOptions()).execute(file)
-		await client.getMutationCache().build(client, previewCsvMutationOptions()).execute({
+		await runMutation(client, useDetectCsvMutation, file)
+		await runMutation(client, usePreviewCsvMutation, {
 			import: file,
 			config: '{}',
 		})

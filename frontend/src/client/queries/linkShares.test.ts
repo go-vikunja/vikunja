@@ -7,7 +7,8 @@ vi.mock('@/message', () => ({success: vi.fn(), error: vi.fn()}))
 vi.mock('@/helpers/apiUrl', () => ({getApiBaseUrl: () => '/api/v2/'}))
 vi.mock('@/helpers/auth', () => ({getAuthSessionEpoch: () => 1, getToken: () => null, getTokenIdentity: () => null}))
 
-import {linkShareKeys, linkSharesQuery, createLinkShareDraft, createLinkShareMutationOptions, deleteLinkShareMutationOptions} from './linkShares'
+import {useCreateLinkShareMutation, useDeleteLinkShareMutation, linkShareKeys, linkSharesQuery, createLinkShareDraft} from './linkShares'
+import {runMutation} from '@/test-run-mutation'
 
 let client: QueryClient
 beforeEach(() => {
@@ -28,7 +29,7 @@ describe('link shares', () => {
 		client.setQueryData(linkShareKeys.list(8), [{id: 2}])
 		sdk.sharesCreate.mockResolvedValue({data: {id: 1, name: 'Client', hash: 'public-hash', sharing_type: 2, created: '2026-01-01T00:00:00Z'}})
 		const share = createLinkShareDraft({name: 'Client', password: 'secret', permission: 1})
-		await client.getMutationCache().build(client, createLinkShareMutationOptions()).execute({projectId: 7, share})
+		await runMutation(client, useCreateLinkShareMutation, {projectId: 7, share})
 		expect(sdk.sharesCreate).toHaveBeenCalledWith({path: {project: 7}, body: share})
 		expect(client.getQueryData(linkShareKeys.list(7))).toEqual([{id: 1, name: 'Client', hash: 'public-hash', sharing_type: 2, created: '2026-01-01T00:00:00Z'}])
 		expect(client.getQueryState(linkShareKeys.list(7))?.isInvalidated).toBe(true)
@@ -38,7 +39,7 @@ describe('link shares', () => {
 	it('removes only the deleted share', async () => {
 		client.setQueryData(linkShareKeys.list(7), [{id: 1}, {id: 2}])
 		sdk.sharesDelete.mockResolvedValue({})
-		await client.getMutationCache().build(client, deleteLinkShareMutationOptions()).execute({projectId: 7, id: 1})
+		await runMutation(client, useDeleteLinkShareMutation, {projectId: 7, id: 1})
 		expect(sdk.sharesDelete).toHaveBeenCalledWith({path: {project: 7, share: 1}})
 		expect(client.getQueryData(linkShareKeys.list(7))).toEqual([{id: 2}])
 	})

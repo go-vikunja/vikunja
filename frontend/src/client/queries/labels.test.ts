@@ -1,5 +1,4 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {MutationOptions} from '@tanstack/vue-query'
 
 import {queryClient} from '@/client/queryClient'
 
@@ -14,8 +13,9 @@ vi.mock('@/client/generated', () => sdk)
 vi.mock('@/message', () => ({success: vi.fn()}))
 
 import {
-	createLabelMutationOptions,
-	deleteLabelMutationOptions,
+	useCreateLabelMutation,
+	useUpdateLabelMutation,
+	useDeleteLabelMutation,
 	ensureLabels,
 	filterLabelsByQuery,
 	getLabelByExactTitle,
@@ -26,10 +26,10 @@ import {
 	labelsQuery,
 	refreshLabels,
 	sortLabelsAlphabetically,
-	updateLabelMutationOptions,
 } from './labels'
 
 import type {Label} from '@/client/generated'
+import {runMutation} from '@/test-run-mutation'
 
 const labels: Label[] = [
 	{id: 3, title: 'Zulu', description: 'last'},
@@ -108,13 +108,6 @@ describe('label derivations', () => {
 	})
 })
 
-function runMutation<TData, TVariables, TContext>(
-	options: MutationOptions<TData, Error, TVariables, TContext>,
-	variables: TVariables,
-): Promise<TData> {
-	return queryClient.getMutationCache().build(queryClient, options).execute(variables)
-}
-
 function cachedLabels(): Label[] {
 	return queryClient.getQueryData<Label[]>(labelKeys.all) ?? []
 }
@@ -133,7 +126,7 @@ describe('label cache mutations', () => {
 		sdk.labelsCreate.mockResolvedValue({data: created})
 		const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
-		await expect(runMutation(createLabelMutationOptions(), {title: 'Created'})).resolves.toEqual(created)
+		await expect(runMutation(queryClient, useCreateLabelMutation, {title: 'Created'})).resolves.toEqual(created)
 
 		expect(cachedLabels()).toContainEqual(created)
 		expect(invalidate).toHaveBeenCalledWith({queryKey: labelKeys.all})
@@ -143,7 +136,7 @@ describe('label cache mutations', () => {
 		queryClient.clear()
 		sdk.labelsCreate.mockResolvedValue({data: {id: 4, title: 'Created'}})
 
-		await runMutation(createLabelMutationOptions(), {title: 'Created'})
+		await runMutation(queryClient, useCreateLabelMutation, {title: 'Created'})
 
 		expect(queryClient.getQueryData(labelKeys.all)).toBeUndefined()
 	})
@@ -152,7 +145,7 @@ describe('label cache mutations', () => {
 		const updated = {...labels[1], title: 'Updated'}
 		sdk.labelsUpdate.mockResolvedValue({data: updated})
 
-		await runMutation(updateLabelMutationOptions(), {id: 1, title: 'Updated'})
+		await runMutation(queryClient, useUpdateLabelMutation, {id: 1, title: 'Updated'})
 
 		expect(getLabelById(cachedLabels(), 1)).toEqual(updated)
 	})
@@ -163,13 +156,13 @@ describe('label cache mutations', () => {
 			throw new Error('nope')
 		})
 
-		await expect(runMutation(updateLabelMutationOptions(), {id: 1, title: 'Updated'})).rejects.toThrow('nope')
+		await expect(runMutation(queryClient, useUpdateLabelMutation, {id: 1, title: 'Updated'})).rejects.toThrow('nope')
 
 		expect(getLabelById(cachedLabels(), 1)).toEqual(labels[1])
 	})
 
 	it('refuses to delete a label without an id', async () => {
-		await expect(runMutation(deleteLabelMutationOptions(), {title: 'no id'})).rejects.toThrow()
+		await expect(runMutation(queryClient, useDeleteLabelMutation, {title: 'no id'})).rejects.toThrow()
 		expect(sdk.labelsDelete).not.toHaveBeenCalled()
 	})
 
@@ -179,7 +172,7 @@ describe('label cache mutations', () => {
 			throw new Error('nope')
 		})
 
-		await expect(runMutation(deleteLabelMutationOptions(), labels[1])).rejects.toThrow('nope')
+		await expect(runMutation(queryClient, useDeleteLabelMutation, labels[1])).rejects.toThrow('nope')
 
 		expect(cachedLabels()).toEqual(labels)
 	})
@@ -188,7 +181,7 @@ describe('label cache mutations', () => {
 		queryClient.clear()
 		sdk.labelsDelete.mockRejectedValue(new Error('nope'))
 
-		await runMutation(deleteLabelMutationOptions(), labels[1]).catch(() => undefined)
+		await runMutation(queryClient, useDeleteLabelMutation, labels[1]).catch(() => undefined)
 
 		expect(queryClient.getQueryData(labelKeys.all)).toBeUndefined()
 	})

@@ -1,13 +1,14 @@
 import {it, expect, vi, beforeEach} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
 import {
+	useDeleteWebhookMutation,
+	useCreateWebhookMutation,
+	useEnableWebhookMutation,
 	webhookKeys,
 	webhooksQuery,
 	webhookEventsQuery,
-	createWebhookMutationOptions,
-	deleteWebhookMutationOptions,
-	enableWebhookMutationOptions,
 } from './webhooks'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	webhooksList: vi.fn(),
 	userWebhooksList: vi.fn(),
@@ -69,7 +70,7 @@ it('removes a deleted project webhook from every cached page of that project onl
 	client.setQueryData(webhookKeys.list({kind: 'project', projectId: 8}, 1), webhookPage([{id: 26}]))
 	client.setQueryData(webhookKeys.list({kind: 'user'}, 1), webhookPage([{id: 26}]))
 	sdk.webhooksDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteWebhookMutationOptions()).execute({
+	await runMutation(client, useDeleteWebhookMutation, {
 		scope: project,
 		id: 26,
 	})
@@ -94,7 +95,7 @@ it('deletes user webhooks through the user operation and leaves project lists al
 	client.setQueryData(webhookKeys.list({kind: 'user'}, 1), webhookPage([{id: 1}, {id: 2}]))
 	client.setQueryData(webhookKeys.list({kind: 'project', projectId: 7}, 1), webhookPage([{id: 1}]))
 	sdk.userWebhooksDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteWebhookMutationOptions()).execute({
+	await runMutation(client, useDeleteWebhookMutation, {
 		scope: {kind: 'user'},
 		id: 1,
 	})
@@ -111,7 +112,7 @@ it('creates through the scoped operation and stales every page of only that scop
 	client.setQueryData(webhookKeys.list({kind: 'user'}, 1), webhookPage([]))
 	sdk.webhooksCreate.mockResolvedValue({data: {id: 3}})
 	sdk.userWebhooksCreate.mockResolvedValue({data: {id: 4}})
-	const created = await client.getMutationCache().build(client, createWebhookMutationOptions()).execute({
+	const created = await runMutation(client, useCreateWebhookMutation, {
 		scope: {kind: 'project', projectId: 7},
 		body: {target_url: 'https://example.com/project'},
 	})
@@ -123,7 +124,7 @@ it('creates through the scoped operation and stales every page of only that scop
 	expect(client.getQueryState(webhookKeys.list({kind: 'project', projectId: 7}, 1))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(webhookKeys.list({kind: 'project', projectId: 7}, 2))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(webhookKeys.list({kind: 'user'}, 1))?.isInvalidated).toBe(false)
-	await client.getMutationCache().build(client, createWebhookMutationOptions()).execute({
+	await runMutation(client, useCreateWebhookMutation, {
 		scope: {kind: 'user'},
 		body: {target_url: 'https://example.com/user'},
 	})
@@ -145,7 +146,7 @@ it('enables through the scoped operation and stales only that scope', async () =
 	client.setQueryData(webhookKeys.list({kind: 'user'}, 1), webhookPage([{id: 4}]))
 	sdk.webhooksEnable.mockResolvedValue({data: {id: 3, is_enabled: true}})
 	sdk.userWebhooksEnable.mockResolvedValue({data: {id: 4, is_enabled: true}})
-	const enabled = await client.getMutationCache().build(client, enableWebhookMutationOptions()).execute({
+	const enabled = await runMutation(client, useEnableWebhookMutation, {
 		scope: {kind: 'project', projectId: 7},
 		id: 3,
 	})
@@ -153,7 +154,7 @@ it('enables through the scoped operation and stales only that scope', async () =
 	expect(sdk.webhooksEnable).toHaveBeenCalledWith({path: {project: 7, webhook: 3}})
 	expect(client.getQueryState(webhookKeys.list({kind: 'project', projectId: 7}, 1))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(webhookKeys.list({kind: 'user'}, 1))?.isInvalidated).toBe(false)
-	await client.getMutationCache().build(client, enableWebhookMutationOptions()).execute({
+	await runMutation(client, useEnableWebhookMutation, {
 		scope: {kind: 'user'},
 		id: 4,
 	})
