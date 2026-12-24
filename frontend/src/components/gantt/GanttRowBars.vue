@@ -15,6 +15,7 @@
 			:timeline-start="dateFromDate"
 			:timeline-end="dateToDate"
 			:on-update="(id, start, end) => emit('updateTask', id, start, end)"
+			@keydown.enter.prevent="emit('openTask', bar)"
 		>
 			<!-- Gradient definitions for partial-date bars -->
 			<defs v-if="bar.meta?.dateType === 'startOnly' || bar.meta?.dateType === 'endOnly'">
@@ -249,6 +250,7 @@ const emit = defineEmits<{
 	(e: 'barPointerDown', bar: GanttBarModel, event: PointerEvent): void
 	(e: 'startResize', bar: GanttBarModel, edge: 'start' | 'end', event: PointerEvent): void
 	(e: 'updateTask', id: string, newStart: Date, newEnd: Date): void
+	(e: 'openTask', bar: GanttBarModel): void
 	(e: 'toggleCollapse'): void
 }>()
 

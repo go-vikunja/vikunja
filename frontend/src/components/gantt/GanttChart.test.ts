@@ -351,6 +351,19 @@ describe('GanttChart.vue bars', () => {
 		})
 	})
 
+	it.each(['Tab', 'click'])('opens the task that got the focus by %s with enter', async cause => {
+		await mountTasks(task(1), task(2))
+		if (cause === 'click') {
+			await pointer(bar(1).element, 'pointerdown')
+			await release()
+			await bar(1).trigger('click')
+		}
+
+		await press('Enter', {}, 1)
+
+		expect(push.mock.calls.flat()).toEqual([expect.objectContaining({params: {id: '2'}})])
+	})
+
 	describe('relation arrows', () => {
 		it('follow the bars while they are dragged and resized', async () => {
 			await mountTasks(

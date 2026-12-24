@@ -5,7 +5,6 @@
 		tabindex="0"
 		:aria-rowcount="rows.length"
 		:aria-colcount="cellsCount"
-		@keydown="onKeyDown"
 		@click="initializeFocus"
 	>
 		<slot 
@@ -25,7 +24,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
 	(e: 'update:focused', payload: { row: string | null; cell: number | null }): void
-	(e: 'enterPressed', payload: { row: string; cell: number }): void
 }>()
 
 const chartRef = ref<HTMLElement | null>(null)
@@ -47,19 +45,6 @@ onClickOutside(chartRef, () => {
 	focusedCellIndex.value = null
 	emit('update:focused', { row: null, cell: null })
 })
-
-function onKeyDown(e: KeyboardEvent) {
-	if (focusedRowIndex.value === null || focusedCellIndex.value === null) return
-
-	if (e.key === 'Enter') {
-		if (e.isComposing) {
-			return
-		}
-		e.preventDefault()
-		emit('enterPressed', { row: focusedRow.value!, cell: focusedCellIndex.value })
-		return
-	}
-}
 
 function initializeFocus() {
 	// Only initialize focus if not already set and there are rows

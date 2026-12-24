@@ -28,7 +28,6 @@
 				:rows="ganttRows"
 				:cells-by-row="cellsByRow"
 				@update:focused="handleFocusChange"
-				@enterPressed="handleEnterPressed"
 			>
 				<template #default="{ focusedRow, focusedCell }">
 					<div class="gantt-rows-container">
@@ -69,6 +68,7 @@
 										@barPointerDown="handleBarPointerDown"
 										@startResize="startResize"
 										@updateTask="updateGanttTask"
+										@openTask="openTask"
 										@toggleCollapse="toggleCollapse(Number(ganttBars[index]?.[0]?.id))"
 									/>
 								</div>
@@ -796,14 +796,6 @@ function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEv
 function handleFocusChange(payload: { row: string | null; cell: number | null }) {
 	currentFocusedRow.value = payload.row
 	currentFocusedCell.value = payload.cell
-}
-
-function handleEnterPressed(payload: { row: string; cell: number }) {
-	const rowIndex = ganttRows.value.indexOf(payload.row)
-	if (rowIndex !== -1 && ganttBars.value[rowIndex]?.[0]) {
-		const bar = ganttBars.value[rowIndex][0]
-		openTask(bar)
-	}
 }
 
 function focusTaskBar(rowId: string) {
