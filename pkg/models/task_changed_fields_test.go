@@ -328,6 +328,11 @@ func TestTaskLabels_ChangedFields(t *testing.T) {
 			expected: [][]string{nil},
 		},
 		{
+			name:     "replace with none",
+			change:   replace(1),
+			expected: [][]string{{"labels"}},
+		},
+		{
 			name:     "replace none with none",
 			change:   replace(3),
 			expected: [][]string{},

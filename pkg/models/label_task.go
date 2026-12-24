@@ -365,14 +365,6 @@ func addLabelCreators(s *xorm.Session, labels []*LabelWithTaskID) (err error) {
 // Create or update a bunch of task labels
 func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Label) (err error) {
 
-	// If we don't have any new labels, delete everything right away. Saves us some hassle.
-	if len(labels) == 0 && len(t.Labels) > 0 {
-		_, err = s.Where("task_id = ?", t.ID).
-			Delete(LabelTask{})
-		t.Labels = nil
-		return err
-	}
-
 	// If we didn't change anything (from 0 to zero) don't do anything.
 	if len(labels) == 0 && len(t.Labels) == 0 {
 		return nil
