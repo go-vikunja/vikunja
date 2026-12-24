@@ -504,7 +504,7 @@
 		</div>
 
 		<BaseButton
-			v-if="showScrollToCommentsButton"
+			v-if="contentBottomMarker && !bottomMarkerVisible"
 			v-tooltip="$t('task.detail.scrollToBottom')"
 			class="scroll-to-comments-button d-print-none"
 			:aria-label="$t('task.detail.scrollToBottom')"
@@ -520,7 +520,7 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {ref, reactive, computed, watch, nextTick, onBeforeUnmount, onMounted, useTemplateRef, type ComponentPublicInstance} from 'vue'
 import {useRouter, useRoute, type RouteLocation, onBeforeRouteLeave} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {unrefElement, useDebounceFn, useElementSize, useIntersectionObserver, useMutationObserver} from '@vueuse/core'
+import {unrefElement, useElementSize, useIntersectionObserver} from '@vueuse/core'
 import isEqual from 'fast-deep-equal'
 import {klona} from 'klona/lite'
 
@@ -569,7 +569,6 @@ import Reactions from '@/components/input/Reactions.vue'
 import {getProjectTitle} from '@/helpers/getProjectTitle'
 import {getDefaultProjectView, getProjectViewId} from '@/helpers/projectView'
 import {scrollIntoView} from '@/helpers/scrollIntoView'
-import {getScrollParent} from '@/helpers/getScrollParent'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
 import {isTypingTarget, matchesKey, parseKey} from '@/helpers/shortcut'
@@ -789,33 +788,8 @@ const attachmentsRef = ref<InstanceType<typeof Attachments> | null>(null)
 
 const taskViewContainer = ref<HTMLElement | null>(null)
 useFocusAfterRemoval(() => hasTrashNotice.value, () => taskViewContainer.value)
-const scrollContainer = ref<HTMLElement | null>(null)
 const contentBottomMarker = ref<HTMLElement | null>(null)
 const bottomMarkerVisible = ref(true)
-const isScrollable = ref(false)
-
-function resolveScrollContainer() {
-	// Null after unmount; deferred callers must not fall back to `document` then.
-	if (!taskViewContainer.value) {
-		return
-	}
-
-	scrollContainer.value = getScrollParent(taskViewContainer.value)
-}
-
-function updateScrollable() {
-	const scroller = scrollContainer.value
-	if (!scroller) {
-		isScrollable.value = false
-		return
-	}
-
-	isScrollable.value = scroller.scrollHeight > scroller.clientHeight + 1
-}
-
-const showScrollToCommentsButton = computed(() => {
-	return isScrollable.value && !bottomMarkerVisible.value
-})
 
 function scrollToBottom() {
 	if (!contentBottomMarker.value) {
@@ -837,30 +811,8 @@ useIntersectionObserver(
 	{threshold: 0.1},
 )
 
-const debouncedMutationHandler = useDebounceFn(async () => {
-	await nextTick()
-	resolveScrollContainer()
-	updateScrollable()
-}, 100)
-
-useMutationObserver(
-	taskViewContainer,
-	debouncedMutationHandler,
-	{subtree: true, childList: true},
-)
-onBeforeUnmount(() => debouncedMutationHandler.cancel())
-
-const {height: scrollContainerHeight} = useElementSize(scrollContainer)
-
 const sidebar = ref<HTMLElement | null>(null)
 const {height: sidebarHeight} = useElementSize(sidebar, undefined, {box: 'border-box'})
-watch(scrollContainerHeight, () => updateScrollable())
-
-onMounted(async () => {
-	await nextTick()
-	resolveScrollContainer()
-	updateScrollable()
-})
 
 const taskBusy = useDelayedLoading(() => taskQuery.isFetching.value || taskMutating.value)
 
@@ -952,8 +904,6 @@ watch(taskQuery.task, async (loaded, previous) => {
 	if (lastProject.value) baseStore.setCurrentProjectIfNotSet(lastProject.value)
 	await nextTick()
 	if (loaded.id !== previous?.id) scrollToHeading()
-	resolveScrollContainer()
-	updateScrollable()
 	visible.value = true
 }, {immediate: true})
 watch(taskLoadError, loadError => {
