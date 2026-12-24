@@ -369,8 +369,14 @@ test.describe('Project View Kanban', () => {
 
 		const card = page.locator('.kanban .bucket .tasks .task').filter({hasText: task.title}).first()
 		await expect(card).toBeVisible()
-		const downloads: string[] = []
-		page.on('download', download => downloads.push(download.url()))
+		// Chromium starts the alt-click download too late for a missing download event to prove anything.
+		const defaultPrevented = await page.evaluateHandle(() => ({
+			value: new Promise<boolean>(resolve => window.addEventListener(
+				'click',
+				event => setTimeout(() => resolve(event.defaultPrevented)),
+				{capture: true, once: true},
+			)),
+		}))
 
 		const update = page.waitForResponse(r =>
 			new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
@@ -381,7 +387,7 @@ test.describe('Project View Kanban', () => {
 		await expect(card.locator('.kanban-card__done')).toBeVisible()
 		await expect(page).toHaveURL(/\/projects\/1\/4$/)
 		expect(page.context().pages()).toHaveLength(1)
-		expect(downloads).toEqual([])
+		expect(await defaultPrevented.evaluate(({value}) => value)).toBe(true)
 
 		const stored = await apiContext.get(`tasks/${task.id}`, {
 			headers: {Authorization: `Bearer ${userToken}`},
