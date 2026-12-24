@@ -50,7 +50,7 @@ func resolveBotUser(ctx context.Context, c *client.Client, username, projectTitl
 			return nil, output.Wrap(output.CodeUnknown, err, "look up existing bots: %v", err)
 		}
 		if mine != nil {
-			ok, err := confirmReuse(p, w, mine.Username)
+			ok, err := promptYesNo(p, fmt.Sprintf("Bot user %q already exists and is owned by you.\nReuse it?", mine.Username), true)
 			if err != nil {
 				return nil, err
 			}
@@ -85,22 +85,6 @@ func resolveBotUser(ctx context.Context, c *client.Client, username, projectTitl
 			return nil, err
 		}
 	}
-}
-
-// confirmReuse asks whether to reuse a bot user this caller already owns.
-// Default is yes — re-running init in a worktree that's already onboarded
-// is the common path.
-func confirmReuse(p auth.Prompter, w io.Writer, username string) (bool, error) {
-	fmt.Fprintf(w, "Bot user %q already exists and is owned by you.\n", username)
-	ans, err := p.ReadLine("Reuse it? [Y/n]: ")
-	if err != nil {
-		return false, output.Wrap(output.CodeUnknown, err, "read confirmation: %v", err)
-	}
-	switch strings.ToLower(strings.TrimSpace(ans)) {
-	case "", "y", "yes":
-		return true, nil
-	}
-	return false, nil
 }
 
 // promptForReplacementName asks for an alternate bot username, suggesting

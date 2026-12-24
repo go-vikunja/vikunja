@@ -306,19 +306,16 @@ func confirmOverwriteExistingConfig(opts *Options, dest configDest, p auth.Promp
 	if !dest.exists() {
 		return nil
 	}
-	ans, err := p.ReadLine(fmt.Sprintf(
-		"%s already exists. Overwrite (token + project + view get replaced)? [y/N]: ",
-		opts.ConfigPath))
+	ok, err := promptYesNo(p, opts.ConfigPath+" already exists. Overwrite (token + project + view get replaced)?", false)
 	if err != nil {
-		return output.Wrap(output.CodeUnknown, err, "read overwrite confirmation: %v", err)
+		return err
 	}
-	switch strings.ToLower(strings.TrimSpace(ans)) {
-	case "y", "yes":
-		return nil
+	if !ok {
+		return output.New(output.CodeConflict,
+			"refusing to overwrite %s without confirmation (delete the file to re-init)",
+			opts.ConfigPath)
 	}
-	return output.New(output.CodeConflict,
-		"refusing to overwrite %s without confirmation (delete the file to re-init)",
-		opts.ConfigPath)
+	return nil
 }
 
 // In-repo paths go through os.Root so a hostile checkout's symlink can't redirect the write.

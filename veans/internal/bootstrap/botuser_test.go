@@ -74,33 +74,6 @@ func (s *scriptedPrompter) ReadLineContext(_ context.Context, p string) (string,
 }
 func (s *scriptedPrompter) ReadPassword(_ string) (string, error) { return "", nil }
 
-func TestConfirmReuse(t *testing.T) {
-	yes := []string{"", "y", "Y", "yes", "Yes", "YES", "  yes  "}
-	no := []string{"n", "no", "N", "nope", "anything else"}
-	var buf bytes.Buffer
-
-	for _, ans := range yes {
-		p := &scriptedPrompter{answers: []string{ans}}
-		ok, err := confirmReuse(p, &buf, "bot-x")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !ok {
-			t.Errorf("answer %q should be treated as yes", ans)
-		}
-	}
-	for _, ans := range no {
-		p := &scriptedPrompter{answers: []string{ans}}
-		ok, err := confirmReuse(p, &buf, "bot-x")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ok {
-			t.Errorf("answer %q should be treated as no", ans)
-		}
-	}
-}
-
 func TestPromptForReplacementName_AcceptsDefault(t *testing.T) {
 	var buf bytes.Buffer
 	p := &scriptedPrompter{answers: []string{""}} // accept default
