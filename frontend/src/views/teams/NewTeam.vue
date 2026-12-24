@@ -1,9 +1,9 @@
 <template>
 	<CreateEdit
-		v-model:loading="loadingModel"
+		:loading="isSubmitting"
 		:title="title"
 		:primary-disabled="team.name === ''"
-		@create="createTeam()"
+		@primary="createTeam()"
 	>
 		<FormField
 			id="teamName"
@@ -60,13 +60,6 @@ const creating = useDelayedLoading(createTeamMutation.isPending)
 const team = reactive(createTeamDraft())
 const showError = ref(false)
 const isSubmitting = ref(false)
-
-const loadingModel = computed({
-	get: () => isSubmitting.value || createTeamMutation.isPending.value,
-	set(value: boolean) {
-		isSubmitting.value = value
-	},
-})
 
 const configStore = useConfigStore()
 

@@ -1,9 +1,9 @@
 <template>
 	<CreateEdit
-		v-model:loading="loadingModel"
+		:loading="isSubmitting"
 		:title="$t('label.create.title')"
 		:primary-disabled="label.title === ''"
-		@create="newLabel()"
+		@primary="newLabel()"
 	>
 		<FormField
 			id="labelTitle"
@@ -50,13 +50,6 @@ const showError = ref(false)
 const loading = computed(() => createLabelMutation.isPending.value)
 const showLoading = useDelayedLoading(loading)
 const isSubmitting = ref(false)
-
-const loadingModel = computed({
-	get: () => isSubmitting.value || loading.value,
-	set(value: boolean) {
-		isSubmitting.value = value
-	},
-})
 
 async function newLabel() {
 	if (label.value.title === '') {

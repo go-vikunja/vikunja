@@ -1,6 +1,6 @@
 <template>
 	<CreateEdit
-		v-model:loading="loadingModel"
+		:loading="loadingModel"
 		:title="$t('filters.edit.title')"
 		primary-icon=""
 		:primary-label="$t('misc.save')"
@@ -55,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, ref} from 'vue'
+import {computed, ref} from 'vue'
 
 import Editor from '@/components/input/AsyncEditor'
 import CreateEdit from '@/components/misc/CreateEdit.vue'
@@ -86,17 +86,10 @@ const {
 } = useSavedFilter(() => props.projectId)
 const updateMutation = useUpdateSavedFilterMutation()
 
-// CreateEdit latches loading on click; the prop must toggle back on early return.
 const isSubmitting = ref(false)
-const loadingModel = computed({
-	get: () => isLoading.value || isSubmitting.value,
-	set(value: boolean) {
-		isSubmitting.value = value
-	},
-})
+const loadingModel = computed(() => isLoading.value || isSubmitting.value)
 
 async function save() {
-	// The hidden submit button bypasses CreateEdit's own click latch.
 	if (isSubmitting.value) {
 		return
 	}
@@ -107,7 +100,6 @@ async function save() {
 	try {
 		const payload = validate()
 		if (!payload) {
-			await nextTick()
 			return
 		}
 		saved = await updateMutation.mutateAsync({id: filter.value.id, ...payload}).catch(() => undefined)

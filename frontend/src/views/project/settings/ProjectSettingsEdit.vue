@@ -1,6 +1,6 @@
 <template>
 	<CreateEdit
-		v-model:loading="loadingModel"
+		:loading="isSaving || isLoading"
 		:title="$t('project.edit.header')"
 		primary-icon=""
 		:primary-label="$t('misc.save')"
@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue'
+import {ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import Editor from '@/components/input/AsyncEditor'
@@ -117,12 +117,6 @@ const parentProject = ref<ProjectResponse | null>(null)
 const parentProjectChanged = ref(false)
 const isSaving = ref(false)
 
-const loadingModel = computed({
-	get: () => isSaving.value || isLoading.value,
-	set(value: boolean) {
-		isSaving.value = value
-	},
-})
 watch(
 	() => [
 		props.projectId,
