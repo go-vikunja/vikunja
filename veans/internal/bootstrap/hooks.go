@@ -20,12 +20,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"code.vikunja.io/veans/internal/auth"
+	"code.vikunja.io/veans/internal/output"
 )
 
 // veansPrimeCommand is the literal command line every hook ends up invoking.
@@ -59,8 +59,7 @@ func offerClaudeCodeHook(p auth.Prompter, opts *Options) (bool, error) {
 	case opts.ClaudeCodeFlagSet:
 		return opts.InstallClaudeCode, nil
 	}
-	return promptYesNo(p, opts.Out,
-		"Wire `veans prime` into Claude Code (.claude/settings.json)?", true)
+	return promptYesNo(p, "Wire `veans prime` into Claude Code (.claude/settings.json)?", true)
 }
 
 // installClaudeCodeHook merges (or creates) `<repoRoot>/.claude/settings.json`
@@ -191,24 +190,21 @@ func str(m map[string]any, k string) string {
 	return s
 }
 
-// promptYesNo reads a Y/n (or y/N) answer with the given default.
-func promptYesNo(p auth.Prompter, w io.Writer, question string, defaultYes bool) (bool, error) {
-	tag := "[Y/n]"
-	if !defaultYes {
-		tag = "[y/N]"
+// promptYesNo counts an answer it does not know as no.
+func promptYesNo(p auth.Prompter, question string, defaultYes bool) (bool, error) {
+	choices := "[y/N]"
+	if defaultYes {
+		choices = "[Y/n]"
 	}
-	fmt.Fprintln(w, question)
-	ans, err := p.ReadLine(tag + " ")
+	ans, err := p.ReadLine(question + " " + choices + ": ")
 	if err != nil {
-		return defaultYes, err
+		return false, output.Wrap(output.CodeUnknown, err, "read answer: %v", err)
 	}
 	switch strings.ToLower(strings.TrimSpace(ans)) {
 	case "":
 		return defaultYes, nil
 	case "y", "yes":
 		return true, nil
-	case "n", "no":
-		return false, nil
 	}
-	return defaultYes, nil
+	return false, nil
 }

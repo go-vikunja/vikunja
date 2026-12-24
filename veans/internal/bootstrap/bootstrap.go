@@ -547,85 +547,54 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 		}
 	}
 
-	if len(missing) > 0 && !opts.SkipBucketBootstrap {
-		approve := opts.AutoApproveBuckets
-		if !approve {
-			fmt.Fprintf(opts.Out, "Missing canonical buckets: %s\n", strings.Join(missing, ", "))
-			const maxUnknownAnswers = 5
-			prompt := "Bootstrap missing buckets? [Y/n/abort]: "
-			unknown := 0
-		promptLoop:
-			for {
-				ans, err := p.ReadLine(prompt)
-				if err != nil {
-					return config.Buckets{}, err
-				}
-				normalized := strings.ToLower(strings.TrimSpace(ans))
-				switch normalized {
-				case "", "y", "yes":
-					approve = true
-					break promptLoop
-				case "n", "no":
-					return config.Buckets{}, output.New(output.CodeValidation,
-						"canonical buckets missing — either re-run `veans init` and answer Y to let veans bootstrap them, "+
-							"or create the missing buckets (%s) manually in Vikunja's UI and re-run `veans init`",
-						strings.Join(missing, ", "))
-				case "a", "abort":
-					return config.Buckets{}, output.New(output.CodeValidation, "user aborted bucket bootstrap")
-				default:
-					unknown++
-					if unknown > maxUnknownAnswers {
-						return config.Buckets{}, output.New(output.CodeValidation,
-							"could not understand bucket bootstrap answer after %d attempts — aborting; "+
-								"re-run `veans init` and answer y, n, or abort",
-							maxUnknownAnswers)
-					}
-					fmt.Fprintf(opts.Out, "didn't understand %q, please answer y or n (or abort)\n", ans)
-				}
+	if len(missing) > 0 {
+		names := strings.Join(missing, ", ")
+		create := false
+		switch {
+		case opts.SkipBucketBootstrap:
+		case opts.AutoApproveBuckets:
+			create = true
+		default:
+			fmt.Fprintf(opts.Out, "Missing canonical buckets: %s\n", names)
+			create, err = promptYesNo(p, "Bootstrap missing buckets?", true)
+			if err != nil {
+				return config.Buckets{}, err
 			}
 		}
-		if approve {
-			for _, s := range status.All() {
-				if _, ok := matched[s]; ok {
-					continue
-				}
-				title := s.BucketTitle()
-				b, err := c.CreateBucket(ctx, projectID, viewID, &client.Bucket{Title: title})
-				if err != nil {
-					return config.Buckets{}, output.Wrap(output.CodeUnknown, err, "create bucket %q: %v", title, err)
-				}
-				matched[s] = b
-				progress(opts.Out, "Created bucket %q (id=%d)", title, b.ID)
-			}
+		if !create {
+			return config.Buckets{}, output.New(output.CodeValidation,
+				"canonical buckets missing — either re-run `veans init` and let veans bootstrap them, "+
+					"or create the missing buckets (%s) manually in Vikunja's UI and re-run `veans init`",
+				names)
 		}
 	}
 
 	for _, s := range status.All() {
-		if b, ok := matched[s]; ok && b.Title != s.BucketTitle() {
+		if _, ok := matched[s]; ok {
+			continue
+		}
+		title := s.BucketTitle()
+		b, err := c.CreateBucket(ctx, projectID, viewID, &client.Bucket{Title: title})
+		if err != nil {
+			return config.Buckets{}, output.Wrap(output.CodeUnknown, err, "create bucket %q: %v", title, err)
+		}
+		matched[s] = b
+		progress(opts.Out, "Created bucket %q (id=%d)", title, b.ID)
+	}
+
+	for _, s := range status.All() {
+		if b := matched[s]; b.Title != s.BucketTitle() {
 			progress(opts.Out, "Reusing existing bucket %q as %s (id=%d)", b.Title, s.BucketTitle(), b.ID)
 		}
 	}
 
-	out := config.Buckets{
-		Todo:       bucketID(matched, status.Todo),
-		InProgress: bucketID(matched, status.InProgress),
-		InReview:   bucketID(matched, status.InReview),
-		Done:       bucketID(matched, status.Completed),
-		Scrapped:   bucketID(matched, status.Scrapped),
-	}
-	if out.Todo == 0 || out.InProgress == 0 || out.InReview == 0 || out.Done == 0 || out.Scrapped == 0 {
-		return config.Buckets{}, output.New(output.CodeValidation,
-			"canonical buckets missing — either re-run `veans init` and let veans bootstrap them, "+
-				"or create the missing canonical buckets (Todo / In Progress / In Review / Done / Scrapped) manually in Vikunja's UI and re-run `veans init`")
-	}
-	return out, nil
-}
-
-func bucketID(m map[status.Status]*client.Bucket, s status.Status) int64 {
-	if b, ok := m[s]; ok {
-		return b.ID
-	}
-	return 0
+	return config.Buckets{
+		Todo:       matched[status.Todo].ID,
+		InProgress: matched[status.InProgress].ID,
+		InReview:   matched[status.InReview].ID,
+		Done:       matched[status.Completed].ID,
+		Scrapped:   matched[status.Scrapped].ID,
+	}, nil
 }
 
 func progress(w io.Writer, format string, args ...any) {

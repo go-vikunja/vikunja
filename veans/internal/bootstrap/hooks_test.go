@@ -227,3 +227,31 @@ func TestOfferClaudeCodeHook_PromptsWhenFlagUnset(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptYesNo(t *testing.T) {
+	yes := []string{"y", "Y", "yes", "Yes", "YES", "  yes  "}
+	no := []string{"n", "no", "N", "nope", "anything else"}
+
+	ask := func(answer string, defaultYes bool) bool {
+		ok, err := promptYesNo(&queuePrompter{answers: []string{answer}}, "Really?", defaultYes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	for _, defaultYes := range []bool{true, false} {
+		if got := ask("", defaultYes); got != defaultYes {
+			t.Errorf("no answer: got %v, want the default %v", got, defaultYes)
+		}
+		for _, answer := range yes {
+			if !ask(answer, defaultYes) {
+				t.Errorf("answer %q should be treated as yes", answer)
+			}
+		}
+		for _, answer := range no {
+			if ask(answer, defaultYes) {
+				t.Errorf("answer %q should be treated as no", answer)
+			}
+		}
+	}
+}
