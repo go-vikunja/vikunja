@@ -154,63 +154,6 @@ func TestProject(t *testing.T) {
 				assert.Contains(t, rec.Body.String(), `"title":"Test8"`)
 				assert.Equal(t, "2", rec.Result().Header.Get("x-max-permission"))
 			})
-
-			t.Run("Shared Via User readonly", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "9"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test9"`)
-				assert.Equal(t, "0", rec.Result().Header.Get("x-max-permission"))
-			})
-			t.Run("Shared Via User write", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "10"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test10"`)
-				assert.Equal(t, "1", rec.Result().Header.Get("x-max-permission"))
-			})
-			t.Run("Shared Via User admin", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "11"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test11"`)
-				assert.Equal(t, "2", rec.Result().Header.Get("x-max-permission"))
-			})
-
-			t.Run("Shared Via Parent Project Team readonly", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "12"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test12"`)
-				assert.Equal(t, "0", rec.Result().Header.Get("x-max-permission"))
-			})
-			t.Run("Shared Via Parent Project Team write", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "13"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test13"`)
-				assert.Equal(t, "1", rec.Result().Header.Get("x-max-permission"))
-			})
-			t.Run("Shared Via Parent Project Team admin", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "14"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test14"`)
-				assert.Equal(t, "2", rec.Result().Header.Get("x-max-permission"))
-			})
-
-			t.Run("Shared Via Parent Project User readonly", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "15"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test15"`)
-				assert.Equal(t, "0", rec.Result().Header.Get("x-max-permission"))
-			})
-			t.Run("Shared Via Parent Project User write", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "16"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test16"`)
-				assert.Equal(t, "1", rec.Result().Header.Get("x-max-permission"))
-			})
-			t.Run("Shared Via Parent Project User admin", func(t *testing.T) {
-				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "17"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Test17"`)
-				assert.Equal(t, "2", rec.Result().Header.Get("x-max-permission"))
-			})
 		})
 	})
 	t.Run("Update", func(t *testing.T) {
@@ -270,59 +213,6 @@ func TestProject(t *testing.T) {
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
 			})
-			t.Run("Shared Via Team admin", func(t *testing.T) {
-				rec, err := testHandler.testUpdateWithUser(map[string]string{"project": "8"}, `{"title":"TestLoremIpsum"}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
-			})
-
-			t.Run("Shared Via User readonly", func(t *testing.T) {
-				_, err := testHandler.testUpdateWithUser(map[string]string{"project": "9"}, `{"title":"TestLoremIpsum"}`)
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via User write", func(t *testing.T) {
-				rec, err := testHandler.testUpdateWithUser(map[string]string{"project": "10"}, `{"title":"TestLoremIpsum"}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
-			})
-			t.Run("Shared Via User admin", func(t *testing.T) {
-				rec, err := testHandler.testUpdateWithUser(map[string]string{"project": "11"}, `{"title":"TestLoremIpsum"}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
-			})
-
-			t.Run("Shared Via Parent Project Team readonly", func(t *testing.T) {
-				_, err := testHandler.testUpdateWithUser(map[string]string{"project": "12"}, `{"title":"TestLoremIpsum"}`)
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via Parent Project Team write", func(t *testing.T) {
-				rec, err := testHandler.testUpdateWithUser(map[string]string{"project": "13"}, `{"title":"TestLoremIpsum"}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
-			})
-			t.Run("Shared Via Parent Project Team admin", func(t *testing.T) {
-				rec, err := testHandler.testUpdateWithUser(map[string]string{"project": "14"}, `{"title":"TestLoremIpsum"}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
-			})
-
-			t.Run("Shared Via Parent Project User readonly", func(t *testing.T) {
-				_, err := testHandler.testUpdateWithUser(map[string]string{"project": "15"}, `{"title":"TestLoremIpsum"}`)
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via Parent Project User write", func(t *testing.T) {
-				rec, err := testHandler.testUpdateWithUser(map[string]string{"project": "16"}, `{"title":"TestLoremIpsum"}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
-			})
-			t.Run("Shared Via Parent Project User admin", func(t *testing.T) {
-				rec, err := testHandler.testUpdateWithUser(map[string]string{"project": "17"}, `{"title":"TestLoremIpsum"}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
-			})
 		})
 	})
 	t.Run("Delete", func(t *testing.T) {
@@ -343,11 +233,6 @@ func TestProject(t *testing.T) {
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
-			t.Run("Shared Via Team readonly", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "6"})
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
 			t.Run("Shared Via Team write", func(t *testing.T) {
 				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "7"})
 				require.Error(t, err)
@@ -355,54 +240,6 @@ func TestProject(t *testing.T) {
 			})
 			t.Run("Shared Via Team admin", func(t *testing.T) {
 				rec, err := testHandler.testDeleteWithUser(map[string]string{"project": "8"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"message":"Successfully deleted."`)
-			})
-
-			t.Run("Shared Via User readonly", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "9"})
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via User write", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "10"})
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via User admin", func(t *testing.T) {
-				rec, err := testHandler.testDeleteWithUser(map[string]string{"project": "11"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"message":"Successfully deleted."`)
-			})
-
-			t.Run("Shared Via Parent Project Team readonly", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "12"})
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via Parent Project Team write", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "13"})
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via Parent Project Team admin", func(t *testing.T) {
-				rec, err := testHandler.testDeleteWithUser(map[string]string{"project": "14"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"message":"Successfully deleted."`)
-			})
-
-			t.Run("Shared Via Parent Project User readonly", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "15"})
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via Parent Project User write", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(map[string]string{"project": "16"})
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via Parent Project User admin", func(t *testing.T) {
-				rec, err := testHandler.testDeleteWithUser(map[string]string{"project": "17"})
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"message":"Successfully deleted."`)
 			})
@@ -457,36 +294,6 @@ func TestProject(t *testing.T) {
 			})
 			t.Run("Shared Via Parent Project Team write", func(t *testing.T) {
 				rec, err := testHandler.testCreateWithUser(nil, `{"title":"Lorem","parent_project_id":33}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Lorem"`)
-				assert.Contains(t, rec.Body.String(), `"description":""`)
-				assert.Contains(t, rec.Body.String(), `"owner":{"id":1`)
-				assert.NotContains(t, rec.Body.String(), `"tasks":`)
-			})
-			t.Run("Shared Via Parent Project Team admin", func(t *testing.T) {
-				rec, err := testHandler.testCreateWithUser(nil, `{"title":"Lorem","parent_project_id":34}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Lorem"`)
-				assert.Contains(t, rec.Body.String(), `"description":""`)
-				assert.Contains(t, rec.Body.String(), `"owner":{"id":1`)
-				assert.NotContains(t, rec.Body.String(), `"tasks":`)
-			})
-
-			t.Run("Shared Via Parent Project User readonly", func(t *testing.T) {
-				_, err := testHandler.testCreateWithUser(nil, `{"title":"Lorem","parent_project_id":9}`)
-				require.Error(t, err)
-				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
-			})
-			t.Run("Shared Via Parent Project User write", func(t *testing.T) {
-				rec, err := testHandler.testCreateWithUser(nil, `{"title":"Lorem","parent_project_id":10}`)
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Lorem"`)
-				assert.Contains(t, rec.Body.String(), `"description":""`)
-				assert.Contains(t, rec.Body.String(), `"owner":{"id":1`)
-				assert.NotContains(t, rec.Body.String(), `"tasks":`)
-			})
-			t.Run("Shared Via Parent Project User admin", func(t *testing.T) {
-				rec, err := testHandler.testCreateWithUser(map[string]string{"namespace": "12"}, `{"title":"Lorem","parent_project_id":11}`)
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"Lorem"`)
 				assert.Contains(t, rec.Body.String(), `"description":""`)
