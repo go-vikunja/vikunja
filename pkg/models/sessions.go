@@ -255,7 +255,7 @@ func revokeSessions(s *xorm.Session, event *SessionsRevokedEvent) error {
 func RegisterSessionCleanupCron() {
 	const logPrefix = "[Session Cleanup Cron] "
 
-	err := cron.Schedule("0 * * * *", func() {
+	cron.Schedule("0 * * * *", func() {
 		s := db.NewSession()
 		defer s.Close()
 
@@ -282,7 +282,4 @@ func RegisterSessionCleanupCron() {
 			log.Errorf(logPrefix+"Could not commit: %s", err)
 		}
 	})
-	if err != nil {
-		log.Fatalf("Could not register session cleanup cron: %s", err)
-	}
 }

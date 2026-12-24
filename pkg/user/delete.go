@@ -30,10 +30,7 @@ import (
 )
 
 func RegisterDeletionNotificationCron() {
-	err := cron.Schedule("0 * * * *", notifyUsersScheduledForDeletion)
-	if err != nil {
-		log.Errorf("Could not register deletion cron: %s", err.Error())
-	}
+	cron.Schedule("0 * * * *", notifyUsersScheduledForDeletion)
 }
 
 func notifyUsersScheduledForDeletion() {
