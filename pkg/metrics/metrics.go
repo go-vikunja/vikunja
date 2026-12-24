@@ -26,7 +26,6 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
-	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
 const (
@@ -70,7 +69,7 @@ func GetRegistry() *prometheus.Registry {
 }
 
 func registerPromMetric(key, description string) {
-	err := registry.Register(promauto.NewGaugeFunc(prometheus.GaugeOpts{
+	err := registry.Register(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Name: "vikunja_" + key,
 		Help: description,
 	}, func() float64 {

@@ -25,7 +25,6 @@ import (
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/web"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
 const secondsUntilInactive = 30
@@ -39,7 +38,7 @@ func registerActiveMetric(name, help, prefix string) {
 		log.Errorf("Could not remove legacy key %s: %s", legacyKey, err)
 	}
 
-	err := registry.Register(promauto.NewGaugeFunc(prometheus.GaugeOpts{
+	err := registry.Register(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Name: name,
 		Help: help,
 	}, func() float64 {
