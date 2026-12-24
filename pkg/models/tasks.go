@@ -1118,8 +1118,7 @@ func unwrapBulkCreateError(err error) error {
 	return err
 }
 
-// A foreign bucket answers ErrBucketDoesNotExist so its existence isn't disclosed.
-func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *ProjectView, error) {
+func getBucketAndView(s *xorm.Session, bucketID int64) (*Bucket, *ProjectView, error) {
 	bucket, err := getBucketByID(s, bucketID)
 	if err != nil {
 		return nil, nil, err
@@ -1133,10 +1132,26 @@ func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *P
 		}
 		return nil, nil, err
 	}
+	return bucket, view, nil
+}
+
+// A foreign bucket answers ErrBucketDoesNotExist so its existence isn't disclosed.
+func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *ProjectView, error) {
+	bucket, view, err := getBucketAndView(s, bucketID)
+	if err != nil {
+		return nil, nil, err
+	}
 	if view.ProjectID != projectID {
 		return nil, nil, ErrBucketDoesNotExist{BucketID: bucketID}
 	}
 	return bucket, view, nil
+}
+
+func checkBucketInManualKanbanView(bucket *Bucket, view *ProjectView) error {
+	if view.ViewKind != ProjectViewKindKanban || view.BucketConfigurationMode != BucketConfigurationModeManual {
+		return ErrBucketNotInManualKanbanView{BucketID: bucket.ID, ProjectViewID: view.ID}
+	}
+	return nil
 }
 
 // The members are not stored in the bucket yet; on overflow it returns the index of the first one that no longer fits.
@@ -1918,8 +1933,8 @@ func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []st
 	if err != nil {
 		return nil, err
 	}
-	if view.ViewKind != ProjectViewKindKanban || view.BucketConfigurationMode != BucketConfigurationModeManual {
-		return nil, ErrBucketNotInManualKanbanView{BucketID: bucket.ID, ProjectViewID: view.ID}
+	if err := checkBucketInManualKanbanView(bucket, view); err != nil {
+		return nil, err
 	}
 
 	doneNamed := slices.Contains(fields, "done")
