@@ -76,7 +76,6 @@ export default [
 					'Error',
 					'Expandable',
 					'Filters',
-					'Flatpickr',
 					'Heading',
 					'Home',
 					'Icon',
