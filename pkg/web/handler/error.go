@@ -24,9 +24,8 @@ import (
 
 // ErrGenericForbidden indicates the authenticated caller lacks permission
 // to perform the requested operation. It is framework-neutral: it implements
-// web.HTTPErrorProcessor so any HTTP framework (Echo today, Huma in the
-// upcoming /v2 migration) can translate it to the correct response via the
-// central error handler.
+// web.HTTPErrorProcessor so any HTTP framework can translate it to the correct
+// response via the central error handler.
 //
 // An optional Message overrides the default "Forbidden" text; this preserves
 // the legacy per-site wording on sites like DoReadOne.

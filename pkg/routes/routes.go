@@ -299,7 +299,7 @@ func RegisterRoutes(e *echo.Echo) *mcpmodule.Module {
 	registerAPIRoutes(a, noAuthRateLimit, refreshRateLimit)
 	setupPprof(e)
 
-	// /api/v2 — Huma-backed API, scaffolded alongside /api/v1.
+	// /api/v2 — Huma-backed API.
 	a2 := e.Group(apiv2.GroupPrefix)
 	// Share the BasicAuth failure budget with CalDAV and feeds.
 	a2.Use(pathScoped(func(p string) bool { return p == "/api/v2/notifications.atom" }, basicAuthRateLimit))
