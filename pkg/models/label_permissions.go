@@ -115,7 +115,7 @@ func labelVisibleCond(s *xorm.Session, a web.Auth) (builder.Cond, error) {
 	}
 
 	visible := builder.Or(accessBranches...)
-	// Both consumers embed this in a builder.And, which silently drops an invalid
+	// All consumers embed this in a builder.And, which silently drops an invalid
 	// cond - the query would then match every label instead of failing.
 	if visible == nil || !visible.IsValid() {
 		return nil, fmt.Errorf("refusing to return an empty label visibility condition for auth %d", a.GetID())

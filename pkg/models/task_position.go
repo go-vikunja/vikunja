@@ -310,7 +310,7 @@ func lockProjectViewsForPositionUpdate(s *xorm.Session, projectIDs ...int64) (vi
 }
 
 // updateTaskPosition is the internal function that performs the task position update logic
-// without dispatching events. This is used by moveTaskToDoneBuckets to avoid duplicate events.
+// without dispatching events.
 func updateTaskPosition(s *xorm.Session, a web.Auth, tp *TaskPosition) (err error) {
 	err = lockPositionsForViewUpdate(s, tp.ProjectViewID)
 	if err != nil {
@@ -555,7 +555,7 @@ func AddPositionsToTasks(s *xorm.Session, tasks []*Task) error {
 }
 
 // recalculateTaskPositionsForRepair recalculates positions for all tasks in a view
-// without requiring auth. Used by CLI repair when localized repair fails.
+// without requiring auth. Used when localized repair fails.
 // Unlike RecalculateTaskPositions, this only operates on tasks that already have
 // positions in the view (doesn't discover new tasks).
 func recalculateTaskPositionsForRepair(s *xorm.Session, view *ProjectView) error {
