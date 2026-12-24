@@ -20,8 +20,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -341,6 +344,137 @@ func TestGetProviderFromMapStringBooleans(t *testing.T) {
 			assert.Equal(t, tc.wantUsernameFallback, provider.UsernameFallback, "UsernameFallback")
 			assert.Equal(t, tc.wantForceUserInfo, provider.ForceUserInfo, "ForceUserInfo")
 			assert.Equal(t, tc.wantRequireAvailability, provider.RequireAvailability, "RequireAvailability")
+		})
+	}
+}
+
+func TestGetProviderFromMapUnusualValues(t *testing.T) {
+	defer config.AuthOpenIDProviders.Set(nil)
+
+	server := newMockOIDCServer()
+	defer server.Close()
+
+	file := func(content string) map[string]interface{} {
+		path := filepath.Join(t.TempDir(), "option")
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		return map[string]interface{}{"file": path}
+	}
+
+	cases := []struct {
+		name    string
+		options map[string]interface{}
+		missing string
+		change  func(want *Provider)
+		wantErr string
+		wantNil bool
+	}{
+		{
+			name: "strings from environment variables",
+			options: map[string]interface{}{
+				"clientid":            "123456",
+				"clientsecret":        "123",
+				"emailfallback":       "true",
+				"usernamefallback":    "0",
+				"forceuserinfo":       "",
+				"requireavailability": "T",
+			},
+			change: func(want *Provider) {
+				want.ClientID = "123456"
+				want.ClientSecret = "123"
+				want.EmailFallback = true
+				want.RequireAvailability = true
+			},
+		},
+		{
+			name: "values from files",
+			options: map[string]interface{}{
+				"clientsecret":        file("from file\n"),
+				"emailfallback":       file("true\n"),
+				"forceuserinfo":       file("\n"),
+				"requireavailability": file("1"),
+			},
+			change: func(want *Provider) {
+				want.ClientSecret = "from file"
+				want.EmailFallback = true
+				want.RequireAvailability = true
+			},
+		},
+		{
+			name: "invalid booleans stay off",
+			options: map[string]interface{}{
+				"emailfallback":       1,
+				"usernamefallback":    "yes",
+				"forceuserinfo":       nil,
+				"requireavailability": []interface{}{true},
+			},
+		},
+		{
+			name:    "numeric client id",
+			options: map[string]interface{}{"clientid": 123456},
+			change:  func(want *Provider) { want.ClientID = "123456" },
+		},
+		{
+			name:    "own scope and logout url",
+			options: map[string]interface{}{"scope": "openid groups", "logouturl": "https://example.com/logout"},
+			change: func(want *Provider) {
+				want.Scope = "openid groups"
+				want.LogoutURL = "https://example.com/logout"
+			},
+		},
+		{
+			name:    "empty scope and invalid logout url",
+			options: map[string]interface{}{"scope": "", "logouturl": false},
+		},
+		{
+			name:    "missing client secret",
+			missing: "clientsecret",
+			wantErr: "required key 'clientsecret' is missing",
+		},
+		{
+			name:    "invalid name",
+			options: map[string]interface{}{"name": 5},
+			wantNil: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			options := map[string]interface{}{
+				"name":         "Test Provider",
+				"authurl":      server.URL,
+				"clientid":     "client1",
+				"clientsecret": "secret1",
+			}
+			maps.Copy(options, tc.options)
+			delete(options, tc.missing)
+			config.AuthOpenIDProviders.Set(map[string]interface{}{"test": options})
+
+			provider, err := getProviderFromMap(rawProviderConfigs()["test"], "test")
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			if tc.wantNil {
+				assert.Nil(t, provider)
+				return
+			}
+
+			want := Provider{
+				Name:            "Test Provider",
+				Key:             "test",
+				OriginalAuthURL: server.URL,
+				AuthURL:         server.URL + "/auth",
+				ClientID:        "client1",
+				ClientSecret:    "secret1",
+				Scope:           "openid profile email",
+			}
+			if tc.change != nil {
+				tc.change(&want)
+			}
+			got := *provider
+			got.openIDProvider, got.Oauth2Config = nil, nil
+			assert.Equal(t, want, got)
 		})
 	}
 }
