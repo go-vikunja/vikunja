@@ -1,4 +1,4 @@
-import {useMutation, type QueryClient} from '@tanstack/vue-query'
+import {mutationOptions, useMutation, type QueryClient} from '@tanstack/vue-query'
 import {
 	tasksCreate,
 	patchTasksRead,
@@ -498,54 +498,58 @@ export type MoveTaskGroupInput = TaskGroupTarget & {
 }
 
 export function moveTaskGroupMutationOptions() {
-	return contextMutationOptions({
-		mutationFn: async ({bucket, afterTaskId, taskIds}: MoveTaskGroupInput): Promise<Task[]> =>
-			(await tasksBulkUpdate({
-				body: {
-					task_ids: taskIds,
-					bucket_move: {
-						bucket_id: bucket,
-						after_task_id: afterTaskId,
+	return mutationOptions({
+		...contextMutationOptions({
+			mutationFn: async ({bucket, afterTaskId, taskIds}: MoveTaskGroupInput): Promise<Task[]> =>
+				(await tasksBulkUpdate({
+					body: {
+						task_ids: taskIds,
+						bucket_move: {
+							bucket_id: bucket,
+							after_task_id: afterTaskId,
+						},
 					},
-				},
-			})).data.tasks ?? [],
-		optimistic: {
-			queryKeys: ({project, view}) => [kanbanKeys.view(project, view)],
-			update: ({project, view, taskIds, ...target}, client) => client.setQueriesData<BoardData>(
-				{queryKey: kanbanKeys.view(project, view)},
-				current => current ? {
-					...current,
-					buckets: placeTaskGroup(current.buckets, taskIds, target),
-				} : current,
-			),
-		},
-		onSuccess: (tasks, {project, view, bucket, afterTaskId}, client) => {
-			tasks.forEach(task => replaceTaskEverywhere(client, task))
-			const moved = tasks.map(normalizeTask)
-			client.setQueriesData<BoardData>(
-				{queryKey: kanbanKeys.view(project, view)},
-				current => current ? {
-					...current,
-					buckets: settleTaskGroup(current.buckets, moved, {
-						bucket,
-						afterTaskId,
-					}),
-				} : current,
-			)
-			moved.forEach(({id, bucket_id}) => reconcileTaskBuckets(client, {
-				project,
-				view,
-				bucket: bucket_id,
-				task: id,
-			}))
-		},
-		onSettled: ({taskIds}, client) => Promise.all([
-			invalidateTaskMembership(client),
-			...taskIds.map(id => client.invalidateQueries({
-				queryKey: [...taskKeys.details, id],
-				refetchType: 'none',
-			})),
-		]),
+				})).data.tasks ?? [],
+			optimistic: {
+				queryKeys: ({project, view}) => [kanbanKeys.view(project, view)],
+				update: ({project, view, taskIds, ...target}, client) => client.setQueriesData<BoardData>(
+					{queryKey: kanbanKeys.view(project, view)},
+					current => current ? {
+						...current,
+						buckets: placeTaskGroup(current.buckets, taskIds, target),
+					} : current,
+				),
+			},
+			onSuccess: (tasks, {project, view, bucket, afterTaskId}, client) => {
+				tasks.forEach(task => replaceTaskEverywhere(client, task))
+				const moved = tasks.map(normalizeTask)
+				client.setQueriesData<BoardData>(
+					{queryKey: kanbanKeys.view(project, view)},
+					current => current ? {
+						...current,
+						buckets: settleTaskGroup(current.buckets, moved, {
+							bucket,
+							afterTaskId,
+						}),
+					} : current,
+				)
+				moved.forEach(({id, bucket_id}) => reconcileTaskBuckets(client, {
+					project,
+					view,
+					bucket: bucket_id,
+					task: id,
+				}))
+			},
+			onSettled: ({taskIds}, client) => Promise.all([
+				invalidateTaskMembership(client),
+				...taskIds.map(id => client.invalidateQueries({
+					queryKey: [...taskKeys.details, id],
+					refetchType: 'none',
+				})),
+			]),
+		}),
+		// One at a time: a move may go after a card the pending one brings into the bucket.
+		scope: {id: 'move-task-group'},
 	})
 }
 
@@ -614,9 +618,5 @@ export function useMoveTaskMutation() {
 }
 
 export function useMoveTaskGroupMutation() {
-	return useMutation({
-		...moveTaskGroupMutationOptions(),
-		// One at a time: a move may go after a card the pending one brings into the bucket.
-		scope: {id: 'move-task-group'},
-	})
+	return useMutation(moveTaskGroupMutationOptions())
 }
