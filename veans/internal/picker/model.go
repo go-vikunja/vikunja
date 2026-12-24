@@ -18,6 +18,7 @@ package picker
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -211,18 +212,11 @@ func projectSuffix(r row) string {
 	return s
 }
 
-// highlight bolds the matched runes of title. matches are rune indexes.
+// highlight bolds the characters of title at the byte offsets in matches.
 func highlight(title string, matches []int) string {
-	if len(matches) == 0 {
-		return title
-	}
-	matchSet := make(map[int]bool, len(matches))
-	for _, idx := range matches {
-		matchSet[idx] = true
-	}
 	var b strings.Builder
-	for i, r := range []rune(title) {
-		if matchSet[i] {
+	for i, r := range title {
+		if slices.Contains(matches, i) {
 			b.WriteString(matchStyle.Render(string(r)))
 		} else {
 			b.WriteRune(r)

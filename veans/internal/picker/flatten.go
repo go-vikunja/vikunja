@@ -17,13 +17,11 @@
 package picker
 
 import (
-	"unicode/utf8"
-
 	"code.vikunja.io/veans/internal/client"
 	"github.com/sahilm/fuzzy"
 )
 
-// row is one visible line in the picker. matches holds rune indexes into the
+// row is one visible line in the picker. matches holds byte offsets into the
 // title for highlighting; dimmed rows are kept only as context for a matching
 // descendant and are skipped by the cursor.
 type row struct {
@@ -89,34 +87,12 @@ func flatten(forest []*node, query string) []row {
 	return rows
 }
 
-// matchTitle reports whether title fuzzy-matches query and, if so, the rune
-// indexes of the matched characters. sahilm/fuzzy reports byte indexes, so we
-// translate them to rune offsets for correct highlighting of multibyte titles.
-func matchTitle(query, title string) (runeMatches []int, matched bool) {
+// matchTitle reports whether title fuzzy-matches query and, if so, the byte
+// offsets of the matched characters.
+func matchTitle(query, title string) (matches []int, matched bool) {
 	results := fuzzy.Find(query, []string{title})
 	if len(results) == 0 {
 		return nil, false
 	}
-	return byteToRuneIndexes(title, results[0].MatchedIndexes), true
-}
-
-func byteToRuneIndexes(s string, byteIdx []int) []int {
-	if len(byteIdx) == 0 {
-		return nil
-	}
-	want := make(map[int]bool, len(byteIdx))
-	for _, b := range byteIdx {
-		want[b] = true
-	}
-	out := make([]int, 0, len(byteIdx))
-	runePos := 0
-	for b := 0; b < len(s); {
-		if want[b] {
-			out = append(out, runePos)
-		}
-		_, size := utf8.DecodeRuneInString(s[b:])
-		b += size
-		runePos++
-	}
-	return out
+	return results[0].MatchedIndexes, true
 }
