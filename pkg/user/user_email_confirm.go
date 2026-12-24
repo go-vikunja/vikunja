@@ -90,8 +90,7 @@ func confirmEmailWithToken(s *xorm.Session, token *Token, user *User) (err error
 	}
 
 	// A concurrent email change rotates the tokens; a token that is already gone must not confirm the new address.
-	consumed, err := s.Where("id = ? AND user_id = ? AND kind = ?", token.ID, user.ID, TokenEmailConfirm).
-		Delete(&Token{})
+	consumed, err := removeTokenByID(s, user, TokenEmailConfirm, token.ID)
 	if err != nil {
 		return
 	}
