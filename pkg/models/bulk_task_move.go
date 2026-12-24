@@ -212,30 +212,26 @@ func (plan *bucketMovePlan) save(s *xorm.Session, view *ProjectView, positions [
 }
 
 func bucketsInView(s *xorm.Session, viewID int64, taskIDs []int64) (map[int64]int64, error) {
-	buckets := make(map[int64]int64, len(taskIDs))
-	for batch := range slices.Chunk(taskIDs, idChunkSize) {
-		rows := []*TaskBucket{}
-		err := s.Where("project_view_id = ?", viewID).In("task_id", batch).Find(&rows)
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			buckets[row.TaskID] = row.BucketID
-		}
+	rows := []*TaskBucket{}
+	err := s.Where("project_view_id = ?", viewID).In("task_id", taskIDs).Find(&rows)
+	if err != nil {
+		return nil, err
+	}
+	buckets := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		buckets[row.TaskID] = row.BucketID
 	}
 	return buckets, nil
 }
 
 func setPositionsInView(s *xorm.Session, viewID int64, tasks map[int64]*Task) error {
-	for batch := range slices.Chunk(slices.Collect(maps.Keys(tasks)), idChunkSize) {
-		rows := []*TaskPosition{}
-		err := s.Where("project_view_id = ?", viewID).In("task_id", batch).Find(&rows)
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			tasks[row.TaskID].Position = row.Position
-		}
+	rows := []*TaskPosition{}
+	err := s.Where("project_view_id = ?", viewID).In("task_id", slices.Collect(maps.Keys(tasks))).Find(&rows)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		tasks[row.TaskID].Position = row.Position
 	}
 	return nil
 }
