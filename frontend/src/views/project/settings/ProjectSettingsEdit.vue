@@ -85,7 +85,7 @@ import {useUpdateProjectMutation} from '@/client/queries/projects'
 
 import {useBaseStore} from '@/stores/base'
 import {useProjects} from '@/composables/useProjects'
-import {useProject} from '@/composables/useProject'
+import {useProjectDraft} from '@/composables/useProjectDraft'
 import {useGoBack} from '@/composables/useGoBack'
 import {useAccessLossConfirmation} from '@/composables/useAccessLossConfirmation'
 
@@ -103,7 +103,7 @@ const projectList = useProjects()
 
 const {t} = useI18n({useScope: 'global'})
 
-const {project, isLoaded, isLoading, error: loadError} = useProject(() => props.projectId)
+const {project, isLoaded, isLoading, error: loadError} = useProjectDraft(() => props.projectId)
 const updateProject = useUpdateProjectMutation(t('project.edit.success'))
 const {
 	counts: accessLossCounts,

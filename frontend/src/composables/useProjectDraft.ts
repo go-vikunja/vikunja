@@ -7,7 +7,7 @@ import {
 } from '@/client/queries/projects'
 import type {ProjectResponse} from '@/client/queries/projects'
 
-export function useProject(projectId: MaybeRefOrGetter<number>) {
+export function useProjectDraft(projectId: MaybeRefOrGetter<number>) {
 	const query = useQuery(computed(() => projectQuery(Number(toValue(projectId)))))
 	const project = ref<ProjectResponse>(normalizeProject({id: Number(toValue(projectId))}))
 	const loadedProjectId = ref(0)

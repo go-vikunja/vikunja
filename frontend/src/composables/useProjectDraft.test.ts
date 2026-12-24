@@ -11,13 +11,13 @@ vi.mock('@tanstack/vue-query', async importOriginal => ({
 	useQuery,
 }))
 
-import {useProject} from './useProject'
+import {useProjectDraft} from './useProjectDraft'
 
 function mountProject(projectId: number) {
-	let state: ReturnType<typeof useProject> | undefined
+	let state: ReturnType<typeof useProjectDraft> | undefined
 	const component = defineComponent({
 		setup() {
-			state = useProject(projectId)
+			state = useProjectDraft(projectId)
 			return () => h('div')
 		},
 	})
@@ -25,7 +25,7 @@ function mountProject(projectId: number) {
 	return {wrapper, state: computed(() => state!)}
 }
 
-describe('useProject', () => {
+describe('useProjectDraft', () => {
 	beforeEach(() => {
 		useQuery.mockReset()
 	})

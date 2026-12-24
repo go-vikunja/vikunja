@@ -23,8 +23,8 @@ vi.mock('@/client/queries/projects', async importOriginal => ({
 	}),
 }))
 
-vi.mock('@/composables/useProject', () => ({
-	useProject: () => ({
+vi.mock('@/composables/useProjectDraft', () => ({
+	useProjectDraft: () => ({
 		project: state.project,
 		isLoading: ref(false),
 		isLoaded: ref(true),
