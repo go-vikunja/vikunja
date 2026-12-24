@@ -18,7 +18,7 @@ import FormField from '@/components/input/FormField.vue'
 import Expandable from '@/components/base/Expandable.vue'
 import User from '@/components/misc/User.vue'
 import Pagination from '@/components/misc/Pagination.vue'
-import {formatDateShort} from '@/helpers/time/formatDate'
+import TimeDisplay from '@/components/misc/TimeDisplay.vue'
 import {isValidHttpUrl} from '@/helpers/isValidHttpUrl'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
@@ -308,7 +308,9 @@ function doDelete() {
 						</template>
 					</td>
 					<td>{{ (w.events ?? []).join(', ') }}</td>
-					<td>{{ formatDateShort(w.created) }}</td>
+					<td>
+						<TimeDisplay :date="w.created" />
+					</td>
 					<td>
 						<User
 							:avatar-size="25"
