@@ -203,6 +203,22 @@ describe('ProjectKanban', () => {
 		expect(loadBucketPage).not.toHaveBeenCalled()
 	})
 
+	it('keeps the dragged card selected while no bucket lists it', async () => {
+		const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
+		const vm = wrapper.vm as unknown as {updateTasks: (bucketId: number, tasks: unknown[]) => void}
+		const card = () => wrapper.find('[data-task-id="11"]')
+		await card().trigger('click', {ctrlKey: true})
+		expect(card().classes()).toContain('is-selected')
+
+		vm.updateTasks(1, [])
+		await nextTick()
+		expect(card().exists()).toBe(false)
+		vm.updateTasks(2, buckets[0].tasks)
+		await nextTick()
+
+		expect(card().classes()).toContain('is-selected')
+	})
+
 	it('only accepts tasks from other buckets, never projects from the sidebar', async () => {
 		const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
 		const target = new Sortable(document.createElement('ul'), {

@@ -227,8 +227,16 @@
 									<template #item="{element: task}">
 										<li
 											class="task-item"
+											:class="{'is-selected': selection.isSelected(task.id)}"
 											:data-task-id="task.id"
+											:tabindex="canBulkEdit ? -1 : undefined"
+											v-bind="selection.rowListeners(task.id)"
+											@keydown="toggleFocusedCard(task.id, $event)"
 										>
+											<span
+												v-if="selection.isSelected(task.id)"
+												class="is-sr-only"
+											>{{ $t('task.bulkEdit.rowSelected') }}</span>
 											<span
 												v-if="canWrite && isTouchDevice"
 												class="handle"
@@ -279,6 +287,13 @@
 					</div>
 				</div>
 
+				<BulkEditBar
+					v-if="selection.hasSelection.value"
+					:selection="selection"
+					:project-id="projectId"
+					:select-all-label="$t('task.bulkEdit.selectAllCards')"
+				/>
+
 				<Modal
 					:enabled="showBucketDeleteModal"
 					@close="showBucketDeleteModal = false"
@@ -324,10 +339,12 @@ import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useTaskDragState} from '@/composables/useTaskDragState'
 import {useViewRouteQuery} from '@/composables/useViewRouteQuery'
+import {useTaskSelection} from '@/composables/useTaskSelection'
 import {useAuthStore} from '@/stores/auth'
 
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
+import BulkEditBar from '@/components/tasks/partials/BulkEditBar.vue'
 import KanbanCard from '@/components/tasks/partials/KanbanCard.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
@@ -338,6 +355,7 @@ import {
 	saveCollapsedBucketState,
 } from '@/helpers/saveCollapsedBucketState'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
+import {eventToShortcutString} from '@/helpers/shortcut'
 
 import {getSavedFilterIdFromProjectId, isSavedFilterProject} from '@/client/queries/projects'
 import {savedFilterQuery} from '@/client/queries/savedFilters'
@@ -371,6 +389,9 @@ const DRAG_OPTIONS = {
 } as const
 
 const MIN_SCROLL_HEIGHT_PERCENT = 0.25
+
+// The server rejects more task_ids in one bulk update.
+const MAX_SELECTED_TASKS = 250
 
 const {t} = useI18n({useScope: 'global'})
 const isCurrentProject = ({projectId: id}: {projectId: number}) => projectId.value === id
@@ -464,6 +485,9 @@ const canWrite = computed(() =>
 	project.value.max_permission > Permissions.READ &&
 	props.view.bucket_configuration_mode === 'manual',
 )
+const canBulkEdit = computed(() => canWrite.value
+	&& (project.value?.id ?? 0) > 0
+	&& !project.value?.is_archived)
 const canCreateTasks = computed(() => canWrite.value && projectId.value > 0)
 
 const isTouchDevice = ref(false)
@@ -540,6 +564,21 @@ watch(
 	},
 	{immediate: true},
 )
+
+// Not `buckets`: mid-drag it can miss the dragged card, which would deselect it.
+const selectableTasks = computed(() => canBulkEdit.value
+	? (board.data.value?.buckets ?? [])
+		.filter(({id}) => !collapsedBuckets.value[id])
+		.flatMap(({tasks}) => tasks)
+	: [])
+const selection = useTaskSelection(selectableTasks, undefined, {limit: MAX_SELECTED_TASKS})
+
+function toggleFocusedCard(id: number, event: KeyboardEvent) {
+	if (eventToShortcutString(event) === 'KeyX') {
+		event.preventDefault()
+		selection.toggle(id)
+	}
+}
 
 function setTaskContainerRef(id: number, el: HTMLElement) {
 	if (!el) return
@@ -1028,6 +1067,21 @@ $filter-container-height: '1rem - #{$switch-view-height}';
 
 			&:last-of-type {
 				padding-block-end: .5rem;
+			}
+
+			// Drawn around the card, a custom card color would hide it on the card itself.
+			&.is-selected {
+				background-image: linear-gradient(hsla(var(--primary-hsl), .15), hsla(var(--primary-hsl), .15));
+
+				.kanban-card {
+					outline: 2px solid var(--primary);
+					outline-offset: 1px;
+				}
+			}
+
+			&:focus-visible,
+			&:has(:focus-visible) {
+				box-shadow: inset 0 0 0 2px var(--grey-800);
 			}
 
 			.handle {
