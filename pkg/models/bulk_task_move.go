@@ -260,7 +260,7 @@ func positionsInBucket(s *xorm.Session, a web.Auth, view *ProjectView, bucketID,
 		return nil, err
 	}
 	if unpositioned {
-		if err := RecalculateTaskPositions(s, view, a); err != nil {
+		if err := addMissingPositions(s, a, view); err != nil {
 			return nil, err
 		}
 	}
@@ -285,6 +285,21 @@ func positionsInBucket(s *xorm.Session, a web.Auth, view *ProjectView, bucketID,
 		})
 	}
 	return positions, nil
+}
+
+// addMissingPositions keeps the order the board shows.
+func addMissingPositions(s *xorm.Session, a web.Auth, view *ProjectView) error {
+	if view.ProjectID > 0 {
+		return RecalculateTaskPositions(s, view, a)
+	}
+	// Reading a filter's view adds them. Tasks which stopped matching never get one, so recalculating would repeat on every move.
+	tc := &TaskCollection{
+		ProjectID:      view.ProjectID,
+		ProjectViewID:  view.ID,
+		forceFlatTasks: true,
+	}
+	_, _, _, err := tc.ReadAll(s, a, "", 1, 1)
+	return err
 }
 
 // bucketGap is the place in a bucket the moved tasks go to.
