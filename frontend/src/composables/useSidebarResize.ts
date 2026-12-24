@@ -1,5 +1,5 @@
 import {useUpdateFrontendSettingsMutation} from '@/client/queries/account'
-import {ref, computed, onMounted, onUnmounted, watch} from 'vue'
+import {ref, computed, onUnmounted} from 'vue'
 import {useAuthStore} from '@/stores/auth'
 
 import {useIsMobile} from '@/composables/useIsMobile'
@@ -13,56 +13,24 @@ function clampWidth(width: number): number {
 
 // Shared state across all component instances
 const isResizing = ref(false)
-const currentWidth = ref(DEFAULT_SIDEBAR_WIDTH)
-let initialized = false
-let watcherInitialized = false
+// Set while dragging and until the new width is saved
+const dragWidth = ref<number | null>(null)
 
 // Captured body styles to restore after resize
 let previousUserSelect: string | undefined
 let previousCursor: string | undefined
-
-function setupWatcher(authStore: ReturnType<typeof useAuthStore>) {
-	if (watcherInitialized) return
-	watcherInitialized = true
-
-	watch(
-		() => authStore.settings?.frontend_settings?.sidebar_width,
-		(newWidth) => {
-			if (isResizing.value) return
-
-			if (newWidth !== null && newWidth !== undefined) {
-				currentWidth.value = clampWidth(newWidth)
-			} else {
-				currentWidth.value = DEFAULT_SIDEBAR_WIDTH
-			}
-		},
-	)
-}
 
 export function useSidebarResize() {
 	const authStore = useAuthStore()
 	const updateFrontendSettings = useUpdateFrontendSettingsMutation()
 	const isMobile = useIsMobile()
 
-	// Initialize width from settings only once
-	onMounted(() => {
-		if (initialized) return
-		initialized = true
-
-		const savedWidth = authStore.settings?.frontend_settings?.sidebar_width
-		if (savedWidth !== null && savedWidth !== undefined) {
-			currentWidth.value = clampWidth(savedWidth)
-		}
-	})
-
-	// Register settings watcher only once
-	setupWatcher(authStore)
-
 	const sidebarWidthStyle = computed(() => {
 		if (isMobile.value) {
 			return '70vw'
 		}
-		return `${currentWidth.value}px`
+		const {sidebar_width} = authStore.settings.frontend_settings
+		return `${dragWidth.value ?? clampWidth(sidebar_width ?? DEFAULT_SIDEBAR_WIDTH)}px`
 	})
 
 	function startResize(event: MouseEvent | TouchEvent) {
@@ -98,7 +66,7 @@ export function useSidebarResize() {
 			newWidth = clientX
 		}
 
-		currentWidth.value = clampWidth(newWidth)
+		dragWidth.value = clampWidth(newWidth)
 	}
 
 	function stopResize() {
@@ -126,19 +94,18 @@ export function useSidebarResize() {
 	}
 
 	async function saveWidth() {
-		const savedWidth = authStore.settings?.frontend_settings?.sidebar_width
-		// Only save if width actually changed
-		if (savedWidth === currentWidth.value) return
-
+		const width = dragWidth.value
 		const session = authStore.session
-		if (!session) return
-		try {
+		// Only save if width actually changed
+		if (width !== null && session && width !== authStore.settings.frontend_settings.sidebar_width) {
 			await updateFrontendSettings.mutateAsync({
 				id: session.id,
 				type: session.type,
-				frontendSettings: {sidebar_width: currentWidth.value},
-			})
-		} catch { return }
+				frontendSettings: {sidebar_width: width},
+			}).catch(() => {})
+		}
+		// Another drag may have started meanwhile.
+		if (dragWidth.value === width) dragWidth.value = null
 	}
 
 	// Cleanup on unmount
@@ -146,10 +113,8 @@ export function useSidebarResize() {
 
 	return {
 		sidebarWidthStyle,
-		currentWidth,
 		isResizing,
 		startResize,
 		isMobile,
-		DEFAULT_SIDEBAR_WIDTH,
 	}
 }
