@@ -19,6 +19,7 @@ package migration
 import (
 	"bufio"
 	"encoding/csv"
+	"errors"
 	"io"
 )
 
@@ -54,6 +55,26 @@ func (r *CSVReader) Read() ([]string, error) {
 		return nil, &ErrImportBudgetExceeded{Exceeded: "CSV fields"}
 	}
 	return row, err
+}
+
+// ReadAll accepts up to migration.maxcsvrows records after the header.
+// One lookahead record detects the overflow without retaining it (GHSA-pqf9-h8g4-8gmh).
+func (r *CSVReader) ReadAll() ([][]string, error) {
+	maxRows := MaxCSVRows()
+	records := [][]string{}
+	for {
+		record, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			return records, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(records)) > maxRows {
+			return nil, &ErrImportRowLimitExceeded{MaxRows: maxRows}
+		}
+		records = append(records, record)
+	}
 }
 
 type csvInput struct {

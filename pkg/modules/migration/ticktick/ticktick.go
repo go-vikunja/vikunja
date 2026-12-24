@@ -45,26 +45,24 @@ type Migrator struct {
 }
 
 type tickTickTask struct {
-	FolderName        string           `csv:"Folder Name"`
-	ProjectName       string           `csv:"List Name"`
-	Title             string           `csv:"Title"`
-	TagsList          string           `csv:"Tags"`
-	Tags              []string         `csv:"-"`
-	Content           string           `csv:"Content"`
-	IsChecklistString string           `csv:"Is Check list"`
-	IsChecklist       bool             `csv:"-"`
-	StartDate         tickTickTime     `csv:"Start Date"`
-	DueDate           tickTickTime     `csv:"Due Date"`
-	ReminderDuration  string           `csv:"Reminder"`
-	Reminder          time.Duration    `csv:"-"`
-	Repeat            string           `csv:"Repeat"`
-	Priority          tickTickPriority `csv:"Priority"`
-	Status            string           `csv:"Status"`
-	CreatedTime       tickTickTime     `csv:"Created Time"`
-	CompletedTime     tickTickTime     `csv:"Completed Time"`
-	Order             float64          `csv:"Order"`
-	TaskID            tickTickNumber   `csv:"taskId"`
-	ParentID          tickTickNumber   `csv:"parentId"`
+	FolderName       string           `csv:"Folder Name"`
+	ProjectName      string           `csv:"List Name"`
+	Title            string           `csv:"Title"`
+	TagsList         string           `csv:"Tags"`
+	Tags             []string         `csv:"-"`
+	Content          string           `csv:"Content"`
+	StartDate        tickTickTime     `csv:"Start Date"`
+	DueDate          tickTickTime     `csv:"Due Date"`
+	ReminderDuration string           `csv:"Reminder"`
+	Reminder         time.Duration    `csv:"-"`
+	Repeat           string           `csv:"Repeat"`
+	Priority         tickTickPriority `csv:"Priority"`
+	Status           string           `csv:"Status"`
+	CreatedTime      tickTickTime     `csv:"Created Time"`
+	CompletedTime    tickTickTime     `csv:"Completed Time"`
+	Order            float64          `csv:"Order"`
+	TaskID           tickTickNumber   `csv:"taskId"`
+	ParentID         tickTickNumber   `csv:"parentId"`
 }
 
 type tickTickTime struct {
@@ -309,7 +307,7 @@ func stripBOM(r io.Reader) io.Reader {
 	return io.MultiReader(bytes.NewReader(buf[:n]), r)
 }
 
-func newLineSkipDecoder(r io.Reader, linesToSkip int) (gocsv.SimpleDecoder, error) {
+func newLineSkipDecoder(r io.Reader, linesToSkip int) (gocsv.Decoder, error) {
 	// Strip BOM if present - this must be done consistently with linesToSkipBeforeHeader
 	r = stripBOM(r)
 
@@ -326,45 +324,16 @@ func newLineSkipDecoder(r io.Reader, linesToSkip int) (gocsv.SimpleDecoder, erro
 		linesFound++
 	}
 
-	return boundedSimpleDecoder{inner: migration.NewCSVReader(br, ',')}, nil
+	return boundedDecoder{reader: migration.NewCSVReader(br, ',')}, nil
 }
 
-// boundedSimpleDecoder replaces gocsv's unbounded ReadAll path (GHSA-pqf9-h8g4-8gmh).
-type boundedSimpleDecoder struct {
-	inner   *migration.CSVReader
-	maxRows int64
+// boundedDecoder replaces gocsv's unbounded ReadAll path (GHSA-pqf9-h8g4-8gmh).
+type boundedDecoder struct {
+	reader *migration.CSVReader
 }
 
-func (d boundedSimpleDecoder) limit() int64 {
-	if d.maxRows > 0 {
-		return d.maxRows
-	}
-	return migration.MaxCSVRows()
-}
-
-func (d boundedSimpleDecoder) GetCSVRows() ([][]string, error) {
-	// GetCSVRows includes the header row, which does not count against the limit.
-	rows := make([][]string, 0)
-	for int64(len(rows)) < d.limit()+1 {
-		record, err := d.inner.Read()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return rows, nil
-			}
-			return nil, err
-		}
-		rows = append(rows, record)
-	}
-	if _, err := d.inner.Read(); err == nil {
-		return nil, &migration.ErrImportRowLimitExceeded{MaxRows: d.limit()}
-	} else if !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	return rows, nil
-}
-
-func (d boundedSimpleDecoder) GetCSVRow() ([]string, error) {
-	return d.inner.Read()
+func (d boundedDecoder) GetCSVRows() ([][]string, error) {
+	return d.reader.ReadAll()
 }
 
 func linesToSkipBeforeHeader(file io.ReaderAt, size int64) (int, error) {
@@ -445,10 +414,6 @@ func (m *Migrator) Migrate(user *user.User, file io.ReaderAt, size int64) error 
 	}
 
 	for _, task := range allTasks {
-		if task.IsChecklistString == "Y" {
-			task.IsChecklist = true
-		}
-
 		reminder := utils.ParseISO8601Duration(task.ReminderDuration)
 		if reminder > 0 {
 			task.Reminder = reminder

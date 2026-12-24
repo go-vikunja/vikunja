@@ -55,9 +55,6 @@ const MaxLabelsPerTask = 100
 // SupportedDelimiters contains all supported CSV delimiters
 var SupportedDelimiters = []string{",", ";", "\t", "|"}
 
-// SupportedQuoteChars contains all supported quote characters
-var SupportedQuoteChars = []string{"\"", "'"}
-
 // SupportedDateFormats contains common date formats for parsing
 var SupportedDateFormats = []string{
 	"2006-01-02",                // ISO date
@@ -101,21 +98,6 @@ const (
 	AttrReminder    TaskAttribute = "reminder"
 	AttrIgnore      TaskAttribute = "ignore"
 )
-
-// AllTaskAttributes returns all available task attributes for mapping
-var AllTaskAttributes = []TaskAttribute{
-	AttrTitle,
-	AttrDescription,
-	AttrDueDate,
-	AttrStartDate,
-	AttrEndDate,
-	AttrDone,
-	AttrPriority,
-	AttrLabels,
-	AttrProject,
-	AttrReminder,
-	AttrIgnore,
-}
 
 // ColumnMapping represents a mapping from a CSV column to a task attribute
 type ColumnMapping struct {
@@ -175,7 +157,8 @@ func readCSVFile(file io.ReaderAt, size int64) ([]byte, error) {
 	if size == 0 {
 		return nil, &migration.ErrFileIsEmpty{}
 	}
-	if size > maxImportFileBytes() {
+	// A bogus size must not force an unbounded allocation.
+	if size > config.MaxFileReadSize() {
 		return nil, &migration.ErrNotACSVFile{}
 	}
 
@@ -200,7 +183,7 @@ func detectDelimiter(data []byte) string {
 	delimiterCounts := make(map[string]int)
 	for _, delim := range SupportedDelimiters {
 		count := 0
-		for _, line := range lines[:minInt(3, len(lines))] {
+		for _, line := range lines[:min(3, len(lines))] {
 			count += strings.Count(line, delim)
 		}
 		delimiterCounts[delim] = count
@@ -307,46 +290,39 @@ func suggestMapping(columns []string) []ColumnMapping {
 	return mappings
 }
 
-// One lookahead record detects migration.maxcsvrows overflow without retaining it (GHSA-pqf9-h8g4-8gmh).
 func parseCSV(data []byte, delimiter string) (headers []string, dataRows [][]string, err error) {
 	sep := byte(',')
 	if delimiter != "" {
 		sep = delimiter[0]
 	}
-	reader := migration.NewCSVReader(bytes.NewReader(data), sep)
-	headers, err = reader.Read()
+	records, err := migration.NewCSVReader(bytes.NewReader(data), sep).ReadAll()
 	if err != nil {
-		if errors.Is(err, io.EOF) {
-			return nil, nil, &migration.ErrFileIsEmpty{}
+		var limitErr *migration.ErrImportRowLimitExceeded
+		var budget *migration.ErrImportBudgetExceeded
+		if errors.As(err, &limitErr) || errors.As(err, &budget) {
+			return nil, nil, err
 		}
-		return nil, nil, err
+		return nil, nil, &migration.ErrNotACSVFile{}
+	}
+	if len(records) == 0 {
+		return nil, nil, &migration.ErrFileIsEmpty{}
 	}
 
-	maxRows := migration.MaxCSVRows()
-	for int64(len(dataRows)) < maxRows {
-		record, readErr := reader.Read()
-		if readErr != nil {
-			if errors.Is(readErr, io.EOF) {
-				break
-			}
-			return nil, nil, readErr
-		}
-		dataRows = append(dataRows, record)
-	}
-	if _, readErr := reader.Read(); readErr == nil {
-		return nil, nil, &migration.ErrImportRowLimitExceeded{MaxRows: maxRows}
-	} else if !errors.Is(readErr, io.EOF) {
-		return nil, nil, readErr
-	}
-
-	return headers, dataRows, nil
+	return records[0], records[1:], nil
 }
 
-// maxImportFileBytes caps the buffer allocated to read an uploaded CSV file
-// into memory. It mirrors the server's configured upload size limit so a
-// bogus or corrupted size value can't force an unbounded allocation.
-func maxImportFileBytes() int64 {
-	return config.MaxFileReadSize()
+func rowsToImport(file io.ReaderAt, size int64, importConfig *ImportConfig) ([][]string, error) {
+	data, err := readCSVFile(file, size)
+	if err != nil {
+		return nil, err
+	}
+
+	_, rows, err := parseCSV(data, importConfig.Delimiter)
+	if err != nil {
+		return nil, err
+	}
+
+	return rows[min(max(importConfig.SkipRows, 0), len(rows)):], nil
 }
 
 // DetectCSVStructure analyzes a CSV file and returns detection results
@@ -363,16 +339,7 @@ func DetectCSVStructure(file io.ReaderAt, size int64) (*DetectionResult, error) 
 	// Parse CSV
 	headers, rows, err := parseCSV(data, delimiter)
 	if err != nil {
-		var emptyErr *migration.ErrFileIsEmpty
-		if errors.As(err, &emptyErr) {
-			return nil, err
-		}
-		var limitErr *migration.ErrImportRowLimitExceeded
-		var budget *migration.ErrImportBudgetExceeded
-		if errors.As(err, &limitErr) || errors.As(err, &budget) {
-			return nil, err
-		}
-		return nil, &migration.ErrNotACSVFile{}
+		return nil, err
 	}
 
 	// Suggest column mappings
@@ -395,10 +362,10 @@ func DetectCSVStructure(file io.ReaderAt, size int64) (*DetectionResult, error) 
 
 	dateFormat := detectDateFormat(sampleDates)
 
-	// Get preview rows (first 5)
-	previewRows := rows
-	if len(previewRows) > 5 {
-		previewRows = previewRows[:5]
+	// Clients get null instead of an empty list for a file without data rows
+	var previewRows [][]string
+	if len(rows) > 0 {
+		previewRows = rows[:min(5, len(rows))]
 	}
 
 	return &DetectionResult{
@@ -418,42 +385,17 @@ func PreviewImport(file io.ReaderAt, size int64, config *ImportConfig) (*Preview
 		return nil, err
 	}
 
-	data, err := readCSVFile(file, size)
+	rows, err := rowsToImport(file, size, config)
 	if err != nil {
 		return nil, err
 	}
 
-	_, rows, err := parseCSV(data, config.Delimiter)
-	if err != nil {
-		var emptyErr *migration.ErrFileIsEmpty
-		if errors.As(err, &emptyErr) {
-			return nil, err
-		}
-		var limitErr *migration.ErrImportRowLimitExceeded
-		var budget *migration.ErrImportBudgetExceeded
-		if errors.As(err, &limitErr) || errors.As(err, &budget) {
-			return nil, err
-		}
-		return nil, &migration.ErrNotACSVFile{}
-	}
-
-	// Skip rows if configured
-	if config.SkipRows > 0 {
-		if config.SkipRows >= len(rows) {
-			return &PreviewResult{
-				Tasks:     []PreviewTask{},
-				TotalRows: 0,
-			}, nil
-		}
-		rows = rows[config.SkipRows:]
-	}
-
+	previewCount := min(5, len(rows))
 	result := &PreviewResult{
-		Tasks:     make([]PreviewTask, 0, minInt(5, len(rows))),
+		Tasks:     make([]PreviewTask, 0, previewCount),
 		TotalRows: len(rows),
 	}
 
-	previewCount := minInt(5, len(rows))
 	for i := 0; i < previewCount; i++ {
 		task, err := rc.previewTask(rows[i], i)
 		if err != nil {
@@ -630,19 +572,6 @@ func parseDate(value, format string) time.Time {
 	return time.Time{}
 }
 
-// Migrate imports CSV data into Vikunja
-// @Summary Import all tasks from a CSV file
-// @Description Imports tasks from a CSV file into Vikunja. Requires a mapping configuration.
-// @tags migration
-// @Accept multipart/form-data
-// @Produce json
-// @Security JWTKeyAuth
-// @Param import formData file true "The CSV file to import"
-// @Param config formData string true "The import configuration JSON"
-// @Success 200 {object} models.Message "A message telling you everything was migrated successfully."
-// @Failure 400 {object} models.Message "Invalid CSV file or configuration"
-// @Failure 500 {object} models.Message "Internal server error"
-// @Router /migration/csv/migrate [put]
 func (m *Migrator) Migrate(u *user.User, file io.ReaderAt, size int64) error {
 	if m.converter == nil {
 		return &migration.ErrCSVConfigRequired{}
@@ -668,34 +597,10 @@ func (m *Migrator) SetOptions(options []byte) error {
 }
 
 func (rc *rowConverter) projects(file io.ReaderAt, size int64) ([]*models.ProjectWithTasksAndBuckets, error) {
-	data, err := readCSVFile(file, size)
+	rows, err := rowsToImport(file, size, rc.config)
 	if err != nil {
 		return nil, err
 	}
-
-	_, rows, err := parseCSV(data, rc.config.Delimiter)
-	if err != nil {
-		var emptyErr *migration.ErrFileIsEmpty
-		if errors.As(err, &emptyErr) {
-			return nil, err
-		}
-		var limitErr *migration.ErrImportRowLimitExceeded
-		var budget *migration.ErrImportBudgetExceeded
-		if errors.As(err, &limitErr) || errors.As(err, &budget) {
-			return nil, err
-		}
-		return nil, &migration.ErrNotACSVFile{}
-	}
-
-	// Skip rows if configured
-	if rc.config.SkipRows > 0 {
-		if rc.config.SkipRows >= len(rows) {
-			rows = nil
-		} else {
-			rows = rows[rc.config.SkipRows:]
-		}
-	}
-
 	if len(rows) == 0 {
 		return nil, &migration.ErrFileIsEmpty{}
 	}
@@ -877,11 +782,4 @@ func (rc *rowConverter) task(row []string, index int) (models.Task, error) {
 	}
 
 	return task, nil
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
