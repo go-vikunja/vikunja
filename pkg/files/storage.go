@@ -30,7 +30,6 @@ type FileStorage interface {
 	Write(path string, content io.ReadSeeker) error
 	Stat(path string) (os.FileInfo, error)
 	Remove(path string) error
-	MkdirAll(path string, perm os.FileMode) error
 
 	// Ensure prepares the backend for use. It is the only place allowed to create storage.
 	Ensure() error

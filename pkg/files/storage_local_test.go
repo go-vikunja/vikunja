@@ -57,10 +57,12 @@ func TestLocalStorage_Permissions(t *testing.T) {
 	s := newLocalStorage(basePath)
 	require.NoError(t, s.Ensure())
 	require.NoError(t, s.Write("testfile", bytes.NewReader([]byte("secret"))))
+	require.NoError(t, s.Write("previews/testfile", bytes.NewReader([]byte("secret"))))
 
 	for path, want := range map[string]os.FileMode{
 		basePath:                              0700,
 		filepath.Join(basePath, LocalTempDir): 0700,
+		filepath.Join(basePath, "previews"):   0700,
 		filepath.Join(basePath, "testfile"):   0600,
 	} {
 		info, err := os.Stat(path)
@@ -147,7 +149,6 @@ func TestLocalStorage_WriteIsAtomic(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, s.MkdirAll("previews", 0755))
 		require.NoError(t, s.Write("previews/testfile", content))
 
 		assert.True(t, content.inspected)
@@ -207,18 +208,6 @@ func TestLocalStorage_Remove(t *testing.T) {
 	_, err = s.Stat("removefile")
 	require.Error(t, err)
 	assert.True(t, os.IsNotExist(err))
-}
-
-func TestLocalStorage_MkdirAll(t *testing.T) {
-	dir := t.TempDir()
-	s := newLocalStorage(dir)
-
-	err := s.MkdirAll(filepath.Join("a", "b", "c"), 0755)
-	require.NoError(t, err)
-
-	info, err := os.Stat(filepath.Join(dir, "a", "b", "c"))
-	require.NoError(t, err)
-	assert.True(t, info.IsDir())
 }
 
 func TestLocalStorage_Ensure(t *testing.T) {

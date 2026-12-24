@@ -139,10 +139,6 @@ func (s *s3Storage) removeContext(ctx context.Context, name string) error {
 	return err
 }
 
-func (*s3Storage) MkdirAll(string, os.FileMode) error {
-	return nil // S3 has no directories
-}
-
 func (*s3Storage) Ensure() error {
 	return nil
 }

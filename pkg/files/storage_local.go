@@ -65,6 +65,9 @@ func (l *localStorage) Write(name string, content io.ReadSeeker) error {
 		return err
 	}
 
+	if err := os.MkdirAll(filepath.Dir(l.path(name)), 0700); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(l.path(LocalTempDir), 0700); err != nil {
 		return err
 	}
@@ -93,10 +96,6 @@ func (l *localStorage) Stat(name string) (os.FileInfo, error) {
 
 func (l *localStorage) Remove(name string) error {
 	return os.Remove(l.path(name))
-}
-
-func (l *localStorage) MkdirAll(p string, perm os.FileMode) error {
-	return os.MkdirAll(l.path(p), perm)
 }
 
 func (l *localStorage) Ensure() error {

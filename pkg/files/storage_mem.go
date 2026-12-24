@@ -91,10 +91,6 @@ func (m *memStorage) Remove(name string) error {
 	return nil
 }
 
-func (*memStorage) MkdirAll(string, os.FileMode) error {
-	return nil
-}
-
 func (*memStorage) Ensure() error {
 	return nil
 }
