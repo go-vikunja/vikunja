@@ -503,6 +503,33 @@ func TestProject_CreateOrUpdate(t *testing.T) {
 				require.Error(t, err)
 				assert.True(t, IsErrProjectCannotBelongToAPseudoParentProject(err))
 			})
+			t.Run("itself", func(t *testing.T) {
+				db.LoadAndAssertFixtures(t)
+				s := db.NewSession()
+				defer s.Close()
+				project := Project{
+					ID:              6,
+					Title:           "Test6",
+					ParentProjectID: Ptr(int64(6)),
+				}
+				err := project.Update(s, &user.User{ID: 6})
+				require.Error(t, err)
+				assert.True(t, IsErrProjectCannotBeChildOfItsOwn(err))
+			})
+			t.Run("own grandchild", func(t *testing.T) {
+				db.LoadAndAssertFixtures(t)
+				s := db.NewSession()
+				defer s.Close()
+				// 27 -> 12 -> 25
+				project := Project{
+					ID:              27,
+					Title:           "Test27",
+					ParentProjectID: Ptr(int64(25)),
+				}
+				err := project.Update(s, &user.User{ID: 6})
+				require.Error(t, err)
+				assert.True(t, IsErrProjectCannotHaveACyclicRelationship(err))
+			})
 			t.Run("attacker with direct Write on victim project cannot reparent it (GHSA-2vq4-854f-5c72)", func(t *testing.T) {
 				// User 1 has direct Write on project 10 (owner=6) via
 				// users_projects id=4 and owns root project 1. Pre-fix, a
