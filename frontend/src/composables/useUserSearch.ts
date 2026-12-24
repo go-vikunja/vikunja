@@ -1,7 +1,7 @@
 import {computed, toValue, type MaybeRefOrGetter} from 'vue'
-import {keepPreviousData, useQuery, type Query} from '@tanstack/vue-query'
+import {keepPreviousData, useQuery} from '@tanstack/vue-query'
+import {keepPreviousDataWithin} from '@/client/queries/pagination'
 import {projectUserSearchQuery, userSearchKeys, userSearchQuery} from '@/client/queries/userSearch'
-import type {User} from '@/client/generated'
 
 export function useUserSearch(search: MaybeRefOrGetter<string>) {
 	const enabled = computed(() => toValue(search) !== '')
@@ -18,14 +18,7 @@ export function useProjectUserSearch(projectId: MaybeRefOrGetter<number>, search
 	const query = useQuery(computed(() => ({
 		...projectUserSearchQuery(toValue(projectId), toValue(search)),
 		enabled: isEnabled.value,
-		// Not keepPreviousData: it would show the previous project's users.
-		placeholderData: (previousData: User[] | undefined, previousQuery: Query<User[], Error, User[], ReturnType<typeof userSearchKeys.project>> | undefined) => {
-			if (!previousQuery) {
-				return undefined
-			}
-			const [, , previousProjectId] = previousQuery.queryKey
-			return previousProjectId === toValue(projectId) ? previousData : undefined
-		},
+		placeholderData: keepPreviousDataWithin(userSearchKeys.project(toValue(projectId))),
 	})))
 	return {...query, users: computed(() => isEnabled.value ? query.data.value ?? [] : [])}
 }

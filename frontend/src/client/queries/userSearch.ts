@@ -5,7 +5,8 @@ import {queryClient} from '@/client/queryClient'
 export const userSearchKeys = {
 	all: ['user-search'] as const,
 	global: (query: string) => [...userSearchKeys.all, 'global', query] as const,
-	project: (projectId: number, query: string) => [...userSearchKeys.all, 'project', projectId, query] as const,
+	project: (projectId: number) => [...userSearchKeys.all, 'project', projectId] as const,
+	projectQuery: (projectId: number, query: string) => [...userSearchKeys.project(projectId), query] as const,
 }
 
 export function userSearchQuery(query: string) {
@@ -20,7 +21,7 @@ export function userSearchQuery(query: string) {
 
 export function projectUserSearchQuery(projectId: number, query: string) {
 	return queryOptions({
-		queryKey: userSearchKeys.project(projectId, query),
+		queryKey: userSearchKeys.projectQuery(projectId, query),
 		queryFn: async ({signal}) => {
 			const {data} = await projectsUsersSearch({path: {project: projectId}, query: {q: query}, signal})
 			return data.items ?? []
