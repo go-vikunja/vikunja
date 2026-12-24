@@ -43,30 +43,30 @@
 					}"
 				/>
 				<div class="gantt-rows">
-					<GanttRow
+					<div
 						v-for="(bar, index) in ganttBars"
-						:id="`row-${index}`"
 						:key="bar.id"
-						:index="index"
+						class="gantt-row"
+						role="row"
+						tabindex="-1"
+						@keydown.space.prevent
 					>
-						<div class="gantt-row-content">
-							<GanttRowBars
-								:bar="bar"
-								:x="barPositions.get(Number(bar.id))!.x"
-								:width="barPositions.get(Number(bar.id))!.width"
-								:total-width="totalWidth"
-								:date-from-date="dateFromDate"
-								:date-to-date="dateToDate"
-								:row-id="`row-${index}`"
-								:is-collapsed="collapsedTaskIds.has(Number(bar.id))"
-								@barPointerDown="handleBarPointerDown"
-								@startResize="startResize"
-								@updateTask="updateGanttTask"
-								@openTask="openTask"
-								@toggleCollapse="toggleCollapse(Number(bar.id))"
-							/>
-						</div>
-					</GanttRow>
+						<GanttRowBars
+							:bar="bar"
+							:x="barPositions.get(Number(bar.id))!.x"
+							:width="barPositions.get(Number(bar.id))!.width"
+							:total-width="totalWidth"
+							:date-from-date="dateFromDate"
+							:date-to-date="dateToDate"
+							:row-id="`row-${index}`"
+							:is-collapsed="collapsedTaskIds.has(Number(bar.id))"
+							@barPointerDown="handleBarPointerDown"
+							@startResize="startResize"
+							@updateTask="updateGanttTask"
+							@openTask="openTask"
+							@toggleCollapse="toggleCollapse(Number(bar.id))"
+						/>
+					</div>
 				</div>
 				<GanttRelationArrows
 					v-if="relationArrows.length > 0"
@@ -99,7 +99,6 @@ import type {GanttFilters} from '@/views/project/helpers/useGanttFilters'
 import type {GanttBarModel, GanttBarDateType} from '@/composables/useGanttBar'
 import {useProjects} from '@/composables/useProjects'
 
-import GanttRow from '@/components/gantt/GanttRow.vue'
 import GanttRowBars from '@/components/gantt/GanttRowBars.vue'
 import GanttVerticalGridLines from '@/components/gantt/GanttVerticalGridLines.vue'
 import GanttTimelineHeader from '@/components/gantt/GanttTimelineHeader.vue'
@@ -798,9 +797,13 @@ onUnmounted(() => {
 	z-index: 2;
 }
 
-.gantt-row-content {
+.gantt-row {
 	position: relative;
 	min-block-size: 40px;
-	inline-size: 100%;
+	background: hsla(var(--white-h), var(--white-s), var(--white-l), .15);
+
+	&:nth-child(even) {
+		background: hsla(var(--grey-100-hsl), .5);
+	}
 }
 </style>
