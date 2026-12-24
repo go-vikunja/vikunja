@@ -366,14 +366,6 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		return err
 	}
 
-	// If we don't have any new labels, delete everything right away. Saves us some hassle.
-	if len(labels) == 0 && len(t.Labels) > 0 {
-		_, err = s.Where("task_id = ?", t.ID).
-			Delete(LabelTask{})
-		t.Labels = nil
-		return err
-	}
-
 	// If we didn't change anything (from 0 to zero) don't do anything.
 	if len(labels) == 0 && len(t.Labels) == 0 {
 		return nil
@@ -395,6 +387,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		oldLabels[oldLabel.ID] = oldLabel
 	}
 
+	var changed bool
 	// Delete all labels not passed
 	if len(labelsToDelete) > 0 {
 		_, err = s.In("label_id", labelsToDelete).
@@ -403,6 +396,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		if err != nil {
 			return err
 		}
+		changed = true
 	}
 
 	// Loop through our labels and add them
@@ -435,6 +429,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		if err != nil {
 			return err
 		}
+		changed = true
 	}
 
 	// Read back in stored order so the CalDAV PUT ETag matches a GET.
@@ -443,13 +438,14 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		return err
 	}
 
-	err = triggerTaskUpdatedEventForTaskID(s, creator, t.ID)
-	if err != nil {
-		return
+	if changed {
+		err = touchTaskAndProject(s, t)
+		if err != nil {
+			return err
+		}
 	}
 
-	err = updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
-	return
+	return triggerTaskUpdatedEventForTaskID(s, creator, t.ID)
 }
 
 // LabelTaskBulk is a helper struct to update a bunch of labels at once
