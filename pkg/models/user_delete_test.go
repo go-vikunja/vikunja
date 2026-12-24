@@ -392,7 +392,6 @@ func TestDeleteUser_RemovesTimeEntriesWithoutContainer(t *testing.T) {
 	db.AssertExists(t, "time_entries", map[string]interface{}{"id": other.ID}, false)
 }
 
-// GHSA-hq66-9qg8-jwqg
 func TestDeleteUser_PromotesTheStrongestShare(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -472,6 +471,7 @@ func TestDeleteUser_PromotesTheStrongestShare(t *testing.T) {
 	}
 }
 
+// GHSA-hq66-9qg8-jwqg
 func TestDeleteUser_DoesNotPromoteSharesOnProjectsNotOwned(t *testing.T) {
 	t.Run("user share", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
