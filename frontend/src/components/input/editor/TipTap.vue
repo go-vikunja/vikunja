@@ -1,8 +1,5 @@
 <template>
-	<div
-		ref="tiptapInstanceRef"
-		class="tiptap"
-	>
+	<div class="tiptap">
 		<div
 			class="tiptap__wrapper"
 			:class="{'tiptap__wrapper-is-editing': isEditing}"
@@ -243,8 +240,6 @@ const emit = defineEmits(['save'])
 provide(taskLinkCurrentProjectIdKey, computed(() => props.projectId || undefined))
 
 const modelValue = defineModel<string>({ default: '' })
-
-const tiptapInstanceRef = ref<HTMLInputElement | null>(null)
 
 const {t} = useI18n()
 
@@ -722,6 +717,11 @@ function handleContentClick(event: MouseEvent) {
 		return
 	}
 
+	// The text of a checklist item toggles it, like a label.
+	if (event.target instanceof HTMLParagraphElement) {
+		event.target.closest('li')?.querySelector<HTMLElement>(':scope > label')?.click()
+	}
+
 	const image = getLightboxImage(event.target)
 	if (image !== null) {
 		lightboxBlobUrl.value = image.src
@@ -732,69 +732,6 @@ function handleContentClick(event: MouseEvent) {
 function closeLightbox() {
 	lightboxBlobUrl.value = null
 }
-
-function clickTasklistCheckbox(event: Event) {
-	event.stopImmediatePropagation()
-
-	const target = event.target
-	if (!(target instanceof HTMLElement)) return
-	if (target.localName !== 'p') {
-		return
-	}
-
-	const label = target.parentElement?.parentElement?.firstElementChild
-	if (label instanceof HTMLElement) label.click()
-}
-
-watch(
-	() => isEditing.value,
-	async editing => {
-		await nextTick()
-
-		let checkboxes = tiptapInstanceRef.value?.querySelectorAll('[data-checked]')
-		if (typeof checkboxes === 'undefined' || checkboxes.length === 0) {
-			// For some reason, this works when we check a second time.
-			await nextTick()
-
-			checkboxes = tiptapInstanceRef.value?.querySelectorAll('[data-checked]')
-			if (typeof checkboxes === 'undefined' || checkboxes.length === 0) {
-				return
-			}
-		}
-
-		if (editing) {
-			checkboxes.forEach(check => {
-				if (check.children.length < 2) {
-					return
-				}
-
-				// We assume the first child contains the label element with the checkbox and the second child the actual label
-				// When the actual label is clicked, we forward that click to the checkbox.
-				const secondChild = check.children[1]
-				if (secondChild) {
-					secondChild.removeEventListener('click', clickTasklistCheckbox)
-				}
-			})
-
-			return
-		}
-
-		checkboxes.forEach(check => {
-			if (check.children.length < 2) {
-				return
-			}
-
-			// We assume the first child contains the label element with the checkbox and the second child the actual label
-			// When the actual label is clicked, we forward that click to the checkbox.
-			const secondChild = check.children[1]
-			if (secondChild) {
-				secondChild.removeEventListener('click', clickTasklistCheckbox)
-				secondChild.addEventListener('click', clickTasklistCheckbox)
-			}
-		})
-	},
-	{immediate: true},
-)
 </script>
 
 <style lang="scss">
