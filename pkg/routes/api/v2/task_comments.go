@@ -92,7 +92,7 @@ func init() { AddRouteRegistrar(RegisterTaskCommentRoutes) }
 func taskCommentsList(ctx context.Context, a web.Auth, in *struct {
 	TaskID  int64  `path:"task"`
 	OrderBy string `query:"order_by" enum:"asc,desc" default:"asc" doc:"Sort order by creation time: 'asc' (oldest first, default) or 'desc' (newest first)."`
-	Format  string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	RichTextParams
 	ListParams
 }) (*listBody[*models.TaskComment], error) {
 	out, err := listAll[*models.TaskComment](ctx, &models.TaskComment{TaskID: in.TaskID, OrderBy: in.OrderBy}, a, in.ListParams)
@@ -113,9 +113,9 @@ type taskCommentReadBody struct {
 }
 
 func taskCommentsRead(ctx context.Context, a web.Auth, in *struct {
-	TaskID int64  `path:"task"`
-	ID     int64  `path:"commentid"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	TaskID int64 `path:"task"`
+	ID     int64 `path:"commentid"`
+	RichTextParams
 	conditional.Params
 }) (*singleReadBody[taskCommentReadBody], error) {
 	// TaskID scopes the lookup to the parent task, guarding against reading a
@@ -131,9 +131,9 @@ func taskCommentsRead(ctx context.Context, a web.Auth, in *struct {
 }
 
 func taskCommentsCreate(ctx context.Context, a web.Auth, in *struct {
-	TaskID int64  `path:"task"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   models.TaskComment
+	TaskID int64 `path:"task"`
+	RichTextParams
+	Body models.TaskComment
 }) (*singleBody[models.TaskComment], error) {
 	in.Body.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, taskMentionScope(a, in.TaskID), &in.Body.Comment), a); err != nil {
@@ -145,10 +145,10 @@ func taskCommentsCreate(ctx context.Context, a web.Auth, in *struct {
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
 func taskCommentsUpdate(ctx context.Context, a web.Auth, in *struct {
-	TaskID int64  `path:"task"`
-	ID     int64  `path:"commentid"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   taskCommentReadBody
+	TaskID int64 `path:"task"`
+	ID     int64 `path:"commentid"`
+	RichTextParams
+	Body taskCommentReadBody
 }) (*singleBody[models.TaskComment], error) {
 	comment := &in.Body.TaskComment
 	comment.ID = in.ID         // URL wins over body
