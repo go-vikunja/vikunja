@@ -123,6 +123,27 @@ function closeSocket() {
 	}
 }
 
+function handleError(error: string, event: string | undefined) {
+	// Handle auth error - treat as terminal (no reconnect) so we don't
+	// thrash the WS endpoint with a bad token. Fallback polling kicks in.
+	if (error === 'invalid_token' || error === 'auth_required') {
+		console.warn('WebSocket: auth failed:', error)
+		manuallyDisconnected = true
+		reconnectAttempt = 0
+		closeSocket()
+		setFirstConnectionSettled(true)
+		return
+	}
+
+	// Servers from before scopes reject them like any unknown event.
+	if (error === 'invalid_event' && event && isLiveScope(event)) {
+		scopesUnsupported.value = true
+		return
+	}
+
+	console.warn('WebSocket: server error:', error, event)
+}
+
 function handleMessage(event: MessageEvent) {
 	let msg: WebSocketEvent
 	try {
@@ -148,24 +169,8 @@ function handleMessage(event: MessageEvent) {
 		return
 	}
 
-	// Handle auth error - treat as terminal (no reconnect) so we don't
-	// thrash the WS endpoint with a bad token. Fallback polling kicks in.
-	if (msg.error === 'invalid_token' || msg.error === 'auth_required') {
-		console.warn('WebSocket: auth failed:', msg.error)
-		manuallyDisconnected = true
-		reconnectAttempt = 0
-		closeSocket()
-		setFirstConnectionSettled(true)
-		return
-	}
-
 	if (msg.error) {
-		// Servers from before scopes reject them like any unknown event.
-		if (msg.error === 'invalid_event' && msg.event && isLiveScope(msg.event)) {
-			scopesUnsupported.value = true
-			return
-		}
-		console.warn('WebSocket: server error:', msg.error, msg.event)
+		handleError(msg.error, msg.event)
 		return
 	}
 
