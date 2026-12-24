@@ -1311,6 +1311,18 @@ func TestBulkTask_BucketMove_Permissions(t *testing.T) {
 		})
 	}
 
+	t.Run("the kind of a view without access is not revealed", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		// View 5 is the list view of project 2, which user 1 cannot see.
+		bucketID := addMoveBucket(t, s, 5, "list")
+
+		can, err := newBucketMove([]int64{9}, bucketID, 0).CanUpdate(s, &user.User{ID: 1})
+		require.NoError(t, err)
+		assert.False(t, can)
+	})
+
 	t.Run("archived project", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
