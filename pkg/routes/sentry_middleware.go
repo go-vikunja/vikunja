@@ -18,7 +18,6 @@ package routes
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/labstack/echo/v5"
@@ -63,14 +62,6 @@ func SentryMiddleware() echo.MiddlewareFunc {
 // GetSentryHubFromContext retrieves the Sentry hub from the echo context
 func GetSentryHubFromContext(c *echo.Context) *sentry.Hub {
 	if hub, ok := c.Request().Context().Value(sentryHubKey{}).(*sentry.Hub); ok {
-		return hub
-	}
-	return nil
-}
-
-// GetSentryHubFromRequest retrieves the Sentry hub from the HTTP request context
-func GetSentryHubFromRequest(r *http.Request) *sentry.Hub {
-	if hub, ok := r.Context().Value(sentryHubKey{}).(*sentry.Hub); ok {
 		return hub
 	}
 	return nil

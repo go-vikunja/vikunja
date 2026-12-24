@@ -58,7 +58,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"code.vikunja.io/api/pkg/audit"
 	"code.vikunja.io/api/pkg/config"
@@ -229,8 +228,6 @@ func setupSentry(e *echo.Echo) {
 	}); err != nil {
 		log.Criticalf("Sentry init failed: %s", err)
 	}
-	defer sentry.Flush(5 * time.Second)
-
 	e.Use(SentryMiddleware())
 }
 
