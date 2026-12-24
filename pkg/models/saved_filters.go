@@ -62,12 +62,6 @@ func (sf *SavedFilter) TableName() string {
 	return "saved_filters"
 }
 
-func (sf *SavedFilter) getTaskCollection() *TaskCollection {
-	// We're resetting the projectID to return tasks from all projects
-	sf.Filters.ProjectID = 0
-	return sf.Filters
-}
-
 // GetSavedFilterIDFromProjectID returns the saved filter ID from a project ID. Will not check if the filter actually exists.
 // If the returned ID is zero, means that it is probably invalid.
 func GetSavedFilterIDFromProjectID(projectID int64) (filterID int64) {
