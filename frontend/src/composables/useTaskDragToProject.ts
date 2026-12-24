@@ -86,7 +86,7 @@ export function useTaskDragToProject() {
 	 * Should be called in the drag end handler.
 	 *
 	 * @param e - The drag event with originalEvent containing mouse coordinates
-	 * @param onSuccess - Optional callback called after a single task was moved, not for a group (e.g., to update local state)
+	 * @param onSuccess - Called after a single-task move, not for a group
 	 * @returns Result indicating if tasks were moved and to which project
 	 */
 	async function handleTaskDropToProject(
