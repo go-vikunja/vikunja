@@ -17,7 +17,6 @@
 package models
 
 import (
-	"strconv"
 	"time"
 
 	"code.vikunja.io/api/pkg/user"
@@ -228,33 +227,37 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
 		},
 	}
 
-	originalFilter := opts.filter
 	originalParsedFilters := opts.parsedFilters
 	originalSearch := opts.search
 	for id, bucket := range bucketMap {
+		var bucketGroup *taskFilter
 		if view.BucketConfigurationMode == BucketConfigurationModeFilter {
 			opts.search = originalSearch
 			if view.BucketConfiguration[id].Filter.Search != "" {
 				opts.search = view.BucketConfiguration[id].Filter.Search
 			}
 
-			bucketGroup, err := bucketFilterGroup(view.BucketConfiguration[id], filterConcatAnd, opts.filterTimezone)
+			bucketGroup, err = bucketFilterGroup(view.BucketConfiguration[id], filterConcatAnd, opts.filterTimezone)
 			if err != nil {
 				return nil, err
 			}
-			opts.parsedFilters = []*taskFilter{
-				{value: originalParsedFilters, join: filterConcatAnd},
-				bucketGroup,
-			}
 		} else {
-			var filterString = taskPropertyBucketID + " = " + strconv.FormatInt(id, 10)
-			if originalFilter != "" {
-				filterString = "(" + originalFilter + ") && " + filterString
+			bucketGroup = &taskFilter{
+				value: []*taskFilter{
+					{
+						field:      taskPropertyBucketID,
+						value:      id,
+						comparator: taskFilterComparatorEquals,
+					},
+				},
+				join: filterConcatAnd,
+				// Tasks without a bucket would be in every bucket.
+				includeNulls: new(false),
 			}
-			opts.parsedFilters, err = getTaskFiltersFromFilterString(filterString, opts.filterTimezone)
-			if err != nil {
-				return
-			}
+		}
+		opts.parsedFilters = []*taskFilter{
+			{value: originalParsedFilters, join: filterConcatAnd},
+			bucketGroup,
 		}
 
 		ts, _, total, err := getRawTasksForProjects(s, projects, auth, opts)
