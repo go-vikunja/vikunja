@@ -100,139 +100,84 @@
 						<table class="table has-actions is-hoverable is-fullwidth mbe-0">
 							<thead>
 								<tr>
-									<th
+									<SortableHeader
 										v-if="activeColumns.index"
-										:aria-sort="ariaSort('index')"
-									>
-										#
-										<Sort
-											:order="sortBy.index"
-											label="#"
-											@click="sort('index', $event)"
-										/>
-									</th>
-									<th
+										label="#"
+										:order="sortBy.index"
+										@sort="sort('index', $event)"
+									/>
+									<SortableHeader
 										v-if="activeColumns.done"
-										:aria-sort="ariaSort('done')"
-									>
-										{{ $t('task.attributes.done') }}
-										<Sort
-											:order="sortBy.done"
-											:label="$t('task.attributes.done')"
-											@click="sort('done', $event)"
-										/>
-									</th>
+										:label="$t('task.attributes.done')"
+										:order="sortBy.done"
+										@sort="sort('done', $event)"
+									/>
 									<th v-if="activeColumns.project">
 										{{ $t('task.attributes.project') }}
 									</th>
-									<th
+									<SortableHeader
 										v-if="activeColumns.title"
-										:aria-sort="ariaSort('title')"
-									>
-										{{ $t('task.attributes.title') }}
-										<Sort
-											:order="sortBy.title"
-											:label="$t('task.attributes.title')"
-											@click="sort('title', $event)"
-										/>
-									</th>
-									<th
+										:label="$t('task.attributes.title')"
+										:order="sortBy.title"
+										@sort="sort('title', $event)"
+									/>
+									<SortableHeader
 										v-if="activeColumns.priority"
-										:aria-sort="ariaSort('priority')"
-									>
-										{{ $t('task.attributes.priority') }}
-										<Sort
-											:order="sortBy.priority"
-											:label="$t('task.attributes.priority')"
-											@click="sort('priority', $event)"
-										/>
-									</th>
+										:label="$t('task.attributes.priority')"
+										:order="sortBy.priority"
+										@sort="sort('priority', $event)"
+									/>
 									<th v-if="activeColumns.labels">
 										{{ $t('task.attributes.labels') }}
 									</th>
 									<th v-if="activeColumns.assignees">
 										{{ $t('task.attributes.assignees') }}
 									</th>
-									<th
+									<SortableHeader
 										v-if="activeColumns.dueDate"
-										:aria-sort="ariaSort('due_date')"
-									>
-										{{ $t('task.attributes.dueDate') }}
-										<Sort
-											:order="sortBy.due_date"
-											:label="$t('task.attributes.dueDate')"
-											@click="sort('due_date', $event)"
-										/>
-									</th>
+										:label="$t('task.attributes.dueDate')"
+										:order="sortBy.due_date"
+										@sort="sort('due_date', $event)"
+									/>
 									<th v-if="activeColumns.commentCount">
 										{{ $t('task.attributes.commentCount') }}
 									</th>
-									<th
+									<SortableHeader
 										v-if="activeColumns.startDate"
-										:aria-sort="ariaSort('start_date')"
-									>
-										{{ $t('task.attributes.startDate') }}
-										<Sort
-											:order="sortBy.start_date"
-											:label="$t('task.attributes.startDate')"
-											@click="sort('start_date', $event)"
-										/>
-									</th>
-									<th
+										:label="$t('task.attributes.startDate')"
+										:order="sortBy.start_date"
+										@sort="sort('start_date', $event)"
+									/>
+									<SortableHeader
 										v-if="activeColumns.endDate"
-										:aria-sort="ariaSort('end_date')"
-									>
-										{{ $t('task.attributes.endDate') }}
-										<Sort
-											:order="sortBy.end_date"
-											:label="$t('task.attributes.endDate')"
-											@click="sort('end_date', $event)"
-										/>
-									</th>
-									<th
+										:label="$t('task.attributes.endDate')"
+										:order="sortBy.end_date"
+										@sort="sort('end_date', $event)"
+									/>
+									<SortableHeader
 										v-if="activeColumns.percentDone"
-										:aria-sort="ariaSort('percent_done')"
-									>
-										{{ $t('task.attributes.percentDone') }}
-										<Sort
-											:order="sortBy.percent_done"
-											:label="$t('task.attributes.percentDone')"
-											@click="sort('percent_done', $event)"
-										/>
-									</th>
-									<th
+										:label="$t('task.attributes.percentDone')"
+										:order="sortBy.percent_done"
+										@sort="sort('percent_done', $event)"
+									/>
+									<SortableHeader
 										v-if="activeColumns.doneAt"
-										:aria-sort="ariaSort('done_at')"
-									>
-										{{ $t('task.attributes.doneAt') }}
-										<Sort
-											:order="sortBy.done_at"
-											:label="$t('task.attributes.doneAt')"
-											@click="sort('done_at', $event)"
-										/>
-									</th>
-									<th
+										:label="$t('task.attributes.doneAt')"
+										:order="sortBy.done_at"
+										@sort="sort('done_at', $event)"
+									/>
+									<SortableHeader
 										v-if="activeColumns.created"
-										:aria-sort="ariaSort('created')"
-									>
-										{{ $t('task.attributes.created') }}
-										<Sort
-											:order="sortBy.created"
-											:label="$t('task.attributes.created')"
-											@click="sort('created', $event)"
-										/>
-									</th>
-									<th
+										:label="$t('task.attributes.created')"
+										:order="sortBy.created"
+										@sort="sort('created', $event)"
+									/>
+									<SortableHeader
 										v-if="activeColumns.updated"
-										:aria-sort="ariaSort('updated')"
-									>
-										{{ $t('task.attributes.updated') }}
-										<Sort
-											:order="sortBy.updated"
-											:label="$t('task.attributes.updated')"
-											@click="sort('updated', $event)"
-										/>
-									</th>
+										:label="$t('task.attributes.updated')"
+										:order="sortBy.updated"
+										@sort="sort('updated', $event)"
+									/>
 									<th v-if="activeColumns.createdBy">
 										{{ $t('task.attributes.createdBy') }}
 									</th>
@@ -369,7 +314,7 @@ import TaskGlanceTooltip from '@/components/tasks/partials/TaskGlanceTooltip.vue
 import DateTableCell from '@/components/tasks/partials/DateTableCell.vue'
 import CommentCount from '@/components/tasks/partials/CommentCount.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
-import Sort from '@/components/tasks/partials/Sort.vue'
+import SortableHeader from '@/components/misc/SortableHeader.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import Popup from '@/components/misc/Popup.vue'
@@ -455,7 +400,7 @@ watch(
 	{deep: true},
 )
 
-const {sort, ariaSort} = useTableSort<keyof SortBy>(sortBy, setActiveColumnsSortParam)
+const {sort} = useTableSort<keyof SortBy>(sortBy, setActiveColumnsSortParam)
 
 function setActiveColumnsSortParam() {
 	sortByParam.value = (Object.keys(sortBy.value) as (keyof SortBy)[])

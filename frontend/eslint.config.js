@@ -105,7 +105,6 @@ export default [
 					'Sessions',
 					'Settings',
 					'Shortcut',
-					'Sort',
 					'Subscription',
 					'User',
 				],
