@@ -153,35 +153,27 @@ func (t *Translator) flattenTranslations(langCode string, data map[string]interf
 	}
 }
 
+func (t *Translator) lookup(lang, key string) (translation string, found bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	translation, found = t.translations[lang][key]
+	if !found {
+		translation, found = t.translations[t.fallbackLang][key]
+	}
+	return translation, found
+}
+
 // T returns the translation for the specified key using dot notation in the specified language
 func T(lang, key string, params ...any) string {
-	translator.mu.RLock()
-	defer translator.mu.RUnlock()
-
-	// Try requested language
-	if langMap, exists := translator.translations[lang]; exists {
-		if translation, found := langMap[key]; found {
-			if len(params) > 0 {
-				return fmt.Sprintf(translation, params...)
-			}
-			return translation
-		}
+	translation, found := translator.lookup(lang, key)
+	if !found {
+		return key
 	}
-
-	// Try fallback language if different from requested
-	if translator.fallbackLang != lang {
-		if langMap, exists := translator.translations[translator.fallbackLang]; exists {
-			if translation, found := langMap[key]; found {
-				if len(params) > 0 {
-					return fmt.Sprintf(translation, params...)
-				}
-				return translation
-			}
-		}
+	if len(params) > 0 {
+		return fmt.Sprintf(translation, params...)
 	}
-
-	// Return the key if no translation found
-	return key
+	return translation
 }
 
 func HasLanguage(lang string) bool {
@@ -193,37 +185,14 @@ func HasLanguage(lang string) bool {
 // separated by '|', either "one | other" or "one | few | many".
 // Without a translation, or if it has more forms, the key is returned.
 func TP(lang, key string, count int64, params ...any) string {
-	translator.mu.RLock()
-	defer translator.mu.RUnlock()
-
-	var rawTranslation string
-	var found bool
-
-	// Try requested language
-	if langMap, exists := translator.translations[lang]; exists {
-		if translation, keyFound := langMap[key]; keyFound {
-			rawTranslation = translation
-			found = true
-		}
-	}
-
-	// Try fallback language if different from requested and not found yet
-	if !found && translator.fallbackLang != lang {
-		if langMap, exists := translator.translations[translator.fallbackLang]; exists {
-			if translation, keyFound := langMap[key]; keyFound {
-				rawTranslation = translation
-				found = true
-			}
-		}
-	}
-
+	translation, found := translator.lookup(lang, key)
 	if !found {
-		return key // Return the key if no translation found
+		return key
 	}
 
-	forms := strings.Split(rawTranslation, "|")
+	forms := strings.Split(translation, "|")
 	if len(forms) > 3 {
-		log.Errorf("Malformed plural string for key '%s' in lang '%s': %d parts found (expected 2 or 3). Raw string: '%s'", key, lang, len(forms), rawTranslation)
+		log.Errorf("Malformed plural string for key '%s' in lang '%s': %d parts found (expected 2 or 3). Raw string: '%s'", key, lang, len(forms), translation)
 		return key
 	}
 
