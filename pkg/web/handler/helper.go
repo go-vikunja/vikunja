@@ -31,3 +31,14 @@ type CObject interface {
 	web.CRUDable
 	web.Permissions
 }
+
+func For[T any, P interface {
+	*T
+	CObject
+}]() *WebHandler {
+	return &WebHandler{
+		EmptyStruct: func() CObject {
+			return P(new(T))
+		},
+	}
+}
