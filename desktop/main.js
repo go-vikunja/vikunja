@@ -18,6 +18,8 @@ const {CONTENT_SECURITY_POLICY} = require('./csp.js')
 const {isValidQuickEntryShortcut} = require('./shortcut.js')
 
 const frontendPath = 'frontend/'
+// At the app root because build/ is electron-builder's buildResources dir and isn't packaged (#2668).
+const ICON_PATH = path.join(__dirname, 'icon.png')
 const PROTOCOL = 'vikunja-desktop'
 const SAFE_PROTOCOLS = new Set([
 	'http:', 'https:', 'mailto:',
@@ -309,9 +311,8 @@ function createMainWindow() {
 		height: 960,
 		// Without an explicit window icon, X11/XWayland compositors (e.g. KDE
 		// Plasma) fall back to a generic placeholder when WM_CLASS doesn't match
-		// an installed .desktop file. icon.png lives at the app root because
-		// build/ is electron-builder's buildResources dir and isn't packaged.
-		icon: path.join(__dirname, 'icon.png'),
+		// an installed .desktop file.
+		icon: ICON_PATH,
 		webPreferences: {
 			...BASE_WEB_PREFERENCES,
 			preload: path.join(__dirname, 'preload.js'),
@@ -459,12 +460,7 @@ function toggleQuickEntry() {
 // ─── System tray ─────────────────────────────────────────────────────
 function setupTray() {
 	if (!tray) {
-		// NOTE: load the icon from the app root, not build/. The build/ directory is
-		// electron-builder's buildResources dir and is NOT packaged into the app, so
-		// referencing build/icon.png here works in dev but yields an empty tray icon
-		// in packaged releases (see issue #2668).
-		const iconPath = path.join(__dirname, 'icon.png')
-		const icon = nativeImage.createFromPath(iconPath).resize({width: 16, height: 16})
+		const icon = nativeImage.createFromPath(ICON_PATH).resize({width: 16, height: 16})
 		tray = new Tray(icon)
 		tray.setToolTip('Vikunja')
 		tray.on('click', showMainWindow)
