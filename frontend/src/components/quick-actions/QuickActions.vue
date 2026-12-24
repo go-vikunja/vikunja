@@ -268,7 +268,7 @@ const foundProjects = computed(() => {
 	const {project, text, labels, assignees} = parsedQuery.value
 
 	if (project !== null) {
-		return projectList.searchProjectAndFilter(project ?? text)
+		return projectList.searchProjectAndFilter(project)
 			.filter(p => Boolean(p))
 	}
 
@@ -282,7 +282,7 @@ const foundProjects = computed(() => {
 			.filter(p => Boolean(p))
 	}
 
-	return projectList.searchProjectAndFilter(project ?? text)
+	return projectList.searchProjectAndFilter(text)
 		.filter(p => Boolean(p))
 })
 
@@ -703,16 +703,6 @@ function select(parentIndex: number, index: number) {
 	let elems: BaseButtonInstance | null | undefined = resultRefs.value[parentIndex][index]
 	if (results.value[parentIndex].items.length === index) {
 		elems = resultRefs.value[parentIndex + 1] ? resultRefs.value[parentIndex + 1][0] : undefined
-	}
-	if (
-		typeof elems === 'undefined'
-		/* || elems.length === 0 */
-	) {
-		return
-	}
-	if (Array.isArray(elems)) {
-		elems[0].focus()
-		return
 	}
 	elems?.focus()
 }
