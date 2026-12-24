@@ -279,6 +279,7 @@ defineExpose({
 <style lang="scss">
 .filter-input {
 	border: 1px solid var(--input-border-color);
+	border-radius: var(--input-radius);
 	background: var(--white);
 	transition: border-color 0.2s ease;
 
