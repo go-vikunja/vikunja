@@ -38,7 +38,15 @@ import (
 )
 
 // SearchUnsplashBackgrounds is the web handler to search for backgrounds
-func SearchUnsplashBackgrounds(c *echo.Context) (err error) {
+func SearchUnsplashBackgrounds(c *echo.Context) error {
+	p := &unsplash.Provider{}
+
+	// v1 is frozen: a broken request body stays an error.
+	err := c.Bind(p)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "No or invalid model provided: "+err.Error()).Wrap(err)
+	}
+
 	var page int64 = 1
 	pg := c.QueryParam("p")
 	if pg != "" {
@@ -48,7 +56,6 @@ func SearchUnsplashBackgrounds(c *echo.Context) (err error) {
 		}
 	}
 
-	p := &unsplash.Provider{}
 	result, err := p.Search(nil, c.QueryParam("s"), page)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "An error occurred: "+err.Error()).Wrap(err)
