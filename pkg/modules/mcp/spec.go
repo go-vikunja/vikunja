@@ -60,7 +60,7 @@ Tools return every field by default, also after a create or update; pass fields 
 Filter queries combine conditions with && and ||, not "and"/"or". Call ` + toolFilterSyntax + ` for the full filter syntax.
 More actions exist than the tools listed: ` + toolFindAction + ` (when listed) returns their names and input schemas, and ` + toolDoAction + ` runs one as {"action": "<name>", "arguments": {...}}, with the action's own arguments under "arguments".
 Many tasks in one call: tasks_bulk_create, tasks_bulk_update (when listed).
-Moving a task to a kanban bucket: project_views_list (find the kanban view), buckets_list (its buckets), then task_bucket_update (when listed).`
+Moving a task to a kanban bucket: project_views_list (find the kanban view), buckets_list (its buckets), then task_bucket_update, or tasks_bulk_update with bucket_move for many tasks (when listed).`
 
 func buildToolSpec(oapi *huma.OpenAPI, op *huma.Operation) (*toolSpec, error) {
 	props := map[string]*jsonschema.Schema{}
@@ -262,17 +262,15 @@ var referenceSchemas = map[string]bool{
 	"User":  true,
 }
 
-// Accepted by the schema but ignored on write.
+// Accepted by the schema but ignored on write, as dotted body paths.
 var unwritable = map[string]map[string]string{
 	"tasks-update": {
-		"bucket_id": bucketMoveHint,
+		"bucket_id": "move the task between kanban buckets with task_bucket_update",
 	},
 	"tasks-bulk-update": {
-		"bucket_id": bucketMoveHint,
+		"values.bucket_id": "move the tasks between kanban buckets with bucket_move",
 	},
 }
-
-const bucketMoveHint = "move the task between kanban buckets with task_bucket_update"
 
 func unwritableMessage(name, hint string) string {
 	return name + " cannot be changed here; " + hint
@@ -282,6 +280,7 @@ type inliner struct {
 	oapi  *huma.OpenAPI
 	strip bool
 	drop  map[string]string
+	path  string
 }
 
 func inlineRefs(oapi *huma.OpenAPI, s *huma.Schema, depth int) *huma.Schema {
@@ -294,7 +293,9 @@ func (in inliner) inlineProperties(s *huma.Schema, depth int, refName string) {
 	}
 	props := make(map[string]*huma.Schema, len(s.Properties))
 	for k, v := range s.Properties {
-		if _, dropped := in.drop[k]; dropped {
+		child := in
+		child.path = strings.TrimPrefix(in.path+"."+k, ".")
+		if _, dropped := in.drop[child.path]; dropped {
 			continue
 		}
 		if in.strip && in.readOnly(v) {
@@ -305,7 +306,7 @@ func (in inliner) inlineProperties(s *huma.Schema, depth int, refName string) {
 			}
 			continue
 		}
-		props[k] = in.inline(v, depth+1)
+		props[k] = child.inline(v, depth+1)
 	}
 	s.Properties = props
 	if in.strip && s.Required != nil {
