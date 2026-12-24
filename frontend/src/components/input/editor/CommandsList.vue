@@ -43,6 +43,7 @@ interface CommandItem {
 const props = defineProps<{
 	items: CommandItem[]
 	command: (item: CommandItem) => void
+	loading?: boolean
 }>()
 
 const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'))

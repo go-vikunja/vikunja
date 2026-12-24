@@ -15,10 +15,14 @@ const List = defineComponent({
 	props: {
 		items: {type: Array<string>, required: true},
 		command: {type: Function, required: true},
+		loading: Boolean,
 	},
 	setup(props, {expose}) {
 		expose({onKeyDown})
-		return () => h('ul', {class: 'list', onClick: () => props.command(props.items[0])}, props.items.join())
+		return () => h('ul', {
+			class: ['list', {loading: props.loading}],
+			onClick: () => props.command(props.items[0]),
+		}, props.items.join())
 	},
 })
 
@@ -37,7 +41,7 @@ describe('suggestionPopup', () => {
 							editor: this.editor,
 							pluginKey: new PluginKey('test'),
 							items,
-							command: ({props}) => accept(props),
+							command: ({range, props}) => accept(props, range),
 						})]
 					},
 				}),
@@ -77,7 +81,7 @@ describe('suggestionPopup', () => {
 		expect(lists()).toEqual([])
 	})
 
-	it('keeps the last result while searching, but does not accept it', async () => {
+	it('keeps the last result while searching', async () => {
 		let search = Promise.withResolvers<string[]>()
 		createEditor(document.body, () => search.promise)
 
@@ -87,17 +91,19 @@ describe('suggestionPopup', () => {
 		search.resolve(['one'])
 		await flushPromises()
 		expect(texts()).toEqual(['one'])
+		expect(lists()[0].classList).not.toContain('loading')
 
 		search = Promise.withResolvers()
 		await type('t')
 		expect(texts()).toEqual(['one'])
+		expect(lists()[0].classList).toContain('loading')
 		lists()[0].click()
-		expect(accept).not.toHaveBeenCalled()
+		expect(accept).toHaveBeenCalledExactlyOnceWith('one', {from: 1, to: 3})
 
 		search.resolve(['two'])
 		await flushPromises()
-		lists()[0].click()
-		expect(accept).toHaveBeenCalledExactlyOnceWith('two')
+		expect(texts()).toEqual(['two'])
+		expect(lists()[0].classList).not.toContain('loading')
 	})
 
 	it('closes on a click outside', async () => {

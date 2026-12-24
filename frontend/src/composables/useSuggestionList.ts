@@ -1,7 +1,7 @@
 import {ref, watch, type Ref} from 'vue'
 
 export function useSuggestionList<T>(
-	props: {items: T[], command: (item: T) => void},
+	props: {items: T[], command: (item: T) => void, loading?: boolean},
 	list: Readonly<Ref<HTMLElement | null>>,
 	acceptKeys = ['Enter'],
 ) {
@@ -35,7 +35,10 @@ export function useSuggestionList<T>(
 		}
 
 		if (acceptKeys.includes(event.key) && !event.isComposing) {
-			selectItem(selectedIndex.value)
+			// Enter is meant for the text just typed, not for a row of the previous query.
+			if (!props.loading) {
+				selectItem(selectedIndex.value)
+			}
 			return true
 		}
 

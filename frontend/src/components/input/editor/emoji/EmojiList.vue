@@ -41,6 +41,7 @@ import type {EmojiEntry} from './emojiData'
 const props = defineProps<{
 	items: EmojiEntry[]
 	command: (item: EmojiEntry) => void
+	loading?: boolean
 }>()
 
 const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'), ['Enter', 'Tab'])

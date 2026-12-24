@@ -46,6 +46,7 @@ import {useSuggestionList} from '@/composables/useSuggestionList'
 interface Props {
 	items: AutocompleteItem[]
 	command: (item: AutocompleteItem) => void
+	loading?: boolean
 }
 
 const props = defineProps<Props>()

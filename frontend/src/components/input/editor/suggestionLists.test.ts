@@ -15,16 +15,16 @@ describe.each([
 	['emoji', EmojiList, names.map(name => ({emoji: name, shortcode: name, annotation: name}))],
 	['filter', FilterCommandsList, names.map(name => ({id: name, title: name, fieldType: 'projects'}))],
 ])('%s list', (_, list, items) => {
-	function mountList(rows: unknown[]) {
+	function mountList(rows: unknown[], loading = false) {
 		const command = vi.fn()
 		const wrapper = mount(list as Component, {
-			props: {items: rows, command},
+			props: {items: rows, command, loading},
 			global: {stubs: {Icon: true, UserAvatar: true}, mocks: {$t: (key: string) => key}},
 		})
 		const press = (key: string, options = {}) => (wrapper.vm as unknown as {
 			onKeyDown: (props: {event: KeyboardEvent}) => boolean
 		}).onKeyDown({event: new KeyboardEvent('keydown', {key, ...options})})
-		return {command, press}
+		return {command, press, wrapper}
 	}
 
 	it.each([
@@ -53,6 +53,16 @@ describe.each([
 			textContent: expect.stringContaining('two'),
 		})])
 		scrollIntoView.mockRestore()
+	})
+
+	it('waits for the result of a running search with Enter, but not with a click', async () => {
+		const {command, press, wrapper} = mountList(items, true)
+
+		expect(press('Enter')).toBe(true)
+		expect(command).not.toHaveBeenCalled()
+
+		await wrapper.findAll('button')[1].trigger('click')
+		expect(command).toHaveBeenCalledExactlyOnceWith(items[1])
 	})
 
 	it('leaves Enter alone while an input method is composing', () => {

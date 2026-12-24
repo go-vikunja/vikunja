@@ -25,8 +25,8 @@ export function suggestionPopup(list: Component) {
 
 			function show({editor, items, command, loading, mount}: SuggestionProps) {
 				if (loading) {
-					// Keep the last result, but don't accept rows of the previous query.
-					renderer?.updateProps({command: () => {}})
+					// Keep the last result until the new one arrives.
+					renderer?.updateProps({command, loading})
 					return
 				}
 

@@ -54,6 +54,7 @@ interface MentionItem extends MentionNodeAttrs {
 const props = defineProps<{
 	items: MentionItem[]
 	command: (item: MentionItem) => void
+	loading?: boolean
 }>()
 
 const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'))
