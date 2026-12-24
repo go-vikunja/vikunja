@@ -19,11 +19,12 @@ package v1
 import (
 	"net/http"
 
-	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/notifications"
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 // MarkAllNotificationsAsRead marks all notifications of a user as read
@@ -35,9 +36,6 @@ import (
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /notifications [post]
 func MarkAllNotificationsAsRead(c *echo.Context) error {
-	s := db.NewSession()
-	defer s.Close()
-
 	a, err := auth.GetAuthFromClaims(c)
 	if err != nil {
 		return err
@@ -47,13 +45,10 @@ func MarkAllNotificationsAsRead(c *echo.Context) error {
 		return echo.ErrForbidden
 	}
 
-	err = notifications.MarkAllNotificationsAsRead(s, a.GetID())
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) error {
+		return notifications.MarkAllNotificationsAsRead(s, a.GetID())
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
 		return err
 	}
 

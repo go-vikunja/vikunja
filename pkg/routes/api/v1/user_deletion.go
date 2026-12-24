@@ -20,6 +20,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
 
@@ -121,24 +122,15 @@ func UserConfirmDeletion(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
 	}
 
-	s := db.NewSession()
-	defer s.Close()
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) error {
+		u, err := user.GetCurrentUserFromDB(s, c)
+		if err != nil {
+			return err
+		}
 
-	u, err := user.GetCurrentUserFromDB(s, c)
+		return user.ConfirmDeletion(s, u, deleteConfirmation.Token)
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	err = user.ConfirmDeletion(s, u, deleteConfirmation.Token)
-	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	err = s.Commit()
-	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 

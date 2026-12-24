@@ -20,13 +20,13 @@ import (
 	"errors"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	auth2 "code.vikunja.io/api/pkg/modules/auth"
 	webfiles "code.vikunja.io/api/pkg/web/files"
 
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 // UploadTaskAttachment handles everything needed for the upload of a task attachment
@@ -55,14 +55,9 @@ func UploadTaskAttachment(c *echo.Context) error {
 		return err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-
 	// Multipart form
 	form, err := c.MultipartForm()
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		if errors.Is(err, http.ErrNotMultipart) {
 			return echo.NewHTTPError(http.StatusBadRequest, "No multipart form provided").Wrap(err)
 		}
@@ -82,19 +77,15 @@ func UploadTaskAttachment(c *echo.Context) error {
 		uploads = append(uploads, &models.AttachmentToUpload{Reader: f, Filename: file.Filename, Size: uint64(file.Size)})
 	}
 
-	success, failures, err := models.UploadTaskAttachments(s, auth, taskAttachment.TaskID, uploads)
+	var success []*models.TaskAttachment
+	var failures []error
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) (err error) {
+		success, failures, err = models.UploadTaskAttachments(s, auth, taskAttachment.TaskID, uploads)
+		return err
+	})
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		return err
 	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return err
-	}
-	events.DispatchPending(c.Request().Context(), s)
 
 	return c.JSON(http.StatusOK, webfiles.BuildUploadResult(success, append(openErrors, failures...)))
 }

@@ -21,8 +21,10 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/tkuchiki/go-timezone"
+	"xorm.io/xorm"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	user2 "code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web/handler"
@@ -95,22 +97,15 @@ func ChangeUserAvatarProvider(c *echo.Context) error {
 		return err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) error {
+		user, err := user2.GetUserWithEmail(s, &user2.User{ID: u.ID})
+		if err != nil {
+			return err
+		}
 
-	user, err := user2.GetUserWithEmail(s, &user2.User{ID: u.ID})
+		return models.UpdateUserAvatarProvider(s, user, uap.AvatarProvider)
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := models.UpdateUserAvatarProvider(s, user, uap.AvatarProvider); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -143,22 +138,15 @@ func UpdateGeneralUserSettings(c *echo.Context) error {
 		return err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) error {
+		user, err := user2.GetUserWithEmail(s, &user2.User{ID: u.ID})
+		if err != nil {
+			return err
+		}
 
-	user, err := user2.GetUserWithEmail(s, &user2.User{ID: u.ID})
+		return models.UpdateUserGeneralSettings(s, user, us)
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := models.UpdateUserGeneralSettings(s, user, us); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
