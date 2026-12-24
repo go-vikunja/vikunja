@@ -341,8 +341,6 @@ func getTeamDataFromToken(groups []map[string]interface{}, provider *Provider) (
 			switch id := t["oidcID"].(type) {
 			case string:
 				oidcID = id
-			case int64:
-				oidcID = strconv.FormatInt(id, 10)
 			case float64:
 				oidcID = strconv.FormatFloat(id, 'f', -1, 64)
 			default:
