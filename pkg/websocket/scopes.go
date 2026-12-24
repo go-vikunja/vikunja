@@ -19,8 +19,6 @@ package websocket
 import (
 	"strconv"
 	"strings"
-
-	"code.vikunja.io/api/pkg/log"
 )
 
 // Scopes select which records a connection hears about, unlike event names, which select a message type.
@@ -51,9 +49,8 @@ func isScope(event string) bool {
 }
 
 func (c *Connection) sendSubscribed(scope string) {
-	select {
-	case c.send <- OutgoingMessage{Action: ActionSubscribed, Event: scope}:
-	default:
-		log.Warningf("WebSocket: send buffer full for user %d, dropping acknowledgement", c.UserID())
-	}
+	c.enqueue(OutgoingMessage{
+		Action: ActionSubscribed,
+		Event:  scope,
+	})
 }
