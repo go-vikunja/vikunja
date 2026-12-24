@@ -17,32 +17,40 @@ this file is veans-specific.
 
 ## Building and testing
 
-- `mage build` → `./veans` binary. The `Aliases` map in `magefile.go`
-  routes bare names like `mage test` to `Test.All` — without aliases,
-  mage rejects namespace invocations ("Unknown target specified").
-- Unit tests: `mage test` (passes `-short`) or `go test -short ./...`.
-  The e2e package's `TestMain` gates the suite on `-short`, mirroring
-  the parent monorepo's `pkg/webtests` convention. Without `-short`
-  and without `VEANS_E2E_API_URL` set, the e2e tests fail loudly with
-  a "configure or pass -short" hint.
-- E2e tests: `mage test:e2e` (no `-short`). Assumes an externally-
-  running Vikunja at `VEANS_E2E_API_URL`. The harness seeds its own
-  admin user via `PATCH /api/v1/test/users` — same mechanism the
-  playwright suite uses — so the API must be booted with
-  `VIKUNJA_SERVICE_TESTINGTOKEN=<token>` and the same value passed in
-  via `VEANS_E2E_TESTING_TOKEN`. Alternative path:
-  `VEANS_E2E_ADMIN_TOKEN=<jwt>` skips the seed and uses the given
-  token as-is, for driving a long-lived Vikunja the suite shouldn't
-  mutate user rows on.
-- Local e2e loop: from the parent repo root, build the API
-  (`mage build:build`), run it with sqlite-memory + a known JWT
-  secret + `VIKUNJA_SERVICE_TESTINGTOKEN`, then `mage test:e2e` from
-  `veans/` with `VEANS_E2E_API_URL` + `VEANS_E2E_TESTING_TOKEN`. No
-  manual seeding step — the test harness handles it.
-- CI: the `test-veans-e2e` job in `.github/workflows/test.yml` consumes
-  the existing `vikunja_bin` artifact from `api-build`; don't recompile
-  the API in a parallel workflow. The `veans-test` job runs unit tests
-  with `-short` for fast feedback, independent of `api-build`.
+Mage targets:
+
+```
+mage build              # go build -o ./veans ./cmd/veans
+mage test               # unit tests (go test -short ./...)
+mage test:filter EXPR   # go test -short -run EXPR ./...
+mage test:e2e           # e2e suite, builds first
+mage lint / lint:fix    # golangci-lint
+mage fmt                # go fmt ./...
+mage clean              # remove the built binary
+```
+
+- The `Aliases` map in `magefile.go` routes bare names like `mage test` to
+  `Test.All`. Without it, mage fails with "Unknown target specified".
+- The e2e package's `TestMain` skips the suite under `-short`, like
+  `pkg/webtests` in the parent repo. Without `-short` and without
+  `VEANS_E2E_API_URL`, the e2e tests fail.
+- E2e tests need a running Vikunja at `VEANS_E2E_API_URL`. The suite never
+  starts one. Choose how it gets an admin:
+  - `VEANS_E2E_TESTING_TOKEN`: the suite seeds its own user through
+    `PUT /api/v2/test/users`, which **removes all other users**. Start the API
+    with the same value in `VIKUNJA_SERVICE_TESTINGTOKEN`.
+  - `VEANS_E2E_ADMIN_TOKEN=<jwt>`: skips the seed and uses this token. Use it
+    against a Vikunja whose users must not change.
+- To run them locally: build the API in the parent repo root
+  (`mage build:build`), start it with an in-memory sqlite database
+  (`VIKUNJA_DATABASE_TYPE=sqlite`, `VIKUNJA_DATABASE_PATH=memory`), a fixed JWT
+  secret and the testing token, then run `mage test:e2e` in `veans/`.
+- `mage test:e2e` hands its binary to the tests in `VEANS_BINARY`. Plain
+  `go test ./e2e/` builds one per run. `VEANS_E2E_SKIP_BUILD=true` makes mage
+  reuse `./veans`.
+- CI: the `test-veans-e2e` job in `.github/workflows/test.yml` uses the
+  `vikunja_bin` artifact of `api-build`; don't compile the API in a second
+  workflow. The `veans-test` job runs the unit tests without waiting for it.
 
 ## Vikunja wire-format gotchas
 
@@ -136,7 +144,7 @@ oddly, suspect one of these:
   rename only holds the bare key, which the renamed server maps to the LIST:
   every bucket move then 401s (code 11) while reads work. `veans login`
   re-mints with the current scopes.
-- `client.PermissionsForBot()` calls `GET /routes` at runtime and
+- `client.MintBotToken()` calls `GET /routes` and `PermissionsForBot()`
   grants only the intersection of what we want and what the server
   exposes. **Don't hard-code permission group names** — they drift
   across Vikunja versions, and discovery keeps the bot's grant valid
@@ -211,10 +219,10 @@ oddly, suspect one of these:
   accepted by `runtime.resolveTaskID` along with bare integers, which are
   the project **index**, never the numeric task id. Commands that take a
   task use `addTaskIDFlag` / `runtime.taskID` so `--id <task id>` works too.
-- Bot username must start with `bot-`; the server enforces it. Hyphens,
-  digits, lowercase letters allowed; no spaces, no commas.
-  `config.SuggestedBotUsername` does the
-  folding for repo names.
+- Bot usernames must start with `bot-`; the server enforces that and rejects
+  spaces and `link-share-N`. `validateBotUsername` is stricter: lowercase
+  letters, digits, `.`, `_`, `-`. `config.SuggestedBotUsername` folds repo
+  names into that shape.
 - E2e tests deriving identifiers from a unique suffix should use the
   trailing chars of `strconv.FormatInt(time.Now().UnixNano(), 36)`.
   The leading chars barely change between consecutive runs and will
@@ -227,15 +235,16 @@ work (they use Vikunja's web UI). Two commands serve a human running
 one-off setup:
 
 - **`init`** — bootstrap a repo: pick project + view, create bot,
-  share, mint token, write `.veans.yml`, install hooks.
+  share, mint token, write `.veans.yml`, install the hook.
 - **`login`** — rotate the bot's token.
 
-Everything else (`list`, `show`, `create`, `update`, `claim`, `api`,
-`prime`, `version`) is **agent-only**:
+Everything else (`list`, `show`, `create`, `update`, `claim`, `reference`,
+`api`, `prime`, `version`) is **agent-only**:
 
-- **Emits JSON on stdout unconditionally.** No `--json` flag, no
-  human-formatted variant. `list` is a raw array; `show` / `create` /
-  `update` / `claim` return a single task object.
+- **No `--json` flag, no human-formatted variant.** `list` prints a raw array;
+  `show` / `create` / `update` / `claim` print a single task object;
+  `reference` prints the reference; `api` prints the response body as is.
+  `prime` and `version` print text.
 - **Errors are JSON on stderr** with non-zero exit — same envelope
   everywhere (`{"code": "...", "error": "..."}`), regardless of which
   command ran. Stable codes in `internal/output/errors.go`:
@@ -255,10 +264,10 @@ Everything else (`list`, `show`, `create`, `update`, `claim`, `api`,
 
 - `RunE` handlers that don't use `args []string` should rename it to
   `_` to satisfy revive's `unused-parameter` rule.
-- The bucket-move dance (`MoveTaskToBucket`) runs **after** the field
-  update on `update`, so a status transition can't clobber freshly
-  attached labels. Comments for `--status scrapped` post **before**
-  the bucket move so the audit trail reads in chronological order.
+- On `update`, `MoveTaskToBucket` runs **after** the field update, so the
+  chosen bucket wins over the server's own move on a `done` flip. The
+  `--status scrapped` reason posts **before** the move so the task's history
+  reads in order.
 - Agent-facing commands print through `runtime.printTask` / `printTasks`
   (`render.go`): it fills URLs, drops nested related-task descriptions and
   applies `--fields`, which is parsed before any request. Adding new
