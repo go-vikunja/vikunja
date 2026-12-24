@@ -74,7 +74,6 @@ let tray = null
 let serverPort = null
 let isQuitting = false
 let pendingDeepLinkUrl = null
-let pendingApiUrl = null
 let currentShortcut = null
 let zoomLevel = 0
 const DEFAULT_QUICK_ENTRY_SHORTCUT = 'CmdOrCtrl+Shift+A'
@@ -193,15 +192,7 @@ function handleDeepLink(url) {
 		if (parsed.hostname === 'callback') {
 			const code = parsed.searchParams.get('code')
 			if (code && mainWindow) {
-				// Store the apiUrl that was used to start login so we can
-				// exchange the code at the correct endpoint
-				const apiUrl = pendingApiUrl
-				if (!apiUrl) {
-					mainWindow.webContents.send('oauth:error', 'No pending login session')
-					return
-				}
-
-				oauth.exchangeCodeForTokens(apiUrl, code)
+				oauth.exchangeCodeForTokens(code)
 					.then(tokens => {
 						mainWindow.webContents.send('oauth:tokens', tokens)
 					})
@@ -217,7 +208,6 @@ function handleDeepLink(url) {
 
 // IPC: Start OAuth login flow
 ipcMain.handle('oauth:start-login', async (_event, apiUrl) => {
-	pendingApiUrl = apiUrl
 	const authUrl = oauth.startLogin(apiUrl)
 	await shell.openExternal(authUrl)
 })
