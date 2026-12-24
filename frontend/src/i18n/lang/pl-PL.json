@@ -85,7 +85,7 @@
 			"openIdTotpSubmit": "Kontynuuj",
 			"oauthMissingParams": "Brak wymaganych parametrów OAuth: {params}",
 			"oauthRedirectedToApp": "Przekierowano Cię do aplikacji. Możesz zamknąć tę kartę.",
-			"desktopTryDemo": "Wypróbuj demo",
+			"desktopTryDemo": "Wypróbuj wersję demonstracyjną",
 			"desktopCustomServer": "Własny adres URL serwera",
 			"desktopCustomServerDescription": "Aby rozpocząć, wprowadź adres URL swojego serwera Vikunja.",
 			"desktopWaitingForAuth": "Oczekiwanie na uwierzytelnienie…",
@@ -323,6 +323,13 @@
 					"projects": "Zarządzanie projektami",
 					"fullAccess": "Pełny dostęp"
 				},
+				"rotate": {
+					"action": "Wygeneruj nowy token",
+					"confirm": "Zastąpić token „{title}” nowym?",
+					"warning": "Dotychczasowy token przestanie działać. Aby przywrócić połączenie, wprowadź nowy token we wszystkich integracjach korzystających z dotychczasowego tokenu.",
+					"success": "Nowy token",
+					"copy": "Kopiuj token"
+				},
 				"delete": {
 					"header": "Usuń ten token",
 					"text1": "Czy na pewno chcesz usunąć token \"{token}\"?",
@@ -424,6 +431,7 @@
 	"project": {
 		"archivedMessage": "Ten projekt jest zarchiwizowany. Nie można utworzyć lub edytować dla niego nowych zadań.",
 		"archived": "Zarchiwizowane",
+		"sharedWithOthers": "Udostępnione innym",
 		"showArchived": "Pokaż zarchiwizowane",
 		"title": "Tytuł",
 		"color": "Kolor",
@@ -544,12 +552,25 @@
 			"accessCleanup": {
 				"others": {
 					"assignments": "ich przypisania zadań",
-					"subscriptions": "ich subskrypcje zadań i projektów"
+					"subscriptions": "ich subskrypcje zadań i projektów",
+					"deleteWebhooks": "Usuń webhooki należące do tych osób",
+					"revokeLinkShares": "Unieważnij linki udostępniania utworzone przez te osoby"
 				},
 				"self": {
+					"intro": "W projektach, do których stracisz dostęp, utracisz również następujące elementy:",
 					"assignments": "Twoje przypisania zadań",
-					"subscriptions": "Twoje subskrypcje zadań i projektów"
+					"subscriptions": "Twoje subskrypcje zadań i projektów",
+					"webhooks": "należące do Ciebie webhooki",
+					"revokeLinkShares": "Unieważnij utworzone przez Ciebie linki udostępniania"
 				}
+			},
+			"accessLossConfirm": {
+				"header": "Część użytkowników straci dostęp",
+				"text": "Po przeniesieniu część użytkowników straci dostęp do tego projektu lub jego podprojektów. Utworzone przez nich elementy: {created}.",
+				"webhooks": "webhook: {count} | webhooki: {count}",
+				"linkShares": "link udostępniania: {count} | linki udostępniania: {count}",
+				"webhooksAndLinkShares": "{webhooks} i {linkShares}",
+				"cleanupText": "W chwili przeniesienia użytkownicy ci stracą dostęp oraz następujące elementy:"
 			},
 			"permission": {
 				"title": "Uprawnienia",
@@ -650,6 +671,8 @@
 			"delete": "Usuń ten webhook",
 			"deleteText": "Czy na pewno chcesz usunąć ten webhook? Zewnętrzne adresy nie będą już powiadamiane o jego eventach.",
 			"deleteSuccess": "Webhook został pomyślnie usunięty.",
+			"enable": "Włącz webhook",
+			"disabledWarning": "Ten webhook jest wyłączony. Gdy go włączysz, przejmiesz go. Nadal będzie wysyłać dane pod ten sam adres, korzystając z Twoich uprawnień do projektu.",
 			"create": "Stwórz webhook",
 			"secret": "Sekret",
 			"basicauthuser": "Użytkownik Basic Auth",
@@ -829,12 +852,16 @@
 		"migrationInProgress": "Migracja jest w toku. Poczekaj, aż zostanie zakończona.",
 		"credentials": {
 			"description": "Podaj adres swojej instancji {name} i sposób logowania dla Vikunji. Vikunja importuje wszystkie projekty i tablice, do których masz dostęp; dane logowania są używane tylko na potrzeby tego importu i nie są przechowywane.",
+			"descriptionTokenOnly": "Podaj adres swojej instancji {name} i klucz API. Vikunja zaimportuje wszystkie projekty i tablice, do których masz dostęp. Klucz API zostanie użyty tylko do tego importu i nie zostanie zapisany.",
 			"url": "Adres URL {name}",
 			"authMethod": "Zaloguj się przez",
 			"apiKey": "Klucz API",
 			"apiKeyRequired": "Podaj klucz API.",
 			"authPassword": "Nazwa użytkownika i hasło",
 			"start": "Rozpocznij import"
+		},
+		"kaneo": {
+			"apiKeyHelp": "Aby utworzyć klucz API w Kaneo, wybierz Settings → Account → Developer. Kaneo dopuszcza 100 żądań na minutę, więc import dużego obszaru roboczego może potrwać kilka godzin."
 		},
 		"planka": {
 			"apiKeyHelp": "Klucz API musi utworzyć dla Twojego konta administrator Planka. Skopiowanie tokena z przeglądarki nie działa.",
@@ -936,6 +963,7 @@
 		"custom": "Własne",
 		"id": "ID",
 		"created": "Utworzono",
+		"owner": "Właściciel",
 		"actions": "Akcje",
 		"cannotBeUndone": "Tego nie da się cofnąć!",
 		"avatarOfUser": "Zdjęcie profilowe użytkownika {user}",
@@ -1156,6 +1184,31 @@
 		}
 	},
 	"task": {
+		"bulkEdit": {
+			"label": "Edytuj zaznaczone zadania",
+			"selected": "Zaznaczono {count} zadanie | Zaznaczone zadania: {count}",
+			"selectAll": "Zaznacz wszystko na tej stronie",
+			"selectAllMatching": "Zaznacz jedyne zadanie ({count}) | Zaznacz wszystkie zadania ({count})",
+			"selectedAll": "Zaznaczono jedyne zadanie ({count}) | Zaznaczono wszystkie zadania ({count})",
+			"confirmTitle": "Zaktualizować {count} zadanie? | Zaktualizować zaznaczone zadania ({count})?",
+			"confirmText": "Zmiana obejmie wszystkie zadania spełniające bieżące kryteria filtrowania i wyszukiwania, w tym zadania niewidoczne na tej stronie.",
+			"markDone": "Oznacz jako ukończone",
+			"markUndone": "Oznacz jako nieukończone",
+			"setPriority": "Ustaw priorytet",
+			"replaceAssignees": "Zastąp przypisane osoby",
+			"labelsTitle": "Etykiety zadania ({count}) | Etykiety zadań ({count})",
+			"searchLabels": "Szukaj etykiet",
+			"labelCount": "{count} z {total}",
+			"labelAll": "Wszystkie ({total})",
+			"labelNone": "Brak",
+			"apply": "Zastosuj",
+			"replaceAssigneesHint": "Do zaznaczonych zadań zostaną przypisane wyłącznie osoby z tej listy. Osoby dotychczas przypisane, których tu nie ma, stracą przypisanie do tych zadań.",
+			"success": "Zaktualizowano {count} zadanie. | Liczba zaktualizowanych zadań: {count}.",
+			"rowSelected": "Zaznaczone",
+			"bucket": "Kolumna",
+			"chooseAnotherProject": "Wybierz inny projekt",
+			"defaultBucket": "{title} (kolumna domyślna)"
+		},
 		"new": "Utwórz zadanie",
 		"createSuccess": "Zadanie zostało pomyślnie utworzone.",
 		"bulkCreateUnexpectedResponse": "Serwer zwrócił nieoczekiwaną liczbę utworzonych zadań.",
@@ -1265,6 +1318,10 @@
 			"subscribeSuccessTask": "Jesteś teraz zapisany do tego zadania",
 			"unsubscribeSuccessTask": "Już nie subskrybujesz tego zadania"
 		},
+		"reference": {
+			"title": "Powiązane elementy",
+			"opensInNewTab": "(otwiera się w nowej karcie)"
+		},
 		"attachment": {
 			"title": "Załączniki",
 			"createdBy": "utworzony {0} przez {1}",
@@ -1282,7 +1339,11 @@
 			"usedAsCover": "Obraz okładki",
 			"play": "Odtwórz",
 			"playFile": "Odtwórz {file}",
-			"audioError": "Nie udało się odtworzyć tego pliku audio."
+			"audioError": "Nie udało się odtworzyć tego pliku audio.",
+			"viewMode": "Widok załączników",
+			"viewDetailed": "Pokaż duże podglądy",
+			"viewList": "Pokaż jako listę",
+			"viewGallery": "Pokaż jako galerię"
 		},
 		"comment": {
 			"title": "Komentarze",
@@ -1454,12 +1515,14 @@
 				"header": "Usuń zespół",
 				"text1": "Czy na pewno chcesz usunąć ten zespół i wszystkich jego członków?",
 				"text2": "Wszyscy członkowie zespołu stracą dostęp do projektów udostępnionych temu zespołowi. TEGO NIE MOŻNA COFNIĘĆ!",
+				"cleanupText": "Członkowie zespołu, którzy w wyniku tej zmiany stracą dostęp do projektów, utracą również następujące elementy:",
 				"success": "Zespół został pomyślnie usunięty."
 			},
 			"deleteUser": {
 				"header": "Usuń użytkownika z zespołu",
 				"text1": "Czy na pewno chcesz usunąć tego użytkownika z zespołu?",
 				"text2": "Straci on dostęp do wszystkich projektów, do których zespół ma dostęp. TEGO NIE MOŻNA COFNIĘĆ!",
+				"cleanupText": "W projektach, do których ten użytkownik straci dostęp, utraci on również następujące elementy:",
 				"success": "Użytkownik został pomyślnie usunięty z zespołu."
 			},
 			"leave": {
@@ -1533,6 +1596,14 @@
 			"navigateDown": "Podświetl następne zadanie",
 			"navigateUp": "Podświetl poprzednie zadanie",
 			"open": "Otwórz podświetlone zadanie"
+		},
+		"selection": {
+			"title": "Zaznaczanie zadań",
+			"toggle": "Zaznacz zadanie lub usuń jego zaznaczenie",
+			"range": "Zaznacz wszystkie zadania do tego włącznie",
+			"toggleFocused": "Zaznacz aktywne zadanie lub usuń jego zaznaczenie",
+			"toggleFocusedRow": "Zaznacz aktywny wiersz tabeli lub usuń jego zaznaczenie",
+			"clear": "Wyczyść zaznaczenie"
 		},
 		"gantt": {
 			"title": "Wykres Gantta",
@@ -1654,6 +1725,7 @@
 		"1039": "Ten kod TOTP został już użyty. Poczekaj na następny kod.",
 		"1040": "To konto zostało zablokowane z powodu zbyt wielu nieudanych prób logowania. Możesz zresetować hasło, aby je odblokować.",
 		"1041": "Zbyt wiele nieudanych prób. Odczekaj kilka minut i spróbuj ponownie.",
+		"1042": "Możesz mieć maksymalnie 20 tokenów CalDAV. Usuń jeden z nich przed utworzeniem nowego.",
 		"2001": "ID nie może być puste lub równe 0.",
 		"2002": "Niektóre dane żądania były nieprawidłowe.",
 		"2003": "Strefa czasowa „{timezone}” jest nieprawidłowa.",
@@ -1671,6 +1743,7 @@
 		"3018": "Ten projekt znajduje się w koszu. Najpierw go przywróć.",
 		"3019": "Projekt nadrzędny znajduje się w koszu. Najpierw go przywróć.",
 		"3020": "Ta hierarchia projektów jest zbyt duża, aby przenieść ją pod wybrany projekt nadrzędny.",
+		"3022": "Użytkownicy straciliby dostęp do projektów zawierających ich webhooki lub utworzone przez nich linki udostępniania (webhooki: {webhooks}, linki: {link_shares}).",
 		"4001": "Tytuł zadania nie może być pusty.",
 		"4002": "Zadanie nie istnieje.",
 		"4003": "Wszystkie zadania do edycji zbiorczej muszą należeć do tego samego projektu.",
@@ -1698,6 +1771,7 @@
 		"4035": "Przesłany plik przekracza maksymalny skonfigurowany rozmiar.",
 		"4040": "To zadanie znajduje się w koszu.",
 		"4041": "Ta hierarchia zadań jest zbyt duża, aby dodać więcej podzadań lub zadań nadrzędnych.",
+		"4043": "Zaznaczono zbyt wiele zadań, aby zaktualizować je jednocześnie.",
 		"6001": "Nazwa zespołu nie może być pusta.",
 		"6002": "Zespół nie istnieje.",
 		"6004": "Zespół już ma dostęp do tego projektu.",
@@ -1738,6 +1812,7 @@
 		"14018": "Import zawiera więcej elementów niż skonfigurowane maksimum.",
 		"14019": "Stan migracji jest nieprawidłowy lub wygasł. Rozpocznij migrację ponownie.",
 		"14020": "Projekt w imporcie ma więcej widoków niż dozwolono.",
+		"14021": "Import przekroczył limit dostępnych zasobów.",
 		"14041": "Kolumna {column} jest zmapowana więcej niż raz. Przypisz każdą kolumnę tylko do jednego atrybutu.",
 		"14042": "Wiersz {row} pliku CSV ma więcej niż {max} etykiet.",
 		"14201": "Planka odrzuciła podane dane logowania. Sprawdź adres URL i klucz API lub nazwę użytkownika i hasło.",
@@ -1745,6 +1820,11 @@
 		"14203": "Wymagany jest adres URL Planka oraz klucz API lub nazwa użytkownika i hasło.",
 		"14204": "Nie udało się połączyć z API Planka pod podanym adresem URL. Sprawdź adres i upewnij się, że Vikunja może połączyć się z instancją.",
 		"14205": "Adres URL Planka wskazuje na prywatny lub lokalny adres sieciowy, który Vikunja domyślnie blokuje. Administrator może go zezwolić, ustawiając outgoingrequests.allownonroutableips na true.",
+		"14301": "Kaneo odrzuciło klucz API.",
+		"14302": "Podaj adres URL instancji Kaneo i klucz API.",
+		"14303": "Podany adres URL nie zwrócił listy obszarów roboczych Kaneo.",
+		"14304": "Nazwa hosta instancji Kaneo wskazuje na prywatny lub lokalny adres IP zablokowany przez ustawienia połączeń wychodzących Vikunji.",
+		"14305": "Nie udało się połączyć z instancją Kaneo.",
 		"15002": "To konto u dostawcy tożsamości jest już powiązane z innym kontem Vikunja.",
 		"15003": "Masz już powiązane konto tego dostawcy. Najpierw je odłącz.",
 		"15004": "To powiązane konto nie istnieje.",
