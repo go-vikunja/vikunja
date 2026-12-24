@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/d4l3k/messagediff.v1"
 )
@@ -277,6 +278,17 @@ func TestProjectUser_ReadAll(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProjectUser_ReadAllTotal(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	_, count, total, err := (&ProjectUser{ProjectID: 3}).ReadAll(s, &user.User{ID: 3}, "USER", 1, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Equal(t, int64(2), total)
 }
 
 func TestProjectUser_Update(t *testing.T) {
