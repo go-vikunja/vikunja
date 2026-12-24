@@ -439,6 +439,13 @@ func RecalculateTaskPositions(s *xorm.Session, view *ProjectView, a web.Auth) (e
 
 		opts.filterIncludeNulls = sf.Filters.FilterIncludeNulls
 		opts.filterTimezone = sf.Filters.FilterTimezone
+		if opts.filterTimezone == "" {
+			owner, err := user.GetUserByID(s, sf.OwnerID)
+			if err != nil {
+				return err
+			}
+			opts.filterTimezone = owner.Timezone
+		}
 		opts.filter = sf.Filters.Filter
 		opts.parsedFilters, err = getTaskFiltersFromFilterString(opts.filter, opts.filterTimezone)
 		if err != nil {
