@@ -258,6 +258,14 @@ func parseBoolField(pi map[string]interface{}, key string) (val bool, err error)
 	}
 }
 
+func boolOption(pi map[string]interface{}, providerKey, option string) bool {
+	val, err := parseBoolField(pi, option)
+	if err != nil {
+		log.Errorf("%s is not a boolean for provider %s: %s", option, providerKey, err)
+	}
+	return val
+}
+
 // Providers are rebuilt on cache cleanup and availability retries; warn once per process.
 var fallbackDeprecationWarned sync.Map
 
@@ -323,15 +331,6 @@ func getProviderFromMap(pi map[string]interface{}, key string) (provider *Provid
 		return nil, nil
 	}
 
-	var logoutURL string
-	logoutValue, exists := pi["logouturl"]
-	if exists {
-		url, ok := logoutValue.(string)
-		if ok {
-			logoutURL = url
-		}
-	}
-
 	for _, option := range []string{"authurl", "clientid", "clientsecret", "scope"} {
 		if _, err := cast.ToStringE(pi[option]); err != nil {
 			// The error of cast contains the value, which can be the secret.
@@ -344,23 +343,7 @@ func getProviderFromMap(pi map[string]interface{}, key string) (provider *Provid
 		scope = "openid profile email"
 	}
 
-	emailFallback, err := parseBoolField(pi, "emailfallback")
-	if err != nil {
-		log.Errorf("emailfallback is not a boolean for provider %s: %s", key, err)
-	}
-	usernameFallback, err := parseBoolField(pi, "usernamefallback")
-	if err != nil {
-		log.Errorf("usernamefallback is not a boolean for provider %s: %s", key, err)
-	}
-	forceUserInfo, err := parseBoolField(pi, "forceuserinfo")
-	if err != nil {
-		log.Errorf("forceuserinfo is not a boolean for provider %s: %s", key, err)
-	}
-	requireAvailability, err := parseBoolField(pi, "requireavailability")
-	if err != nil {
-		log.Errorf("requireavailability is not a boolean for provider %s: %s", key, err)
-	}
-	logFallbackOptionsDeprecation(key, emailFallback, usernameFallback)
+	logoutURL, _ := pi["logouturl"].(string)
 
 	provider = &Provider{
 		Name:                name,
@@ -371,11 +354,12 @@ func getProviderFromMap(pi map[string]interface{}, key string) (provider *Provid
 		ClientSecret:        cast.ToString(pi["clientsecret"]),
 		LogoutURL:           logoutURL,
 		Scope:               scope,
-		EmailFallback:       emailFallback,
-		UsernameFallback:    usernameFallback,
-		ForceUserInfo:       forceUserInfo,
-		RequireAvailability: requireAvailability,
+		EmailFallback:       boolOption(pi, key, "emailfallback"),
+		UsernameFallback:    boolOption(pi, key, "usernamefallback"),
+		ForceUserInfo:       boolOption(pi, key, "forceuserinfo"),
+		RequireAvailability: boolOption(pi, key, "requireavailability"),
 	}
+	logFallbackOptionsDeprecation(key, provider.EmailFallback, provider.UsernameFallback)
 
 	err = provider.setOicdProvider()
 	if err != nil {
