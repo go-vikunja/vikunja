@@ -144,7 +144,6 @@ func newBucketMove(ids []int64, bucketID, after int64) *BulkTaskUpdate {
 	}
 }
 
-// runBulkMove reports a refused permission check as ErrGenericForbidden, like the web handler.
 func runBulkMove(s *xorm.Session, a web.Auth, bt *BulkTaskUpdate) error {
 	can, err := bt.CanUpdate(s, a)
 	if err != nil {
@@ -226,7 +225,7 @@ type moveTaskState struct {
 	HasDoneAt       bool
 	Due, Start, End int64
 	Description     string
-	// Buckets by view title, both by title because ids differ between fixture loads.
+	// Keyed and valued by title because ids differ between fixture loads.
 	Buckets   map[string]string
 	Reminders []string
 }
@@ -238,7 +237,6 @@ func moveUnix(d time.Time) int64 {
 	return d.Unix()
 }
 
-// moveOutcome is everything a move may change besides positions, for every task of project 1.
 func moveOutcome(t *testing.T, s *xorm.Session) map[int64]moveTaskState {
 	t.Helper()
 
@@ -313,7 +311,7 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 		target   []int64
 		source   []int64
 		other    []int64
-		wantFrom map[int64]float64 // exact positions, only where the plan fixes them
+		wantFrom map[int64]float64 // exact stored positions
 	}
 	for _, tc := range []orderCase{
 		{
@@ -746,7 +744,6 @@ func TestBulkTask_BucketMove_Done(t *testing.T) {
 	})
 }
 
-// Moving a group must leave the same state behind as dragging the cards one by one.
 func TestBulkTask_BucketMove_SameAsSingleMoves(t *testing.T) {
 	u := &user.User{ID: 1}
 
@@ -774,7 +771,7 @@ func TestBulkTask_BucketMove_SameAsSingleMoves(t *testing.T) {
 		name  string
 		ids   []int64
 		setup func(t *testing.T, s *xorm.Session, b *moveBoard)
-		// A bucket of the board by default the target.
+		// The done bucket if nil.
 		bucket func(b *moveBoard) int64
 	}{
 		{

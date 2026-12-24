@@ -26,7 +26,6 @@ import (
 	"xorm.io/xorm"
 )
 
-// BulkTaskBucketMove moves all tasks of a bulk update into one bucket.
 type BulkTaskBucketMove struct {
 	BucketID    int64 `json:"bucket_id" doc:"The bucket to move the tasks into. It must be in a kanban view with manual buckets, whose project the user can write to. Every task must be listed in that view."`
 	AfterTaskID int64 `json:"after_task_id,omitempty" doc:"The task of that bucket the moved tasks are placed after. It cannot be one of the moved tasks. Omit it or send 0 to place them at the top."`
@@ -109,7 +108,6 @@ func (bt *BulkTaskUpdate) moveToBucket(s *xorm.Session, a web.Auth) error {
 	return nil
 }
 
-// lockBucketMove returns each task once, in request order.
 func (bt *BulkTaskUpdate) lockBucketMove(s *xorm.Session, a web.Auth) (bucket *Bucket, view *ProjectView, tasks []*Task, err error) {
 	_, view, err = getBucketAndView(s, bt.BucketMove.BucketID)
 	if err != nil {
@@ -150,7 +148,6 @@ type bucketMovePlan struct {
 	landing     []*Task
 	entering    []*Task
 	doneChanged []*Task
-	// changed are the tasks whose bucket or done state changes.
 	changed     []*Task
 	taskBuckets []*TaskBucket
 }
@@ -295,7 +292,6 @@ func addMissingPositions(s *xorm.Session, a web.Auth, view *ProjectView) error {
 	return err
 }
 
-// bucketGap is the place in a bucket the moved tasks go to.
 type bucketGap struct {
 	view        *ProjectView
 	bucketID    int64

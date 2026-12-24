@@ -122,7 +122,6 @@ func TestBulkTaskBucketMoveV2(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(body), &problem))
 		assert.Equal(t, code, problem.Code, "body: %s", body)
 	}
-	// Tasks 1 and 9 stay in the default bucket at their old positions, and the target keeps its cards.
 	assertNothingMoved := func(t *testing.T, bucketID int64) {
 		t.Helper()
 		assertBucket(t, 1, 1)

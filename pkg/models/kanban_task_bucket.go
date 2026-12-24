@@ -109,9 +109,7 @@ func upsertTaskBuckets(s *xorm.Session, taskBuckets []*TaskBucket) (err error) {
 	return nil
 }
 
-// A repeating task doesn't stay in the done bucket; route
-// it back to the view's default bucket so the user sees
-// the next iteration waiting in the "To-Do" column.
+// Repeating tasks leave the done bucket, so the next iteration shows up in To-Do.
 func nextIterationBucketID(s *xorm.Session, view *ProjectView, oldBucketID int64) (int64, error) {
 	if view.DefaultBucketID != 0 || oldBucketID == 0 {
 		return getDefaultBucketID(s, view)
@@ -119,7 +117,7 @@ func nextIterationBucketID(s *xorm.Session, view *ProjectView, oldBucketID int64
 	return oldBucketID, nil
 }
 
-// applyDoneBucketRules changes only t; bucketID is where the task ends up, as repeating tasks don't stay in the done bucket.
+// applyDoneBucketRules writes nothing to the database.
 func (t *Task) applyDoneBucketRules(s *xorm.Session, view *ProjectView, oldBucketID, newBucketID int64) (bucketID int64, doneChanged bool, err error) {
 	if view.DoneBucketID == 0 {
 		return newBucketID, false, nil
@@ -171,7 +169,6 @@ func (t *Task) saveDoneChange(s *xorm.Session) error {
 	return t.updateReminders(s, t)
 }
 
-// moveToOtherDoneBuckets moves done tasks into the done buckets of view's sibling views.
 func moveToOtherDoneBuckets(s *xorm.Session, view *ProjectView, doneTasks []*Task) error {
 	if len(doneTasks) == 0 {
 		return nil
