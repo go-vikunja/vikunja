@@ -40,21 +40,20 @@ func humaTokenFor(t *testing.T, u *user.User) string {
 
 // humaRequest dispatches one request against a pre-built echo.Echo so
 // chained calls (create → patch → get) share one fixture load.
-func humaRequest(t *testing.T, e *echo.Echo, method, path, body, token, contentType string) *httptest.ResponseRecorder {
+func humaRequest(t *testing.T, e *echo.Echo, method, path, body, token, contentType string, headers ...map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
-	var reader *strings.Reader
-	if body != "" {
-		reader = strings.NewReader(body)
-	} else {
-		reader = strings.NewReader("")
-	}
-	req := httptest.NewRequest(method, path, reader)
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if contentType == "" {
 		contentType = "application/json"
 	}
 	req.Header.Set("Content-Type", contentType)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for _, h := range headers {
+		for name, value := range h {
+			req.Header.Set(name, value)
+		}
 	}
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)

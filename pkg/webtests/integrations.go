@@ -440,12 +440,7 @@ func (h *webHandlerTestV2) serve(method, path, payload string) (*httptest.Respon
 	require.NoError(h.t, h.ensureEnv())
 	token, err := auth.NewUserJWTAuthtoken(h.user, testSessionID(h.user))
 	require.NoError(h.t, err)
-	var reader *strings.Reader
-	if payload != "" {
-		reader = strings.NewReader(payload)
-	} else {
-		reader = strings.NewReader("")
-	}
+	reader := strings.NewReader(payload)
 	req := httptest.NewRequest(method, path, reader)
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	req.Header.Set("Authorization", "Bearer "+token)
