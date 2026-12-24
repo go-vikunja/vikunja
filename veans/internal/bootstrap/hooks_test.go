@@ -152,9 +152,8 @@ func TestInstallClaudeCodeHook_IdempotentRerun(t *testing.T) {
 	}
 	// File hasn't grown duplicate entries.
 	buf, _ := os.ReadFile(path)
-	if c := strings.Count(string(buf), `"veans prime"`); c != 2 {
-		// 2 because both SessionStart and PreCompact reference it once.
-		t.Errorf("expected exactly 2 references to veans prime, got %d:\n%s", c, buf)
+	if c := strings.Count(string(buf), `"veans prime"`); c != 1 {
+		t.Errorf("expected exactly 1 reference to veans prime, got %d:\n%s", c, buf)
 	}
 }
 

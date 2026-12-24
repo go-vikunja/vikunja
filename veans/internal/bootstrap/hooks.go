@@ -38,7 +38,7 @@ const veansPrimeCommand = "veans prime"
 // veans wires `veans prime` into. Both the auto-installer in this file and
 // the manual-install snippet rendered by the `init` command iterate this
 // list so the two paths can never drift.
-var ClaudeCodeHookEvents = []string{"SessionStart", "PreCompact"}
+var ClaudeCodeHookEvents = []string{"SessionStart"}
 
 // ClaudeCodeSettingsRelPath is the per-repo Claude Code settings file that
 // installClaudeCodeHook merges into. Exported so the `init` command can name
@@ -147,9 +147,9 @@ func installAgentHooks(root *os.Root, choices AgentHookChoice, w io.Writer) erro
 }
 
 // installClaudeCodeHook merges (or creates) `<repoRoot>/.claude/settings.json`
-// so SessionStart and PreCompact invoke `veans prime`. Returns the path,
-// a human verb describing what happened ("Wrote", "Updated", "Already
-// configured"), and any error.
+// so SessionStart invokes `veans prime`. Returns the path, a human verb
+// describing what happened ("Wrote", "Updated", "Already configured"), and any
+// error.
 func installClaudeCodeHook(root *os.Root) (string, string, error) {
 	rel := filepath.FromSlash(ClaudeCodeSettingsRelPath)
 	path := filepath.Join(root.Name(), rel)

@@ -7,7 +7,8 @@ knows to track its work in Vikunja instead of in `TodoWrite` or `.beans/`.
 veans is a thin Go binary that wraps Vikunja's REST API with an opinionated
 agent-friendly surface and emits a system prompt teaching agents the workflow
 (claim → work → in-review → human closes). The agent prompt is re-emitted on
-every `SessionStart` and `PreCompact`, so context never goes stale.
+every `SessionStart`, which also fires after a compaction, so context never
+goes stale.
 
 ## Quick start
 
@@ -21,8 +22,7 @@ veans init --server https://vikunja.example.com
 # 3. Wire it into Claude Code (.claude/settings.json):
 {
   "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "command": "veans prime" }] }],
-    "PreCompact":   [{ "hooks": [{ "type": "command", "command": "veans prime" }] }]
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "veans prime" }] }]
   }
 }
 
