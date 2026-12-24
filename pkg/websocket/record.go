@@ -60,14 +60,23 @@ func (c taskChange) moved() bool {
 	return c.previousProjectID != 0 && c.previousProjectID != c.projectID
 }
 
+func (c taskChange) projects() []int64 {
+	if c.moved() {
+		return []int64{
+			c.projectID,
+			c.previousProjectID,
+		}
+	}
+	return []int64{c.projectID}
+}
+
 func (c taskChange) scopes() []string {
 	scopes := []string{
 		ScopeTasks,
 		taskScope(c.taskID),
-		projectScope(c.projectID),
 	}
-	if c.moved() {
-		scopes = append(scopes, projectScope(c.previousProjectID))
+	for _, projectID := range c.projects() {
+		scopes = append(scopes, projectScope(projectID))
 	}
 	return scopes
 }
