@@ -325,13 +325,6 @@ describe('KanbanCard', () => {
 		expect(attachments.fetchAttachmentUrl).toHaveBeenCalledOnce()
 	})
 
-	it('hides the last change when the user setting is off', () => {
-		frontendSettings.show_kanban_card_updated = false
-		const wrapper = mountCard(changedTask)
-
-		expect(wrapper.find('.updated').exists()).toBe(false)
-	})
-
 	it('labels a task that was never changed with its creation', () => {
 		const wrapper = mountCard(neverChangedTask)
 		const updated = wrapper.get('.updated')

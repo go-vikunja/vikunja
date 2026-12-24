@@ -132,36 +132,43 @@ test.describe('Project View Gantt', () => {
 		await expect(page.locator('.gantt-rows')).toContainText(tasks[0].title)
 	})
 
-	test('Drags a task around', async ({authenticatedPage: page}) => {
+	test('Drags a task around', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await ProjectFactory.create(1)
 		await ProjectViewFactory.create(1, {id: 2, project_id: 1, view_kind: 1})
 		const taskUpdatePromise = page.waitForResponse(response =>
 			response.url().includes('/tasks/') && response.request().method() === 'PATCH',
 		)
 
-		const now = new Date()
-		await TaskFactory.create(1, {
-			start_date: now.toISOString(),
-			end_date: new Date(new Date(now).setDate(now.getDate() + 4)).toISOString(),
+		// The chart rounds to whole days, only midnight keeps the length of the task.
+		const today = new Date()
+		today.setHours(0, 0, 0, 0)
+		const [task] = await TaskFactory.create(1, {
+			start_date: today.toISOString(),
+			end_date: new Date(new Date(today).setDate(today.getDate() + 4)).toISOString(),
 		})
 		await page.goto('/projects/1/2')
 
 		const bar = page.locator('.gantt-rows .gantt-row-bars .gantt-bar').first()
-		const barBox = await bar.boundingBox()
+		const barBox = (await bar.boundingBox())!
+		const startX = barBox.x + barBox.width / 2
+		const startY = barBox.y + barBox.height / 2
 
-		if (barBox) {
-			const startX = barBox.x + barBox.width / 2
-			const startY = barBox.y + barBox.height / 2
-
-			// Trigger pointer events
-			await bar.dispatchEvent('pointerdown', {clientX: startX, clientY: startY, pointerId: 1, which: 1})
-			await page.waitForTimeout(100)
-			await bar.dispatchEvent('pointermove', {clientX: startX + 10, clientY: startY, pointerId: 1})
-			await bar.dispatchEvent('pointermove', {clientX: startX + 150, clientY: startY, pointerId: 1})
-			await bar.dispatchEvent('pointerup', {clientX: startX + 150, clientY: startY, pointerId: 1})
-		}
+		// Trigger pointer events
+		await bar.dispatchEvent('pointerdown', {clientX: startX, clientY: startY, pointerId: 1, which: 1})
+		await page.waitForTimeout(100)
+		await bar.dispatchEvent('pointermove', {clientX: startX + 10, clientY: startY, pointerId: 1})
+		await bar.dispatchEvent('pointermove', {clientX: startX + 150, clientY: startY, pointerId: 1})
+		await bar.dispatchEvent('pointerup', {clientX: startX + 150, clientY: startY, pointerId: 1})
 
 		await taskUpdatePromise
+
+		const response = await apiContext.get(`tasks/${task.id}`, {
+			headers: {Authorization: `Bearer ${userToken}`},
+		})
+		const stored = await response.json()
+		const startedAt = Date.parse(stored.start_date)
+		expect(startedAt).toBeGreaterThan(Date.parse(task.start_date))
+		expect(Date.parse(stored.end_date) - startedAt).toBe(Date.parse(task.end_date) - Date.parse(task.start_date))
 	})
 
 	test('Should change the query parameters when selecting a date range', async ({authenticatedPage: page}) => {

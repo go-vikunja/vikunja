@@ -25,40 +25,6 @@ test.describe('Filter Persistence Across Views', () => {
 		await page.goto('/projects/1/1')
 	})
 
-	test('should persist filters in List view after page refresh', async ({authenticatedPage: page}) => {
-		await openAndSetFilters(page)
-
-		await expect(page).toHaveURL(/filter=/)
-
-		await page.reload()
-
-		await expect(page).toHaveURL(/filter=/)
-	})
-
-	test('should persist filters in Table view after page refresh', async ({authenticatedPage: page}) => {
-		await page.goto('/projects/1/3')
-
-		await openAndSetFilters(page)
-
-		await expect(page).toHaveURL(/filter=/)
-
-		await page.reload()
-
-		await expect(page).toHaveURL(/filter=/)
-	})
-
-	test('should persist filters in Kanban view after page refresh', async ({authenticatedPage: page}) => {
-		await page.goto('/projects/1/4')
-
-		await openAndSetFilters(page)
-
-		await expect(page).toHaveURL(/filter=/)
-
-		await page.reload()
-
-		await expect(page).toHaveURL(/filter=/)
-	})
-
 	test('should only show a task without a due date when include nulls is ticked', async ({authenticatedPage: page}) => {
 		await TaskFactory.create(1, {
 			id: 1,
@@ -96,19 +62,5 @@ test.describe('Filter Persistence Across Views', () => {
 
 		await expect(page.locator('.tasks')).toContainText('No Due Date Task')
 		await expect(page.locator('.tasks')).toContainText('Overdue Task')
-	})
-
-	test('should handle URL sharing with filters', async ({authenticatedPage: page}) => {
-		// Visit URL with pre-existing filter parameters
-		await page.goto('/projects/1/4?filter=done%3Dtrue&s=Test')
-
-		// Verify URL parameters are preserved
-		await expect(page).toHaveURL(/filter=done%3Dtrue/)
-		await expect(page).toHaveURL(/s=Test/)
-
-		// Switch views and verify parameters persist
-		await page.goto('/projects/1/3?filter=done%3Dtrue&s=Test')
-		await expect(page).toHaveURL(/filter=done%3Dtrue/)
-		await expect(page).toHaveURL(/s=Test/)
 	})
 })

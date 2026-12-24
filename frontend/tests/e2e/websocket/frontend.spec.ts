@@ -4,44 +4,6 @@ import {TEST_PASSWORD} from '../../support/constants'
 
 test.describe('WebSocket Frontend Integration', () => {
 
-	test('notification badge updates in real-time when added to team', async ({
-		authenticatedPage: page,
-		apiContext,
-		currentUser,
-	}) => {
-		// Navigate to the app so WebSocket connects
-		await page.goto('/')
-		await page.waitForLoadState('networkidle')
-
-		// Verify no unread indicator initially
-		await expect(page.locator('.notifications .unread-indicator')).toHaveCount(0)
-
-		// Create a second user who will add currentUser to a team
-		const [userA] = await UserFactory.create(1, {id: 100}, false)
-		const loginResponse = await apiContext.post('login', {
-			data: {username: userA.username, password: TEST_PASSWORD},
-		})
-		const {token: tokenA} = await loginResponse.json()
-
-		// User A creates a team
-		const teamResponse = await apiContext.put('teams', {
-			data: {name: 'Real-Time Test Team'},
-			headers: {Authorization: `Bearer ${tokenA}`},
-		})
-		const team = await teamResponse.json()
-
-		// User A adds currentUser to the team — this triggers a notification
-		await apiContext.put(`teams/${team.id}/members`, {
-			data: {username: currentUser.username},
-			headers: {Authorization: `Bearer ${tokenA}`},
-		})
-
-		// The unread indicator should appear without page refresh
-		await expect(page.locator('.notifications .unread-indicator')).toBeVisible({
-			timeout: 10000,
-		})
-	})
-
 	test('notification appears in dropdown after real-time delivery', async ({
 		authenticatedPage: page,
 		apiContext,
@@ -49,6 +11,7 @@ test.describe('WebSocket Frontend Integration', () => {
 	}) => {
 		await page.goto('/')
 		await page.waitForLoadState('networkidle')
+		await expect(page.locator('.notifications .unread-indicator')).toHaveCount(0)
 
 		// Create user A and trigger notification
 		const [userA] = await UserFactory.create(1, {id: 100}, false)
@@ -81,8 +44,10 @@ test.describe('WebSocket Frontend Integration', () => {
 	})
 
 	test('websocket disconnects on logout', async ({authenticatedPage: page}) => {
+		const socketPromise = page.waitForEvent('websocket')
 		await page.goto('/')
-		await page.waitForLoadState('networkidle')
+		const socket = await socketPromise
+		await socket.waitForEvent('framereceived')
 
 		// Perform logout — click user menu then logout button
 		await page.locator('.navbar .username-dropdown-trigger').click()
@@ -91,7 +56,6 @@ test.describe('WebSocket Frontend Integration', () => {
 		// After logout, should redirect to login page
 		await expect(page).toHaveURL(/\/login/, {timeout: 5000})
 
-		// Verify the notification bell is gone (no authenticated UI)
-		await expect(page.locator('.notifications .trigger-button')).toHaveCount(0)
+		await expect.poll(() => socket.isClosed()).toBe(true)
 	})
 })

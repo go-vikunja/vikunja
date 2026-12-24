@@ -3,40 +3,6 @@ import {SavedFilterFactory} from '../../factories/saved_filter'
 import {ProjectFactory} from '../../factories/project'
 
 test.describe('Saved Filter Favorites', () => {
-	test('Can mark a saved filter as favorite', async ({authenticatedPage: page}) => {
-		// Create a project (required for saved filters to work)
-		await ProjectFactory.create(1)
-
-		// Create a saved filter (not favorite initially)
-		await SavedFilterFactory.create(1, {
-			title: 'My Test Filter',
-			is_favorite: false,
-			filters: '{"filter":"done = false","filter_include_nulls":false,"s":""}',
-		})
-
-		await page.goto('/')
-		await page.waitForLoadState('networkidle')
-
-		// The saved filter should appear in the sidebar (as a pseudo-project with negative ID)
-		// Saved filters section shows filters that aren't favorites
-		const filterItem = page.locator('.list-menu .navigation-item').filter({hasText: 'My Test Filter'})
-		await expect(filterItem).toBeVisible({timeout: 10000})
-
-		// Hover to reveal the favorite button
-		await filterItem.hover()
-		const favoriteButton = filterItem.locator('.favorite')
-		await expect(favoriteButton).toBeVisible()
-
-		// Click to mark as favorite
-		const favoritePromise = page.waitForResponse(response =>
-			response.url().includes('/api/v2/filters/') && response.request().method() === 'PATCH',
-		)
-		await favoriteButton.click()
-		await favoritePromise
-
-		await expect(filterItem.locator('.favorite.is-favorite').nth(0)).toBeVisible()
-		await expect(filterItem.locator('.favorite.is-favorite').nth(1)).toBeVisible()
-	})
 
 	test('Can remove a saved filter from favorites', async ({authenticatedPage: page}) => {
 		// Create a project (required for saved filters to work)
@@ -91,6 +57,7 @@ test.describe('Saved Filter Favorites', () => {
 		// Find and favorite the filter
 		const filterItem = page.locator('.menu-container').getByRole('listitem').filter({hasText: 'Persistent Filter'})
 		await filterItem.hover()
+		await expect(filterItem.locator('.favorite')).toBeVisible()
 
 		const favoritePromise = page.waitForResponse(response =>
 			response.url().includes('/api/v2/filters/') && response.request().method() === 'PATCH',
@@ -98,8 +65,8 @@ test.describe('Saved Filter Favorites', () => {
 		await filterItem.locator('.favorite').click()
 		await favoritePromise
 
-		// Wait for UI to update before reloading
-		await page.waitForTimeout(500)
+		await expect(filterItem.locator('.favorite.is-favorite').nth(0)).toBeVisible()
+		await expect(filterItem.locator('.favorite.is-favorite').nth(1)).toBeVisible()
 
 		// Reload the page
 		await page.reload()

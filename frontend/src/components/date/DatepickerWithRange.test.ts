@@ -7,12 +7,22 @@ import en from '@/i18n/lang/en.json'
 
 const i18n = createI18n({legacy: false, locale: 'en', messages: {en}})
 
+async function clickPreset(wrapper: ReturnType<typeof mountPicker>, label: string) {
+    await wrapper.findAll('button').find(button => button.text() === label)!.trigger('click')
+}
+
 function mountPicker() {
     return mount(DatepickerWithRange, {
         props: {modelValue: {dateFrom: '', dateTo: ''}},
         global: {
             plugins: [i18n],
-            stubs: ['RouterLink', 'Modal', 'XButton', 'BaseButton', 'Popup', 'flat-pickr'],
+            directives: {tooltip: () => {}},
+            stubs: {
+                RouterLink: true,
+                Modal: true,
+                Icon: true,
+                Popup: {template: '<div><slot name="content" :is-open="true" /></div>'},
+            },
         },
     })
 }
@@ -23,16 +33,14 @@ describe('DatepickerWithRange predefined ranges', () => {
     })
     it('selects Last Week range', async () => {
         const wrapper = mountPicker()
-        ;(wrapper.vm as any).setDateRange(['now/w-1w', 'now/w'])
-        await wrapper.vm.$nextTick()
+        await clickPreset(wrapper, 'Last Week')
         const last = wrapper.emitted('update:modelValue')?.pop()?.[0]
         expect(last).toEqual({dateFrom: 'now/w-1w', dateTo: 'now/w'})
     })
 
     it('selects Last Month range', async () => {
         const wrapper = mountPicker()
-        ;(wrapper.vm as any).setDateRange(['now/M-1M', 'now/M'])
-        await wrapper.vm.$nextTick()
+        await clickPreset(wrapper, 'Last Month')
         const last = wrapper.emitted('update:modelValue')?.pop()?.[0]
         expect(last).toEqual({dateFrom: 'now/M-1M', dateTo: 'now/M'})
     })

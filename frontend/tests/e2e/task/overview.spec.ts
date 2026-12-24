@@ -1,6 +1,5 @@
 import {test, expect} from '../../support/fixtures'
 import {ProjectFactory} from '../../factories/project'
-import {seed} from '../../support/seed'
 import {TaskFactory} from '../../factories/task'
 import {BucketFactory} from '../../factories/bucket'
 import {updateUserSettings} from '../../support/updateUserSettings'
@@ -40,11 +39,7 @@ test.describe('Home Page Task Overview', () => {
 		const {tasks} = await seedTasks(apiContext, taskCount)
 
 		await page.goto('/')
-		const taskElements = await page.locator('[data-cy="showTasks"] .card .task').all()
-		for (let index = 0; index < taskElements.length; index++) {
-			const taskText = await taskElements[index].innerText()
-			expect(taskText).toContain(tasks[index].title)
-		}
+		await expect(page.locator('[data-cy="showTasks"] .card .task')).toContainText(tasks.map(t => t.title))
 	})
 
 	test('Should show overdue tasks first, then show other tasks', async ({authenticatedPage: page, apiContext}) => {
@@ -54,11 +49,7 @@ test.describe('Home Page Task Overview', () => {
 		const {tasks} = await seedTasks(apiContext, taskCount, oldDate)
 
 		await page.goto('/')
-		const taskElements = await page.locator('[data-cy="showTasks"] .card .task').all()
-		for (let index = 0; index < taskElements.length; index++) {
-			const taskText = await taskElements[index].innerText()
-			expect(taskText).toContain(tasks[index].title)
-		}
+		await expect(page.locator('[data-cy="showTasks"] .card .task')).toContainText(tasks.map(t => t.title))
 	})
 
 	test('Should show a new task with a very soon due date at the top', async ({authenticatedPage: page, apiContext}) => {
@@ -176,7 +167,7 @@ test.describe('Home Page Task Overview', () => {
 
 		await page.goto('/')
 
-		await expect(page.locator('.home.app-content .content')).not.toContainText('You can create a new project for your new tasks:')
-		await expect(page.locator('.home.app-content .content')).not.toContainText('Or import your projects and tasks from other services into Vikunja:')
+		await expect(page.locator('[data-cy="showTasks"] .card .task').first()).toBeVisible()
+		await expect(page.locator('.home.app-content .content')).not.toContainText('Import your projects and tasks from other services into Vikunja:')
 	})
 })

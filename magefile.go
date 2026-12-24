@@ -628,7 +628,6 @@ func (Test) E2E(ctx context.Context, args string) error {
 		"API_URL="+strings.Join(apiURLs, ","),
 		fmt.Sprintf("BASE_URL=%s", frontendBase),
 		fmt.Sprintf("VIKUNJA_SERVICE_TESTINGTOKEN=%s", testingToken),
-		fmt.Sprintf("TEST_SECRET=%s", testingToken),
 	)
 	playwrightCmd.Stdout = os.Stdout
 	playwrightCmd.Stderr = os.Stderr

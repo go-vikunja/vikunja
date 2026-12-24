@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises'
 import {test, expect} from '../../support/fixtures'
+import type {APIRequestContext} from '@playwright/test'
 import {clickTaskAction} from '../../support/taskDetail'
 import {BucketFactory} from '../../factories/bucket'
 import {ProjectFactory} from '../../factories/project'
@@ -49,6 +50,13 @@ async function createTaskWithBuckets(buckets, count = 1) {
 	}
 
 	return data
+}
+
+async function storedBuckets(apiContext: APIRequestContext, userToken: string): Promise<{id: number, title: string, limit: number}[]> {
+	const response = await apiContext.get('projects/1/views/4/buckets', {
+		headers: {Authorization: `Bearer ${userToken}`},
+	})
+	return response.json()
 }
 
 test.describe('Project View Kanban', () => {
@@ -150,7 +158,7 @@ test.describe('Project View Kanban', () => {
 		await expect(page.locator('.kanban .bucket').first()).toContainText('New Task')
 	})
 
-	test('Can create a new bucket', async ({authenticatedPage: page}) => {
+	test('Can create a new bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await page.goto('/projects/1/4')
 
 		await page.locator('.kanban .bucket.new-bucket .button').click()
@@ -158,34 +166,23 @@ test.describe('Project View Kanban', () => {
 		await page.locator('.kanban .bucket.new-bucket input.input').press('Enter')
 
 		await expect(page.locator('.kanban .bucket .title').filter({hasText: 'New Bucket'})).toBeVisible()
+		await expect.poll(async () => (await storedBuckets(apiContext, userToken)).map(bucket => bucket.title))
+			.toContain('New Bucket')
 	})
 
-	test('Can set a bucket limit', async ({authenticatedPage: page}) => {
-		await page.goto('/projects/1/4')
-
-		const bucketDropdown = page.locator('.kanban .bucket .bucket-header .dropdown.options').first()
-		await bucketDropdown.locator('.dropdown-trigger').click()
-		await bucketDropdown.locator('.dropdown-menu .dropdown-item').filter({hasText: 'Limit: Not Set'}).click()
-		await bucketDropdown.locator('.dropdown-menu .field input.input').fill('3')
-		await bucketDropdown.locator('.dropdown-menu .field .control .button').click()
-
-		// Wait for the limit to be saved - the dropdown closes and limit is shown
-		await expect(page.locator('.global-notification')).toContainText('Success')
-		await expect(page.locator('.kanban .bucket .bucket-header span.limit').first()).toBeVisible()
-		await expect(page.locator('.kanban .bucket .bucket-header span.limit').first()).toContainText('/3')
-	})
-
-	test('Can rename a bucket', async ({authenticatedPage: page}) => {
+	test('Can rename a bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await page.goto('/projects/1/4')
 
 		const titleElement = page.locator('.kanban .bucket .bucket-header .title').first()
 		await titleElement.click()
 		await titleElement.fill('New Bucket Title')
 		await titleElement.press('Enter')
-		await expect(titleElement).toContainText('New Bucket Title')
+
+		await expect.poll(async () => (await storedBuckets(apiContext, userToken)).map(bucket => bucket.title))
+			.toContain('New Bucket Title')
 	})
 
-	test('Can delete a bucket', async ({authenticatedPage: page}) => {
+	test('Can delete a bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await page.goto('/projects/1/4')
 
 		await page.locator('.kanban .bucket .bucket-header .dropdown.options .dropdown-trigger').first().click()
@@ -195,6 +192,8 @@ test.describe('Project View Kanban', () => {
 
 		await expect(page.locator('.kanban .bucket .title').filter({hasText: buckets[0].title})).not.toBeVisible()
 		await expect(page.locator('.kanban .bucket .title').filter({hasText: buckets[1].title})).toBeVisible()
+		await expect.poll(async () => (await storedBuckets(apiContext, userToken)).map(bucket => bucket.id))
+			.toEqual([buckets[1].id])
 	})
 
 	test('Can drag tasks around', async ({authenticatedPage: page}) => {
@@ -563,20 +562,7 @@ test.describe('Project View Kanban', () => {
 		await page.goto(`/projects/${task.project_id}/${view.id}`)
 		await loadTasksPromise
 
-		await expect(page.locator('.bucket .tasks .task .footer .icon svg')).not.toBeVisible()
-	})
-
-	test('Should not show a task description icon if the task has a description containing only an empty p tag', async ({authenticatedPage: page}) => {
-		const {task, view} = await createSingleTaskInBucket(1, {
-			description: '<p></p>',
-		})
-		const loadTasksPromise = page.waitForResponse(response =>
-			response.url().includes('/projects/1/views/') && response.url().includes('/tasks'),
-		)
-
-		await page.goto(`/projects/${task.project_id}/${view.id}`)
-		await loadTasksPromise
-
+		await expect(page.locator('.bucket .tasks .task')).toContainText(task.title)
 		await expect(page.locator('.bucket .tasks .task .footer .icon svg')).not.toBeVisible()
 	})
 
@@ -668,7 +654,7 @@ test.describe('Project View Kanban', () => {
 		await expect(limitSpan).not.toContainText('/')
 	})
 
-	test('Should show count/limit format when bucket has a limit set', async ({authenticatedPage: page}) => {
+	test('Should show count/limit format when bucket has a limit set', async ({authenticatedPage: page, apiContext, userToken}) => {
 		// Create tasks in the bucket
 		await createTaskWithBuckets(buckets, 2)
 		await page.goto('/projects/1/4')
@@ -681,7 +667,8 @@ test.describe('Project View Kanban', () => {
 		await bucketDropdown.locator('.dropdown-menu .field .control .button').click()
 
 		// Wait for the limit to be saved
-		await expect(page.locator('.global-notification')).toContainText('Success')
+		await expect.poll(async () => (await storedBuckets(apiContext, userToken)).map(bucket => bucket.limit))
+			.toContain(10)
 
 		// Verify the count/limit format is shown (2/10)
 		const limitSpan = page.locator('.kanban .bucket .bucket-header span.limit').first()

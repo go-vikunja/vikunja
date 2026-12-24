@@ -1,38 +1,11 @@
 import {describe, it, expect, afterEach, beforeEach} from 'vitest'
 import {createPinia, setActivePinia} from 'pinia'
-import {ref} from 'vue'
 import {Editor} from '@tiptap/core'
 import {TextSelection} from '@tiptap/pm/state'
 
-import {createEditorExtensions, type EditorExtensionDeps} from './editorExtensions'
+import {createTestEditor} from './createTestEditor'
 
 window.API_URL = 'http://localhost:3456'
-
-// Undestroyed views flush their DOM observer on a timer after the environment is gone.
-const editors: Editor[] = []
-
-function createEditor(content: string) {
-	const holder = document.createElement('div')
-	document.body.appendChild(holder)
-
-	let editor: Editor
-	const deps: EditorExtensionDeps = {
-		t: key => key,
-		isEditing: ref(true),
-		isEditEnabled: () => true,
-		placeholder: '',
-		contentHasChanged: ref(false),
-		bubbleSave: () => {},
-		getEditor: () => editor,
-		uploadCallback: undefined,
-		uploadAndInsertFiles: () => {},
-	}
-
-	editor = new Editor({element: holder, extensions: createEditorExtensions(deps), content})
-	editors.push(editor)
-
-	return editor
-}
 
 function pasteHTML(editor: Editor, html: string, at = 1) {
 	editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at)))
@@ -48,7 +21,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-	editors.splice(0).forEach(editor => editor.destroy())
 	document.body.innerHTML = ''
 })
 
@@ -60,7 +32,7 @@ describe('pasting html the schema cannot hold', () => {
 		['an ordered list item holding text', ['orderedList', null, 'listItem', null]],
 		['a task item holding text', ['taskList', null, 'taskItem', null]],
 	])('pastes text copied from %s', (_name, context) => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		expect(() => pasteHTML(editor, `<span data-pm-slice="0 0 ${sliceContext(context)}">pasted</span>`)).not.toThrow()
 		expect(() => editor.state.doc.check()).not.toThrow()
@@ -73,7 +45,7 @@ describe('pasting html the schema cannot hold', () => {
 		['an empty document', '<p></p>', 1],
 		['a list item', '<ol><li><p>hello</p></li></ol>', 4],
 	])('fills in the missing paragraph when pasting a nested list into %s', (_name, content, at) => {
-		const editor = createEditor(content)
+		const editor = createTestEditor(content)
 		const html = '<li data-pm-slice="1 0 []"><ol><li><p>nested</p></li></ol></li>'
 
 		expect(() => pasteHTML(editor, html, at)).not.toThrow()
@@ -82,7 +54,7 @@ describe('pasting html the schema cannot hold', () => {
 	})
 
 	it('leaves valid pasted content alone', () => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		pasteHTML(editor, '<ol><li><p>one</p></li><li><p>two</p></li></ol>')
 
@@ -90,10 +62,10 @@ describe('pasting html the schema cannot hold', () => {
 	})
 
 	it('keeps a list copied out of the editor intact', () => {
-		const source = createEditor('<ol><li><p>one</p></li><li><p>two</p></li></ol>')
+		const source = createTestEditor('<ol><li><p>one</p></li><li><p>two</p></li></ol>')
 		const copied = source.view.serializeForClipboard(source.state.doc.slice(0, source.state.doc.content.size)).dom as HTMLElement
 
-		const editor = createEditor('<p>hello</p>')
+		const editor = createTestEditor('<p>hello</p>')
 		pasteHTML(editor, copied.innerHTML, 6)
 
 		expect(editor.getHTML()).toBe('<p>hello</p><ol><li><p>one</p></li><li><p>two</p></li></ol><p></p>')
@@ -102,7 +74,7 @@ describe('pasting html the schema cannot hold', () => {
 
 describe('pasting tables', () => {
 	it('drops the grid of a table whose spans imply too many cells', () => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		pasteHTML(editor, '<table><tr><td colspan="100000000">x</td></tr></table>')
 
