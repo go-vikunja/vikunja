@@ -111,7 +111,6 @@ func (l *recordListener) Handle(msg *message.Message) error {
 	return nil
 }
 
-// deliver updates change to the current state, so that a failure reaches the current followers.
 func withSession(deliver func(s *xorm.Session) error) (err error) {
 	defer func() {
 		// Opening a session panics when the database is unreachable.
@@ -125,6 +124,7 @@ func withSession(deliver func(s *xorm.Session) error) (err error) {
 	return deliver(s)
 }
 
+// deliver updates change to the current state, so that a failure reaches the current followers.
 func (l *recordListener) deliver(s *xorm.Session, hub *Hub, change *recordChange) error {
 	current, err := l.load(s, *change)
 	if err != nil {
