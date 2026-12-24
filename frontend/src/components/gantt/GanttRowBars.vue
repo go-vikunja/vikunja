@@ -70,7 +70,6 @@
 				class="gantt-bar"
 				role="button"
 				:aria-label="getBarAriaLabel(bar)"
-				:aria-pressed="isRowFocused"
 				@pointerdown="handleBarPointerDown(bar, $event)"
 			/>
 
@@ -81,7 +80,6 @@
 				class="gantt-bar gantt-parent-bar"
 				role="button"
 				:aria-label="getBarAriaLabel(bar)"
-				:aria-pressed="isRowFocused"
 				@pointerdown="handleBarPointerDown(bar, $event)"
 			>
 				<rect
@@ -213,7 +211,6 @@
 </template>
 
 <script setup lang="ts">
-import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import type {GanttBarModel} from '@/composables/useGanttBar'
@@ -228,8 +225,6 @@ const props = defineProps<{
 	totalWidth: number
 	dateFromDate: Date
 	dateToDate: Date
-	focusedRow: string | null
-	focusedCell: number | null
 	rowId: string
 	isParent: boolean
 	isCollapsed: boolean
@@ -269,8 +264,6 @@ function getBarTooltip(bar: GanttBarModel): string | undefined {
 	}
 	return label
 }
-
-const isRowFocused = computed(() => props.focusedRow === props.rowId)
 
 function getBarTextX(bar: GanttBarModel) {
 	if (bar.meta?.dateType === 'endOnly') {

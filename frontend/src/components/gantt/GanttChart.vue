@@ -29,7 +29,7 @@
 				:cells-by-row="cellsByRow"
 				@update:focused="handleFocusChange"
 			>
-				<template #default="{ focusedRow, focusedCell }">
+				<template #default>
 					<div class="gantt-rows-container">
 						<!-- Group background bands for parent-child visual grouping -->
 						<div
@@ -58,8 +58,6 @@
 										:total-width="totalWidth"
 										:date-from-date="dateFromDate"
 										:date-to-date="dateToDate"
-										:focused-row="focusedRow ?? null"
-										:focused-cell="focusedCell"
 										:row-id="rowId"
 										:is-parent="ganttBars[index]?.[0]?.meta?.isParent ?? false"
 										:is-collapsed="collapsedTaskIds.has(Number(ganttBars[index]?.[0]?.id))"
