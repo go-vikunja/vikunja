@@ -413,23 +413,6 @@ export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
 				// This fixes GitHub issues #293 and #563
 				const targetTaskId = node.attrs.taskId
 
-				if (!targetTaskId) {
-					// Fallback to original behavior if no ID (shouldn't happen)
-					console.warn('TaskItem missing taskId, falling back to node comparison')
-					getEditor()!.state.doc.descendants((subnode, pos) => {
-						if (subnode === node) {
-							const {tr} = getEditor()!.state
-							tr.setNodeMarkup(pos, undefined, {
-								...node.attrs,
-								checked,
-							})
-							getEditor()!.view.dispatch(tr)
-							bubbleSave()
-						}
-					})
-					return true
-				}
-
 				// Find node by taskId for reliable matching
 				getEditor()!.state.doc.descendants((subnode, pos) => {
 					if (subnode.type.name === 'taskItem' && subnode.attrs.taskId === targetTaskId) {
