@@ -20,6 +20,7 @@ import (
 	"slices"
 
 	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/license"
 
 	"xorm.io/builder"
 	"xorm.io/xorm"
@@ -109,4 +110,26 @@ func projectReaderIDs(s *xorm.Session, projectIDs ...int64) ([]int64, error) {
 	readerIDs := slices.Concat(ownerIDs, sharedWithIDs, memberIDs)
 	slices.Sort(readerIDs)
 	return slices.Compact(readerIDs), nil
+}
+
+func dispatchProjectTrashChanged(s *xorm.Session, projectID int64) error {
+	userIDs, err := projectReaderIDs(s, projectID)
+	if err != nil {
+		return err
+	}
+
+	// Not even instance admins can read a trashed project.
+	if license.IsFeatureEnabled(license.FeatureAdminPanel) {
+		adminIDs := []int64{}
+		err = s.Table("users").
+			Where(builder.Eq{"is_admin": true}).
+			Cols("id").
+			Find(&adminIDs)
+		if err != nil {
+			return err
+		}
+		userIDs = append(userIDs, adminIDs...)
+	}
+
+	return dispatchProjectAccessChanged(s, userIDs, []int64{projectID})
 }

@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -326,6 +327,75 @@ func TestProjectAccessChanged_TeamJoined(t *testing.T) {
 				Username: "user1",
 			})
 		}))
+	})
+}
+
+func TestProjectAccessChanged_Trash(t *testing.T) {
+	u6 := &user.User{ID: 6}
+	// 27 -> 12 -> 25 -> 26: user 1 reads 27, user 15 only 26.
+	subtree := []int64{
+		12,
+		25,
+		26,
+	}
+	trash := func(s *xorm.Session, projectID int64) func() error {
+		return func() error {
+			return (&Project{ID: projectID}).Delete(s, u6)
+		}
+	}
+	restore := func(s *xorm.Session, projectID int64) func() error {
+		return func() error {
+			project := &Project{ID: projectID}
+			if _, err := project.CanRestore(s, u6); err != nil {
+				return err
+			}
+			return project.Restore(s, u6)
+		}
+	}
+
+	t.Run("trashed with sub-projects", func(t *testing.T) {
+		s := newFixtureSession(t)
+		assertProjectAccessChanged(t, s, []int64{1, 6, 15}, subtree, trash(s, 12))
+	})
+	t.Run("trashed after a sub-project", func(t *testing.T) {
+		s := newFixtureSession(t)
+		require.NoError(t, trash(s, 26)())
+		assertProjectAccessChanged(t, s, []int64{1, 6}, []int64{12, 25}, trash(s, 12))
+	})
+	t.Run("restored with sub-projects", func(t *testing.T) {
+		s := newFixtureSession(t)
+		require.NoError(t, trash(s, 12)())
+		assertProjectAccessChanged(t, s, []int64{1, 6, 15}, subtree, restore(s, 12))
+	})
+	t.Run("includes instance admins", func(t *testing.T) {
+		license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+		t.Cleanup(license.ResetForTests)
+		s := newFixtureSession(t)
+		_, err := s.ID(7).Cols("is_admin").Update(&user.User{IsAdmin: true})
+		require.NoError(t, err)
+
+		assertProjectAccessChanged(t, s, []int64{1, 6, 7, 15}, subtree, trash(s, 12))
+	})
+	t.Run("purged from the trash", func(t *testing.T) {
+		s := newFixtureSession(t)
+		require.NoError(t, trash(s, 12)())
+		assert.Empty(t, projectAccessChanges(t, s, func() error {
+			project, err := getTrashedProject(s, 12)
+			if err != nil {
+				return err
+			}
+			return project.DeletePermanently(s, u6)
+		}))
+	})
+	t.Run("rollback", func(t *testing.T) {
+		s := newFixtureSession(t)
+		events.ClearDispatchedEvents()
+		require.NoError(t, trash(s, 12)())
+		require.NoError(t, s.Rollback())
+		events.CleanupPending(s)
+		events.DispatchPending(context.Background(), s)
+
+		assert.Zero(t, events.CountDispatchedEvents((&ProjectAccessChangedEvent{}).Name()))
 	})
 }
 

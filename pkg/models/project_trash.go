@@ -74,6 +74,10 @@ func trashProject(s *xorm.Session, project *Project, a web.Auth) error {
 		return err
 	}
 
+	if err = dispatchProjectTrashChanged(s, project.ID); err != nil {
+		return err
+	}
+
 	doer := doerFromAuth(s, a)
 	_, err = s.In("id", ids).Cols("deleted_by_id").NoAutoTime().Update(&Project{DeletedByID: doer.ID})
 	if err != nil {
@@ -461,7 +465,7 @@ func (p *Project) Restore(s *xorm.Session, a web.Auth) error {
 			Doer:    doer,
 		})
 	}
-	return nil
+	return dispatchProjectTrashChanged(s, p.ID)
 }
 
 // CanDeletePermanently requires admin access to the trashed project.
