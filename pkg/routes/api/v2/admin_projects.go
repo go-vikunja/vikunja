@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -47,7 +48,7 @@ type adminOwnerPatchBody struct {
 func RegisterAdminProjectRoutes(api huma.API) {
 	tags := []string{"admin"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "admin-projects-list",
 		Summary:     "List all projects (admin)",
 		Description: "Returns every project on the instance, including archived ones and projects the caller does not own. q matches title, description and identifier (or a comma-separated list of IDs). Restricted to instance admins on a licensed instance; unlicensed or non-admin callers get a 404, making the endpoint indistinguishable from one that is not registered.",
@@ -68,17 +69,13 @@ func RegisterAdminProjectRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterAdminProjectRoutes) }
 
-func adminProjectsList(ctx context.Context, in *struct {
+func adminProjectsList(ctx context.Context, a web.Auth, in *struct {
 	ListParams
 	OwnerID                int64    `query:"owner_id" minimum:"0" doc:"Only return projects owned by this user."`
 	ExcludeDefaultProjects bool     `query:"exclude_default_projects" doc:"Hide projects that are their owner's default project."`
 	SortBy                 []string `query:"sort_by,explode" enum:"id,title,owner,created,updated" doc:"Fields to sort by. Repeatable; pair positionally with order_by. owner sorts by the owner's username. Defaults to id descending."`
 	OrderBy                []string `query:"order_by,explode" enum:"asc,desc" doc:"Sort order per sort_by field. Repeatable; defaults to asc."`
 }) (*adminProjectListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	list := &models.AdminProjectList{
 		FilterOwnerID:          in.OwnerID,
 		ExcludeDefaultProjects: in.ExcludeDefaultProjects,

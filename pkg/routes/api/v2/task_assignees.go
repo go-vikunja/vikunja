@@ -23,6 +23,7 @@ import (
 
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -39,7 +40,7 @@ type taskAssigneeListBody struct {
 func RegisterTaskAssigneeRoutes(api huma.API) {
 	tags := []string{"assignees"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-assignees-list",
 		Summary:     "List the assignees of a task",
 		Description: "Returns the users assigned to the given task, paginated. Requires read access to the task. Pass q to filter assignees by username.",
@@ -48,7 +49,7 @@ func RegisterTaskAssigneeRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskAssigneesList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-assignees-create",
 		Summary:     "Assign a user to a task",
 		Description: "Assigns a user to the given task. The parent task is taken from the URL; the assignee is named by user_id in the body. The assignee must have access to the task's project, and the caller needs write access to the task.",
@@ -57,7 +58,7 @@ func RegisterTaskAssigneeRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskAssigneesCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-assignees-delete",
 		Summary:     "Remove an assignee from a task",
 		Description: "Un-assigns a user from the given task, identified by their user id in the path. Requires write access to the task.",
@@ -69,14 +70,10 @@ func RegisterTaskAssigneeRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskAssigneeRoutes) }
 
-func taskAssigneesList(ctx context.Context, in *struct {
+func taskAssigneesList(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task"`
 	ListParams
 }) (*taskAssigneeListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TaskAssginee{TaskID: in.TaskID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -88,14 +85,10 @@ func taskAssigneesList(ctx context.Context, in *struct {
 	return &taskAssigneeListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
 }
 
-func taskAssigneesCreate(ctx context.Context, in *struct {
+func taskAssigneesCreate(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task"`
 	Body   models.TaskAssginee
 }) (*singleBody[models.TaskAssginee], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
 		return nil, err
@@ -103,14 +96,10 @@ func taskAssigneesCreate(ctx context.Context, in *struct {
 	return &singleBody[models.TaskAssginee]{Body: &in.Body}, nil
 }
 
-func taskAssigneesDelete(ctx context.Context, in *struct {
+func taskAssigneesDelete(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task"`
 	UserID int64 `path:"user"`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.TaskAssginee{TaskID: in.TaskID, UserID: in.UserID}, a); err != nil {
 		return nil, err
 	}

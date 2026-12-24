@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/notifications"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -47,7 +48,7 @@ type markAllReadBody struct {
 func RegisterNotificationRoutes(api huma.API) {
 	tags := []string{"notifications"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "notifications-list",
 		Summary:     "List notifications",
 		Description: "Returns the authenticated user's own notifications, newest first. Notifications about a project the caller can no longer read are omitted; the filtering happens in the query, so pages come back full and total and total_pages count the visible notifications only. Link shares have no notifications and are refused.",
@@ -56,7 +57,7 @@ func RegisterNotificationRoutes(api huma.API) {
 		Tags:        tags,
 	}, notificationsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "notifications-mark-read",
 		Summary:     "Mark a notification as (un-)read",
 		Description: "Marks one of the authenticated user's notifications as read or unread. A user can only mark their own notifications.",
@@ -65,7 +66,7 @@ func RegisterNotificationRoutes(api huma.API) {
 		Tags:        tags,
 	}, notificationsMarkRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "notifications-mark-all-read",
 		Summary:     "Mark all notifications as read",
 		Description: "Marks every notification of the authenticated user as read. Link shares have no notifications and are refused.",
@@ -76,7 +77,7 @@ func RegisterNotificationRoutes(api huma.API) {
 		Tags:          tags,
 	}, notificationsMarkAllRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "notifications-delete-all",
 		Summary:     "Delete all notifications",
 		Description: "Deletes every notification of the authenticated user. Only the caller's own notifications are affected; link shares have no notifications and are refused.",
@@ -88,11 +89,7 @@ func RegisterNotificationRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterNotificationRoutes) }
 
-func notificationsList(ctx context.Context, in *ListParams) (*notificationListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func notificationsList(ctx context.Context, a web.Auth, in *ListParams) (*notificationListBody, error) {
 	result, _, total, err := handler.DoReadAll(ctx, &models.DatabaseNotifications{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -104,14 +101,10 @@ func notificationsList(ctx context.Context, in *ListParams) (*notificationListBo
 	return &notificationListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
 }
 
-func notificationsMarkRead(ctx context.Context, in *struct {
+func notificationsMarkRead(ctx context.Context, a web.Auth, in *struct {
 	ID   int64 `path:"notificationid"`
 	Body models.DatabaseNotifications
 }) (*singleBody[models.DatabaseNotifications], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	n := &in.Body
 	n.ID = in.ID // URL wins over body
 	if err := handler.DoUpdate(ctx, n, a); err != nil {
@@ -122,11 +115,7 @@ func notificationsMarkRead(ctx context.Context, in *struct {
 
 // notificationsMarkAllRead is a custom action: no CRUDable Do* exists for a bulk
 // mark, so the handler owns the link-share guard, session and commit itself.
-func notificationsMarkAllRead(ctx context.Context, _ *struct{}) (*markAllReadBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func notificationsMarkAllRead(_ context.Context, a web.Auth, _ *struct{}) (*markAllReadBody, error) {
 	if _, is := a.(*models.LinkSharing); is {
 		return nil, huma.Error403Forbidden("link shares cannot have notifications")
 	}
@@ -147,11 +136,7 @@ func notificationsMarkAllRead(ctx context.Context, _ *struct{}) (*markAllReadBod
 	return out, nil
 }
 
-func notificationsDeleteAll(ctx context.Context, _ *struct{}) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func notificationsDeleteAll(ctx context.Context, a web.Auth, _ *struct{}) (*emptyBody, error) {
 	if err := handler.DoDelete(ctx, &models.DatabaseNotifications{}, a); err != nil {
 		return nil, err
 	}

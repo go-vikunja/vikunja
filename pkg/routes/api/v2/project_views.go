@@ -22,6 +22,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -40,7 +41,7 @@ type projectViewListBody struct {
 func RegisterProjectViewRoutes(api huma.API) {
 	tags := []string{"project_views"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-views-list",
 		Summary:     "List the views of a project",
 		Description: "Returns all views of the given project. Requires read access to the project; the list is not paginated by the server but is returned in the standard list envelope.",
@@ -49,7 +50,7 @@ func RegisterProjectViewRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectViewsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-views-read",
 		Summary:     "Get a single view of a project",
 		Description: "Returns one view of a project. The view must belong to the project in the path. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified.",
@@ -58,7 +59,7 @@ func RegisterProjectViewRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectViewsRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-views-create",
 		Summary:     "Create a view in a project",
 		Description: "Creates a view in the given project. The parent project is taken from the URL, not the body. Only project admins may create a view.",
@@ -67,7 +68,7 @@ func RegisterProjectViewRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectViewsCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-views-update",
 		Summary:     "Update a view of a project",
 		Description: "Replaces a project view's fields. The view must belong to the project in the path, and only project admins may update it. Use PATCH for a partial update.",
@@ -76,7 +77,7 @@ func RegisterProjectViewRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectViewsUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-views-delete",
 		Summary:     "Delete a view of a project",
 		Description: "Deletes a project view along with its buckets and task positions. Only project admins may delete it.",
@@ -88,14 +89,10 @@ func RegisterProjectViewRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterProjectViewRoutes) }
 
-func projectViewsList(ctx context.Context, in *struct {
+func projectViewsList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
 }) (*projectViewListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.ProjectView{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -112,15 +109,11 @@ type projectViewReadBody struct {
 	MaxPermission models.Permission `json:"max_permission" readOnly:"true" doc:"The maximum permission the requesting user has on this view (0=read, 1=read/write, 2=admin)."`
 }
 
-func projectViewsRead(ctx context.Context, in *struct {
+func projectViewsRead(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ID        int64 `path:"view"`
 	conditional.Params
 }) (*singleReadBody[projectViewReadBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	// ReadOne resolves the view via GetProjectViewByIDAndProject, which needs
 	// both ids — the parent project scopes the lookup.
 	view := &models.ProjectView{ID: in.ID, ProjectID: in.ProjectID}
@@ -132,14 +125,10 @@ func projectViewsRead(ctx context.Context, in *struct {
 	return conditionalReadResponse(&in.Params, body, view.Updated)
 }
 
-func projectViewsCreate(ctx context.Context, in *struct {
+func projectViewsCreate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	Body      models.ProjectView
 }) (*singleBody[models.ProjectView], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.ProjectID = in.ProjectID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
 		return nil, err
@@ -148,15 +137,11 @@ func projectViewsCreate(ctx context.Context, in *struct {
 }
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
-func projectViewsUpdate(ctx context.Context, in *struct {
+func projectViewsUpdate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ID        int64 `path:"view"`
 	Body      projectViewReadBody
 }) (*singleBody[models.ProjectView], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	view := &in.Body.ProjectView
 	view.ID = in.ID               // URL wins over body
 	view.ProjectID = in.ProjectID // parent from the path scopes the update
@@ -166,14 +151,10 @@ func projectViewsUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.ProjectView]{Body: view}, nil
 }
 
-func projectViewsDelete(ctx context.Context, in *struct {
+func projectViewsDelete(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ID        int64 `path:"view"`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.ProjectView{ID: in.ID, ProjectID: in.ProjectID}, a); err != nil {
 		return nil, err
 	}

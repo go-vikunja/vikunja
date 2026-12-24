@@ -23,6 +23,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -45,7 +46,7 @@ func RegisterTaskCommentRoutes(api huma.API) {
 
 	tags := []string{"task_comments"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-comments-list",
 		Summary:     "List the comments of a task",
 		Description: "Returns the comments of the given task, paginated. Requires read access to the task. Pass order_by=desc to sort newest-first (default is oldest-first).",
@@ -54,7 +55,7 @@ func RegisterTaskCommentRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskCommentsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-comments-read",
 		Summary:     "Get a single comment of a task",
 		Description: "Returns one comment of a task. The comment must belong to the task in the path. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified.",
@@ -63,7 +64,7 @@ func RegisterTaskCommentRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskCommentsRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-comments-create",
 		Summary:     "Create a comment on a task",
 		Description: "Adds a comment to the given task. The parent task is taken from the URL, not the body, and the author is the authenticated user. Requires write access to the task.",
@@ -72,7 +73,7 @@ func RegisterTaskCommentRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskCommentsCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-comments-update",
 		Summary:     "Update a comment of a task",
 		Description: "Replaces a comment's text. The comment must belong to the task in the path, and only its author may update it. Use PATCH for a partial update.",
@@ -81,7 +82,7 @@ func RegisterTaskCommentRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskCommentsUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-comments-delete",
 		Summary:     "Delete a comment of a task",
 		Description: "Deletes a comment of a task. The comment must belong to the task in the path, and only its author may delete it.",
@@ -93,16 +94,12 @@ func RegisterTaskCommentRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskCommentRoutes) }
 
-func taskCommentsList(ctx context.Context, in *struct {
+func taskCommentsList(ctx context.Context, a web.Auth, in *struct {
 	TaskID  int64  `path:"task"`
 	OrderBy string `query:"order_by" enum:"asc,desc" default:"asc" doc:"Sort order by creation time: 'asc' (oldest first, default) or 'desc' (newest first)."`
 	Format  string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	ListParams
 }) (*taskCommentListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TaskComment{TaskID: in.TaskID, OrderBy: in.OrderBy}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -124,16 +121,12 @@ type taskCommentReadBody struct {
 	MaxPermission models.Permission `json:"max_permission" readOnly:"true" doc:"The maximum permission the requesting user has on this comment's parent task (0=read, 1=read/write, 2=admin). Editing or deleting a comment also requires being its author, so this can over-state what the user may do to the comment."`
 }
 
-func taskCommentsRead(ctx context.Context, in *struct {
+func taskCommentsRead(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64  `path:"task"`
 	ID     int64  `path:"commentid"`
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	conditional.Params
 }) (*singleReadBody[taskCommentReadBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	// TaskID scopes the lookup to the parent task, guarding against reading a
 	// comment of one task through another (IDOR).
 	comment := &models.TaskComment{ID: in.ID, TaskID: in.TaskID}
@@ -146,15 +139,11 @@ func taskCommentsRead(ctx context.Context, in *struct {
 	return conditionalReadResponse(&in.Params, body, comment.Updated)
 }
 
-func taskCommentsCreate(ctx context.Context, in *struct {
+func taskCommentsCreate(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64  `path:"task"`
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	Body   models.TaskComment
 }) (*singleBody[models.TaskComment], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, taskMentionScope(a, in.TaskID), &in.Body.Comment), a); err != nil {
 		return nil, err
@@ -164,16 +153,12 @@ func taskCommentsCreate(ctx context.Context, in *struct {
 }
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
-func taskCommentsUpdate(ctx context.Context, in *struct {
+func taskCommentsUpdate(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64  `path:"task"`
 	ID     int64  `path:"commentid"`
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	Body   taskCommentReadBody
 }) (*singleBody[models.TaskComment], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	comment := &in.Body.TaskComment
 	comment.ID = in.ID         // URL wins over body
 	comment.TaskID = in.TaskID // parent from the path scopes the update
@@ -184,14 +169,10 @@ func taskCommentsUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.TaskComment]{Body: comment}, nil
 }
 
-func taskCommentsDelete(ctx context.Context, in *struct {
+func taskCommentsDelete(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task"`
 	ID     int64 `path:"commentid"`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.TaskComment{ID: in.ID, TaskID: in.TaskID}, a); err != nil {
 		return nil, err
 	}

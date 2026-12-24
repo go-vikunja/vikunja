@@ -23,6 +23,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -32,7 +33,7 @@ func init() { AddRouteRegistrar(RegisterProjectTrashRoutes) }
 func RegisterProjectTrashRoutes(api huma.API) {
 	tags := []string{"projects"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-trash-list",
 		Summary:     "List trashed projects",
 		Description: "Returns trashed projects the user is admin of, newest deletion first. A trashed sub-project is folded into its trashed ancestor and counted in trashed_sub_projects. Each project is purged 30 days after its own deleted_at. q is ignored. Not available to link shares.",
@@ -41,7 +42,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectsTrashList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "projects-restore",
 		Summary:       "Restore a project from the trash",
 		Description:   "Restores the project with all its trashed sub-projects, whenever they were deleted. Tasks trashed on their own stay in the trash. Requires admin access; refused while the parent project is in the trash or archived.",
@@ -51,7 +52,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 		Tags:          tags,
 	}, projectsRestore)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-delete-permanently",
 		Summary:     "Permanently delete a trashed project",
 		Description: "Purges a project that is already in the trash, with all its sub-projects and tasks. Time entries survive without a project, visible only to their authors. Requires admin access.",
@@ -60,7 +61,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectsDeletePermanently)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-trash-empty",
 		Summary:     "Empty the project trash",
 		Description: "Permanently deletes every project GET /projects/deleted would return, with their sub-projects. Projects other users moved to the trash are included unless include_others is false.",
@@ -69,7 +70,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectsTrashEmpty)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-trash-count",
 		Summary:     "Count what emptying the project trash deletes",
 		Description: "Counts the projects DELETE /projects/deleted would purge, and how many of them other users moved to the trash. Sub-projects are not counted separately; they go with the listed project.",
@@ -78,7 +79,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectsTrashCount)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-count",
 		Summary:     "Count a project's contents",
 		Description: "Counts the live sub-projects, tasks and time entries of a project and everything below it, e.g. to tell what deleting it moves to the trash. Requires admin access.",
@@ -92,11 +93,7 @@ type projectTrashListBody struct {
 	Body Paginated[*models.TrashedProject]
 }
 
-func projectsTrashList(ctx context.Context, in *ListParams) (*projectTrashListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func projectsTrashList(_ context.Context, a web.Auth, in *ListParams) (*projectTrashListBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -107,14 +104,10 @@ func projectsTrashList(ctx context.Context, in *ListParams) (*projectTrashListBo
 	return &projectTrashListBody{Body: NewPaginated(projects, total, in.Page, in.PerPage)}, nil
 }
 
-func projectsRestore(ctx context.Context, in *struct {
+func projectsRestore(ctx context.Context, a web.Auth, in *struct {
 	ID     int64  `path:"id" doc:"The numeric id of the project."`
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 }) (*singleBody[models.Project], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	s := db.NewSession()
 	defer s.Close()
 	defer events.CleanupPending(s)
@@ -152,13 +145,9 @@ func projectsRestore(ctx context.Context, in *struct {
 	return &singleBody[models.Project]{Body: restored}, nil
 }
 
-func projectsDeletePermanently(ctx context.Context, in *struct {
+func projectsDeletePermanently(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"id" doc:"The numeric id of the project."`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	s := db.NewSession()
 	defer s.Close()
 	defer events.CleanupPending(s)
@@ -184,13 +173,9 @@ func projectsDeletePermanently(ctx context.Context, in *struct {
 	return &emptyBody{}, nil
 }
 
-func projectsTrashEmpty(ctx context.Context, in *struct {
+func projectsTrashEmpty(ctx context.Context, a web.Auth, in *struct {
 	IncludeOthers bool `query:"include_others" default:"true" doc:"Also purge projects other users moved to the trash."`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	s := db.NewSession()
 	defer s.Close()
 	defer events.CleanupPending(s)
@@ -206,13 +191,9 @@ func projectsTrashEmpty(ctx context.Context, in *struct {
 	return &emptyBody{}, nil
 }
 
-func projectsCount(ctx context.Context, in *struct {
+func projectsCount(_ context.Context, a web.Auth, in *struct {
 	ID int64 `path:"id" doc:"The numeric id of the project."`
 }) (*singleBody[models.ProjectCount], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	s := db.NewReadSession()
 	defer s.Close()
 
@@ -223,11 +204,7 @@ func projectsCount(ctx context.Context, in *struct {
 	return &singleBody[models.ProjectCount]{Body: count}, nil
 }
 
-func projectsTrashCount(ctx context.Context, _ *struct{}) (*singleBody[models.TrashCount], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func projectsTrashCount(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[models.TrashCount], error) {
 	s := db.NewReadSession()
 	defer s.Close()
 

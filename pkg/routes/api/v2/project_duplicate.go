@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -34,7 +35,7 @@ import (
 func RegisterProjectDuplicateRoutes(api huma.API) {
 	tags := []string{"projects"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-duplicate",
 		Summary:     "Duplicate a project",
 		Description: "Deep-copies a project — its tasks, files, kanban data, assignees, comments, attachments, labels, relations and backgrounds — into a new project owned by the authenticated user. User/team/link shares are only copied when duplicate_shares is set to true. The user needs read access to the source project, plus write access to the parent project when one is given. The copy is placed under parent_project_id (top level if omitted). Returns the duplicate in duplicated_project.",
@@ -46,14 +47,10 @@ func RegisterProjectDuplicateRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterProjectDuplicateRoutes) }
 
-func projectsDuplicate(ctx context.Context, in *struct {
+func projectsDuplicate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"projectid" doc:"The numeric id of the project to duplicate."`
 	Body      models.ProjectDuplicate
 }) (*singleBody[models.ProjectDuplicate], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	pd := &in.Body
 	pd.ProjectID = in.ProjectID
 	if err := handler.DoCreate(ctx, pd, a); err != nil {

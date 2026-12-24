@@ -22,6 +22,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -42,7 +43,7 @@ type bucketListBody struct {
 func RegisterBucketRoutes(api huma.API) {
 	tags := []string{"projects"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "buckets-list",
 		Summary:     "List the buckets of a kanban view",
 		Description: "Returns all kanban buckets of a project view, ordered by position. Requires read access to the project. The list is not paginated by the server but is returned in the standard list envelope. To get the buckets together with their tasks, use the buckets/tasks endpoint instead.",
@@ -51,7 +52,7 @@ func RegisterBucketRoutes(api huma.API) {
 		Tags:        tags,
 	}, bucketsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "buckets-create",
 		Summary:     "Create a bucket in a kanban view",
 		Description: "Creates a kanban bucket in the given project view. The project and view come from the URL, not the body. Requires write access to the project.",
@@ -60,7 +61,7 @@ func RegisterBucketRoutes(api huma.API) {
 		Tags:        tags,
 	}, bucketsCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "buckets-update",
 		Summary:     "Update a bucket of a kanban view",
 		Description: "Replaces a kanban bucket's title, limit and position. The bucket is identified by the URL, which also scopes it to the project and view. Requires write access to the project.",
@@ -69,7 +70,7 @@ func RegisterBucketRoutes(api huma.API) {
 		Tags:        tags,
 	}, bucketsUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "buckets-delete",
 		Summary:     "Delete a bucket of a kanban view",
 		Description: "Deletes a kanban bucket and moves its tasks to the view's default bucket; no tasks are deleted. You cannot delete the last bucket of a view (rejected with 412). Requires write access to the project.",
@@ -81,16 +82,12 @@ func RegisterBucketRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterBucketRoutes) }
 
-func bucketsList(ctx context.Context, in *struct {
+func bucketsList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64  `path:"project"`
 	ViewID    int64  `path:"view"`
 	Expand    string `query:"expand" enum:"count" doc:"If set to \"count\", each bucket includes the number of tasks in it (count)."`
 	ListParams
 }) (*bucketListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Bucket{ProjectID: in.ProjectID, ProjectViewID: in.ViewID, Expand: models.BucketExpandable(in.Expand)}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -102,15 +99,11 @@ func bucketsList(ctx context.Context, in *struct {
 	return &bucketListBody{Body: NewPaginated(buckets, total, in.Page, in.PerPage)}, nil
 }
 
-func bucketsCreate(ctx context.Context, in *struct {
+func bucketsCreate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ViewID    int64 `path:"view"`
 	Body      models.Bucket
 }) (*singleBody[models.Bucket], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	b := &in.Body
 	b.ProjectID = in.ProjectID  // URL wins over body
 	b.ProjectViewID = in.ViewID // URL wins over body
@@ -120,16 +113,12 @@ func bucketsCreate(ctx context.Context, in *struct {
 	return &singleBody[models.Bucket]{Body: b}, nil
 }
 
-func bucketsUpdate(ctx context.Context, in *struct {
+func bucketsUpdate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ViewID    int64 `path:"view"`
 	BucketID  int64 `path:"bucket"`
 	Body      models.Bucket
 }) (*singleBody[models.Bucket], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	b := &in.Body
 	b.ID = in.BucketID          // URL wins over body
 	b.ProjectID = in.ProjectID  // URL wins over body
@@ -140,15 +129,11 @@ func bucketsUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.Bucket]{Body: b}, nil
 }
 
-func bucketsDelete(ctx context.Context, in *struct {
+func bucketsDelete(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ViewID    int64 `path:"view"`
 	BucketID  int64 `path:"bucket"`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.Bucket{ID: in.BucketID, ProjectID: in.ProjectID, ProjectViewID: in.ViewID}, a); err != nil {
 		return nil, err
 	}

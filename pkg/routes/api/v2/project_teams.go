@@ -22,6 +22,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -37,7 +38,7 @@ type projectTeamListBody struct {
 func RegisterProjectTeamRoutes(api huma.API) {
 	tags := []string{"sharing"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-teams-list",
 		Summary:     "List the teams a project is shared with",
 		Description: "Returns the teams that have access to the project, each with the permission they were granted. Requires read access to the project.",
@@ -46,7 +47,7 @@ func RegisterProjectTeamRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectTeamsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-teams-create",
 		Summary:     "Share a project with a team",
 		Description: "Gives a team access to the project at the requested permission. Only project admins may share. Fails if the team already has access.",
@@ -55,7 +56,7 @@ func RegisterProjectTeamRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectTeamsCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-teams-update",
 		Summary:     "Update a team's permission on a project",
 		Description: "Changes the permission a team has on the project; only the permission is writable. Only project admins may update a share.",
@@ -64,7 +65,7 @@ func RegisterProjectTeamRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectTeamsUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-teams-delete",
 		Summary:     "Remove a team from a project",
 		Description: "Revokes a team's access to the project. Only project admins may remove a share. Users who lose access to a project or its child projects lose their task assignments and subscriptions there; delete_webhooks and revoke_link_shares decide what happens to their webhooks and link shares.",
@@ -76,14 +77,10 @@ func RegisterProjectTeamRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterProjectTeamRoutes) }
 
-func projectTeamsList(ctx context.Context, in *struct {
+func projectTeamsList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
 }) (*projectTeamListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TeamProject{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -95,14 +92,10 @@ func projectTeamsList(ctx context.Context, in *struct {
 	return &projectTeamListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
 }
 
-func projectTeamsCreate(ctx context.Context, in *struct {
+func projectTeamsCreate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	Body      models.TeamProject
 }) (*singleBody[models.TeamProject], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.ProjectID = in.ProjectID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
 		return nil, err
@@ -110,15 +103,11 @@ func projectTeamsCreate(ctx context.Context, in *struct {
 	return &singleBody[models.TeamProject]{Body: &in.Body}, nil
 }
 
-func projectTeamsUpdate(ctx context.Context, in *struct {
+func projectTeamsUpdate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	TeamID    int64 `path:"team"`
 	Body      models.TeamProject
 }) (*singleBody[models.TeamProject], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	tp := &in.Body
 	tp.ProjectID = in.ProjectID // URL wins over body
 	tp.TeamID = in.TeamID
@@ -128,15 +117,11 @@ func projectTeamsUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.TeamProject]{Body: tp}, nil
 }
 
-func projectTeamsDelete(ctx context.Context, in *struct {
+func projectTeamsDelete(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	TeamID    int64 `path:"team"`
 	AccessRemovalParams
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.TeamProject{
 		ProjectID: in.ProjectID,
 		TeamID:    in.TeamID,

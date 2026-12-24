@@ -22,6 +22,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -37,7 +38,7 @@ type sessionListBody struct {
 func RegisterSessionRoutes(api huma.API) {
 	tags := []string{"sessions"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "sessions-list",
 		Summary:     "List sessions",
 		Description: "Returns the authenticated user's own active sessions, most recently active first. Never lists other users' sessions; link share tokens are forbidden.",
@@ -46,7 +47,7 @@ func RegisterSessionRoutes(api huma.API) {
 		Tags:        tags,
 	}, sessionsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "sessions-delete",
 		Summary:     "Delete a session",
 		Description: "Revokes a session by its UUID. Only the owning user may delete it; deleting another user's session is forbidden.",
@@ -58,11 +59,7 @@ func RegisterSessionRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterSessionRoutes) }
 
-func sessionsList(ctx context.Context, in *ListParams) (*sessionListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func sessionsList(ctx context.Context, a web.Auth, in *ListParams) (*sessionListBody, error) {
 	result, _, total, err := handler.DoReadAll(ctx, &models.Session{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -75,13 +72,9 @@ func sessionsList(ctx context.Context, in *ListParams) (*sessionListBody, error)
 }
 
 // The session path param is a string UUID, not an int64 id.
-func sessionsDelete(ctx context.Context, in *struct {
+func sessionsDelete(ctx context.Context, a web.Auth, in *struct {
 	Session string `path:"session" doc:"The UUID of the session to delete."`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.Session{ID: in.Session}, a); err != nil {
 		return nil, err
 	}

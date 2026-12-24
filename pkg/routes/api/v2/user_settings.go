@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/routes/api/shared"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/tkuchiki/go-timezone"
@@ -59,7 +60,7 @@ type userActionMessageBody struct {
 func RegisterUserSettingsRoutes(api huma.API) {
 	tags := []string{"user"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-show",
 		Summary:     "Get the current user",
 		Description: "Returns the authenticated user together with their settings and computed account facts (auth_provider, is_local_user, is_admin, deletion_scheduled_at).",
@@ -110,7 +111,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:          tags,
 	}, userResendEmailConfirmation)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-settings-read",
 		Summary:     "Get the current user's general settings",
 		Description: "Returns the same settings as the settings field of GET /user.",
@@ -130,7 +131,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 
 	// Path differs from v1's /user/settings/avatar: on v2 that path is the
 	// binary avatar upload (PUT), so the provider get/set live on a sub-path.
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-get-avatar-provider",
 		Summary:     "Get the current user's avatar provider",
 		Description: "Returns the avatar provider configured for the authenticated user.",
@@ -139,7 +140,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:        tags,
 	}, userGetAvatarProvider)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-set-avatar-provider",
 		Summary:     "Set the current user's avatar provider",
 		Description: "Changes the avatar provider for the authenticated user. Valid values: gravatar, upload, initials, marble, ldap, openid, default.",
@@ -148,7 +149,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 		Tags:        tags,
 	}, userSetAvatarProvider)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-timezones",
 		Summary:     "List available time zones",
 		Description: "Returns every time zone this Vikunja instance can handle. The list depends on the host system and is unsorted; sort it client-side.",
@@ -160,12 +161,7 @@ func RegisterUserSettingsRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterUserSettingsRoutes) }
 
-func userShow(ctx context.Context, _ *struct{}) (*singleBody[userInfoBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func userShow(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[userInfoBody], error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -263,11 +259,7 @@ func userUpdateSettings(ctx context.Context, in *struct {
 	}, "The settings were updated successfully.")
 }
 
-func userGetSettings(ctx context.Context, _ *struct{}) (*singleBody[models.UserGeneralSettings], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func userGetSettings(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[models.UserGeneralSettings], error) {
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
 		return nil, err
@@ -288,11 +280,7 @@ func userGetSettings(ctx context.Context, _ *struct{}) (*singleBody[models.UserG
 	return &singleBody[models.UserGeneralSettings]{Body: models.NewUserGeneralSettings(u)}, nil
 }
 
-func userGetAvatarProvider(ctx context.Context, _ *struct{}) (*singleBody[userAvatarProviderBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func userGetAvatarProvider(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[userAvatarProviderBody], error) {
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
 		return nil, err
@@ -313,13 +301,9 @@ func userGetAvatarProvider(ctx context.Context, _ *struct{}) (*singleBody[userAv
 	return &singleBody[userAvatarProviderBody]{Body: &userAvatarProviderBody{AvatarProvider: u.AvatarProvider}}, nil
 }
 
-func userSetAvatarProvider(ctx context.Context, in *struct {
+func userSetAvatarProvider(_ context.Context, a web.Auth, in *struct {
 	Body userAvatarProviderBody
 }) (*singleBody[userAvatarProviderBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	doer, err := user.GetFromAuth(a)
 	if err != nil {
 		return nil, err
@@ -350,11 +334,7 @@ type timezonesBody struct {
 	Body []string
 }
 
-func userTimezones(ctx context.Context, _ *struct{}) (*timezonesBody, error) {
-	if _, err := authFromCtx(ctx); err != nil {
-		return nil, err
-	}
-
+func userTimezones(_ context.Context, _ web.Auth, _ *struct{}) (*timezonesBody, error) {
 	timezoneMap := make(map[string]bool) // de-dupe across the per-abbreviation groups
 	for _, group := range timezone.New().Timezones() {
 		for _, t := range group {

@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -34,7 +35,7 @@ import (
 func RegisterTaskPositionRoutes(api huma.API) {
 	tags := []string{"tasks"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-position-update",
 		Summary:     "Set a task's position in a view",
 		Description: "Sets where a task sorts within one of its project's views, or within a non-kanban view of an ancestor project that lists it through include_subprojects. The position is per view, so this only affects the view named by project_view_id. Requires write access to the task. Positions below the minimum spacing make the server recalculate every position in the view, so the returned value may differ from the one sent.",
@@ -46,14 +47,10 @@ func RegisterTaskPositionRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskPositionRoutes) }
 
-func tasksPositionUpdate(ctx context.Context, in *struct {
+func tasksPositionUpdate(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The numeric id of the task whose position to set."`
 	Body   models.TaskPosition
 }) (*singleBody[models.TaskPosition], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	tp := &in.Body
 	tp.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoUpdate(ctx, tp, a); err != nil {

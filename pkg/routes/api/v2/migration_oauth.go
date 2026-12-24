@@ -27,6 +27,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/migration/todoist"
 	"code.vikunja.io/api/pkg/modules/migration/trello"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -68,18 +69,14 @@ func registerOAuthMigrator(api huma.API, enabled bool, factory func() migration.
 	name := factory().Name()
 	tags := []string{"migration"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "migration-" + name + "-auth",
 		Summary:     "Get the auth url for " + name,
 		Description: "Returns the OAuth url the user needs to authenticate against. The url embeds a fresh state bound to the authenticated user; the code and state obtained there are passed back to the migrate endpoint.",
 		Method:      http.MethodGet,
 		Path:        "/migration/" + name + "/auth",
 		Tags:        tags,
-	}, func(ctx context.Context, _ *struct{}) (*migrationAuthURLBody, error) {
-		a, err := authFromCtx(ctx)
-		if err != nil {
-			return nil, err
-		}
+	}, func(_ context.Context, a web.Auth, _ *struct{}) (*migrationAuthURLBody, error) {
 		u, err := user.GetFromAuth(a)
 		if err != nil {
 			return nil, err

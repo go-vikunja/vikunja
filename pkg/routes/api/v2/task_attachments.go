@@ -25,6 +25,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	webfiles "code.vikunja.io/api/pkg/web/files"
 	"code.vikunja.io/api/pkg/web/handler"
 
@@ -60,7 +61,7 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 
 	tags := []string{"task"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-attachments-list",
 		Summary:     "List a task's attachments",
 		Description: "Returns the attachment metadata for one task, paginated. Requires read access to the task. The file bytes are not included; fetch them from the download endpoint.",
@@ -69,7 +70,7 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskAttachmentsList)
 
-	Register(api, withUploadLimits(huma.Operation{
+	RegisterAuthed(api, withUploadLimits(huma.Operation{
 		OperationID: "task-attachments-upload",
 		Summary:     "Upload task attachments",
 		Description: "Uploads one or more files as attachments to a task via multipart/form-data under the \"files\" field. Requires write access to the task. Each file is processed independently: a file that fails (for example, exceeding the configured size limit) is reported in the errors list while the others still succeed, so the request returns 201 even on a partial upload. The max size per file is the server's configured file size limit.",
@@ -78,7 +79,7 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 		Tags:        tags,
 	}), taskAttachmentsUpload)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-attachments-download",
 		Summary:     "Download a task attachment",
 		Description: "Returns the raw bytes of one attachment. Requires read access to the task. For a downscaled image, use the preview endpoint.",
@@ -100,7 +101,7 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 		},
 	}, taskAttachmentsDownload)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-attachments-preview",
 		Summary:     "Get a preview of a task attachment",
 		Description: "Returns a downscaled preview of an image attachment, as a JPEG or, when the image has transparency, as a PNG. Requires read access to the task. Never returns the original: when no preview can be made of the attachment (not an image, undecodable, or too large) the request fails with 422 and code 4038. Fails with 503 and code 4037 when the server is too busy generating other previews.",
@@ -127,7 +128,7 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 		},
 	}, taskAttachmentsPreview)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-attachments-delete",
 		Summary:     "Delete a task attachment",
 		Description: "Deletes one attachment and its underlying file. Requires write access to the task. The attachment must belong to the task in the path.",
@@ -139,14 +140,10 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskAttachmentRoutes) }
 
-func taskAttachmentsList(ctx context.Context, in *struct {
+func taskAttachmentsList(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The id of the task whose attachments to list."`
 	ListParams
 }) (*taskAttachmentListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.TaskAttachment{TaskID: in.TaskID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -161,12 +158,7 @@ func taskAttachmentsList(ctx context.Context, in *struct {
 // taskAttachmentsUpload owns auth, the session and the permission check because
 // there is no handler.Do* for multipart uploads (see the api-v2-routes skill's
 // "Non-CRUDable / custom routes" section).
-func taskAttachmentsUpload(ctx context.Context, in *taskAttachmentUploadInput) (*taskAttachmentUploadBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func taskAttachmentsUpload(ctx context.Context, a web.Auth, in *taskAttachmentUploadInput) (*taskAttachmentUploadBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -195,15 +187,10 @@ func taskAttachmentsUpload(ctx context.Context, in *taskAttachmentUploadInput) (
 
 // taskAttachmentsDownload exists because no handler.Do* fits a file body; bytes
 // stream from the StreamResponse callback without buffering — attachments can be large.
-func taskAttachmentsDownload(ctx context.Context, in *struct {
+func taskAttachmentsDownload(_ context.Context, a web.Auth, in *struct {
 	TaskID       int64 `path:"task" doc:"The id of the task the attachment belongs to."`
 	AttachmentID int64 `path:"attachment" doc:"The id of the attachment to download."`
 }) (*huma.StreamResponse, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	file, err := models.GetTaskAttachmentForDownload(a, in.TaskID, in.AttachmentID)
 	if err != nil {
 		return nil, err
@@ -217,16 +204,11 @@ func taskAttachmentsDownload(ctx context.Context, in *struct {
 	}}, nil
 }
 
-func taskAttachmentsPreview(ctx context.Context, in *struct {
+func taskAttachmentsPreview(ctx context.Context, a web.Auth, in *struct {
 	TaskID       int64  `path:"task" doc:"The id of the task the attachment belongs to."`
 	AttachmentID int64  `path:"attachment" doc:"The id of the attachment to preview."`
 	Size         string `query:"size" required:"true" enum:"sm,md,lg,xl" doc:"The width of the preview: sm=100px, md=200px, lg=400px, xl=800px. Smaller images are not upscaled."`
 }) (*huma.StreamResponse, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	preview, err := models.GetTaskAttachmentPreview(ctx, a, in.TaskID, in.AttachmentID, models.GetPreviewSizeFromString(in.Size))
 	if err != nil {
 		return nil, err
@@ -237,14 +219,10 @@ func taskAttachmentsPreview(ctx context.Context, in *struct {
 	}}, nil
 }
 
-func taskAttachmentsDelete(ctx context.Context, in *struct {
+func taskAttachmentsDelete(ctx context.Context, a web.Auth, in *struct {
 	TaskID       int64 `path:"task" doc:"The id of the task the attachment belongs to."`
 	AttachmentID int64 `path:"attachment" doc:"The id of the attachment to delete."`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.TaskAttachment{ID: in.AttachmentID, TaskID: in.TaskID}, a); err != nil {
 		return nil, err
 	}

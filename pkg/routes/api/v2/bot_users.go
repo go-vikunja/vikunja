@@ -23,6 +23,7 @@ import (
 
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -37,7 +38,7 @@ type botUserListBody struct {
 func RegisterBotUserRoutes(api huma.API) {
 	tags := []string{"bots"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "bots-list",
 		Summary:     "List bot users",
 		Description: "Returns only the bot users owned by the authenticated user. Bots owned by anyone else are never listed.",
@@ -46,7 +47,7 @@ func RegisterBotUserRoutes(api huma.API) {
 		Tags:        tags,
 	}, botUsersList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "bots-read",
 		Summary:     "Get a bot user",
 		Description: "Returns a single bot user. Only the owner may read it; otherwise the request is refused. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified.",
@@ -55,7 +56,7 @@ func RegisterBotUserRoutes(api huma.API) {
 		Tags:        tags,
 	}, botUsersRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "bots-create",
 		Summary:     "Create a bot user",
 		Description: "Creates a bot user owned by the authenticated user. The username must start with the 'bot-' prefix. Bots have no email or password and cannot create further bots. The owner becomes visible to anyone who can see the bot, as its bot_owner. Requires a real user account — link shares cannot create bots.",
@@ -64,7 +65,7 @@ func RegisterBotUserRoutes(api huma.API) {
 		Tags:        tags,
 	}, botUsersCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "bots-update",
 		Summary:     "Update a bot user",
 		Description: "Replaces an owned bot user's name, status, and username; status is required. Only the owner may update it. Use PATCH for a partial update.",
@@ -73,7 +74,7 @@ func RegisterBotUserRoutes(api huma.API) {
 		Tags:        tags,
 	}, botUsersUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "bots-delete",
 		Summary:     "Delete a bot user",
 		Description: "Permanently deletes an owned bot user and all data associated with it. Only the owner may delete it.",
@@ -85,11 +86,7 @@ func RegisterBotUserRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterBotUserRoutes) }
 
-func botUsersList(ctx context.Context, in *ListParams) (*botUserListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func botUsersList(ctx context.Context, a web.Auth, in *ListParams) (*botUserListBody, error) {
 	result, _, total, err := handler.DoReadAll(ctx, &models.BotUser{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -106,14 +103,10 @@ type botUserReadBody struct {
 	MaxPermission models.Permission `json:"max_permission" readOnly:"true" doc:"The maximum permission the requesting user has on this bot user (0=read, 1=read/write, 2=admin)."`
 }
 
-func botUsersRead(ctx context.Context, in *struct {
+func botUsersRead(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"bot"`
 	conditional.Params
 }) (*singleReadBody[botUserReadBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	bot := &models.BotUser{}
 	bot.ID = in.ID
 	maxPermission, err := handler.DoReadOne(ctx, bot, a)
@@ -124,13 +117,9 @@ func botUsersRead(ctx context.Context, in *struct {
 	return conditionalReadResponse(&in.Params, body, bot.Updated)
 }
 
-func botUsersCreate(ctx context.Context, in *struct {
+func botUsersCreate(ctx context.Context, a web.Auth, in *struct {
 	Body models.BotUser
 }) (*singleBody[models.BotUser], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
 		return nil, err
 	}
@@ -146,14 +135,10 @@ type botUserUpdateBody struct {
 	Status        user.Status       `json:"status" required:"true" valid:"bot_status" doc:"The bot's status: 0=active, 2=disabled."`
 }
 
-func botUsersUpdate(ctx context.Context, in *struct {
+func botUsersUpdate(ctx context.Context, a web.Auth, in *struct {
 	ID   int64 `path:"bot"`
 	Body botUserUpdateBody
 }) (*singleBody[models.BotUser], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	bot := &in.Body.BotUser
 	bot.ID = in.ID // URL wins over body
 	bot.Status = &in.Body.Status
@@ -163,13 +148,9 @@ func botUsersUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.BotUser]{Body: bot}, nil
 }
 
-func botUsersDelete(ctx context.Context, in *struct {
+func botUsersDelete(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"bot"`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	bot := &models.BotUser{}
 	bot.ID = in.ID
 	if err := handler.DoDelete(ctx, bot, a); err != nil {

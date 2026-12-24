@@ -22,6 +22,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -39,7 +40,7 @@ type labelListBody struct {
 func RegisterLabelRoutes(api huma.API) {
 	tags := []string{"labels"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "labels-list",
 		Summary:     "List labels",
 		Description: "Returns the labels visible to the authenticated user — their own plus any used on tasks they can access. Not a global list.",
@@ -48,7 +49,7 @@ func RegisterLabelRoutes(api huma.API) {
 		Tags:        tags,
 	}, labelsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "labels-read",
 		Summary:     "Get a label",
 		Description: "Returns a single label. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified.",
@@ -57,7 +58,7 @@ func RegisterLabelRoutes(api huma.API) {
 		Tags:        tags,
 	}, labelsRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "labels-create",
 		Summary:     "Create a label",
 		Description: "Creates a label; the authenticated user becomes its owner.",
@@ -66,7 +67,7 @@ func RegisterLabelRoutes(api huma.API) {
 		Tags:        tags,
 	}, labelsCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "labels-update",
 		Summary:     "Update a label",
 		Description: "Replaces all of a label's fields — only the owner may update it. Use PATCH for a partial update.",
@@ -75,7 +76,7 @@ func RegisterLabelRoutes(api huma.API) {
 		Tags:        tags,
 	}, labelsUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "labels-delete",
 		Summary:     "Delete a label",
 		Description: "Deletes a label. Only the owner may delete it.",
@@ -87,14 +88,10 @@ func RegisterLabelRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterLabelRoutes) }
 
-func labelsList(ctx context.Context, in *struct {
+func labelsList(ctx context.Context, a web.Auth, in *struct {
 	ListParams
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 }) (*labelListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.Label{}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -114,15 +111,11 @@ type labelReadBody struct {
 	MaxPermission models.Permission `json:"max_permission" readOnly:"true" doc:"The maximum permission the requesting user has on this label (0=read, 1=read/write, 2=admin)."`
 }
 
-func labelsRead(ctx context.Context, in *struct {
+func labelsRead(ctx context.Context, a web.Auth, in *struct {
 	ID     int64  `path:"id"`
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	conditional.Params
 }) (*singleReadBody[labelReadBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	label := &models.Label{ID: in.ID}
 	maxPermission, err := handler.DoReadOne(ctx, label, a)
 	if err != nil {
@@ -133,14 +126,10 @@ func labelsRead(ctx context.Context, in *struct {
 	return conditionalReadResponse(&in.Params, body, label.Updated)
 }
 
-func labelsCreate(ctx context.Context, in *struct {
+func labelsCreate(ctx context.Context, a web.Auth, in *struct {
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	Body   models.Label
 }) (*singleBody[models.Label], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
 		return nil, err
 	}
@@ -149,15 +138,11 @@ func labelsCreate(ctx context.Context, in *struct {
 }
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
-func labelsUpdate(ctx context.Context, in *struct {
+func labelsUpdate(ctx context.Context, a web.Auth, in *struct {
 	ID     int64  `path:"id"`
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	Body   labelReadBody
 }) (*singleBody[models.Label], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	label := &in.Body.Label
 	label.ID = in.ID // URL wins over body
 	if err := handler.DoUpdate(ctx, withMarkdown(ctx, label, nil, &label.Description), a); err != nil {
@@ -167,13 +152,9 @@ func labelsUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.Label]{Body: label}, nil
 }
 
-func labelsDelete(ctx context.Context, in *struct {
+func labelsDelete(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"id"`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.Label{ID: in.ID}, a); err != nil {
 		return nil, err
 	}

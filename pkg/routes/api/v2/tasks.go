@@ -60,7 +60,7 @@ func parseTaskExpand(raw []string) ([]models.TaskCollectionExpandable, error) {
 func RegisterTaskRoutes(api huma.API) {
 	tags := []string{"tasks"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-read",
 		Summary:     "Get a task",
 		Description: "Returns a single task by its numeric id. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified. " + expandDoc,
@@ -69,7 +69,7 @@ func RegisterTaskRoutes(api huma.API) {
 		Tags:        tags,
 	}, tasksRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-read-by-index",
 		Summary:     "Get a task by its project index",
 		Description: "Returns a single task addressed by its per-project index. Historical addresses redirect. The {project} segment accepts either a numeric project id or a textual project identifier (e.g. \"PROJ\"); a value made solely of digits is always treated as an id. " + expandDoc,
@@ -94,7 +94,7 @@ func RegisterTaskRoutes(api huma.API) {
 		},
 	}, tasksReadByIndex)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-create",
 		Summary:     "Create a task",
 		Description: "Creates a task in the project from the URL. The authenticated user needs write access to that project and becomes the task's creator.",
@@ -103,7 +103,7 @@ func RegisterTaskRoutes(api huma.API) {
 		Tags:        tags,
 	}, tasksCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-update",
 		Summary:     "Update a task",
 		Description: "Replaces all of a task's fields; requires write access. Setting project_id to a different project moves the task and also requires write access to the target project. Use PATCH for a partial update.",
@@ -112,7 +112,7 @@ func RegisterTaskRoutes(api huma.API) {
 		Tags:        tags,
 	}, tasksUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-delete",
 		Summary:     "Delete a task",
 		Description: "Moves a task to the trash. Requires write access to its project. Trashed tasks can be restored for 30 days before they are deleted permanently.",
@@ -129,16 +129,12 @@ type taskReadOneBody struct {
 	MaxPermission models.Permission `json:"max_permission" readOnly:"true" doc:"The maximum permission the requesting user has on this task (0=read, 1=read/write, 2=admin)."`
 }
 
-func tasksRead(ctx context.Context, in *struct {
+func tasksRead(ctx context.Context, a web.Auth, in *struct {
 	ID     int64    `path:"task" doc:"The numeric id of the task."`
 	Expand []string `query:"expand,explode" enum:"subtasks,buckets,reactions,comments,comment_count,time_entries_count,is_unread" doc:"Embed extra data per task. Repeatable."`
 	Format string   `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	conditional.Params
 }) (*singleReadBody[taskReadOneBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	expand, err := parseTaskExpand(in.Expand)
 	if err != nil {
 		return nil, err
@@ -161,17 +157,13 @@ type taskReadByIndexResponse struct {
 	Body         *taskReadOneBody
 }
 
-func tasksReadByIndex(ctx context.Context, in *struct {
+func tasksReadByIndex(ctx context.Context, a web.Auth, in *struct {
 	Project string   `path:"project" doc:"A numeric project id or a textual project identifier (e.g. \"PROJ\")."`
 	Index   int64    `path:"index" doc:"The per-project task index."`
 	Expand  []string `query:"expand,explode" enum:"subtasks,buckets,reactions,comments,comment_count,time_entries_count,is_unread" doc:"Embed extra data per task. Repeatable."`
 	Format  string   `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	conditional.Params
 }) (*taskReadByIndexResponse, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	expand, err := parseTaskExpand(in.Expand)
 	if err != nil {
 		return nil, err
@@ -242,15 +234,11 @@ func tasksReadByIndex(ctx context.Context, in *struct {
 	}, nil
 }
 
-func tasksCreate(ctx context.Context, in *struct {
+func tasksCreate(ctx context.Context, a web.Auth, in *struct {
 	Project int64  `path:"project" doc:"The numeric id of the project to create the task in."`
 	Format  string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	Body    models.Task
 }) (*singleBody[models.Task], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	task := &in.Body
 	task.ProjectID = in.Project // URL wins over body
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, task, projectMentionScope(a, in.Project), &task.Description), a); err != nil {
@@ -270,15 +258,11 @@ func addPositionsToTasks(tasks ...*models.Task) error {
 }
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
-func tasksUpdate(ctx context.Context, in *struct {
+func tasksUpdate(ctx context.Context, a web.Auth, in *struct {
 	ID     int64  `path:"task"`
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	Body   taskReadOneBody
 }) (*singleBody[models.Task], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	task := &in.Body.Task
 	task.ID = in.ID // URL wins over body
 	if err := handler.DoUpdate(ctx, withMarkdown(ctx, task, taskMentionScope(a, in.ID), &task.Description), a); err != nil {
@@ -288,13 +272,9 @@ func tasksUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.Task]{Body: task}, nil
 }
 
-func tasksDelete(ctx context.Context, in *struct {
+func tasksDelete(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"task"`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.Task{ID: in.ID}, a); err != nil {
 		return nil, err
 	}

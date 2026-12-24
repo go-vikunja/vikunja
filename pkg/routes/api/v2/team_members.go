@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -33,7 +34,7 @@ import (
 func RegisterTeamMemberRoutes(api huma.API) {
 	tags := []string{"teams"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "teams-members-add",
 		Summary:     "Add a member to a team",
 		Description: "Adds a user to a team by username. Only a team admin may add members.",
@@ -42,7 +43,7 @@ func RegisterTeamMemberRoutes(api huma.API) {
 		Tags:        tags,
 	}, teamMembersAdd)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "teams-members-remove",
 		Summary:     "Remove a member from a team",
 		Description: "Removes a user from a team, revoking the access the team granted them. A team admin may remove anyone; a member may remove themselves. The last member of a team cannot be removed. Users who lose access to a project or its child projects lose their task assignments and subscriptions there; delete_webhooks and revoke_link_shares decide what happens to their webhooks and link shares.",
@@ -51,7 +52,7 @@ func RegisterTeamMemberRoutes(api huma.API) {
 		Tags:        tags,
 	}, teamMembersRemove)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "teams-members-toggle-admin",
 		Summary:       "Toggle a team member's admin status",
 		Description:   "Flips the member's admin flag: an admin becomes a regular member and vice-versa. The request body is ignored. Only a team admin may do this.",
@@ -64,14 +65,10 @@ func RegisterTeamMemberRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTeamMemberRoutes) }
 
-func teamMembersAdd(ctx context.Context, in *struct {
+func teamMembersAdd(ctx context.Context, a web.Auth, in *struct {
 	TeamID int64 `path:"team"`
 	Body   models.TeamMember
 }) (*singleBody[models.TeamMember], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.TeamID = in.TeamID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
 		return nil, err
@@ -79,15 +76,11 @@ func teamMembersAdd(ctx context.Context, in *struct {
 	return &singleBody[models.TeamMember]{Body: &in.Body}, nil
 }
 
-func teamMembersRemove(ctx context.Context, in *struct {
+func teamMembersRemove(ctx context.Context, a web.Auth, in *struct {
 	TeamID   int64  `path:"team"`
 	Username string `path:"user" doc:"The username of the member to remove."`
 	AccessRemovalParams
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	tm := &models.TeamMember{
 		TeamID:   in.TeamID,
 		Username: in.Username,
@@ -103,14 +96,10 @@ func teamMembersRemove(ctx context.Context, in *struct {
 }
 
 // teamMembersToggleAdmin shares v1's update pipeline (DoUpdate, the core UpdateWeb wraps).
-func teamMembersToggleAdmin(ctx context.Context, in *struct {
+func teamMembersToggleAdmin(ctx context.Context, a web.Auth, in *struct {
 	TeamID   int64  `path:"team"`
 	Username string `path:"user" doc:"The username of the member whose admin status to toggle."`
 }) (*singleBody[models.TeamMember], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	tm := &models.TeamMember{TeamID: in.TeamID, Username: in.Username}
 	if err := handler.DoUpdate(ctx, tm, a); err != nil {
 		return nil, err

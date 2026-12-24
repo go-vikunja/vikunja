@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/avatar"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -44,7 +45,7 @@ type avatarUploadBody struct {
 func RegisterAvatarUploadRoutes(api huma.API) {
 	tags := []string{"user"}
 
-	Register(api, withUploadLimits(huma.Operation{
+	RegisterAuthed(api, withUploadLimits(huma.Operation{
 		OperationID:   "user-avatar-upload",
 		Summary:       "Upload your avatar",
 		Description:   "Uploads an image as the authenticated user's avatar and switches their avatar provider to \"upload\". The image is validated to be an image, resized server-side, and stored as PNG. Replaces any previously uploaded avatar (idempotent replace, hence PUT). An image the server cannot decode fails with 400, an image over the pixel or side length limit fails with 400 and code 4032, and the request fails with 503 and code 4037 when the server is too busy decoding other images.",
@@ -57,12 +58,7 @@ func RegisterAvatarUploadRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterAvatarUploadRoutes) }
 
-func avatarUpload(ctx context.Context, in *avatarUploadInput) (*avatarUploadBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func avatarUpload(ctx context.Context, a web.Auth, in *avatarUploadInput) (*avatarUploadBody, error) {
 	// Only real users have avatars; a link share cannot upload one.
 	authUser, is := a.(*user.User)
 	if !is {

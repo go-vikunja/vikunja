@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -32,7 +33,7 @@ import (
 func RegisterTaskAssigneeBulkRoutes(api huma.API) {
 	tags := []string{"assignees"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-assignees-bulk",
 		Summary:     "Replace all assignees of a task",
 		Description: "Replaces the task's full assignee set with the users in the body: users not in the list are unassigned, new ones are added. Pass an empty array to unassign everyone. Each assignee must have access to the task's project, and the caller needs write access to the task.",
@@ -44,14 +45,10 @@ func RegisterTaskAssigneeBulkRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskAssigneeBulkRoutes) }
 
-func taskAssigneesBulk(ctx context.Context, in *struct {
+func taskAssigneesBulk(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task"`
 	Body   models.BulkAssignees
 }) (*singleBody[models.BulkAssignees], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.TaskID = in.TaskID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
 		return nil, err

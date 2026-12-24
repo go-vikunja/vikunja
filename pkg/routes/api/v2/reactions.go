@@ -22,6 +22,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -45,7 +46,7 @@ type reactionListBody struct {
 func RegisterReactionRoutes(api huma.API) {
 	tags := []string{"reactions"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "reactions-list",
 		Summary:     "List reactions for an entity",
 		Description: "Returns every reaction on the entity, grouped as a map keyed by reaction value; each value maps to the users who reacted with it. Requires read access to the entity. Not paginated.",
@@ -54,7 +55,7 @@ func RegisterReactionRoutes(api huma.API) {
 		Tags:        tags,
 	}, reactionsList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "reactions-create",
 		Summary:     "React to an entity",
 		Description: "Adds the authenticated user's reaction to the entity. Requires write access. No-op if the same reaction already exists.",
@@ -63,7 +64,7 @@ func RegisterReactionRoutes(api huma.API) {
 		Tags:        tags,
 	}, reactionsCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "reactions-delete",
 		Summary:       "Remove a reaction from an entity",
 		Description:   "Removes the authenticated user's own reaction from the entity. The reaction to remove is named in the body (there is no per-reaction id), so this is a POST with a body rather than a DELETE. Requires write access.",
@@ -76,11 +77,7 @@ func RegisterReactionRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterReactionRoutes) }
 
-func reactionsList(ctx context.Context, in *reactionPathParams) (*reactionListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func reactionsList(ctx context.Context, a web.Auth, in *reactionPathParams) (*reactionListBody, error) {
 	r := &models.Reaction{EntityID: in.EntityID, EntityKindString: in.EntityKind}
 	result, _, _, err := handler.DoReadAll(ctx, r, a, "", 1, -1)
 	if err != nil {
@@ -98,15 +95,11 @@ func reactionsList(ctx context.Context, in *reactionPathParams) (*reactionListBo
 
 // Path params are flattened (not via the embedded reactionPathParams) because
 // Huma fails to bind an embedded path-param struct when the input also has a Body.
-func reactionsCreate(ctx context.Context, in *struct {
+func reactionsCreate(ctx context.Context, a web.Auth, in *struct {
 	EntityKind string `path:"entitykind" enum:"tasks,comments" doc:"The kind of entity being reacted to. Either tasks or comments (task comments)."`
 	EntityID   int64  `path:"entityid" doc:"The numeric id of the entity being reacted to."`
 	Body       models.Reaction
 }) (*singleBody[models.Reaction], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	r := &in.Body
 	r.EntityID = in.EntityID
 	r.EntityKindString = in.EntityKind
@@ -116,15 +109,11 @@ func reactionsCreate(ctx context.Context, in *struct {
 	return &singleBody[models.Reaction]{Body: r}, nil
 }
 
-func reactionsDelete(ctx context.Context, in *struct {
+func reactionsDelete(ctx context.Context, a web.Auth, in *struct {
 	EntityKind string `path:"entitykind" enum:"tasks,comments" doc:"The kind of entity being reacted to. Either tasks or comments (task comments)."`
 	EntityID   int64  `path:"entityid" doc:"The numeric id of the entity being reacted to."`
 	Body       models.Reaction
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	r := &in.Body
 	r.EntityID = in.EntityID
 	r.EntityKindString = in.EntityKind

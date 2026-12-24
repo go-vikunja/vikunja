@@ -22,6 +22,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -37,7 +38,7 @@ type projectUserListBody struct {
 func RegisterProjectUserRoutes(api huma.API) {
 	tags := []string{"sharing"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-users-list",
 		Summary:     "List the users a project is shared with",
 		Description: "Returns the users that have direct access to the project, with their permission. Requires read access to the project; team shares are not included. Pass q to filter by username.",
@@ -46,7 +47,7 @@ func RegisterProjectUserRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectUsersList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-users-create",
 		Summary:     "Share a project with a user",
 		Description: "Grants a user access to the project. The user is named by username in the body. Only project admins may share; the project owner cannot be added.",
@@ -55,7 +56,7 @@ func RegisterProjectUserRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectUsersCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-users-update",
 		Summary:     "Update a user's permission on a project",
 		Description: "Changes the permission a user has on the project; only the permission field is updated. The user is identified by username in the path. Only project admins may update a share.",
@@ -64,7 +65,7 @@ func RegisterProjectUserRoutes(api huma.API) {
 		Tags:        tags,
 	}, projectUsersUpdate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "project-users-delete",
 		Summary:     "Remove a user's access to a project",
 		Description: "Revokes a user's direct access to the project, identified by username in the path. Only project admins may do this. Users who lose access to a project or its child projects lose their task assignments and subscriptions there; delete_webhooks and revoke_link_shares decide what happens to their webhooks and link shares.",
@@ -76,14 +77,10 @@ func RegisterProjectUserRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterProjectUserRoutes) }
 
-func projectUsersList(ctx context.Context, in *struct {
+func projectUsersList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
 }) (*projectUserListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	result, _, total, err := handler.DoReadAll(ctx, &models.ProjectUser{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, err
@@ -95,14 +92,10 @@ func projectUsersList(ctx context.Context, in *struct {
 	return &projectUserListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
 }
 
-func projectUsersCreate(ctx context.Context, in *struct {
+func projectUsersCreate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	Body      models.ProjectUser
 }) (*singleBody[models.ProjectUser], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.ProjectID = in.ProjectID // URL wins over body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
 		return nil, err
@@ -110,15 +103,11 @@ func projectUsersCreate(ctx context.Context, in *struct {
 	return &singleBody[models.ProjectUser]{Body: &in.Body}, nil
 }
 
-func projectUsersUpdate(ctx context.Context, in *struct {
+func projectUsersUpdate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64  `path:"project"`
 	Username  string `path:"user"`
 	Body      models.ProjectUser
 }) (*singleBody[models.ProjectUser], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	// Update only persists permission; the user and project come from the path.
 	lu := &in.Body
 	lu.ProjectID = in.ProjectID
@@ -129,15 +118,11 @@ func projectUsersUpdate(ctx context.Context, in *struct {
 	return &singleBody[models.ProjectUser]{Body: lu}, nil
 }
 
-func projectUsersDelete(ctx context.Context, in *struct {
+func projectUsersDelete(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64  `path:"project"`
 	Username  string `path:"user"`
 	AccessRemovalParams
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.ProjectUser{
 		ProjectID: in.ProjectID,
 		Username:  in.Username,
