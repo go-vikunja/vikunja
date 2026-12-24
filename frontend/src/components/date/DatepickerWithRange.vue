@@ -42,7 +42,7 @@
 </template>
 
 <script lang="ts" setup>
-import {computed, ref, watch} from 'vue'
+import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import {parseDateOrString} from '@/helpers/time/parseDateOrString'
@@ -53,13 +53,13 @@ import {useRangePick} from '@/composables/useRangePick'
 
 import CalendarMonth from '@/components/input/datepicker/CalendarMonth.vue'
 import DatepickerShell from '@/components/date/DatepickerShell.vue'
-import {DATE_RANGES} from '@/components/date/dateRanges'
+import {DATE_RANGES, findRangePreset} from '@/components/date/dateRanges'
 
 const props = withDefaults(defineProps<{
 	// null for a side that's been cleared (the Custom option) — emitted, so accepted too.
 	modelValue?: {
-		dateFrom: Date | string | null,
-		dateTo: Date | string | null,
+		dateFrom: string | null,
+		dateTo: string | null,
 	},
 }>(), {
 	modelValue: () => ({dateFrom: null, dateTo: null}),
@@ -67,35 +67,28 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	'update:modelValue': [value: {
-		dateFrom: Date | string | null,
-		dateTo: Date | string | null
+		dateFrom: string | null,
+		dateTo: string | null
 	}]
 }>()
 
 const {t} = useI18n({useScope: 'global'})
 
-const from = ref('')
-const to = ref('')
+const from = computed({
+	get: () => props.modelValue.dateFrom ?? '',
+	set: value => emitRange(value, to.value),
+})
+const to = computed({
+	get: () => props.modelValue.dateTo ?? '',
+	set: value => emitRange(from.value, value),
+})
 
-watch(
-	() => props.modelValue,
-	newValue => {
-		from.value = typeof newValue.dateFrom === 'string' ? newValue.dateFrom : (newValue.dateFrom?.toISOString() ?? '')
-		to.value = typeof newValue.dateTo === 'string' ? newValue.dateTo : (newValue.dateTo?.toISOString() ?? '')
-	},
-	{immediate: true},
-)
-
-function emitChanged() {
-	const args = {
-		dateFrom: from.value === '' ? null : from.value,
-		dateTo: to.value === '' ? null : to.value,
-	}
-	emit('update:modelValue', args)
+function emitRange(dateFrom: string, dateTo: string) {
+	emit('update:modelValue', {
+		dateFrom: dateFrom || null,
+		dateTo: dateTo || null,
+	})
 }
-
-watch(() => from.value, emitChanged)
-watch(() => to.value, emitChanged)
 
 function asDate(value: string): Date | null {
 	const parsed = parseDateOrString(value, null)
@@ -117,43 +110,30 @@ const isPopupOpen = ref(false)
 const {rangeStart, rangeEnd, pickDay, reset: resetPendingRange} = useRangePick(
 	() => asDate(from.value),
 	() => asEndDate(to.value),
-	(start, end) => {
-		// Inclusive end: a range ending "Sep 22" should cover the whole 22nd.
-		from.value = formatDate(start, 'YYYY-MM-DD 00:00')
-		to.value = formatDate(end, 'YYYY-MM-DD 23:59')
-	},
+	// Inclusive end: a range ending "Sep 22" should cover the whole 22nd.
+	(start, end) => emitRange(formatDate(start, 'YYYY-MM-DD 00:00'), formatDate(end, 'YYYY-MM-DD 23:59')),
 	isPopupOpen,
 )
 
-function setDateRange(range: string[] | null) {
+function setDateRange(range: readonly [string, string]) {
 	resetPendingRange()
-	if (range === null) {
-		from.value = ''
-		to.value = ''
-
-		return
-	}
-
-	from.value = range[0] ?? ''
-	to.value = range[1] ?? ''
+	emitRange(...range)
 }
 
-const customRangeActive = computed<boolean>(() => {
-	return !Object.values(DATE_RANGES).some(range => from.value === range[0] && to.value === range[1])
-})
+const preset = computed(() => findRangePreset(from.value, to.value))
 
 const selections = computed(() => [
 	{
 		key: 'custom',
 		label: t('misc.custom'),
-		active: customRangeActive.value,
-		onSelect: () => setDateRange(null),
+		active: !preset.value,
+		onSelect: () => setDateRange(['', '']),
 	},
 	...Object.entries(DATE_RANGES).map(([text, range]) => ({
 		key: text,
 		label: t(`input.datepickerRange.ranges.${text}`),
-		active: from.value === range[0] && to.value === range[1],
-		onSelect: () => setDateRange([...range]),
+		active: preset.value === text,
+		onSelect: () => setDateRange(range),
 	})),
 ])
 
@@ -163,11 +143,8 @@ const buttonText = computed<string>(() => {
 	}
 
 	// Show the preset's name when the range matches one, rather than the raw datemath.
-	const preset = Object.entries(DATE_RANGES).find(
-		([, range]) => from.value === range[0] && to.value === range[1],
-	)
-	if (preset) {
-		return t(`input.datepickerRange.ranges.${preset[0]}`)
+	if (preset.value) {
+		return t(`input.datepickerRange.ranges.${preset.value}`)
 	}
 
 	return t('input.datepickerRange.fromto', {

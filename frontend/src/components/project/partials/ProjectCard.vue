@@ -148,7 +148,6 @@ const textOnlyDescription = computed(() => htmlToPreviewText(props.project.descr
 	background-position: center;
 }
 
-// Clip here instead of on the card so the settings dropdown can overflow it.
 .project-background {
 	border-radius: inherit;
 }

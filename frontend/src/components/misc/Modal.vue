@@ -155,7 +155,8 @@ function openDialog() {
 		clearTimeout(closeTimer)
 		closeTimer = null
 	}
-	previouslyFocused.value = document.activeElement
+	// The dialog closes the menu it was opened from, so remember the menu's button.
+	previouslyFocused.value = document.activeElement?.closest('.dropdown')?.querySelector('button') ?? document.activeElement
 	showDialog.value = true
 	lockBodyScroll()
 	// If we're re-opening while the previous close transition is still in

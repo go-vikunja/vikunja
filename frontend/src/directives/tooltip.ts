@@ -1,13 +1,12 @@
 import type {Directive, DirectiveBinding} from 'vue'
 import {vTooltip} from 'floating-vue'
 
-// When a tooltip target lives inside a <dialog> opened via showModal(), the
-// dialog is in the browser's top layer. floating-vue teleports tooltips to
-// <body> by default, so they render *below* the dialog's ::backdrop and are
-// not visible. Teleporting them into the dialog keeps them in the top layer.
+// A <dialog> opened via showModal() and an open popover are in the browser's top
+// layer. floating-vue teleports tooltips to <body> by default, so they render
+// *below* it and are not visible. Teleporting them into it keeps them on top.
 function buildBinding(el: Element, binding: DirectiveBinding): DirectiveBinding {
-	const dialog = el.closest('dialog')
-	if (!dialog) {
+	const container = el.closest('dialog, [popover]')
+	if (!container) {
 		return binding
 	}
 
@@ -22,15 +21,16 @@ function buildBinding(el: Element, binding: DirectiveBinding): DirectiveBinding 
 	}
 
 	if (normalized.container === undefined) {
-		normalized.container = dialog
+		normalized.container = container
+		// Popups scroll, which would clip an absolutely positioned tooltip.
+		normalized.strategy = 'fixed'
 	}
 
 	return {...binding, value: normalized}
 }
 
 // Bind via `mounted` rather than `beforeMount` so the element is already
-// attached to the DOM — otherwise `el.closest('dialog')` cannot find the
-// dialog ancestor.
+// attached to the DOM — otherwise `el.closest()` cannot find the ancestor.
 const tooltip: Directive<Element, unknown> = {
 	mounted(el, binding) {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -41,4 +41,25 @@ test.describe('Upcoming date range picker', () => {
 		await expect(todayRange).toHaveCount(1)
 		await expect(todayRange).toHaveAttribute('data-date', dateKey(today))
 	})
+
+	test('leaves the page with the back button after picking a range', async ({authenticatedPage: page}) => {
+		await page.goto('/labels')
+		await page.getByRole('link', {name: 'Upcoming', exact: true}).click()
+		await pickPreset(page, 'This Week')
+
+		await page.goBack()
+		await expect(page).not.toHaveTitle('This Week | Vikunja')
+		await page.goBack()
+		await expect(page).toHaveURL(/\/labels$/)
+	})
+
+	test('shows the tooltip of a calendar button above the picker', async ({authenticatedPage: page}) => {
+		await page.goto('/tasks/by/upcoming')
+		await page.getByRole('button', {name: 'Select a date range'}).click()
+
+		const popup = page.locator('.datepicker-with-range-container .popup')
+		await popup.getByRole('button', {name: 'Previous month'}).hover()
+		// Outside of the popover the browser would paint it below.
+		await expect(popup.locator('.v-popper__popper--shown')).toHaveText('Previous month')
+	})
 })

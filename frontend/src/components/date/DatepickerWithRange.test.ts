@@ -45,8 +45,20 @@ describe('DatepickerWithRange predefined ranges', () => {
         expect(last).toEqual({dateFrom: 'now/M-1M', dateTo: 'now/M'})
     })
 
-    // A cleared range (the Custom option) comes back as null via v-model; the
-    // modelValue watcher must coerce it, not call null.toISOString().
+    it('emits a selected range once', async () => {
+        const wrapper = mountPicker()
+        ;(wrapper.vm as any).setDateRange(['now/w', 'now/w+1w'])
+        await wrapper.vm.$nextTick()
+        expect(wrapper.emitted('update:modelValue')).toHaveLength(1)
+    })
+
+    it('does not emit a range set by the parent', async () => {
+        const wrapper = mountPicker()
+        await wrapper.setProps({modelValue: {dateFrom: 'now/w', dateTo: 'now/w+1w'}})
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    // A cleared range (the Custom option) comes back as null via v-model.
     it('accepts a null modelValue without crashing', async () => {
         const wrapper = mountPicker()
         await wrapper.setProps({modelValue: {dateFrom: 'now/w', dateTo: 'now/w+1w'}})

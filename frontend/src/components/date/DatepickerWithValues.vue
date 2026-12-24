@@ -23,11 +23,10 @@
 </template>
 
 <script lang="ts" setup>
-import {computed, ref, watch} from 'vue'
+import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import {parseDateOrString} from '@/helpers/time/parseDateOrString'
-import {toISOStringOrNull} from '@/helpers/time/toISOStringOrNull'
 import {formatDate} from '@/helpers/time/formatDate'
 
 import CalendarMonth from '@/components/input/datepicker/CalendarMonth.vue'
@@ -35,7 +34,7 @@ import DatepickerShell from '@/components/date/DatepickerShell.vue'
 import {DATE_VALUES} from '@/components/date/dateRanges'
 
 const props = withDefaults(defineProps<{
-	modelValue: string | Date | null,
+	modelValue: string | null,
 	open?: boolean
 	anchor?: HTMLElement | null
 }>(), {
@@ -44,45 +43,24 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-	'update:modelValue': [value: string | Date | null],
+	'update:modelValue': [value: string | null],
 	'update:open': [open: boolean],
 }>()
 
 const {t} = useI18n({useScope: 'global'})
 
-const date = ref<string|Date|null>('')
-
-watch(
-	() => props.modelValue,
-	newValue => {
-		date.value = newValue
-	},
-)
+const date = computed({
+	get: () => props.modelValue ?? '',
+	set: value => emit('update:modelValue', value || null),
+})
 
 const selectedDate = computed<Date | null>(() => {
-	const raw = date.value instanceof Date ? toISOStringOrNull(date.value) : date.value
-	const parsed = parseDateOrString(raw, null)
+	const parsed = parseDateOrString(date.value, null)
 	return parsed instanceof Date ? parsed : null
 })
 
-function emitChanged() {
-	emit('update:modelValue', date.value === '' ? null : date.value)
-}
-
-watch(() => date.value, emitChanged)
-
 function pickDay(day: Date) {
 	date.value = formatDate(day, 'YYYY-MM-DD HH:mm')
-}
-
-function setDate(range: string | null) {
-	if (range === null) {
-		date.value = ''
-
-		return
-	}
-
-	date.value = range
 }
 
 const customRangeActive = computed<boolean>(() => {
@@ -94,13 +72,13 @@ const selections = computed(() => [
 		key: 'custom',
 		label: t('misc.custom'),
 		active: customRangeActive.value,
-		onSelect: () => setDate(null),
+		onSelect: () => date.value = '',
 	},
 	...Object.entries(DATE_VALUES).map(([text, value]) => ({
 		key: text,
 		label: t(`input.datepickerRange.values.${text}`),
 		active: date.value === value,
-		onSelect: () => setDate(value),
+		onSelect: () => date.value = value,
 	})),
 ])
 </script>

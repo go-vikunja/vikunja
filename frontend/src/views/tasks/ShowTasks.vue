@@ -43,7 +43,7 @@
 			class="show-tasks-options"
 		>
 			<DatepickerWithRange
-				:model-value="{dateFrom: dateFrom ?? null, dateTo: dateTo ?? null}"
+				:model-value="{dateFrom: pickerDate(route.query.from, dateFrom), dateTo: pickerDate(route.query.to, dateTo)}"
 				@update:modelValue="setDate"
 			>
 				<template #trigger="{toggle}">
@@ -109,7 +109,7 @@
 
 <script setup lang="ts">
 import {computed, watch, watchEffect} from 'vue'
-import {useRoute, useRouter} from 'vue-router'
+import {useRoute, useRouter, type LocationQuery} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 
 import {formatDate} from '@/helpers/time/formatDate'
@@ -122,7 +122,7 @@ import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import SingleTaskInProject from '@/components/tasks/partials/SingleTaskInProject.vue'
 import DatepickerWithRange from '@/components/date/DatepickerWithRange.vue'
 import XLabel from '@/components/tasks/partials/Label.vue'
-import {DATE_RANGES} from '@/components/date/dateRanges'
+import {findRangePreset} from '@/components/date/dateRanges'
 import LlamaCool from '@/assets/llama-cool.svg?component'
 import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
@@ -178,12 +178,9 @@ const savedFilterIgnored = computed(() => {
 })
 
 const pageTitle = computed(() => {
-	// We need to define "key" because it is the first parameter in the array and we need the second
-	const predefinedRange = Object.entries(DATE_RANGES)
-		.find(([, value]) => props.dateFrom === value[0] && props.dateTo === value[1])
-		?.[0]
-	if (typeof predefinedRange !== 'undefined') {
-		return t(`input.datepickerRange.ranges.${predefinedRange}`)
+	const preset = findRangePreset(props.dateFrom, props.dateTo)
+	if (preset) {
+		return t(`input.datepickerRange.ranges.${preset}`)
 	}
 
 	return showAll.value
@@ -195,19 +192,25 @@ const pageTitle = computed(() => {
 })
 const filterIdUsedOnOverview = computed(() => authStore.settings?.frontend_settings?.filter_id_used_on_overview)
 
-interface dateStrings {
-	dateFrom: Date | string | null,
-	dateTo: Date | string | null,
+// The URL has the date as it was typed or picked.
+function pickerDate(inUrl: LocationQuery[string] | undefined, date: Date | string | undefined) {
+	if (typeof inUrl === 'string') {
+		return inUrl
+	}
+	return date instanceof Date ? formatDate(date, 'YYYY-MM-DD HH:mm') : date ?? null
 }
 
-function setDate(dates: dateStrings) {
-	const from = dates.dateFrom ?? props.dateFrom
-	const to = dates.dateTo ?? props.dateTo
+function setDate({dateFrom, dateTo}: {dateFrom: string | null, dateTo: string | null}) {
+	// This page always needs a range.
+	if (!dateFrom || !dateTo) {
+		return
+	}
+
 	router.push({
 		name: route.name as string,
 		query: {
-			from: from instanceof Date ? from.toISOString() : from,
-			to: to instanceof Date ? to.toISOString() : to,
+			from: dateFrom,
+			to: dateTo,
 			showOverdue: props.showOverdue ? 'true' : 'false',
 			showNulls: props.showNulls ? 'true' : 'false',
 		},

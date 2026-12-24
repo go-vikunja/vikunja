@@ -34,8 +34,8 @@ function update(patch: Partial<SimpleFilter>) {
 }
 
 const dates = ref<{
-	dateFrom: Date | string | null
-	dateTo: Date | string | null
+	dateFrom: string | null
+	dateTo: string | null
 }>({
 	dateFrom: null,
 	dateTo: null,
@@ -55,7 +55,7 @@ watch(() => model.value.due, due => {
 	}
 }, {immediate: true})
 
-// The picker shows strings verbatim and Dates as UTC ISO; this is the format it writes itself.
+// The picker shows strings verbatim; this is the format it writes itself.
 function toPickerDate(value: string | undefined): string | null {
 	if (!value) {
 		return null
@@ -63,11 +63,11 @@ function toPickerDate(value: string | undefined): string | null {
 	return isDateMath(value) ? value : formatDate(value, 'YYYY-MM-DD HH:mm')
 }
 
-function serializeDate(value: Date | string | null): string {
+function serializeDate(value: string | null): string {
 	if (!value) {
 		return ''
 	}
-	if (typeof value === 'string' && isDateMath(value)) {
+	if (isDateMath(value)) {
 		return value
 	}
 	const date = createDateFromString(value)

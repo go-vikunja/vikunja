@@ -1,6 +1,7 @@
 import {describe, it, expect, beforeEach, afterEach, vi, type MockInstance} from 'vitest'
 import {mount, flushPromises} from '@vue/test-utils'
 import {nextTick} from 'vue'
+import Dropdown from './Dropdown.vue'
 import Modal from './Modal.vue'
 
 const globalMocks = {
@@ -247,6 +248,34 @@ describe('Modal.vue — focus restoration', () => {
 		focusSpy.mockRestore()
 
 		expect(document.activeElement).toBe(trigger)
+	})
+
+	it('restores focus to the button of the menu the modal was opened from', async () => {
+		const menu = mount(Dropdown, {
+			attachTo: document.body,
+			slots: {default: '<button class="item">Delete</button>'},
+			global: {stubs: {Icon: true}},
+		})
+		const trigger = menu.get('.dropdown-trigger')
+		await trigger.trigger('click')
+		menu.get<HTMLElement>('.item').element.focus()
+
+		const wrapper = mount(Modal, {
+			...globalMocks,
+			attachTo: document.body,
+			props: {enabled: true},
+			slots: {default: '<p class="test-body">hi</p>'},
+		})
+		await flushPromises()
+
+		// Browsers close the menu when the dialog opens, happy-dom does not.
+		await trigger.trigger('click')
+		expect(menu.find('.item').exists()).toBe(false)
+
+		wrapper.unmount()
+		expect(document.activeElement).toBe(trigger.element)
+
+		menu.unmount()
 	})
 })
 
