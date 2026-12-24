@@ -113,11 +113,10 @@ func createRequest(e *echo.Echo, method string, payload string, queryParam url.V
 }
 
 func bootstrapTestRequest(t *testing.T, method string, payload string, queryParam url.Values, urlParams map[string]string) (c *echo.Context, rec *httptest.ResponseRecorder) {
-	// Setup
-	e, err := setupTestEnv()
-	require.NoError(t, err)
+	require.NoError(t, InitTestEnv())
 
-	c, rec = createRequest(e, method, payload, queryParam, urlParams)
+	// Handlers are called directly, registering the routes is wasted time.
+	c, rec = createRequest(routes.NewEcho(), method, payload, queryParam, urlParams)
 	return
 }
 
