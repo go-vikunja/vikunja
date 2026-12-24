@@ -257,8 +257,7 @@ func (c *client) probeMe(ctx context.Context) (me *plankaUserResponse, status in
 	me = &plankaUserResponse{}
 	if resp.StatusCode == http.StatusOK {
 		if err := c.decodeBudget.Decode(resp.Body, me); err != nil {
-			var budgetErr *migration.ErrImportBudgetExceeded
-			if errors.As(err, &budgetErr) {
+			if migration.MustAbort(err) {
 				return nil, 0, err
 			}
 			return nil, 0, &ErrNoPlankaAtURL{Reason: err.Error()}
@@ -301,8 +300,7 @@ func (c *client) loginWithPassword(ctx context.Context, username, password strin
 		Step string `json:"step"`
 	}
 	if err := c.decodeBudget.Decode(resp.Body, &result); err != nil {
-		var budgetErr *migration.ErrImportBudgetExceeded
-		if errors.As(err, &budgetErr) {
+		if migration.MustAbort(err) {
 			return err
 		}
 		if resp.StatusCode == http.StatusOK {

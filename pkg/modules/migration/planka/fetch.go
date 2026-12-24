@@ -17,7 +17,6 @@
 package planka
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -103,8 +102,7 @@ func fetchBoard(c *client, boardID string) (*plankaBoardData, error) {
 			continue
 		}
 		if err := fetchArchivedCards(c, l.ID, bd); err != nil {
-			var budgetErr *migration.ErrImportBudgetExceeded
-			if errors.As(err, &budgetErr) {
+			if migration.MustAbort(err) {
 				return nil, err
 			}
 			log.Errorf("[Planka Migration] Could not fetch all cards of archive list %s on board %s, keeping the ones already fetched: %s", l.ID, boardID, err)
@@ -117,8 +115,7 @@ func fetchBoard(c *client, boardID string) (*plankaBoardData, error) {
 		}
 		comments, users, err := fetchComments(c, card.ID)
 		if err != nil {
-			var budgetErr *migration.ErrImportBudgetExceeded
-			if errors.As(err, &budgetErr) {
+			if migration.MustAbort(err) {
 				return nil, err
 			}
 			log.Errorf("[Planka Migration] Could not fetch all comments of card %s, keeping the %d already fetched: %s", card.ID, len(comments), err)

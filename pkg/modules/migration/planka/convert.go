@@ -18,7 +18,6 @@ package planka
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -355,9 +354,7 @@ func (c *converter) convertBoard(bd *plankaBoardData, project *models.ProjectWit
 				}
 				buf, err := c.download(a)
 				if err != nil {
-					// Budget failures abort; ordinary download failures remain skippable.
-					var budgetErr *migration.ErrImportBudgetExceeded
-					if errors.As(err, &budgetErr) {
+					if migration.MustAbort(err) {
 						return err
 					}
 					log.Errorf("[Planka Migration] Could not download attachment %s of card %s, skipping: %s", a.ID, card.ID, err)

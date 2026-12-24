@@ -569,9 +569,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 			}
 
 			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName, n.FileAttachment.FileType)
-			// Skipping would drop every attachment on a full or unwritable disk.
-			var budget *migration.ErrImportBudgetExceeded
-			if migration.IsErrSpoolFailed(err) || errors.As(err, &budget) {
+			if migration.MustAbort(err) {
 				return nil, err
 			}
 			if err != nil {
