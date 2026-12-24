@@ -19,9 +19,13 @@ package webtests
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/modules/auth/openid"
+	"code.vikunja.io/api/pkg/modules/keyvalue"
 	apiv1 "code.vikunja.io/api/pkg/routes/api/v1"
+	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,4 +64,30 @@ func TestUserShowPendingEmail(t *testing.T) {
 	require.NoError(t, apiv1.UpdateUserEmail(c))
 
 	assert.Contains(t, show(), `"pending_email":"pending@example.com"`)
+}
+
+// Providers read from Redis have no connection yet and dial on every request.
+func TestUserShowUnreachableProvider(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+
+	config.AuthOpenIDEnabled.Set(true)
+	baseDelay := utils.RetryBaseDelay
+	utils.RetryBaseDelay = time.Millisecond
+	t.Cleanup(func() {
+		config.AuthOpenIDEnabled.Set(false)
+		utils.RetryBaseDelay = baseDelay
+	})
+	require.NoError(t, keyvalue.Put("openid_providers", []*openid.Provider{
+		{
+			Name:            "unreachable",
+			OriginalAuthURL: "http://127.0.0.1:1",
+		},
+	}))
+
+	for _, path := range []string{"/api/v1/user", "/api/v2/user"} {
+		rec := humaRequest(t, e, http.MethodGet, path, "", humaTokenFor(t, &testuser14), "")
+		require.Equal(t, http.StatusOK, rec.Code, "%s body: %s", path, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"auth_provider":""`)
+	}
 }

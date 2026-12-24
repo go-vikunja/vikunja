@@ -81,14 +81,8 @@ func getAuthProviderName(u *user.User) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, provider := range providers {
-		issuerURL, err := provider.Issuer()
-		if err != nil {
-			return "", err
-		}
-		if issuerURL == u.Issuer {
-			return provider.Name, nil
-		}
+	if provider := openid.FindProviderByIssuer(providers, u.Issuer); provider != nil {
+		return provider.Name, nil
 	}
 
 	return "", nil
