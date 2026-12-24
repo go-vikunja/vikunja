@@ -28,6 +28,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/humabridge"
 	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/version"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/autopatch"
@@ -132,6 +133,18 @@ func Register[I, O any](api huma.API, op huma.Operation, handler func(context.Co
 		return out, translateDomainError(err)
 	}
 	huma.Register(api, op, wrapped)
+}
+
+// RegisterAuthed resolves the caller before the handler runs and answers 401 if there is none.
+// Handlers that ignore the auth need it too: only this lookup rejects tokens of deleted link shares.
+func RegisterAuthed[I, O any](api huma.API, op huma.Operation, handler func(context.Context, web.Auth, *I) (*O, error)) {
+	Register(api, op, func(ctx context.Context, in *I) (*O, error) {
+		a, err := authFromCtx(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return handler(ctx, a, in)
+	})
 }
 
 // EnableAutoPatch synthesises a PATCH for every resource that already
