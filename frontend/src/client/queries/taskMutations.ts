@@ -44,6 +44,7 @@ import {labelKeys} from './labels'
 import {invalidateAfterTrashChange} from './trash'
 import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
+import {placeTaskGroup, settleTaskGroup, type TaskGroupTarget} from '@/helpers/taskGroupMove'
 import {translatedError} from '@/message'
 import {i18n} from '@/i18n'
 
@@ -90,12 +91,12 @@ function taskPatchBody(task: Task): JsonPatchOp[] {
 	return Object.entries(taskWriteBody(task)).map(([field, value]) => ({op: 'add', path: `/${field}`, value}))
 }
 
-function reconcileDoneBuckets(client: QueryClient, task: TaskResponse) {
-	const handled = new Set<number>()
+function reconcileDoneBuckets(client: QueryClient, task: TaskResponse, settledView?: number) {
+	const handled = new Set<number>(settledView === undefined ? [] : [settledView])
 	for (const [key, board] of client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})) {
 		const project = kanbanKeys.projectOf(key)
 		const viewId = kanbanKeys.viewOf(key)
-		if (!board || project === undefined || viewId === undefined) continue
+		if (!board || project === undefined || viewId === undefined || viewId === settledView) continue
 		const view = getCachedProject(project, client)?.views?.find(item => item.id === viewId)
 		if (!view?.done_bucket_id) continue
 		const source = board.buckets.find(bucket => bucket.tasks.some(item => item.id === task.id))
@@ -473,6 +474,61 @@ export function moveTaskMutationOptions() {
 	})
 }
 
+export type MoveTaskGroupInput = TaskGroupTarget & {
+	project: number
+	view: number
+	taskIds: number[]
+}
+
+export function moveTaskGroupMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({bucket, afterTaskId, taskIds}: MoveTaskGroupInput): Promise<Task[]> =>
+			(await tasksBulkUpdate({
+				body: {
+					task_ids: taskIds,
+					bucket_move: {bucket_id: bucket, after_task_id: afterTaskId},
+				},
+			})).data.tasks ?? [],
+		optimistic: {
+			queryKeys: ({project, view}) => [kanbanKeys.view(project, view)],
+			update: ({project, view, taskIds, ...target}, client) => {
+				const doneBefore = new Map<number, boolean>()
+				client.setQueriesData<BoardData>({queryKey: kanbanKeys.view(project, view)}, current => {
+					if (!current) return current
+					for (const task of current.buckets.flatMap(bucket => bucket.tasks)) {
+						doneBefore.set(task.id, task.done)
+					}
+					return {...current, buckets: placeTaskGroup(current.buckets, taskIds, target)}
+				})
+				return doneBefore
+			},
+		},
+		onSuccess: (tasks, {project, view, bucket, afterTaskId}, client, doneBefore) => {
+			tasks.forEach(task => replaceTaskEverywhere(client, task))
+			const updated = tasks.map(normalizeTask)
+			const moved = updated.map(task => ({
+				id: task.id,
+				bucket: task.bucket_id || bucket,
+				position: task.position,
+			}))
+			client.setQueriesData<BoardData>(
+				{queryKey: kanbanKeys.view(project, view)},
+				current => current
+					? {...current, buckets: settleTaskGroup(current.buckets, moved, {bucket, afterTaskId})}
+					: current,
+			)
+			moved.forEach(task => reconcileTaskBuckets(client, {project, view, bucket: task.bucket, task: task.id}))
+			updated
+				.filter(task => doneBefore.get(task.id) !== task.done)
+				.forEach(task => reconcileDoneBuckets(client, task, view))
+		},
+		onSettled: ({taskIds}, client) => Promise.all([
+			invalidateTaskMembership(client),
+			...taskIds.map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id], refetchType: 'none'})),
+		]),
+	})
+}
+
 export function useCreateTaskMutation() {
 	return useMutation(createTaskMutationOptions())
 }
@@ -535,4 +591,8 @@ export function useUpdateTaskPositionMutation() {
 
 export function useMoveTaskMutation() {
 	return useMutation(moveTaskMutationOptions())
+}
+
+export function useMoveTaskGroupMutation() {
+	return useMutation(moveTaskGroupMutationOptions())
 }
