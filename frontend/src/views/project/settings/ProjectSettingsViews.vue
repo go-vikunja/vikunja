@@ -49,7 +49,6 @@ const createNewView = (): EditableProjectView => ({
 })
 const newView = ref<EditableProjectView>(createNewView())
 const viewIdToDelete = ref<number | null>(null)
-const showDeleteModal = ref(false)
 const viewToEdit = ref<ProjectView | null>(null)
 
 const create = useCreateProjectViewMutation()
@@ -63,7 +62,6 @@ watch(() => props.projectId, () => {
 	showCreateForm.value = false
 	newView.value = createNewView()
 	viewIdToDelete.value = null
-	showDeleteModal.value = false
 	viewToEdit.value = null
 })
 
@@ -107,7 +105,7 @@ async function deleteView(viewId: number | null) {
 		if (props.projectId !== projectId) {
 			return
 		}
-		showDeleteModal.value = false
+		viewIdToDelete.value = null
 	} catch {
 		// Keep the delete dialog open when the request fails.
 	}
@@ -239,10 +237,7 @@ async function saveViewPosition(e: {newIndex: number}) {
 											class="is-danger mie-2"
 											:aria-label="$t('project.views.delete')"
 											icon="trash-alt"
-											@click="() => {
-												viewIdToDelete = v.id ?? null
-												showDeleteModal = true
-											}"
+											@click="viewIdToDelete = v.id ?? null"
 										/>
 										<XButton
 											v-if="isAdmin"
@@ -264,8 +259,8 @@ async function saveViewPosition(e: {newIndex: number}) {
 	</CreateEdit>
 
 	<Modal
-		:enabled="showDeleteModal"
-		@close="showDeleteModal = false"
+		:enabled="viewIdToDelete !== null"
+		@close="viewIdToDelete = null"
 		@submit="deleteView(viewIdToDelete)"
 	>
 		<template #header>

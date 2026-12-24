@@ -65,8 +65,7 @@ watch(availableEvents, initEvents, {immediate: true})
 
 const webhookTargetUrlValid = ref(true)
 const selectedEventsValid = ref(true)
-const showDeleteModal = ref(false)
-const webhookIdToDelete = ref<number>()
+const webhookIdToDelete = ref<number | null>(null)
 
 function validateTargetUrl() {
 	webhookTargetUrlValid.value = isValidHttpUrl(newWebhook.value.target_url)
@@ -128,11 +127,6 @@ async function create() {
 	showNewForm.value = false
 }
 
-function confirmDelete(webhookId: number) {
-	webhookIdToDelete.value = webhookId
-	showDeleteModal.value = true
-}
-
 const deleteButtons = new Map<number, HTMLElement>()
 
 function setDeleteButton(id: number | undefined, el: Element | ComponentPublicInstance | null) {
@@ -160,8 +154,7 @@ function doDelete() {
 	if (webhookIdToDelete.value) {
 		deleteMutation.mutate({scope: props.scope, id: webhookIdToDelete.value})
 	}
-	webhookIdToDelete.value = undefined
-	showDeleteModal.value = false
+	webhookIdToDelete.value = null
 }
 </script>
 
@@ -329,7 +322,7 @@ function doDelete() {
 							danger
 							icon="trash-alt"
 							:aria-label="$t('project.webhooks.delete')"
-							@click="() => w.id && confirmDelete(w.id)"
+							@click="webhookIdToDelete = w.id ?? null"
 						/>
 					</td>
 				</tr>
@@ -342,8 +335,8 @@ function doDelete() {
 		/>
 
 		<Modal
-			:enabled="showDeleteModal"
-			@close="showDeleteModal = false"
+			:enabled="webhookIdToDelete !== null"
+			@close="webhookIdToDelete = null"
 			@submit="doDelete()"
 		>
 			<template #header>

@@ -167,12 +167,7 @@
 									danger
 									icon="trash-alt"
 									:aria-label="$t('project.share.links.remove')"
-									@click="
-										() => {
-											linkIdToDelete = s.id
-											showDeleteModal = true
-										}
-									"
+									@click="linkIdToDelete = s.id"
 								/>
 							</td>
 						</tr>
@@ -182,8 +177,8 @@
 		</div>
 
 		<Modal
-			:enabled="showDeleteModal"
-			@close="showDeleteModal = false"
+			:enabled="linkIdToDelete !== null"
+			@close="linkIdToDelete = null"
 			@submit="remove(projectId)"
 		>
 			<template #header>
@@ -217,8 +212,7 @@ const createMutation = useCreateLinkShareMutation()
 const deleteMutation = useDeleteLinkShareMutation()
 const isMutating = computed(() => createMutation.isPending.value || deleteMutation.isPending.value)
 const draft = ref(createLinkShareDraft())
-const showDeleteModal = ref(false)
-const linkIdToDelete = ref(0)
+const linkIdToDelete = ref<number | null>(null)
 const showNewForm = ref(false)
 const {views: availableViews} = useProjectViews(() => props.projectId)
 const copy = useCopyToClipboard()
@@ -228,7 +222,7 @@ const configStore = useConfigStore()
 watch(() => props.projectId, () => {
 	draft.value = createLinkShareDraft()
 	showNewForm.value = false
-	showDeleteModal.value = false
+	linkIdToDelete.value = null
 }, {flush: 'sync'})
 
 async function add(projectId: number) {
@@ -245,10 +239,10 @@ async function add(projectId: number) {
 }
 
 function remove(projectId: number) {
-	if (isMutating.value) return
+	if (isMutating.value || linkIdToDelete.value === null) return
 	deleteMutation.mutate({projectId, id: linkIdToDelete.value}, {
 		onSettled: () => {
-			if (props.projectId === projectId) showDeleteModal.value = false
+			if (props.projectId === projectId) linkIdToDelete.value = null
 		},
 	})
 }

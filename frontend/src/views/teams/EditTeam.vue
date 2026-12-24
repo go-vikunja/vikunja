@@ -110,7 +110,7 @@
 									danger
 									icon="trash-alt"
 									:aria-label="$t('team.edit.deleteUser.header')"
-									@click="() => {memberToDelete = m; showUserDeleteModal = true}"
+									@click="memberToDelete = m"
 								/>
 							</td>
 						</tr>
@@ -174,8 +174,8 @@
 
 		<!-- User delete modal -->
 		<Modal
-			:enabled="showUserDeleteModal"
-			@close="showUserDeleteModal = false"
+			:enabled="memberToDelete !== null"
+			@close="memberToDelete = null"
 			@submit="deleteMember()"
 		>
 			<template #header>
@@ -237,14 +237,13 @@ const membersLoading = computed(() => addMemberMutation.isPending.value || remov
 const userSearch = ref('')
 const {users: userResults, isFetching: usersLoading} = useUserSearch(userSearch)
 const foundUsers = computed(() => userResults.value.filter(u => u.id !== userInfo.value?.id && !team.value?.members?.some(member => member.id === u.id)))
-const memberToDelete = ref<TeamUser>()
+const memberToDelete = ref<TeamUser | null>(null)
 const newMember = ref<ApiUser | null>(null)
 const showDeleteModal = ref(false)
-const showUserDeleteModal = ref(false)
 const showLeaveModal = ref(false)
 const showMustSelectUserError = ref(false)
 const cleanup = ref(defaultAccessLossCleanup())
-watch([showDeleteModal, showUserDeleteModal, showLeaveModal], () => {
+watch([showDeleteModal, memberToDelete, showLeaveModal], () => {
 	cleanup.value = defaultAccessLossCleanup()
 })
 const title = computed(() => t('team.edit.title', {team: team.value?.name ?? ''}))
@@ -276,7 +275,7 @@ function deleteMember() {
 		cleanup: cleanup.value,
 	}, {
 		onSettled: () => {
-			showUserDeleteModal.value = false
+			memberToDelete.value = null
 		},
 	})
 }
