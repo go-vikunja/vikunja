@@ -318,8 +318,6 @@ import {useI18n} from 'vue-i18n'
 import {draggableFor} from '@/components/base/Draggable'
 import type {SortableEvent} from 'sortablejs'
 
-import {PERMISSIONS as Permissions} from '@/constants/permissions'
-
 import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useTaskDragState} from '@/composables/useTaskDragState'
@@ -453,10 +451,9 @@ const bucketDraggableComponentData = computed(() => ({
 		{'dragging-disabled': !canWrite.value},
 	],
 }))
-const {currentProject: project} = useCurrentProject()
+const {currentProject: project, canEditTasks} = useCurrentProject()
 const canWrite = computed(() =>
-	typeof project.value?.max_permission === 'number' &&
-	project.value.max_permission > Permissions.READ &&
+	canEditTasks.value &&
 	props.view.bucket_configuration_mode === 'manual',
 )
 const canCreateTasks = computed(() => canWrite.value && projectId.value > 0)

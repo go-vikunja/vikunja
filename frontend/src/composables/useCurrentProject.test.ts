@@ -18,9 +18,10 @@ import {useCurrentProject} from './useCurrentProject'
 
 async function mountCurrentProject(projectId: number) {
 	useBaseStore.mockReturnValue({currentProjectId: ref(projectId)})
+	let current!: ReturnType<typeof useCurrentProject>
 	const component = defineComponent({
 		setup() {
-			useCurrentProject()
+			current = useCurrentProject()
 			return () => h('div')
 		},
 	})
@@ -30,7 +31,10 @@ async function mountCurrentProject(projectId: number) {
 		},
 	})
 
-	return {wrapper}
+	return {
+		wrapper,
+		current,
+	}
 }
 
 describe('useCurrentProject', () => {
@@ -64,6 +68,54 @@ describe('useCurrentProject', () => {
 		await vi.waitFor(() => expect(sdk.projectsList).toHaveBeenCalledOnce())
 
 		expect(sdk.projectsRead).not.toHaveBeenCalled()
+		wrapper.unmount()
+	})
+
+	it.each([
+		{
+			what: 'a project with write permission',
+			project: {max_permission: 1},
+			writable: true,
+		},
+		{
+			what: 'a project with read permission',
+			project: {max_permission: 0},
+			writable: false,
+		},
+		{
+			what: 'an archived project',
+			project: {
+				max_permission: 2,
+				is_archived: true,
+			},
+			writable: false,
+		},
+	])('tells whether $what takes changes', async ({project, writable}) => {
+		sdk.projectsRead.mockResolvedValue({data: {id: 42, ...project}})
+		const {wrapper, current} = await mountCurrentProject(42)
+		await vi.waitFor(() => expect(current.currentProject.value).not.toBeNull())
+
+		expect(current.canWrite.value).toBe(writable)
+		expect(current.canEditTasks.value).toBe(writable)
+		wrapper.unmount()
+	})
+
+	it.each([
+		{
+			id: -1,
+			max_permission: 0,
+		},
+		{
+			id: -2,
+			max_permission: 2,
+		},
+	])('only takes edits of existing tasks in pseudo-project $id', async project => {
+		sdk.projectsList.mockResolvedValue({data: {items: [project], total_pages: 1}})
+		const {wrapper, current} = await mountCurrentProject(project.id)
+		await vi.waitFor(() => expect(current.currentProject.value).not.toBeNull())
+
+		expect(current.canWrite.value).toBe(false)
+		expect(current.canEditTasks.value).toBe(true)
 		wrapper.unmount()
 	})
 })

@@ -33,6 +33,7 @@ const project = vi.hoisted(() => ({
 vi.mock('@/composables/useCurrentProject', () => ({
 	useCurrentProject: () => ({
 		currentProject: {value: project},
+		canEditTasks: {value: true},
 		isPending: {value: false},
 	}),
 }))

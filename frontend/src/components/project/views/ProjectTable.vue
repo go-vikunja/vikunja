@@ -388,7 +388,6 @@ import { camelCase } from 'change-case'
 import {isSavedFilterProject} from '@/client/queries/projects'
 import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
-import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {useTaskSelection} from '@/composables/useTaskSelection'
 import {useMatchingTasks} from '@/composables/useTasks'
 import {eventToShortcutString} from '@/helpers/shortcut'
@@ -401,12 +400,7 @@ const props = defineProps<{
 }>()
 
 const projectList = useProjects()
-const {currentProject: project} = useCurrentProject()
-
-const canWrite = computed(() => typeof project.value?.max_permission === 'number' &&
-	project.value.max_permission > Permissions.READ &&
-	project.value.id > 0 &&
-	!project.value.is_archived)
+const {canWrite} = useCurrentProject()
 
 const columnsTrigger = ref<ComponentPublicInstance | null>(null)
 const columnsTriggerEl = computed<HTMLElement | null>(() => (columnsTrigger.value?.$el as HTMLElement) ?? null)
