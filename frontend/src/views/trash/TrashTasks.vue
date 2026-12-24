@@ -35,10 +35,7 @@
 						:data-trash-row="task.id"
 						class="trashed-task"
 					>
-						<SingleTaskInlineReadonly
-							:task="task"
-							show-project
-						/>
+						<SingleTaskInlineReadonly :task="task" />
 						<span
 							v-tooltip="formatDateLong(task.deleted_at)"
 							class="trashed-task-meta"

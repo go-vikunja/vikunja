@@ -107,10 +107,7 @@
 								<XLabel :label="i" />
 							</template>
 							<template v-else-if="r.type === ACTION_TYPE.TASK">
-								<SingleTaskInlineReadonly
-									:task="i as ITask"
-									:show-project="true"
-								/>
+								<SingleTaskInlineReadonly :task="i as ITask" />
 								<span
 									v-if="isDone(i)"
 									class="is-sr-only"

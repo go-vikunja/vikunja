@@ -148,7 +148,6 @@
 							:edit-enabled="canWrite"
 							:initial-related-tasks="task.related_tasks"
 							:project-id="task.project_id"
-							:show-no-relations-notice="true"
 							:task-id="taskId"
 						/>
 					</div>

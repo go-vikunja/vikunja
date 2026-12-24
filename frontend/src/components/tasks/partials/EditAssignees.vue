@@ -18,7 +18,6 @@
 		<template #items="{items}">
 			<AssigneeList
 				:assignees="items"
-				:disabled="disabled"
 				can-remove
 				@remove="removeAssignee"
 			/>
@@ -53,13 +52,11 @@ const props = withDefaults(defineProps<{
 	modelValue: IUser[] | undefined,
 	taskId?: number,
 	projectId?: number,
-	disabled?: boolean,
 	filter?: (user: IUser) => boolean,
 	placeholder?: string,
 }>(), {
 	taskId: 0,
 	projectId: 0,
-	disabled: false,
 	filter: () => true,
 	placeholder: undefined,
 })
