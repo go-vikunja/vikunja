@@ -503,15 +503,7 @@
 			</div>
 		</div>
 
-		<BaseButton
-			v-if="contentBottomMarker && !bottomMarkerVisible"
-			v-tooltip="$t('task.detail.scrollToBottom')"
-			class="scroll-to-comments-button d-print-none"
-			:aria-label="$t('task.detail.scrollToBottom')"
-			@click="scrollToBottom"
-		>
-			<Icon icon="chevron-down" />
-		</BaseButton>
+		<ScrollToBottomButton :marker="contentBottomMarker" />
 	</div>
 </template>
 
@@ -520,7 +512,7 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {ref, reactive, computed, watch, nextTick, onBeforeUnmount, onMounted, useTemplateRef, type ComponentPublicInstance} from 'vue'
 import {useRouter, useRoute, type RouteLocation, onBeforeRouteLeave} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {unrefElement, useElementSize, useIntersectionObserver} from '@vueuse/core'
+import {unrefElement, useElementSize} from '@vueuse/core'
 import isEqual from 'fast-deep-equal'
 import {klona} from 'klona/lite'
 
@@ -556,6 +548,7 @@ import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
 import RepeatAfter from '@/components/tasks/partials/RepeatAfter.vue'
+import ScrollToBottomButton from '@/components/tasks/partials/ScrollToBottomButton.vue'
 import TaskPropertyRow from '@/components/tasks/partials/TaskPropertyRow.vue'
 import TaskReferences from '@/components/tasks/partials/TaskReferences.vue'
 import TaskSubscription from '@/components/misc/Subscription.vue'
@@ -789,27 +782,6 @@ const attachmentsRef = ref<InstanceType<typeof Attachments> | null>(null)
 const taskViewContainer = ref<HTMLElement | null>(null)
 useFocusAfterRemoval(() => hasTrashNotice.value, () => taskViewContainer.value)
 const contentBottomMarker = ref<HTMLElement | null>(null)
-const bottomMarkerVisible = ref(true)
-
-function scrollToBottom() {
-	if (!contentBottomMarker.value) {
-		return
-	}
-
-	contentBottomMarker.value.scrollIntoView({
-		behavior: 'smooth',
-		block: 'end',
-		inline: 'nearest',
-	})
-}
-
-useIntersectionObserver(
-	contentBottomMarker,
-	([entry]) => {
-		bottomMarkerVisible.value = entry?.isIntersecting ?? true
-	},
-	{threshold: 0.1},
-)
 
 const sidebar = ref<HTMLElement | null>(null)
 const {height: sidebarHeight} = useElementSize(sidebar, undefined, {box: 'border-box'})
@@ -1657,45 +1629,9 @@ h2 .button {
 	color: var(--grey-500);
 	text-align: start;
 }
-
-.scroll-to-comments-button {
-	position: fixed;
-	// Position above the keyboard shortcuts button (which is at bottom: calc(1rem - 4px))
-	inset-block-end: calc(var(--bottom-banners-end-height, 0px) + 2.5rem);
-	inset-inline-end: .75rem;
-	z-index: 10;
-	inline-size: 2rem;
-	block-size: 2rem;
-	border-radius: 100%;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 0;
-	background-color: var(--site-background);
-	border: 1px solid var(--grey-300);
-	color: var(--grey-500);
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-	transition: all $transition;
-
-	&:hover {
-		background-color: var(--grey-100);
-		color: var(--grey-700);
-	}
-
-	@media screen and (max-width: $tablet) {
-		// Hide on mobile since keyboard shortcuts button is also hidden
-		display: none;
-	}
-}
 </style>
 
 <style lang="scss">
-// global style to override position when the modal task detail is active
-.modal-content .scroll-to-comments-button {
-	inset-block-end: .75rem;
-	inset-inline-end: 1rem;
-}
-
 // the task card spans the full width here, so the modal's white close button sits on it instead of the scrim
 @media screen and (min-width: $tablet) and (max-width: $desktop) {
 	.modal-dialog:has(.task-view-container.is-modal) .modal-container > .close {
