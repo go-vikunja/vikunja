@@ -29,9 +29,11 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/modules/auth/oauth2server"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -225,6 +227,7 @@ func TestOAuth2TokenEndpoint(t *testing.T) {
 
 		code := getAuthorizationCode(t, e, codeChallenge, "xyz")
 
+		events.ClearDispatchedEvents()
 		rec := doTokenRequest(e, map[string]string{
 			"grant_type":    "authorization_code",
 			"code":          code,
@@ -234,6 +237,9 @@ func TestOAuth2TokenEndpoint(t *testing.T) {
 		})
 
 		require.Equal(t, http.StatusOK, rec.Code)
+		logins := events.GetDispatchedEvents((&user.LoginSucceededEvent{}).Name())
+		require.Len(t, logins, 1)
+		assert.Equal(t, testuser1.ID, logins[0].(*user.LoginSucceededEvent).User.ID)
 
 		var tokenResp oauth2server.TokenResponse
 		err = json.Unmarshal(rec.Body.Bytes(), &tokenResp)
