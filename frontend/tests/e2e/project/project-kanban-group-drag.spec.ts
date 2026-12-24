@@ -52,8 +52,9 @@ const START: Layout = {
 const bucket = (page: Page, id: number) => page.locator(`.kanban .bucket[data-bucket-id="${id}"]`)
 const card = (page: Page, id: number) => page.locator(`li.task-item[data-task-id="${id}"]`)
 
-async function seedBoard({limits = {}, repeating}: {
+async function seedBoard({limits = {}, hiddenByFilter = [], repeating}: {
 	limits?: Record<number, number>
+	hiddenByFilter?: number[]
 	repeating?: {id: number, dueDate: Date}
 } = {}) {
 	await ProjectFactory.create(2, {title: (i: number) => ['Source project', 'Target project'][i - 1]})
@@ -75,6 +76,7 @@ async function seedBoard({limits = {}, repeating}: {
 	await TaskFactory.create(CARDS.length, {
 		id: (i: number) => CARDS[i - 1].id,
 		title: (i: number) => CARDS[i - 1].title,
+		priority: (i: number) => hiddenByFilter.includes(CARDS[i - 1].id) ? 1 : 4,
 		repeat_after: (i: number) => CARDS[i - 1].id === repeating?.id ? WEEK / 1000 : 0,
 		due_date: (i: number) => CARDS[i - 1].id === repeating?.id ? repeating.dueDate.toISOString() : null,
 	})
@@ -402,6 +404,47 @@ test.describe('Dragging selected cards on the kanban board', () => {
 			expect(writes).toEqual([])
 		})
 	}
+
+	test('On a filtered board a group lands directly after the card above it', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		await seedBoard({hiddenByFilter: [BRAVO, HOTEL, ECHO]})
+		await page.goto('/projects/1/4?filter=priority%20>=%204')
+		const visible = {
+			...START,
+			[BACKLOG]: [ALPHA, CHARLIE, DELTA],
+			[DOING]: [FOXTROT],
+			[REVIEW]: [GOLF, INDIA],
+		}
+		await expectShown(page, visible)
+		await select(page, [FOXTROT, ALPHA])
+		const writes = await recordWrites(page)
+
+		await pickUp(page, FOXTROT)
+		await dragTo(page, FOXTROT, {to: REVIEW, after: GOLF})
+		const bulk = waitForBulk(page)
+		await drop(page)
+		expect((await bulk).ok()).toBe(true)
+
+		const moved = {...visible, [BACKLOG]: [CHARLIE, DELTA], [DOING]: [], [REVIEW]: [GOLF, ALPHA, FOXTROT, INDIA]}
+		await expectShown(page, moved)
+		await expectSelected(page, [ALPHA, FOXTROT])
+		await page.reload()
+		await expectShown(page, moved)
+
+		const unfiltered = {
+			...START,
+			[BACKLOG]: [BRAVO, CHARLIE, DELTA],
+			[DOING]: [ECHO],
+			[REVIEW]: [GOLF, ALPHA, FOXTROT, HOTEL, INDIA],
+		}
+		await page.goto('/projects/1/4')
+		await expectShown(page, unfiltered)
+		expect(await storedLayout(apiContext, userToken)).toEqual(unfiltered)
+		expectOneGroupMove(writes, {taskIds: [ALPHA, FOXTROT], to: REVIEW, after: GOLF})
+	})
 
 	test('A failed move puts every card back', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await seedBoard()
