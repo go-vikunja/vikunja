@@ -19,54 +19,16 @@
 			>
 				<div class="editor-bubble__wrapper">
 					<BaseButton
-						v-tooltip="$t('input.editor.bold')"
-						:aria-label="$t('input.editor.bold')"
+						v-for="{mark, label, icon} in bubbleMarks"
+						:key="mark"
+						v-tooltip="$t(label)"
+						:aria-label="$t(label)"
 						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('bold') }"
-						:aria-pressed="editor.isActive('bold')"
-						@click="() => editor?.chain().focus().toggleBold().run()"
+						:class="{ 'is-active': editor.isActive(mark) }"
+						:aria-pressed="editor.isActive(mark)"
+						@click="() => editor?.chain().focus().toggleMark(mark).run()"
 					>
-						<Icon :icon="['fas', 'bold']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.italic')"
-						:aria-label="$t('input.editor.italic')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('italic') }"
-						:aria-pressed="editor.isActive('italic')"
-						@click="() => editor?.chain().focus().toggleItalic().run()"
-					>
-						<Icon :icon="['fas', 'italic']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.underline')"
-						:aria-label="$t('input.editor.underline')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('underline') }"
-						:aria-pressed="editor.isActive('underline')"
-						@click="() => editor?.chain().focus().toggleUnderline().run()"
-					>
-						<Icon :icon="['fas', 'underline']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.strikethrough')"
-						:aria-label="$t('input.editor.strikethrough')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('strike') }"
-						:aria-pressed="editor.isActive('strike')"
-						@click="() => editor?.chain().focus().toggleStrike().run()"
-					>
-						<Icon :icon="['fas', 'strikethrough']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.code')"
-						:aria-label="$t('input.editor.code')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('code') }"
-						:aria-pressed="editor.isActive('code')"
-						@click="() => editor?.chain().focus().toggleCode().run()"
-					>
-						<Icon :icon="['fas', 'code']" />
+						<Icon :icon="['fas', icon]" />
 					</BaseButton>
 					<BaseButton
 						v-tooltip="$t('input.editor.link')"
@@ -540,6 +502,14 @@ async function addImage(event: Event) {
 		await promptImageAlt(url)
 	}
 }
+
+const bubbleMarks = [
+	{mark: 'bold', label: 'input.editor.bold', icon: 'bold'},
+	{mark: 'italic', label: 'input.editor.italic', icon: 'italic'},
+	{mark: 'underline', label: 'input.editor.underline', icon: 'underline'},
+	{mark: 'strike', label: 'input.editor.strikethrough', icon: 'strikethrough'},
+	{mark: 'code', label: 'input.editor.code', icon: 'code'},
+] as const
 
 function setLink(event: MouseEvent) {
 	const target = event.target as HTMLElement
