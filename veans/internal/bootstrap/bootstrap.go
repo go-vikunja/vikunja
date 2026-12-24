@@ -240,7 +240,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 		OwnerID:     bot.ID,
 	})
 	if err != nil {
-		return nil, output.Wrap(output.CodeUnknown, err, "mint bot token: %v", err)
+		return nil, err
 	}
 	if mintedToken.Token == "" {
 		return nil, output.New(output.CodeUnknown, "POST /tokens did not return a token plaintext — cannot continue")
