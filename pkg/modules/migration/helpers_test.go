@@ -35,13 +35,14 @@ func TestExchangeOAuthCode_RetriesOn500(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		_, _ = w.Write([]byte(`{"access_token":"` + r.FormValue("code") + `-token"}`))
+		assert.Equal(t, "code", r.FormValue("code"))
+		_, _ = w.Write([]byte(`{"access_token":"token"}`))
 	}))
 	defer server.Close()
 
 	token, err := ExchangeOAuthCode("service", "a token", server.URL, url.Values{"code": {"code"}})
 	require.NoError(t, err)
-	assert.Equal(t, "code-token", token)
+	assert.Equal(t, "token", token)
 	assert.EqualValues(t, 3, attempts.Load())
 }
 
