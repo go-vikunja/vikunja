@@ -1,5 +1,6 @@
 import {it, expect, vi} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
+import {ApiError} from '@/client/problem'
 import {totpQuery, totpKeys, enableTotpMutationOptions, disableTotpMutationOptions} from './totp'
 const sdk = vi.hoisted(() => ({
 	totpGet: vi.fn(),
@@ -11,7 +12,7 @@ vi.mock('@/message', () => ({success: vi.fn(), error: vi.fn()}))
 
 it('treats absent enrollment as disabled without retrying', async () => {
 	const client = new QueryClient()
-	sdk.totpGet.mockRejectedValue({code: 1016})
+	sdk.totpGet.mockRejectedValue(new ApiError({status: 412, code: 1016, detail: 'not enrolled'}))
 	expect(await client.fetchQuery(totpQuery())).toEqual({enabled: false})
 	expect(sdk.totpGet).toHaveBeenCalledTimes(1)
 })

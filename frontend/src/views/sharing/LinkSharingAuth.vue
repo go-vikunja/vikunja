@@ -36,7 +36,7 @@
 </template>
 
 <script lang="ts" setup>
-import type {VikunjaErrorModel} from '@/client/generated'
+import {ApiError} from '@/client/problem'
 import {ref, computed} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
@@ -126,7 +126,7 @@ function useAuth() {
 
 			return redirectToProject(projectId)
 		} catch (cause) {
-			const e = cause as VikunjaErrorModel
+			const e = cause instanceof ApiError ? cause : undefined
 			if (e?.code === 13001) {
 				authenticateWithPassword.value = true
 				return

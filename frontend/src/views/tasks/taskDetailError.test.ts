@@ -47,12 +47,12 @@ describe('taskLoadErrorAction', () => {
 	})
 
 	it('sends 403 and 404 to not found', () => {
-		expect(taskLoadErrorAction({status: 403})).toEqual({action: 'notFound'})
-		expect(taskLoadErrorAction({status: 404})).toEqual({action: 'notFound'})
+		expect(taskLoadErrorAction(new ApiError({status: 403, detail: 'nope'}))).toEqual({action: 'notFound'})
+		expect(taskLoadErrorAction(new ApiError({status: 404, detail: 'nope'}))).toEqual({action: 'notFound'})
 	})
 
 	it('reports everything else', () => {
-		expect(taskLoadErrorAction({status: 500})).toEqual({action: 'report'})
+		expect(taskLoadErrorAction(new ApiError({status: 500, detail: 'nope'}))).toEqual({action: 'report'})
 		expect(taskLoadErrorAction(new Error('boom'))).toEqual({action: 'report'})
 	})
 })

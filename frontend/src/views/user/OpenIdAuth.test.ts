@@ -2,6 +2,7 @@ import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 import {beforeEach, describe, it, expect, vi} from 'vitest'
 import {mount, flushPromises} from '@vue/test-utils'
 import {createI18n} from 'vue-i18n'
+import {ApiError} from '@/client/problem'
 import OpenIdAuth from './OpenIdAuth.vue'
 import en from '@/i18n/lang/en.json'
 
@@ -185,7 +186,7 @@ describe('OpenIdAuth login', () => {
 
 	it.each([
 		['succeeds', () => authStore.openIdAuth.mockResolvedValue(undefined)],
-		['fails', () => authStore.openIdAuth.mockRejectedValue({code: 1011})],
+		['fails', () => authStore.openIdAuth.mockRejectedValue(new ApiError({status: 403, code: 1011, detail: 'Wrong username or password.'}))],
 	])('consumes the stored state when the login %s', async (_, setup) => {
 		setup()
 		mountCallback()
@@ -251,7 +252,7 @@ describe('OpenIdAuth login', () => {
 	})
 
 	it('asks for a TOTP passcode when the login requires one', async () => {
-		authStore.openIdAuth.mockRejectedValue({code: 1017})
+		authStore.openIdAuth.mockRejectedValue(new ApiError({status: 412, code: 1017, detail: 'Invalid totp passcode.'}))
 		const wrapper = mountCallback()
 		await flushPromises()
 
@@ -444,10 +445,11 @@ describe('OpenIdAuth linking', () => {
 	})
 
 	it('keeps the form for a retry after a retryable error', async () => {
-		sdk.userIdentitiesLink.mockRejectedValueOnce({
+		sdk.userIdentitiesLink.mockRejectedValueOnce(new ApiError({
 			status: 403,
 			code: 1039,
-		})
+			detail: 'This totp passcode has already been used.',
+		}))
 		const wrapper = mountCallback()
 		await flushPromises()
 		await submitLink(wrapper, 'secret')
@@ -459,10 +461,11 @@ describe('OpenIdAuth linking', () => {
 	})
 
 	it('drops the form once the code was used up', async () => {
-		sdk.userIdentitiesLink.mockRejectedValue({
+		sdk.userIdentitiesLink.mockRejectedValue(new ApiError({
 			status: 409,
 			code: 15002,
-		})
+			detail: 'already linked',
+		}))
 		const wrapper = mountCallback()
 		await flushPromises()
 		await submitLink(wrapper, 'secret')

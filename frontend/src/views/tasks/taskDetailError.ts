@@ -1,3 +1,4 @@
+import {ApiError} from '@/client/problem'
 import {isRequestContextAbort} from '@/client/requestContext'
 import {
 	projectInTrashFromError,
@@ -17,6 +18,6 @@ export function taskLoadErrorAction(cause: unknown): TaskLoadErrorAction {
 	if (inTrash) return {action: 'inTrash', inTrash}
 	const projectInTrash = projectInTrashFromError(cause)
 	if (projectInTrash) return {action: 'projectInTrash', inTrash: projectInTrash}
-	if ([403, 404].includes((cause as {status?: number} | null)?.status ?? 0)) return {action: 'notFound'}
+	if (cause instanceof ApiError && [403, 404].includes(cause.status)) return {action: 'notFound'}
 	return {action: 'report'}
 }

@@ -62,6 +62,7 @@ import { clearEditorDraft } from '@/helpers/editorDraftStorage'
 import { isEditorContentEmpty } from '@/helpers/editorContentEmpty'
 import {generateAttachmentUrl} from '@/helpers/attachments'
 import type {Task as ITask} from '@/client/generated'
+import {ApiError} from '@/client/problem'
 import {useUploadAttachmentsMutation} from '@/client/queries/attachments'
 import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 
@@ -212,7 +213,7 @@ async function save() {
 		saved.value = true
 	} catch (error) {
 		// If the task was deleted (404), silently skip saving
-		if ((error as {status?: number} | null)?.status === 404) {
+		if (error instanceof ApiError && error.status === 404) {
 			return
 		}
 		hasChanges.value = true

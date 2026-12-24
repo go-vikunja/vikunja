@@ -70,9 +70,10 @@ import {computed, nextTick, onMounted, onBeforeUnmount, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useQuery} from '@tanstack/vue-query'
-import type {IdentityPreview, VikunjaErrorModel} from '@/client/generated'
+import type {IdentityPreview} from '@/client/generated'
 import {useLinkIdentityMutation, usePreviewIdentityMutation} from '@/client/queries/identities'
 import {totpQuery} from '@/client/queries/totp'
+import {ApiError} from '@/client/problem'
 import {isRequestContextAbort} from '@/client/requestContext'
 import ReauthFields from '@/components/user/ReauthFields.vue'
 import Message from '@/components/misc/Message.vue'
@@ -155,7 +156,7 @@ async function linkIdentity() {
 	} catch (e) {
 		if (isRequestContextAbort(e)) return
 		errorMessage.value = getErrorText(e)
-		const code = (e as VikunjaErrorModel)?.code
+		const code = e instanceof ApiError ? e.code : undefined
 		if (code === undefined || !RETRYABLE_LINK_ERRORS.has(code)) {
 			endOpenIdFlow(props.state)
 			mode.value = 'failed'
