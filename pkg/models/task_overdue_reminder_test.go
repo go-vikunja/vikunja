@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
@@ -27,6 +28,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"xorm.io/builder"
+	"xorm.io/xorm/schemas"
 )
 
 func TestGetUndoneOverDueTasks(t *testing.T) {
@@ -130,6 +132,45 @@ func TestGetUndoneOverDueTasks(t *testing.T) {
 		uts, err := getUndoneOverdueTasks(s, now, nil)
 		require.NoError(t, err)
 		require.Contains(t, uts, int64(1))
+	})
+	t.Run("service time zone behind UTC", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		orig := config.ServiceTimeZone.GetString()
+		config.ServiceTimeZone.Set("America/Los_Angeles")
+		defer config.ServiceTimeZone.Set(orig)
+
+		_, err := s.ID(1).Cols("timezone").Update(&user.User{Timezone: "UTC"})
+		require.NoError(t, err)
+
+		uts, err := getUndoneOverdueTasks(s, time.Date(2018, 12, 1, 9, 0, 0, 0, time.UTC), nil)
+		require.NoError(t, err)
+		require.Contains(t, uts, int64(1))
+		// Due at 03:58 UTC
+		assert.Contains(t, uts[1].followed, int64(5))
+	})
+	t.Run("due date as restored from a dump before 2.5.0", func(t *testing.T) {
+		if db.Type() != schemas.SQLITE {
+			t.Skip("only SQLite keeps the text of a date")
+		}
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.ID(1).Cols("overdue_tasks_reminders_time").Update(&user.User{OverdueTasksRemindersTime: "14:00"})
+		require.NoError(t, err)
+		_, err = s.Table("tasks").Where("id = ?", 5).Update(map[string]any{"due_date": "2018-12-01T03:00:00Z"})
+		require.NoError(t, err)
+		_, err = s.Table("tasks").Where("id = ?", 6).Update(map[string]any{"due_date": "2018-12-01 15:00:00"})
+		require.NoError(t, err)
+
+		uts, err := getUndoneOverdueTasks(s, time.Date(2018, 12, 1, 14, 0, 0, 0, time.UTC), nil)
+		require.NoError(t, err)
+		require.Contains(t, uts, int64(1))
+		assert.Contains(t, uts[1].followed, int64(5))
+		assert.NotContains(t, uts[1].followed, int64(6))
 	})
 	t.Run("user timezone local date differs from service date", func(t *testing.T) {
 		cases := []struct {

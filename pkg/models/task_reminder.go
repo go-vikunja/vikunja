@@ -63,12 +63,16 @@ func (TaskReminder) TableName() string {
 }
 
 type taskUser struct {
-	Task       *Task      `xorm:"extends"`
-	User       *user.User `xorm:"extends"`
+	Task       *Task
+	User       *user.User
 	IsAssignee bool
 }
 
-const dbTimeFormat = `2006-01-02 15:04:05`
+const (
+	dbTimeFormat = `2006-01-02 15:04:05`
+	// Dumps restored before 2.5.0 left dates like this in SQLite, which compares them as text.
+	dbTimeFormatRestored = `2006-01-02T15:04:05`
+)
 
 func getTaskUsersForTasks(s *xorm.Session, taskIDs []int64, cond builder.Cond) (taskUsers []*taskUser, err error) {
 	if len(taskIDs) == 0 {
@@ -157,8 +161,7 @@ func getTasksWithRemindersDueAndTheirUsers(s *xorm.Session, now time.Time) (remi
 	log.Debugf("[Task Reminder Cron] Looking for reminders between %s and %s to send...", now, nextMinute)
 
 	due := builder.NewCond()
-	// SQLite compares dates as text, and dumps restored before 2.5.0 left a "T" in them.
-	for _, layout := range []string{dbTimeFormat, "2006-01-02T15:04:05"} {
+	for _, layout := range []string{dbTimeFormat, dbTimeFormatRestored} {
 		due = due.Or(builder.And(
 			builder.Gte{"reminder": now.Format(layout)},
 			builder.Lt{"reminder": nextMinute.Format(layout)},
