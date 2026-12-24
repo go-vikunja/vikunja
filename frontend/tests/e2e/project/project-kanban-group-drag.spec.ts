@@ -497,6 +497,26 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		])
 	})
 
+	test('An unselected card can be reordered within a full bucket', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		await seedBoard({limits: {[DOING]: 2}})
+		await openBoard(page)
+
+		await pickUp(page, ECHO)
+		await dragTo(page, ECHO, {to: DOING, after: FOXTROT})
+		const position = page.waitForResponse(response =>
+			new URL(response.url()).pathname.endsWith(`/tasks/${ECHO}/position`) && response.request().method() === 'PUT')
+		await drop(page)
+		expect((await position).ok()).toBe(true)
+
+		const reordered = {...START, [DOING]: [FOXTROT, ECHO]}
+		await expectShown(page, reordered)
+		expect(await storedLayout(apiContext, userToken)).toEqual(reordered)
+	})
+
 	test('A group dropped in the done bucket is done, a repeating task returns to the default bucket', async ({
 		authenticatedPage: page,
 		apiContext,
