@@ -59,7 +59,7 @@ func TestHumaAuthPublic(t *testing.T) {
 		})
 		t.Run("empty username", func(t *testing.T) {
 			rec := post("/api/v2/register", `{"username":"","password":"12345678","email":"x@example.com"}`)
-			assert.GreaterOrEqual(t, rec.Code, http.StatusBadRequest)
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 		})
 	})
 
