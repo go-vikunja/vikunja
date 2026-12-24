@@ -1,7 +1,7 @@
 import type {ProjectView} from '@/client/generated'
 import {DEFAULT_PROJECT_VIEW_SETTINGS, type DefaultProjectViewKind} from '@/constants/projectView'
 
-export type ProjectViewSettings = Record<number, number>
+type ProjectViewSettings = Record<number, number>
 
 const SETTINGS_KEY_PROJECT_VIEW = 'projectView'
 

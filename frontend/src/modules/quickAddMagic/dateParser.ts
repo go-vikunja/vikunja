@@ -176,7 +176,7 @@ const addTimeToDate = (text: string, date: Date, previousMatch: string | null, u
 	}
 }
 
-export const getDateFromText = (text: string, now: Date = new Date()) => {
+const getDateFromText = (text: string, now: Date = new Date()) => {
 	const datePatterns: string[] = [
 		'(?<found>(?<month>[0-9][0-9]?)\\/(?<day>[0-9][0-9]?)(\\/(?<year>[0-9][0-9]([0-9][0-9])?))?)',
 		'(?<found>(?<year>[0-9][0-9][0-9][0-9]?)\\/(?<month>[0-9][0-9]?)\\/(?<day>[0-9][0-9]))',
@@ -246,7 +246,7 @@ export const getDateFromText = (text: string, now: Date = new Date()) => {
 	}
 }
 
-export const getDateFromTextIn = (text: string, now: Date = new Date()) => {
+const getDateFromTextIn = (text: string, now: Date = new Date()) => {
 	const regex = new RegExp(`(?:^| )(?<found>in (?<amount>[0-9]+|an?|${numberWordsRegexGroup}) (?<unit>minutes?|hours?|days?|weeks?|months?|years?))(?=$| )`, 'i')
 	const results = regex.exec(text)
 	if (results === null) {

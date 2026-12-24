@@ -4,7 +4,7 @@ import {ApiError} from '@/client/problem'
 import {linkShareKeys} from './linkShares'
 import {webhookKeys} from './webhooks'
 
-export const ERROR_CODE_ACCESS_LOSS_NEEDS_CONFIRMATION = 3022
+const ERROR_CODE_ACCESS_LOSS_NEEDS_CONFIRMATION = 3022
 
 export type AccessLossCleanup = Required<NonNullable<ProjectUsersDeleteData['query']>>
 

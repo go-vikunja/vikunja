@@ -18,7 +18,7 @@ import {i18n} from '@/i18n'
 
 export const notificationKeys = {all: ['notifications'] as const}
 
-export const NOTIFICATIONS_PER_PAGE = 20
+const NOTIFICATIONS_PER_PAGE = 20
 
 export type NotificationPage = Paginated<DatabaseNotification>
 export type NotificationPages = InfiniteData<NotificationPage, number>

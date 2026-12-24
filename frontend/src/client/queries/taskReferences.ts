@@ -3,7 +3,7 @@ import {taskReferencesList} from '@/client/generated'
 import type {TaskReference} from '@/client/generated'
 import {fetchAllPages} from './fetchAllPages'
 
-export type TaskReferenceResponse = Omit<TaskReference, 'id' | 'task_id' | 'provider' | 'kind' | 'mime_type'> & {
+type TaskReferenceResponse = Omit<TaskReference, 'id' | 'task_id' | 'provider' | 'kind' | 'mime_type'> & {
 	id: number,
 	task_id: number,
 	provider: string,
