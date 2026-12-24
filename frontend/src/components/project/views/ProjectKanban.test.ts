@@ -10,6 +10,7 @@ const sdk = vi.hoisted(() => ({
 	projectViewBucketsTasksList: vi.fn(),
 	projectViewTasksList: vi.fn(),
 	bucketsUpdate: vi.fn(),
+	tasksBulkUpdate: vi.fn(),
 	tasksCreate: vi.fn(),
 	tasksPositionUpdate: vi.fn(),
 }))
@@ -89,6 +90,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 import ProjectKanban from './ProjectKanban.vue'
 import {projectKeys} from '@/client/queries/projects'
+import {removeTaskEverywhere} from '@/client/queries/taskCache'
 
 const draggable = draggableFor()
 
@@ -388,5 +390,161 @@ describe('ProjectKanban', () => {
 		wrapper.findComponent(draggable).vm.$emit('end', dragEndEvent('42'))
 
 		expect(updateBucket).not.toHaveBeenCalled()
+	})
+
+	describe('dragging a group of cards', () => {
+		const card = (id: number, bucket_id: number, position: number) => ({
+			id,
+			bucket_id,
+			position,
+			project_id: 1,
+			title: `Task ${id}`,
+		})
+		const board = [
+			{...buckets[0], count: 4, tasks: [card(11, 1, 100), card(12, 1, 250), card(13, 1, 300), card(14, 1, 700)]},
+			{...buckets[1], count: 3, tasks: [card(21, 2, 100), card(22, 2, 250), card(23, 2, 300)]},
+			buckets[2],
+		]
+
+		beforeEach(() => {
+			sdk.tasksBulkUpdate.mockReset()
+			loadBoard.mockResolvedValue({data: {items: board}})
+		})
+
+		async function mountWithSelection(ids: number[]) {
+			const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
+			for (const id of ids) await wrapper.get(`[data-task-id="${id}"]`).trigger('click', {ctrlKey: true})
+			const vm = wrapper.vm as unknown as {
+				handleTaskDragStart: (e: unknown) => void,
+				updateTasks: (bucketId: number, tasks: unknown[]) => void,
+				handleTaskDrop: (e: unknown) => Promise<void>,
+			}
+			const layout = () => wrapper.findAll('.bucket[data-bucket-id]').map(bucket =>
+				bucket.findAll('[data-task-id]').map(item => Number(item.attributes('data-task-id'))))
+			const list = (index: number) => {
+				const el = document.createElement('ul')
+				el.dataset.bucketIndex = String(index)
+				return el
+			}
+			const item = (id: number) => {
+				const el = document.createElement('li')
+				el.dataset.taskId = String(id)
+				return el
+			}
+
+			// Same order as vuedraggable: the lists are updated before `end` fires.
+			async function drag(id: number, from: number, to: number, index: number) {
+				const oldIndex = layout()[from].indexOf(id)
+				const lists = [list(0), list(1), list(2)]
+				const event = {item: item(id), from: lists[from]}
+				vm.handleTaskDragStart(event)
+				await nextTick()
+				return async () => {
+					const shown = layout()
+					const source = shown[from].filter(task => task !== id)
+					const target = from === to ? source : shown[to]
+					target.splice(index, 0, id)
+					vm.updateTasks(to + 1, target.map(task => ({id: task})))
+					if (from !== to) vm.updateTasks(from + 1, source.map(task => ({id: task})))
+					void vm.handleTaskDrop({
+						...event,
+						to: from === to ? lists[from] : lists[to],
+						oldIndex,
+						newIndex: index,
+						originalEvent: new MouseEvent('dragend'),
+					})
+					await flushPromises()
+				}
+			}
+			return {wrapper, drag, layout}
+		}
+
+		const cachedLayout = () => cachedBoard()?.buckets.map(bucket => bucket.tasks.map(task => task.id))
+		const moved = (tasks: [id: number, bucket: number, position: number][]) =>
+			({data: {tasks: tasks.map(([id, bucket, position]) => card(id, bucket, position))}})
+
+		it('dims only the other cards of the group', async () => {
+			const {wrapper, drag} = await mountWithSelection([12, 22])
+			await drag(22, 1, 2, 0)
+			expect(wrapper.findAll('.is-drag-mate').map(mate => mate.attributes('data-task-id'))).toEqual(['12'])
+			expect(wrapper.get('[data-task-id="22"]').attributes('data-drag-count')).toBe('2')
+			wrapper.unmount()
+		})
+
+		it('leaves out cards that vanished during the drag, also as the card to go after', async () => {
+			sdk.tasksBulkUpdate.mockResolvedValue(moved([[11, 2, 150], [23, 2, 200]]))
+			const {wrapper, drag, layout} = await mountWithSelection([11, 13, 23])
+			const drop = await drag(11, 0, 1, 2)
+			removeTaskEverywhere(queryClient, 13)
+			removeTaskEverywhere(queryClient, 22)
+			await drop()
+			expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
+				task_ids: [11, 23],
+				bucket_move: {bucket_id: 2, after_task_id: 21},
+			}})
+			expect(layout()).toEqual([[12, 14], [21, 11, 23], []])
+			wrapper.unmount()
+		})
+
+		it('requests nothing for a drop on the same spot or a failed sidebar drop', async () => {
+			const {wrapper, drag, layout} = await mountWithSelection([11, 22])
+			await (await drag(11, 0, 0, 0))()
+			drop.result = {moved: false, targetProjectId: 2}
+			await (await drag(11, 0, 1, 1))()
+			expect(sdk.tasksBulkUpdate).not.toHaveBeenCalled()
+			expect(layout()).toEqual([[11, 12, 13, 14], [21, 22, 23], []])
+			wrapper.unmount()
+		})
+
+		it('keeps a second move of the same cards when the first response arrives late', async () => {
+			const first = Promise.withResolvers<unknown>()
+			const second = Promise.withResolvers<unknown>()
+			sdk.tasksBulkUpdate.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+			const {wrapper, drag, layout} = await mountWithSelection([11, 12])
+			const final = [[13, 14], [21, 22, 23], [11, 12]]
+			await (await drag(11, 0, 1, 1))()
+			expect(layout()).toEqual([[13, 14], [21, 11, 12, 22, 23], []])
+			await (await drag(11, 1, 2, 0))()
+			expect(layout()).toEqual(final)
+			first.resolve(moved([[11, 2, 150], [12, 2, 200]]))
+			await flushPromises()
+			expect(layout()).toEqual(final)
+			second.resolve(moved([[11, 3, 100], [12, 3, 200]]))
+			await flushPromises()
+			expect(layout()).toEqual(final)
+			expect(cachedBoard()?.buckets.map(bucket => bucket.count)).toEqual([2, 3, 2])
+			wrapper.unmount()
+		})
+
+		it('keeps a second move when the first one fails after it', async () => {
+			const first = Promise.withResolvers<unknown>()
+			const second = Promise.withResolvers<unknown>()
+			sdk.tasksBulkUpdate.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+			const {wrapper, drag} = await mountWithSelection([11, 12])
+			await (await drag(11, 0, 1, 1))()
+			await (await drag(11, 1, 2, 0))()
+			first.reject(new Error('denied'))
+			await flushPromises()
+			second.resolve(moved([[11, 3, 100], [12, 3, 200]]))
+			await flushPromises()
+			expect(cachedLayout()).toEqual([[13, 14], [21, 22, 23], [11, 12]])
+			expect(cachedBoard()?.buckets.map(bucket => bucket.count)).toEqual([2, 3, 2])
+			wrapper.unmount()
+		})
+
+		it('shows the restored board when the first move fails during a second drag that goes nowhere', async () => {
+			const first = Promise.withResolvers<unknown>()
+			sdk.tasksBulkUpdate.mockReturnValueOnce(first.promise)
+			const {wrapper, drag, layout} = await mountWithSelection([11, 12])
+			await (await drag(11, 0, 1, 1))()
+			const drop = await drag(11, 1, 1, 1)
+			first.reject(new Error('denied'))
+			await flushPromises()
+			expect(layout()).toEqual([[13, 14], [21, 11, 12, 22, 23], []])
+			await drop()
+			expect(layout()).toEqual([[11, 12, 13, 14], [21, 22, 23], []])
+			expect(sdk.tasksBulkUpdate).toHaveBeenCalledTimes(1)
+			wrapper.unmount()
+		})
 	})
 })

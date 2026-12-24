@@ -172,7 +172,7 @@
 									:component-data="getTaskDraggableTaskComponentData(bucket)"
 									@update:modelValue="(tasks) => updateTasks(bucket.id, tasks)"
 									@start="handleTaskDragStart"
-									@end="updateTaskPosition"
+									@end="handleTaskDrop"
 								>
 									<template #footer>
 										<li
@@ -227,8 +227,12 @@
 									<template #item="{element: task}">
 										<li
 											class="task-item"
-											:class="{'is-selected': selection.isSelected(task.id)}"
+											:class="{
+												'is-selected': selection.isSelected(task.id),
+												'is-drag-mate': dragMateIds.has(task.id),
+											}"
 											:data-task-id="task.id"
+											:data-drag-count="dragCount(task.id)"
 											:tabindex="canBulkEdit ? -1 : undefined"
 											v-bind="selection.rowListeners(task.id)"
 											@keydown="toggleFocusedCard(task.id, $event)"
@@ -319,14 +323,18 @@
 import {useKanban} from '@/composables/useKanban'
 import {bucketHasMore, kanbanKeys, nextBucketPage, type BucketResponse} from '@/client/queries/kanban'
 import {removeTaskFromBoard} from '@/client/queries/taskCache'
-import {useUpdateTaskPositionMutation, useMoveTaskMutation} from '@/client/queries/taskMutations'
+import {
+	useMoveTaskGroupMutation,
+	useMoveTaskMutation,
+	useUpdateTaskPositionMutation,
+} from '@/client/queries/taskMutations'
 import {
 	useCreateBucketMutation,
 	useDeleteBucketMutation,
 	useUpdateBucketMutation,
 	useLoadBucketPageMutation,
 } from '@/client/queries/kanbanMutations'
-import {computed, nextTick, ref, watch, toRef} from 'vue'
+import {computed, nextTick, ref, shallowRef, watch, toRef} from 'vue'
 import {useQuery, useQueryClient} from '@tanstack/vue-query'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
@@ -356,6 +364,7 @@ import {
 } from '@/helpers/saveCollapsedBucketState'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
 import {eventToShortcutString} from '@/helpers/shortcut'
+import {bucketAcceptsTasks, findAfterTaskId, placeTaskGroup} from '@/helpers/taskGroupMove'
 
 import {getSavedFilterIdFromProjectId, isSavedFilterProject} from '@/client/queries/projects'
 import {savedFilterQuery} from '@/client/queries/savedFilters'
@@ -399,13 +408,14 @@ const updateDefaultBucket = useUpdateProjectViewMutation(t('project.kanban.defau
 const updateDoneBucket = useUpdateProjectViewMutation(t('project.kanban.doneBucketSavedSuccess'), isCurrentProject)
 
 const {createNewTask, isLoading: quickAddLoading} = useQuickAddTask()
-const {setDraggedTask} = useTaskDragState()
+const {setDraggedTasks} = useTaskDragState()
 const authStore = useAuthStore()
 
 const alwaysShowBucketTaskCount = computed(() => authStore.settings.frontend_settings.always_show_bucket_task_count)
 const {handleTaskDropToProject} = useTaskDragToProject()
 const positionMutation = useUpdateTaskPositionMutation()
 const moveMutation = useMoveTaskMutation()
+const moveGroupMutation = useMoveTaskGroupMutation()
 
 const savedFilter = useQuery(computed(() => savedFilterQuery(getSavedFilterIdFromProjectId(projectId.value)))).data
 
@@ -415,6 +425,11 @@ const bucketLimitInputRef = ref<HTMLInputElement | null>(null)
 const drag = ref(false)
 const dragBucket = ref(false)
 const sourceBucket = ref(0)
+
+type DragGroup = {cardId: number, taskIds: number[]}
+const dragGroup = shallowRef<DragGroup | null>(null)
+const dragMateIds = computed(() =>
+	new Set(dragGroup.value?.taskIds.filter(id => id !== dragGroup.value?.cardId)))
 
 const showBucketDeleteModal = ref(false)
 const bucketToDelete = ref(0)
@@ -573,6 +588,11 @@ const selectableTasks = computed(() => canBulkEdit.value
 	: [])
 const selection = useTaskSelection(selectableTasks, undefined, {limit: MAX_SELECTED_TASKS})
 
+// Set before a drag starts: the browser takes the drag image before Sortable's start event.
+function dragCount(id: number) {
+	return selection.count.value > 1 && selection.isSelected(id) ? selection.count.value : undefined
+}
+
 function toggleFocusedCard(id: number, event: KeyboardEvent) {
 	if (eventToShortcutString(event) === 'KeyX') {
 		event.preventDefault()
@@ -650,19 +670,73 @@ function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 		: bucket)
 }
 
-async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent}) {
+type TaskDropEvent = SortableEvent & {originalEvent?: MouseEvent}
+
+function dropToProject(e: TaskDropEvent) {
+	const project = projectId.value
+	const view = props.viewId
+	return handleTaskDropToProject(e, task => {
+		// A moved task stays in a pseudo-project board (favorites, saved filters) until the board is re-read.
+		if (project < 0) {
+			removeTaskFromBoard(queryClient, kanbanKeys.board(project, view, boardParams.value), task.id)
+		}
+	})
+}
+
+function handleTaskDrop(e: TaskDropEvent) {
+	const group = dragGroup.value
+	dragGroup.value = null
+	drag.value = false
+	dragExpandedBuckets.value.clear()
+	return group && group.taskIds.length > 1
+		? moveTaskGroup(e, group)
+		: updateTaskPosition(e)
+}
+
+async function moveTaskGroup(e: TaskDropEvent, {cardId, taskIds}: DragGroup) {
+	let snapshot = board.dragBuckets.value
+	try {
+		// Cards deleted or moved away during the drag would fail the whole request.
+		const current = board.data.value?.buckets ?? []
+		const group = current.flatMap(({tasks}) => tasks).filter(({id}) => taskIds.includes(id))
+		setDraggedTasks(group)
+		const {targetProjectId} = await dropToProject(e)
+		const isSameSpot = e.from === e.to && e.oldIndex === e.newIndex
+		if (targetProjectId !== null || isSameSpot || group.length === 0) return
+
+		const ids = group.map(({id}) => id)
+		const dropped = buckets.value[Number(e.to.dataset.bucketIndex)]
+		const bucket = current.find(({id}) => id === dropped?.id)
+		if (!bucket || !bucketAcceptsTasks(bucket, ids)) return
+
+		const present = new Set(bucket.tasks.map(({id}) => id))
+		const target = {
+			bucket: bucket.id,
+			afterTaskId: findAfterTaskId(
+				dropped.tasks.filter(({id}) => id === cardId || present.has(id)),
+				cardId,
+				taskIds,
+			),
+		}
+		board.dragBuckets.value = placeTaskGroup(current, ids, target)
+		snapshot = board.dragBuckets.value
+		await moveGroupMutation.mutateAsync({
+			project: projectId.value,
+			view: props.viewId,
+			taskIds: ids,
+			...target,
+		})
+	} catch { /* Mutation reports the error. */ } finally {
+		board.endDrag(snapshot)
+	}
+}
+
+async function updateTaskPosition(e: TaskDropEvent) {
 	const project = projectId.value
 	const view = props.viewId
 	const snapshot = board.dragBuckets.value
-	drag.value = false
-	dragExpandedBuckets.value.clear()
 	try {
-		const {moved} = await handleTaskDropToProject(e, task => {
-			// A moved task stays in a pseudo-project board (favorites, saved filters) until the board is re-read.
-			if (project < 0) {
-				removeTaskFromBoard(queryClient, kanbanKeys.board(project, view, boardParams.value), task.id)
-			}
-		})
+		const {moved} = await dropToProject(e)
 		if (moved) return
 		const bucket = buckets.value[Number(e.to.dataset.bucketIndex)]
 		const index = bucket?.tasks.findIndex(task => task.id === Number(e.item.dataset.taskId)) ?? -1
@@ -879,14 +953,9 @@ function isBucketFull(bucket: BucketResponse) {
 }
 
 function shouldAcceptDrop(bucket: BucketResponse) {
-	return (
-		// When dragging from a bucket who has its limit reached, dragging should still be possible
-		bucket.id === sourceBucket.value ||
-		// If there is no limit set, dragging & dropping should always work
-		bucket.limit === 0 ||
-		// Disallow dropping to buckets which have their limit reached
-		bucket.count < bucket.limit
-	)
+	return dragGroup.value
+		? bucketAcceptsTasks(bucket, dragGroup.value.taskIds)
+		: !isBucketFull(bucket)
 }
 
 function dragstart(bucket: BucketResponse) {
@@ -902,7 +971,9 @@ function handleTaskDragStart(e: SortableEvent) {
 
 	if (task) {
 		board.startDrag()
-		setDraggedTask(task)
+		const group = selection.isSelected(taskId) ? selection.selectedTasks.value : [task]
+		dragGroup.value = {cardId: taskId, taskIds: group.map(({id}) => id)}
+		setDraggedTasks(group)
 	}
 	dragstart(bucket)
 }
@@ -1077,6 +1148,27 @@ $filter-container-height: '1rem - #{$switch-view-height}';
 					outline: 2px solid var(--primary);
 					outline-offset: 1px;
 				}
+			}
+
+			&.is-drag-mate .kanban-card {
+				opacity: .4;
+			}
+
+			// Kept inside the card's row: overhang would enlarge the browser's drag image.
+			&.task-dragging[data-drag-count]::before {
+				content: attr(data-drag-count);
+				position: absolute;
+				inset-block-start: 0;
+				inset-inline-end: .125rem;
+				z-index: 2;
+				min-inline-size: 1.5rem;
+				padding-inline: .375rem;
+				background: var(--primary);
+				border-radius: .75rem;
+				color: $white;
+				font-weight: bold;
+				line-height: 1.5rem;
+				text-align: center;
 			}
 
 			&:focus-visible,
