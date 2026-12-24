@@ -209,7 +209,7 @@ const validateUsernameField = useDebounceFn(() => {
 }, 100)
 
 
-const needsTotpPasscode = computed(() => authStore.needsTotpPasscode)
+const needsTotpPasscode = ref(false)
 const totpPasscode = ref<HTMLInputElement | null>(null)
 
 async function submit() {
@@ -236,11 +236,11 @@ async function submit() {
 
 	try {
 		await authStore.login(credentials)
-		authStore.setNeedsTotpPasscode(false)
 
 		redirectIfSaved()
 	} catch (e) {
 		if (e instanceof ApiError && e.code === ERROR_CODE_TOTP_REQUIRED && !credentials.totpPasscode) {
+			needsTotpPasscode.value = true
 			return
 		}
 

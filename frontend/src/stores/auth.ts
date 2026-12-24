@@ -16,7 +16,7 @@ import {
 import {getBrowserLanguage, i18n, setLanguage, type SupportedLocale} from '@/i18n'
 import {getDisplayName} from '@/helpers/user'
 import {invalidateAvatarQueries} from '@/client/queries/avatars'
-import type {RegisterUserRequestWritable, UserInfoBody, VikunjaErrorModel} from '@/client/generated'
+import type {RegisterUserRequestWritable, UserInfoBody} from '@/client/generated'
 import {registerViaInviteLink} from '@/client/inviteLink'
 import {parseValidationErrors} from '@/helpers/parseValidationErrors'
 import {
@@ -41,7 +41,6 @@ import {
 	AUTH_TYPES,
 	ERROR_CODE_ACCOUNT_DISABLED,
 	ERROR_CODE_ACCOUNT_LOCKED,
-	ERROR_CODE_TOTP_REQUIRED,
 	ERROR_CODE_USER_DOES_NOT_EXIST,
 	type AuthType,
 } from '@/constants/auth'
@@ -153,7 +152,6 @@ export const useAuthStore = defineStore('auth', () => {
 	const configStore = useConfigStore()
 	
 	const authenticated = ref(false)
-	const needsTotpPasscode = ref(false)
 	
 	const session = ref<JwtClaims | null>(null)
 	// The query key carries the identity and setSession() clears the cache, so a cached account
@@ -201,11 +199,6 @@ export const useAuthStore = defineStore('auth', () => {
 
 	function setAuthenticated(newAuthenticated: boolean) {
 		authenticated.value = newAuthenticated
-	}
-
-
-	function setNeedsTotpPasscode(newNeedsTotpPasscode: boolean) {
-		needsTotpPasscode.value = newNeedsTotpPasscode
 	}
 
 	function invalidateAvatar() {
@@ -280,15 +273,6 @@ export const useAuthStore = defineStore('auth', () => {
 
 			// Tell others the user is authenticated
 			await checkAuth()
-		} catch (e) {
-			if (
-				(e as VikunjaErrorModel)?.code === ERROR_CODE_TOTP_REQUIRED &&
-				!credentials.totpPasscode
-			) {
-				setNeedsTotpPasscode(true)
-			}
-
-			throw e
 		} finally {
 			setIsLoading(false)
 		}
@@ -614,7 +598,6 @@ export const useAuthStore = defineStore('auth', () => {
 	return {
 		// state
 		authenticated: readonly(authenticated),
-		needsTotpPasscode: readonly(needsTotpPasscode),
 
 		session: readonly(session),
 		currentAccount,
@@ -631,7 +614,6 @@ export const useAuthStore = defineStore('auth', () => {
 
 		setSession,
 		setAuthenticated,
-		setNeedsTotpPasscode,
 
 		login,
 		register,
