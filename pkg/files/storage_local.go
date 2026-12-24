@@ -41,10 +41,6 @@ func (l *localStorage) path(name string) string {
 	return filepath.Join(l.basePath, name)
 }
 
-func (l *localStorage) Open(name string) (io.ReadCloser, error) {
-	return os.Open(l.path(name))
-}
-
 func (l *localStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	f, err := os.Open(l.path(name))
 	if err != nil {

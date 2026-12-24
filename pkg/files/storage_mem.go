@@ -35,11 +35,6 @@ func newMemStorage() *memStorage {
 	return &memStorage{files: make(map[string][]byte)}
 }
 
-func (m *memStorage) Open(name string) (io.ReadCloser, error) {
-	content, _, err := m.OpenWithSize(name)
-	return content, err
-}
-
 func (m *memStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

@@ -29,24 +29,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLocalStorage_WriteAndOpen(t *testing.T) {
-	dir := t.TempDir()
-	s := newLocalStorage(dir)
-
-	content := []byte("hello local")
-
-	err := s.Write("testfile", bytes.NewReader(content))
-	require.NoError(t, err)
-
-	rc, err := s.Open("testfile")
-	require.NoError(t, err)
-	defer rc.Close()
-
-	got, err := io.ReadAll(rc)
-	require.NoError(t, err)
-	assert.Equal(t, content, got)
-}
-
 // GHSA-9rfw-7hv4-3vv3
 func TestLocalStorage_Permissions(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -118,7 +100,7 @@ func TestLocalStorage_WriteIsAtomic(t *testing.T) {
 		err := s.Write("testfile", failingReader{ReadSeeker: bytes.NewReader([]byte("new"))})
 		require.Error(t, err)
 
-		rc, err := s.Open("testfile")
+		rc, _, err := s.OpenWithSize("testfile")
 		require.NoError(t, err)
 		defer rc.Close()
 		got, err := io.ReadAll(rc)

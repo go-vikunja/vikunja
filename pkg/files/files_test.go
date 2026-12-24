@@ -248,7 +248,7 @@ func TestFileSave_UsesStorage(t *testing.T) {
 	err := file.Save(bytes.NewReader(content))
 	require.NoError(t, err)
 
-	rc, err := mem.Open(file.fileID())
+	rc, _, err := mem.OpenWithSize(file.fileID())
 	require.NoError(t, err)
 	defer rc.Close()
 

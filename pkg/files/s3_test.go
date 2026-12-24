@@ -365,19 +365,12 @@ func TestS3Storage_OpenWithoutContentLength(t *testing.T) {
 		Credentials:  aws.AnonymousCredentials{},
 	}))
 
-	t.Run("Open", func(t *testing.T) {
-		content, err := s.Open("file")
-		require.NoError(t, err)
-		defer content.Close()
-		body, err := io.ReadAll(content)
-		require.NoError(t, err)
-		assert.Equal(t, "chunked", string(body))
-	})
+	content, size, err := s.OpenWithSize("file")
+	require.NoError(t, err)
+	defer content.Close()
+	assert.Equal(t, int64(-1), size)
 
-	t.Run("OpenWithSize", func(t *testing.T) {
-		content, size, err := s.OpenWithSize("file")
-		require.NoError(t, err)
-		defer content.Close()
-		assert.Equal(t, int64(-1), size)
-	})
+	body, err := io.ReadAll(content)
+	require.NoError(t, err)
+	assert.Equal(t, "chunked", string(body))
 }

@@ -46,11 +46,6 @@ func (s *s3Storage) key(name string) string {
 	return path.Join(s.basePath, name)
 }
 
-func (s *s3Storage) Open(name string) (io.ReadCloser, error) {
-	content, _, err := s.OpenWithSize(name)
-	return content, err
-}
-
 func (s *s3Storage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	key := s.key(name)
 	out, err := s.client.GetObject(context.Background(), &s3.GetObjectInput{

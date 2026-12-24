@@ -66,7 +66,7 @@ func DeleteBlob(id int64) error {
 
 // LoadFileByID returns a file by its ID
 func (f *File) LoadFileByID() (err error) {
-	f.File, err = storage.Open(f.fileID())
+	f.File, _, err = storage.OpenWithSize(f.fileID())
 	if err != nil {
 		// A db row without its blob is a broken install, not a server error.
 		if errors.Is(err, fs.ErrNotExist) {
