@@ -716,6 +716,26 @@ func TestBulkTask_BucketMove_Done(t *testing.T) {
 		assert.Equal(t, doneAt.Unix(), bt.Tasks[0].DoneAt.Unix())
 	})
 
+	t.Run("a done card between ordinary buckets stays done", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		b := newMoveBoard(t, s)
+		doneAt := time.Date(2020, 3, 4, 5, 6, 7, 0, time.UTC)
+		updateMoveTask(t, s, 9, &Task{
+			Done:   true,
+			DoneAt: doneAt,
+		}, "done", "done_at")
+
+		bt := mustBulkMove(t, s, []int64{9}, b.target, 0)
+		require.NoError(t, s.Commit())
+		stored := storedMoveTask(t, s, 9)
+		assert.True(t, stored.Done)
+		assert.Equal(t, doneAt.Unix(), stored.DoneAt.Unix())
+		assert.True(t, bt.Tasks[0].Done)
+		assert.Equal(t, doneAt.Unix(), bt.Tasks[0].DoneAt.Unix())
+	})
+
 	t.Run("out of the done bucket", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -849,20 +869,6 @@ func TestBulkTask_BucketMove_SameAsSingleMoves(t *testing.T) {
 			},
 			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
 				addSecondBoard(t, s)
-				updateMoveTask(t, s, 9, &Task{
-					Done:   true,
-					DoneAt: time.Date(2020, 3, 4, 5, 6, 7, 0, time.UTC),
-				}, "done", "done_at")
-			},
-		},
-		{
-			name: "a done card between ordinary buckets",
-			ids: []int64{
-				9,
-				10,
-			},
-			bucket: func(b *moveBoard) int64 { return b.target },
-			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
 				updateMoveTask(t, s, 9, &Task{
 					Done:   true,
 					DoneAt: time.Date(2020, 3, 4, 5, 6, 7, 0, time.UTC),
