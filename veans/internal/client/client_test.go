@@ -108,6 +108,16 @@ func TestMapHTTPError_VikunjaProblemJSONTakesPrecedenceOverRawBody(t *testing.T)
 	}
 }
 
+func TestMapHTTPError_ListsRejectedFields(t *testing.T) {
+	body := []byte(`{"status":422,"detail":"validation failed","errors":[` +
+		`{"message":"expected integer","location":"body.priority","value":"x"},{"message":"no location"}]}`)
+	err := mapHTTPError("POST", "/foo", http.StatusUnprocessableEntity, body, 0)
+	want := "POST /foo: 422 validation failed (body.priority: expected integer; no location)"
+	if err.Error() != want {
+		t.Errorf("got %q, want %q", err.Error(), want)
+	}
+}
+
 func TestMapHTTPError_FallsBackToTitleWhenNoDetail(t *testing.T) {
 	// A problem+json body with no `detail` (e.g. Huma's own schema-validation
 	// 422 sometimes only sets title) falls back to `title`.

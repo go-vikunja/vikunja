@@ -85,6 +85,10 @@ type vikunjaError struct {
 	Title   string `json:"title"`
 	Detail  string `json:"detail"`
 	Message string `json:"message"`
+	Errors  []struct {
+		Message  string `json:"message"`
+		Location string `json:"location"`
+	} `json:"errors"`
 }
 
 // Do performs a single JSON request against /api/v2<path>. body, if non-nil,
@@ -297,6 +301,13 @@ func mapHTTPError(method, path string, status int, body []byte, retryAfter time.
 		if msg == "" {
 			msg = http.StatusText(status)
 		}
+	}
+	var details []string
+	for _, e := range ve.Errors {
+		details = append(details, strings.TrimPrefix(e.Location+": "+e.Message, ": "))
+	}
+	if len(details) > 0 {
+		msg += " (" + strings.Join(details, "; ") + ")"
 	}
 	// Truncate so an HTML error page (e.g. from a reverse proxy) doesn't
 	// dump several KB into the agent's stderr envelope.
