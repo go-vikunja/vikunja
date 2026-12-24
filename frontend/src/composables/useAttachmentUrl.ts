@@ -2,6 +2,7 @@ import {computed, toValue, type MaybeRefOrGetter} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
 import {useObjectUrl} from '@vueuse/core'
 
+import {ApiError} from '@/client/problem'
 import {queryClient} from '@/client/queryClient'
 import type {TaskAttachment} from '@/client/generated'
 import {attachmentBlobQuery, type PreviewSize} from '@/client/queries/attachments'
@@ -13,6 +14,9 @@ export function useAttachmentUrl(attachment: MaybeRefOrGetter<TaskAttachment | n
 		return {
 			...attachmentBlobQuery({id, task_id}, size),
 			enabled: id > 0 && task_id > 0,
+			// The server answers 503 while its preview queue is full.
+			retry: (failureCount: number, cause: Error) => failureCount < 1 && cause instanceof ApiError && cause.status === 503,
+			retryDelay: 5000,
 		}
 	}), queryClient)
 
