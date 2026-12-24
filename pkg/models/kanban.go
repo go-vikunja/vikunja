@@ -261,9 +261,8 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
 				if err != nil {
 					return nil, err
 				}
-				// Cloned because fetching the tasks rewrites the field names in place.
 				opts.parsedFilters = []*taskFilter{
-					{value: cloneTaskFilters(originalParsedFilters), join: filterConcatAnd},
+					{value: originalParsedFilters, join: filterConcatAnd},
 					bucketGroup,
 				}
 			} else {

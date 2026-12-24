@@ -269,12 +269,13 @@ func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNull
 			continue
 		}
 
+		leaf := *f
 		if f.field == taskPropertyBucketID {
-			f.field = "task_buckets.`bucket_id`"
+			leaf.field = "task_buckets.`bucket_id`"
 		} else {
-			f.field = taskAlias + ".`" + f.field + "`"
+			leaf.field = taskAlias + ".`" + f.field + "`"
 		}
-		filter, err := getFilterCond(f, includeNulls)
+		filter, err := getFilterCond(&leaf, includeNulls)
 		if err != nil {
 			return nil, err
 		}
@@ -315,19 +316,6 @@ func hasBucketIDInParsedFilter(filters []*taskFilter) bool {
 	}
 
 	return false
-}
-
-// Conversion rewrites field names in place, so callers converting the same filters twice need a copy.
-func cloneTaskFilters(filters []*taskFilter) []*taskFilter {
-	cloned := make([]*taskFilter, len(filters))
-	for i, f := range filters {
-		c := *f
-		if nested, is := f.value.([]*taskFilter); is {
-			c.value = cloneTaskFilters(nested)
-		}
-		cloned[i] = &c
-	}
-	return cloned
 }
 
 // stripBucketIDFilters returns a copy of filters with every bucket_id condition
@@ -404,7 +392,7 @@ func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions) (bui
 	}
 
 	if len(opts.parsedFilters) > 0 {
-		parentFilters := stripBucketIDFilters(cloneTaskFilters(opts.parsedFilters))
+		parentFilters := stripBucketIDFilters(opts.parsedFilters)
 		filterCond, err := convertFiltersToDBFilterCondWithAlias(parentFilters, opts.filterIncludeNulls, "parent_tasks")
 		if err != nil {
 			return nil, err
@@ -544,8 +532,7 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	}
 
 	// The root condition asks whether a task's parent is part of this result set,
-	// which means re-building the filter against the parent_tasks alias. Compute it
-	// before convertFiltersToDBFilterCond mutates the shared filter field names.
+	// which means re-building the filter against the parent_tasks alias.
 	var subtaskRootCond builder.Cond
 	if expandSubtasks {
 		var err error

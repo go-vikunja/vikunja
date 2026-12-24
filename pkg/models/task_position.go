@@ -767,10 +767,8 @@ func ensureTaskPositionsForView(s *xorm.Session, a web.Auth, projects []*Project
 		return nil
 	}
 
-	// Cloned: converting rewrites the field names in place, which would break the fetch query.
-	filters := cloneTaskFilters(opts.parsedFilters)
-	joinTaskBuckets := hasBucketIDInParsedFilter(filters)
-	filterCond, err := convertFiltersToDBFilterCond(filters, opts.filterIncludeNulls)
+	joinTaskBuckets := hasBucketIDInParsedFilter(opts.parsedFilters)
+	filterCond, err := convertFiltersToDBFilterCond(opts.parsedFilters, opts.filterIncludeNulls)
 	if err != nil {
 		return err
 	}

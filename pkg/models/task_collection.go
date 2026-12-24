@@ -403,7 +403,7 @@ func (r *bucketFilterReplacer) replaceNode(filters []*taskFilter, i int) (empty 
 		}
 		r.parsed[id] = bucketFilters
 	}
-	filters[i] = &taskFilter{value: cloneTaskFilters(bucketFilters), join: f.join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}
+	filters[i] = &taskFilter{value: bucketFilters, join: f.join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}
 	return len(bucketFilters) == 0, nil
 }
 
