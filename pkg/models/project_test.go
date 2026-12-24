@@ -1101,6 +1101,30 @@ func TestProject_ReadAll(t *testing.T) {
 		assert.Equal(t, "photo", projects[24].BackgroundInformation.(*UnsplashPhoto).UnsplashID)
 		assert.Nil(t, projects[12].BackgroundInformation)
 	})
+	t.Run("favorite saved filter has its views", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.ID(1).Cols("is_favorite").Update(&SavedFilter{IsFavorite: true})
+		require.NoError(t, err)
+		_, err = s.Insert(&ProjectView{ProjectID: -2, Title: "Filter list"})
+		require.NoError(t, err)
+		_, err = s.Insert(&ProjectView{ProjectID: FavoritesPseudoProjectID, Title: "Stray"})
+		require.NoError(t, err)
+
+		result, _, _, err := (&Project{}).ReadAll(s, &user.User{ID: 1}, "", 1, 50)
+		require.NoError(t, err)
+		projects := result.([]*Project)
+		favorites, filter := projects[len(projects)-2], projects[len(projects)-1]
+
+		require.Equal(t, int64(-2), filter.ID)
+		assert.True(t, filter.IsFavorite)
+		require.Len(t, filter.Views, 1)
+		assert.Equal(t, "Filter list", filter.Views[0].Title)
+		require.Equal(t, int64(FavoritesPseudoProjectID), favorites.ID)
+		assert.True(t, favorites.IsFavorite)
+		assert.Equal(t, FavoritesPseudoProject.Views, favorites.Views)
+	})
 	t.Run("projects for nonexistent user", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

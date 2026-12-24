@@ -829,20 +829,21 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 			p.BackgroundInformation = &ProjectBackgroundType{Type: ProjectBackgroundUpload}
 		}
 
-		// Don't override the favorite state if it was already set from before (favorite saved filters do this)
-		if p.IsFavorite {
+		// Brings its own favorite state and views
+		if p.ID == FavoritesPseudoProjectID {
 			continue
 		}
-		p.IsFavorite = favs[p.ID]
+
+		// Don't override the favorite state if it was already set from before (favorite saved filters do this)
+		if !p.IsFavorite {
+			p.IsFavorite = favs[p.ID]
+		}
 
 		if subs := subscriptions[p.ID]; len(subs) > 0 {
 			p.Subscription = &subs[0].Subscription
 		}
 
-		vs, has := viewMap[p.ID]
-		if has {
-			p.Views = vs
-		}
+		p.Views = viewMap[p.ID]
 	}
 
 	if len(fileIDs) == 0 {
