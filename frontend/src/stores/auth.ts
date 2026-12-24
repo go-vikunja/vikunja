@@ -52,6 +52,7 @@ import {navigableUrl} from '@/helpers/navigableUrl'
 import type {IProvider} from '@/types/IProvider'
 import {queryClient} from '@/client/queryClient'
 import {isRequestContextAbort} from '@/client/requestContext'
+import {ApiError} from '@/client/problem'
 
 const ACCOUNT_GONE_ERROR_CODES: readonly number[] = [
 	ERROR_CODE_USER_DOES_NOT_EXIST,
@@ -521,19 +522,18 @@ export const useAuthStore = defineStore('auth', () => {
 		} catch (e) {
 			if (e instanceof CancelledError || isRequestContextAbort(e)) return
 
-			const problem = e as VikunjaErrorModel
-			if (
-				problem?.status === 401 ||
-				problem?.status === 403 ||
-				(problem?.code !== undefined && ACCOUNT_GONE_ERROR_CODES.includes(problem.code))
-			) {
+			if (e instanceof ApiError && (
+				e.status === 401 ||
+				e.status === 403 ||
+				(e.code !== undefined && ACCOUNT_GONE_ERROR_CODES.includes(e.code))
+			)) {
 				await logout()
 				return
 			}
 			
 			console.error('Error refreshing user info:', e)
 
-			throw new Error('Error while refreshing user info:', {cause: e})
+			throw e
 		}
 	}
 
