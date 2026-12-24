@@ -174,6 +174,42 @@ test.describe('Trash', () => {
 		expect((await theirs.json()).code).toBe(4040)
 	})
 
+	test('emptying is disabled when the user may not delete any of the tasks', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+		currentUser,
+	}) => {
+		const [owner] = await UserFactory.create(1, {id: 2}, false)
+		await ProjectFactory.create(1, {id: 2, title: 'Shared Project', owner_id: owner.id}, false)
+		await UserProjectFactory.create(1, {project_id: 2, user_id: currentUser.id, permission: 1})
+		await TaskFactory.create(1, {
+			id: 1,
+			title: 'Restorable only',
+			project_id: 2,
+			deleted_at: new Date().toISOString(),
+			deleted_by_id: currentUser.id,
+		}, false)
+		await page.goto('/trash/tasks')
+		await expect(page.locator('[data-cy="trashedTask"]')).toHaveCount(1)
+
+		await page.locator('[data-cy="emptyTaskTrash"]').click()
+		const dialog = page.getByRole('dialog', {name: 'Empty trash'})
+		await expect(dialog.locator('[data-cy="emptyTrashText"]')).toContainText('There are no tasks you can delete.')
+		const submit = dialog.getByRole('button', {name: 'Do it!'})
+		await expect(submit).toBeDisabled()
+		await submit.focus()
+		await page.keyboard.press('Enter')
+		await dialog.getByRole('button', {name: 'Cancel'}).click()
+
+		await expect(dialog).toHaveCount(0)
+		await expect(page.locator('.global-notification')).not.toContainText('The trash has been emptied.')
+		await page.reload()
+		await expect(page.locator('[data-cy="trashedTask"]')).toContainText('Restorable only')
+		const stored = await apiContext.get('tasks/1', {headers: {Authorization: `Bearer ${userToken}`}})
+		expect((await stored.json()).code).toBe(4040)
+	})
+
 	test('opening a trashed task shows a notice with restore', async ({authenticatedPage: page}) => {
 		await trashedTask(1, 'Linked trashed task')
 		await page.goto('/tasks/1')
