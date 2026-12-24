@@ -346,15 +346,16 @@ async function startReplyTo(parent: CommentResponse) {
 const uploadAttachments = useUploadAttachmentsMutation(() => false)
 
 function attachmentUpload(files: File[] | FileList): Promise<string[]> {
+	const taskId = props.taskId
 	return Promise.all(Array.from(files).map(async file => {
 		const result = await uploadAttachments.mutateAsync({
-			taskId: props.taskId,
+			taskId,
 			files: [file],
 		})
 		const [uploaded] = result.success ?? []
 		// forwarded verbatim: the editor's toast translates the error code, which a rewrapped message would lose
 		if (uploaded?.id === undefined) throw result.errors?.[0] ?? new Error('Attachment upload returned no file')
-		return generateAttachmentUrl(props.taskId, uploaded.id)
+		return generateAttachmentUrl(taskId, uploaded.id)
 	}))
 }
 
