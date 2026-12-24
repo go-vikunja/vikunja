@@ -158,8 +158,6 @@ const {currentProject: project} = useCurrentProject()
 
 const ctaVisible = ref(false)
 
-const drag = ref(false)
-
 const {
 	tasks: allTasks,
 	loading,
@@ -229,7 +227,6 @@ function updateTasks() {
 }
 
 function handleDragStart(e: { item: HTMLElement }) {
-	drag.value = true
 	dragTasks.value = [...tasks.value]
 	const taskId = parseInt(e.item.dataset.taskId ?? '', 10)
 	const task = tasks.value.find(t => t.id === taskId)
@@ -240,7 +237,6 @@ function handleDragStart(e: { item: HTMLElement }) {
 }
 
 async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement, from: HTMLElement, item: HTMLElement, newIndex: number }) {
-	drag.value = false
 	try {
 
 		// Check if dropped on a sidebar project
