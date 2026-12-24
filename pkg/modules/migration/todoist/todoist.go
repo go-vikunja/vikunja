@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -524,39 +525,36 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 
 	// If the parenId of a task is not 0, create a task relation
 	// We're looping again here to make sure we have seen all tasks before and have them in our map
+	subtasks := make(map[*models.TaskWithComments]bool)
 	for _, i := range sync.Items {
 		if i.ParentID == "" {
 			continue
 		}
 
-		if _, exists := tasks[i.ParentID]; !exists {
+		parent, exists := tasks[i.ParentID]
+		if !exists {
 			log.Debugf("[Todoist Migration] Could not find task %s in tasks map while trying to resolve subtasks for task %s", i.ParentID, i.ID)
 			continue
 		}
 
-		// Prevent all those nil errors
-		if tasks[i.ParentID].RelatedTasks == nil {
-			tasks[i.ParentID].RelatedTasks = make(models.RelatedTaskMap)
-		}
-
-		if _, exists := tasks[i.ID]; !exists {
-			log.Debugf("[Todoist Migration] Could not find task %s in tasks map while trying to add it as subtask", i.ID)
+		// Recurring tasks are in the data twice, open and completed
+		task := tasks[i.ID]
+		if subtasks[task] {
 			continue
 		}
+		subtasks[task] = true
 
-		tasks[i.ParentID].RelatedTasks[models.RelationKindSubtask] = append(tasks[i.ParentID].RelatedTasks[models.RelationKindSubtask], &tasks[i.ID].Task)
-
-		// Remove the task from the top level structure, otherwise it is added twice
-	outer:
-		for _, list := range lists {
-			for in, t := range list.Tasks {
-				if t == tasks[i.ID] {
-					list.Tasks = append(list.Tasks[:in], list.Tasks[in+1:]...)
-					break outer
-				}
-			}
+		if parent.RelatedTasks == nil {
+			parent.RelatedTasks = make(models.RelatedTaskMap)
 		}
-		delete(tasks, i.ID)
+		parent.RelatedTasks[models.RelationKindSubtask] = append(parent.RelatedTasks[models.RelationKindSubtask], &task.Task)
+	}
+
+	// Remove subtasks from the top level structure, otherwise they are added twice
+	for _, list := range lists {
+		list.Tasks = slices.DeleteFunc(list.Tasks, func(task *models.TaskWithComments) bool {
+			return subtasks[task]
+		})
 	}
 
 	// Task Notes -> Task Descriptions
