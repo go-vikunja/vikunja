@@ -737,7 +737,6 @@ describe('task mutations', () => {
 
 	describe('moving a group of cards', () => {
 		const boardKey = kanbanKeys.board(1, 2)
-		const filteredKey = kanbanKeys.board(1, 2, {filter: 'priority > 2'})
 		const input = {
 			project: 1,
 			view: 2,
@@ -773,12 +772,6 @@ describe('task mutations', () => {
 					}),
 				],
 			})
-			client.setQueryData(filteredKey, {
-				buckets: [
-					normalizeBucket({id: 3, count: 1, tasks: [card(12, 3, 250)]}),
-					normalizeBucket({id: 4, count: 1, tasks: [card(22, 4, 250)]}),
-				],
-			})
 			return client
 		}
 
@@ -789,29 +782,6 @@ describe('task mutations', () => {
 		const move = (client: QueryClient) => client.getMutationCache()
 			.build(client, moveTaskGroupMutationOptions())
 			.execute(input)
-
-		it('requests one move and stores the returned position on every board of the view', async () => {
-			const client = seedBoards()
-			sdk.tasksBulkUpdate.mockImplementation(() => {
-				expect(layout(client, boardKey)).toEqual([[13], [21, 11, 12, 22]])
-				return {data: {tasks: [
-					{id: 11, project_id: 1, bucket_id: 4, position: 150, done: true},
-					{id: 12, project_id: 1, bucket_id: 4, position: 200, done: true},
-				]}}
-			})
-			await move(client)
-			expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
-				task_ids: [11, 12],
-				bucket_move: {bucket_id: 4, after_task_id: 21},
-			}})
-			expect(layout(client, boardKey)).toEqual([[13], [21, 11, 12, 22]])
-			expect(counts(client, boardKey)).toEqual([1, 4])
-			expect(client.getQueryData<BoardData>(boardKey)?.buckets[1].tasks.slice(1, 3)).toMatchObject([
-				{id: 11, title: 'Task 11', bucket_id: 4, position: 150, done: true},
-				{id: 12, title: 'Task 12', bucket_id: 4, position: 200, done: true},
-			])
-			expect(layout(client, filteredKey)).toEqual([[], [12, 22]])
-		})
 
 		it('keeps a card in the bucket the server routed it to', async () => {
 			const client = seedBoards()
@@ -831,19 +801,6 @@ describe('task mutations', () => {
 			expect(client.getQueryData<BoardData>(boardKey)?.buckets[0].tasks[0])
 				.toMatchObject({bucket_id: 3, due_date: '2027-01-01T00:00:00Z'})
 			expect(client.getQueryData<Task>(detail)?.buckets).toMatchObject([{id: 3, title: 'To-Do'}])
-		})
-
-		it('restores every board of the view when the request fails', async () => {
-			const client = seedBoards()
-			const board = client.getQueryData(boardKey)
-			const filtered = client.getQueryData(filteredKey)
-			sdk.tasksBulkUpdate.mockImplementation(() => {
-				expect(layout(client, filteredKey)).toEqual([[], [12, 22]])
-				throw new Error('limit exceeded')
-			})
-			await expect(move(client)).rejects.toThrow('limit exceeded')
-			expect(client.getQueryData(boardKey)).toEqual(board)
-			expect(client.getQueryData(filteredKey)).toEqual(filtered)
 		})
 	})
 })

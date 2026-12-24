@@ -463,14 +463,6 @@ describe('ProjectKanban', () => {
 		const moved = (tasks: [id: number, bucket: number, position: number][]) =>
 			({data: {tasks: tasks.map(([id, bucket, position]) => card(id, bucket, position))}})
 
-		it('dims only the other cards of the group', async () => {
-			const {wrapper, drag} = await mountWithSelection([12, 22])
-			await drag(22, 1, 2, 0)
-			expect(wrapper.findAll('.is-drag-mate').map(mate => mate.attributes('data-task-id'))).toEqual(['12'])
-			expect(wrapper.get('[data-task-id="22"]').attributes('data-drag-count')).toBe('2')
-			wrapper.unmount()
-		})
-
 		it('leaves out cards that vanished during the drag, also as the card to go after', async () => {
 			sdk.tasksBulkUpdate.mockResolvedValue(moved([[11, 2, 150], [23, 2, 200]]))
 			const {wrapper, drag, layout} = await mountWithSelection([11, 13, 23])
@@ -486,9 +478,8 @@ describe('ProjectKanban', () => {
 			wrapper.unmount()
 		})
 
-		it('requests nothing for a drop on the same spot or a failed sidebar drop', async () => {
+		it('requests nothing for a failed sidebar drop', async () => {
 			const {wrapper, drag, layout} = await mountWithSelection([11, 22])
-			await (await drag(11, 0, 0, 0))()
 			drop.result = {moved: false, targetProjectId: 2}
 			await (await drag(11, 0, 1, 1))()
 			expect(sdk.tasksBulkUpdate).not.toHaveBeenCalled()

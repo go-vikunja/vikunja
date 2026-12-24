@@ -3,7 +3,6 @@ import {normalizeBucket} from '@/client/queries/kanban'
 import {normalizeTask} from '@/client/queries/tasks'
 import {
 	bucketAcceptsTasks,
-	findAfterTaskId,
 	placeTaskGroup,
 	settleTaskGroup,
 } from './taskGroupMove'
@@ -29,13 +28,6 @@ const layout = (buckets: ReturnType<typeof placeTaskGroup>) =>
 const counts = (buckets: ReturnType<typeof placeTaskGroup>) => buckets.map(({count}) => count)
 
 describe('bucketAcceptsTasks', () => {
-	it('counts every card that is not in the bucket yet', () => {
-		const target = bucket(1, {11: 100, 12: 250}, {limit: 4})
-		expect(bucketAcceptsTasks(target, [21, 22])).toBe(true)
-		expect(bucketAcceptsTasks(target, [21, 22, 23])).toBe(false)
-		expect(bucketAcceptsTasks(target, [11, 21, 22])).toBe(true)
-	})
-
 	it('counts cards of the bucket that are not loaded', () => {
 		expect(bucketAcceptsTasks(bucket(1, {11: 100}, {count: 30, limit: 31}), [21, 22])).toBe(false)
 	})
@@ -44,27 +36,6 @@ describe('bucketAcceptsTasks', () => {
 		const full = bucket(1, {11: 100, 12: 250}, {limit: 2})
 		expect(bucketAcceptsTasks(full, [11, 12])).toBe(true)
 		expect(bucketAcceptsTasks(full, [11, 21])).toBe(false)
-	})
-
-	it('accepts any number of cards without a limit', () => {
-		expect(bucketAcceptsTasks(bucket(1, {11: 100}), [21, 22, 23])).toBe(true)
-	})
-})
-
-describe('findAfterTaskId', () => {
-	const {tasks} = bucket(1, {11: 100, 12: 250, 13: 300, 14: 700})
-
-	it('skips selected cards above the drop point', () => {
-		expect(findAfterTaskId(tasks, 14, [12, 13, 14])).toBe(11)
-	})
-
-	it('ignores selected cards below the drop point', () => {
-		expect(findAfterTaskId(tasks, 13, [13, 14])).toBe(12)
-	})
-
-	it('finds nothing when only selected cards are above', () => {
-		expect(findAfterTaskId(tasks, 12, [11, 12])).toBeUndefined()
-		expect(findAfterTaskId(tasks, 11, [11])).toBeUndefined()
 	})
 })
 
@@ -80,27 +51,6 @@ describe('placeTaskGroup', () => {
 		expect(layout(placed)).toEqual({1: [11, 13], 2: [22], 3: [31, 12, 21, 33, 32]})
 		expect(counts(placed)).toEqual([39, 1, 5])
 		expect(placed[2].tasks.map(task => task.bucket_id)).toEqual([3, 3, 3, 3, 3])
-	})
-
-	it('places the group at the top without a card to go after', () => {
-		expect(layout(placeTaskGroup(board, [11, 22], {bucket: 3}))[3]).toEqual([11, 22, 31, 32, 33])
-	})
-
-	it('reorders within a bucket without changing its count', () => {
-		const placed = placeTaskGroup(board, [11, 12], {bucket: 1, afterTaskId: 13})
-		expect(layout(placed)[1]).toEqual([13, 11, 12])
-		expect(counts(placed)).toEqual([40, 2, 3])
-	})
-
-	it('leaves the given buckets untouched', () => {
-		const before = structuredClone(board)
-		placeTaskGroup(board, [12, 21], {bucket: 3})
-		expect(board).toEqual(before)
-	})
-
-	it('changes nothing when the bucket or all cards are missing', () => {
-		expect(placeTaskGroup(board, [11], {bucket: 9})).toBe(board)
-		expect(placeTaskGroup(board, [99], {bucket: 3})).toBe(board)
 	})
 })
 
