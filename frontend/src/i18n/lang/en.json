@@ -1188,7 +1188,9 @@
     "bulkEdit": {
       "label": "Edit selected tasks",
       "selected": "{count} task selected | {count} tasks selected",
+      "selectedMaximum": "{count} task selected (maximum) | {count} tasks selected (maximum)",
       "selectAll": "Select all on this page",
+      "selectAllCards": "Select all loaded cards",
       "selectAllMatching": "Select all {count} task | Select all {count} tasks",
       "selectedAll": "All {count} task selected | All {count} tasks selected",
       "confirmTitle": "Update {count} task? | Update {count} tasks?",
