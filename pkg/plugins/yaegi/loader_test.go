@@ -18,33 +18,10 @@ package yaegi
 
 import (
 	"go/build"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
 const examplePluginDir = "../../../examples/plugins/example"
-
-func TestLoadPlugin(t *testing.T) {
-	pluginDir := examplePluginDir
-
-	mainGo := filepath.Join(pluginDir, "main.go")
-	if _, err := os.Stat(mainGo); err != nil {
-		t.Fatalf("example plugin source not found at %s: %v", mainGo, err)
-	}
-
-	p, err := LoadPlugin(pluginDir)
-	if err != nil {
-		t.Fatalf("LoadPlugin failed: %v", err)
-	}
-
-	if p.Name() != "example" {
-		t.Errorf("expected plugin name 'example', got %q", p.Name())
-	}
-	if p.Version() != "1.0.0" {
-		t.Errorf("expected version '1.0.0', got %q", p.Version())
-	}
-}
 
 func TestLoadPluginFull(t *testing.T) {
 	loaded, err := LoadPluginFull(examplePluginDir)
@@ -57,6 +34,9 @@ func TestLoadPluginFull(t *testing.T) {
 	}
 	if loaded.Plugin.Name() != "example" {
 		t.Errorf("expected plugin name 'example', got %q", loaded.Plugin.Name())
+	}
+	if loaded.Plugin.Version() != "1.0.0" {
+		t.Errorf("expected version '1.0.0', got %q", loaded.Plugin.Version())
 	}
 
 	if loaded.AuthRouter == nil {

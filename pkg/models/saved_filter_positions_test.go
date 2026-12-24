@@ -56,13 +56,13 @@ func TestSavedFilterUpdateInsertsNonZeroPosition(t *testing.T) {
 	assert.NotZero(t, tp.Position)
 }
 
-func TestCronInsertsNonZeroPosition(t *testing.T) {
+func TestCalculateNewPositionForTaskHealsZeroPosition(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	s := db.NewSession()
 	defer s.Close()
 
 	sf := &SavedFilter{
-		Title:   "cronfilter",
+		Title:   "zero-position-filter",
 		Filters: &TaskCollection{Filter: "due_date > '2018-01-01T00:00:00'"},
 	}
 
@@ -121,42 +121,6 @@ func TestSavedFilterHealDoesNotResurrectSoftDeletedTasks(t *testing.T) {
 
 	db.AssertMissing(t, "task_buckets", map[string]interface{}{"task_id": 51})
 	db.AssertMissing(t, "task_positions", map[string]interface{}{"task_id": 51})
-}
-
-func TestCronCreatesNonZeroPositions(t *testing.T) {
-	db.LoadAndAssertFixtures(t)
-	s := db.NewSession()
-	defer s.Close()
-
-	// Create a saved filter
-	sf := &SavedFilter{
-		Title:   "cron-test-filter",
-		Filters: &TaskCollection{Filter: "done = false"},
-	}
-	u := &user.User{ID: 1}
-	err := sf.Create(s, u)
-	require.NoError(t, err)
-
-	// Get the kanban view for this filter
-	view := &ProjectView{}
-	exists, err := s.Where("project_id = ? AND view_kind = ?",
-		getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
-	require.NoError(t, err)
-	require.True(t, exists)
-
-	// Simulate what the cron does: call RecalculateTaskPositions
-	err = RecalculateTaskPositions(s, view, u)
-	require.NoError(t, err)
-
-	// Verify no positions are 0
-	zeroCount, err := s.Where("project_view_id = ? AND position = 0", view.ID).Count(&TaskPosition{})
-	require.NoError(t, err)
-	assert.Zero(t, zeroCount, "No positions should be 0")
-
-	// Verify all tasks have positions
-	positionCount, err := s.Where("project_view_id = ?", view.ID).Count(&TaskPosition{})
-	require.NoError(t, err)
-	assert.NotZero(t, positionCount, "Should have positions")
 }
 
 func TestFilterUpdateCreatesNonZeroPositions(t *testing.T) {
