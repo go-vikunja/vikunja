@@ -67,7 +67,7 @@ type TOTPPasscode struct {
 	Passcode string `json:"passcode"`
 }
 
-// TOTPEnabledForUser checks if totp is enabled for a user - not if it is activated, use GetTOTPForUser to check that.
+// TOTPEnabledForUser checks if the user activated totp. A pending enrollment does not count.
 func TOTPEnabledForUser(s *xorm.Session, user *User) (bool, error) {
 	if !config.ServiceEnableTotp.GetBool() {
 		return false, nil

@@ -76,7 +76,7 @@ func ParadeDBAvailable() bool {
 
 // MultiFieldSearch performs an optimized search across multiple fields for ParadeDB
 // using a single query rather than multiple OR conditions.
-// Falls back to individual ILIKE queries for PGroonga and standard PostgreSQL.
+// Falls back to individual ILIKE queries without ParadeDB.
 func MultiFieldSearch(fields []string, search string) builder.Cond {
 	return MultiFieldSearchWithTableAlias(fields, search, "")
 }

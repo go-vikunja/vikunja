@@ -888,7 +888,7 @@ func SetUserStatus(s *xorm.Session, user *User, status Status) (err error) {
 }
 
 // GuardLastAdmin refuses demoting or deleting the last reachable admin; only active, non-deletion-scheduled admins count since the rest cannot log in.
-// SELECT ... FOR UPDATE closes the TOCTOU race between concurrent demotions on MySQL (xorm only emits it for MySQL; SQLite serializes writes, postgres relies on serializable isolation).
+// SELECT ... FOR UPDATE closes the TOCTOU race between concurrent demotions on MySQL (SQLite serializes writes, postgres does not allow it with aggregates).
 func GuardLastAdmin(s *xorm.Session, target *User) error {
 	if !target.IsAdmin {
 		return nil

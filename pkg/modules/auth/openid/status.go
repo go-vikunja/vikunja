@@ -61,9 +61,8 @@ func availableProviderKeys() map[string]bool {
 // because the latter silently drops providers whose initialization failed —
 // exactly the ones a healthcheck needs to report. It reads only the cached
 // list and never builds it: this runs on the /health request path, where
-// dialing providers could block for seconds per down provider (or exit the
-// process for requireavailability ones). The availability cron keeps the
-// cache fresh.
+// dialing providers could block for seconds per down provider. The
+// availability cron keeps the cache fresh.
 func GetProvidersStatus() []ProviderStatus {
 	if !config.AuthOpenIDEnabled.GetBool() {
 		return nil
