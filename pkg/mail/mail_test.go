@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,6 +94,125 @@ func startSMTPSink(t *testing.T) (port int, received chan string) {
 	return l.Addr().(*net.TCPAddr).Port, received
 }
 
+// startSMTPSinkClosingAfterFirst behaves like startSMTPSink but drops the connection right after
+// the first delivered message, so a client reusing the connection for a second mail hits a closed
+// connection and must reconnect.
+func startSMTPSinkClosingAfterFirst(t *testing.T) (port int, received chan string) {
+	t.Helper()
+
+	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = l.Close()
+	})
+
+	received = make(chan string, 100)
+	var served atomic.Int32
+
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				r := bufio.NewReader(conn)
+				fmt.Fprintf(conn, "220 sink ESMTP\r\n")
+				for {
+					line, err := r.ReadString('\n')
+					if err != nil {
+						return
+					}
+					cmd := strings.ToUpper(strings.TrimSpace(line))
+					switch {
+					case strings.HasPrefix(cmd, "EHLO"), strings.HasPrefix(cmd, "HELO"):
+						fmt.Fprintf(conn, "250-sink\r\n250 8BITMIME\r\n")
+					case strings.HasPrefix(cmd, "DATA"):
+						fmt.Fprintf(conn, "354 go ahead\r\n")
+						var body strings.Builder
+						for {
+							dl, err := r.ReadString('\n')
+							if err != nil {
+								return
+							}
+							if strings.TrimRight(dl, "\r\n") == "." {
+								break
+							}
+							body.WriteString(dl)
+						}
+						received <- body.String()
+						fmt.Fprintf(conn, "250 ok\r\n")
+					case strings.HasPrefix(cmd, "RSET"):
+						// go-mail sends RSET after each delivered message. Answer it so the first
+						// mail fully succeeds, then drop the connection so the next mail finds it closed.
+						fmt.Fprintf(conn, "250 ok\r\n")
+						if served.Add(1) == 1 {
+							return
+						}
+					case strings.HasPrefix(cmd, "QUIT"):
+						fmt.Fprintf(conn, "221 bye\r\n")
+						return
+					default:
+						fmt.Fprintf(conn, "250 ok\r\n")
+					}
+				}
+			}(conn)
+		}
+	}()
+
+	return l.Addr().(*net.TCPAddr).Port, received
+}
+
+// startSMTPSinkRefusing rejects every MAIL FROM with a permanent 550 and counts the attempts, so a
+// test can prove a refused mail is not resent.
+func startSMTPSinkRefusing(t *testing.T) (port int, mailFroms *atomic.Int32) {
+	t.Helper()
+
+	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = l.Close()
+	})
+
+	mailFroms = &atomic.Int32{}
+
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				r := bufio.NewReader(conn)
+				fmt.Fprintf(conn, "220 sink ESMTP\r\n")
+				for {
+					line, err := r.ReadString('\n')
+					if err != nil {
+						return
+					}
+					cmd := strings.ToUpper(strings.TrimSpace(line))
+					switch {
+					case strings.HasPrefix(cmd, "EHLO"), strings.HasPrefix(cmd, "HELO"):
+						fmt.Fprintf(conn, "250-sink\r\n250 8BITMIME\r\n")
+					case strings.HasPrefix(cmd, "MAIL FROM"):
+						mailFroms.Add(1)
+						fmt.Fprintf(conn, "550 go away\r\n")
+					case strings.HasPrefix(cmd, "QUIT"):
+						fmt.Fprintf(conn, "221 bye\r\n")
+						return
+					default:
+						fmt.Fprintf(conn, "250 ok\r\n")
+					}
+				}
+			}(conn)
+		}
+	}()
+
+	return l.Addr().(*net.TCPAddr).Port, mailFroms
+}
+
 func setupMailerConfig(t *testing.T, host string, port int) {
 	t.Helper()
 
@@ -103,6 +223,9 @@ func setupMailerConfig(t *testing.T, host string, port int) {
 	config.MailerPort.Set(port)
 	config.MailerFromEmail.Set("mail@vikunja")
 	config.MailerQueueTimeout.Set(2)
+	// Set() overrides InitDefaultConfig's defaults, so reset the TLS forcing a prior test may have set.
+	config.MailerForceStartTLS.Set(false)
+	config.MailerForceSSL.Set(false)
 
 	wasUnderTest := isUnderTest
 	isUnderTest = false
@@ -208,4 +331,43 @@ func TestForceStartTLSRefusesPlaintextServer(t *testing.T) {
 		config.MailerForceStartTLS.Set(true)
 		require.Error(t, dial(t))
 	})
+}
+
+func TestSendMailWithRetryReconnectsAfterServerClosedConnection(t *testing.T) {
+	port, received := startSMTPSinkClosingAfterFirst(t)
+	setupMailerConfig(t, "127.0.0.1", port)
+
+	c, err := getClient()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
+
+	first := getMessage(&Opts{To: "first@example.com", Subject: "first", Message: "one", ContentType: ContentTypePlain})
+	open, err := sendMailWithRetry(c, first, false)
+	require.NoError(t, err)
+	require.True(t, open)
+
+	// The server closed the connection after the first mail; the second must still go out on a
+	// freshly dialed connection instead of failing until the idle timeout closes the socket.
+	second := getMessage(&Opts{To: "second@example.com", Subject: "second", Message: "two", ContentType: ContentTypePlain})
+	open, err = sendMailWithRetry(c, second, open)
+	require.NoError(t, err)
+	require.True(t, open)
+
+	assert.Len(t, received, 2, "both mails must be delivered, the second after a reconnect")
+}
+
+func TestSendMailWithRetryDoesNotResendRefusedMail(t *testing.T) {
+	port, mailFroms := startSMTPSinkRefusing(t)
+	setupMailerConfig(t, "127.0.0.1", port)
+
+	c, err := getClient()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
+
+	m := getMessage(&Opts{To: "refused@example.com", Subject: "refused", Message: "no", ContentType: ContentTypePlain})
+	open, err := sendMailWithRetry(c, m, false)
+
+	require.Error(t, err, "a refused mail must surface its error")
+	assert.False(t, open)
+	assert.Equal(t, int32(1), mailFroms.Load(), "a mail the server refused must not be sent a second time")
 }

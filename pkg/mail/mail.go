@@ -19,6 +19,8 @@ package mail
 import (
 	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
@@ -112,7 +114,6 @@ func StartMailDaemon() {
 
 	go func() {
 		defer close(done)
-		var err error
 		open := false
 		for {
 			select {
@@ -125,26 +126,17 @@ func StartMailDaemon() {
 					}
 					return
 				}
-				if !open {
-					err = c.DialWithContext(context.Background())
-					if err != nil {
-						log.Errorf("Error during connect to smtp server: %s", err)
-						break
-					}
-					open = true
-				}
-				err = c.Send(m)
+				var err error
+				open, err = sendMailWithRetry(c, m, open)
 				if err != nil {
 					log.Errorf("Error when sending mail: %s", err)
-					break
 				}
 				// Close the connection to the SMTP server if no email was sent in
 				// the last 30 seconds.
 			case <-time.After(config.MailerQueueTimeout.GetDuration() * time.Second):
 				if open {
 					open = false
-					err = c.Close()
-					if err != nil {
+					if err := c.Close(); err != nil {
 						log.Errorf("Error closing the mail server connection: %s\n", err)
 						break
 					}
@@ -153,6 +145,39 @@ func StartMailDaemon() {
 			}
 		}
 	}()
+}
+
+// sendMailWithRetry delivers m, dialing first if the connection is not open. On any send error it
+// drops the connection so the next mail reconnects, and only when the server had closed the
+// connection (go-mail reports ErrConnCheck) does it retry once on a fresh one. A message the server
+// actively refused is not retried, so it is never delivered twice. Returns whether the connection
+// is left open.
+func sendMailWithRetry(c *mail.Client, m *mail.Msg, open bool) (bool, error) {
+	if !open {
+		if err := c.DialWithContext(context.Background()); err != nil {
+			return false, fmt.Errorf("could not connect to smtp server: %w", err)
+		}
+	}
+
+	err := c.Send(m)
+	if err == nil {
+		return true, nil
+	}
+	_ = c.Close()
+
+	var sendErr *mail.SendError
+	if !errors.As(err, &sendErr) || sendErr.Reason != mail.ErrConnCheck {
+		return false, err
+	}
+
+	if err := c.DialWithContext(context.Background()); err != nil {
+		return false, fmt.Errorf("could not reconnect to smtp server: %w", err)
+	}
+	if err := c.Send(m); err != nil {
+		_ = c.Close()
+		return false, err
+	}
+	return true, nil
 }
 
 // StopMailDaemon closes the mail queue and blocks until the daemon has sent all
