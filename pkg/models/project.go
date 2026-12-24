@@ -791,22 +791,12 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 		return err
 	}
 
-	var subscriptions = make(map[int64][]*Subscription)
+	var subscriptions map[int64][]*SubscriptionWithUser
 	u, is := a.(*user.User)
 	if is {
-		subscriptionsWithUser, err := GetSubscriptionsForEntitiesAndUser(s, SubscriptionEntityProject, projectIDs, u)
+		subscriptions, err = GetSubscriptionsForEntitiesAndUser(s, SubscriptionEntityProject, projectIDs, u)
 		if err != nil {
 			log.Errorf("An error occurred while getting project subscriptions for a project: %s", err.Error())
-		}
-		if err == nil {
-			for pID, subs := range subscriptionsWithUser {
-				for _, sub := range subs {
-					if _, has := subscriptions[pID]; !has {
-						subscriptions[pID] = []*Subscription{}
-					}
-					subscriptions[pID] = append(subscriptions[pID], &sub.Subscription)
-				}
-			}
 		}
 	}
 
@@ -826,10 +816,6 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 
 	viewMap := make(map[int64][]*ProjectView)
 	for _, v := range views {
-		if _, has := viewMap[v.ProjectID]; !has {
-			viewMap[v.ProjectID] = []*ProjectView{}
-		}
-
 		viewMap[v.ProjectID] = append(viewMap[v.ProjectID], v)
 	}
 
@@ -847,8 +833,8 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 		}
 		p.IsFavorite = favs[p.ID]
 
-		if subscription, exists := subscriptions[p.ID]; exists && len(subscription) > 0 {
-			p.Subscription = subscription[0]
+		if subs := subscriptions[p.ID]; len(subs) > 0 {
+			p.Subscription = &subs[0].Subscription
 		}
 
 		vs, has := viewMap[p.ID]

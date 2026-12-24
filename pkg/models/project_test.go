@@ -1077,6 +1077,30 @@ func TestProject_ReadAll(t *testing.T) {
 		assert.Equal(t, int64(-1), ls[26].ID)
 		assert.Equal(t, int64(-2), ls[27].ID)
 	})
+	t.Run("details", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.ID(24).Cols("background_file_id").Update(&Project{BackgroundFileID: 2})
+		require.NoError(t, err)
+		require.NoError(t, (&UnsplashPhoto{FileID: 2, UnsplashID: "photo"}).Save(s))
+
+		result, _, _, err := (&Project{}).ReadAll(s, &user.User{ID: 6}, "", 1, 50)
+		require.NoError(t, err)
+		projects := map[int64]*Project{}
+		for _, p := range result.([]*Project) {
+			projects[p.ID] = p
+		}
+
+		require.NotNil(t, projects[25].Subscription)
+		assert.Equal(t, int64(12), projects[25].Subscription.EntityID)
+		assert.Nil(t, projects[24].Subscription)
+		assert.Len(t, projects[24].Views, 4)
+		assert.Equal(t, &ProjectBackgroundType{Type: ProjectBackgroundUpload}, projects[35].BackgroundInformation)
+		require.IsType(t, &UnsplashPhoto{}, projects[24].BackgroundInformation)
+		assert.Equal(t, "photo", projects[24].BackgroundInformation.(*UnsplashPhoto).UnsplashID)
+		assert.Nil(t, projects[12].BackgroundInformation)
+	})
 	t.Run("projects for nonexistent user", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
