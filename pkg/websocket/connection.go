@@ -34,7 +34,7 @@ const (
 	writeTimeout = 10 * time.Second
 	pingInterval = 30 * time.Second
 	authTimeout  = 30 * time.Second
-	sendBufSize  = 64
+	sendBufSize  = 256
 )
 
 var checkUserTokenSession = auth.CheckUserTokenSession
