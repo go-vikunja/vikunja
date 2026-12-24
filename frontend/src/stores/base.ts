@@ -1,7 +1,6 @@
 import {computed, readonly, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {defineStore, acceptHMRUpdate} from 'pinia'
-import {useQuery} from '@tanstack/vue-query'
 
 import {checkAndSetApiUrl, ERROR_NO_API_URL} from '@/helpers/checkAndSetApiUrl'
 import {InvalidApiUrlProvidedError, NoApiUrlProvidedError} from '@/helpers/apiUrl'
@@ -12,9 +11,7 @@ import {useMenuActive} from '@/composables/useMenuActive'
 
 import {useAuthStore} from '@/stores/auth'
 import router from '@/router'
-import {queryClient} from '@/client/queryClient'
-import {projectQuery, type ProjectResponse} from '@/client/queries/projects'
-import {useProjectBackground} from '@/composables/useProjectBackground'
+import type {ProjectResponse} from '@/client/queries/projects'
 
 export const ERROR_RATE_LIMITED = 'rateLimited'
 
@@ -34,16 +31,6 @@ export const useBaseStore = defineStore('base', () => {
 	// This is used to highlight the current project in menu for all project related views
 	const currentProjectId = ref(0)
 	const currentProjectViewId = ref<number | undefined>(undefined)
-
-	// Pseudo projects (favorites, saved filters) have no detail endpoint and no background.
-	const currentProjectQuery = useQuery(computed(() => ({
-		...projectQuery(currentProjectId.value),
-		enabled: currentProjectId.value > 0,
-	})), queryClient)
-	const currentProject = computed(() => currentProjectQuery.data.value ?? null)
-	const {background: backgroundUrl, blurHashUrl} = useProjectBackground(currentProject)
-	const background = computed(() => backgroundUrl.value ?? '')
-	const blurHash = computed(() => blurHashUrl.value ?? '')
 
 	const keyboardShortcutsActive = ref(false)
 	const quickActionsActive = ref(false)
@@ -144,8 +131,6 @@ export const useBaseStore = defineStore('base', () => {
 
 		currentProjectId: readonly(currentProjectId),
 		currentProjectViewId: readonly(currentProjectViewId),
-		background: readonly(background),
-		blurHash: readonly(blurHash),
 		keyboardShortcutsActive: readonly(keyboardShortcutsActive),
 		quickActionsActive: readonly(quickActionsActive),
 		quickAddPrefill: readonly(quickAddPrefill),

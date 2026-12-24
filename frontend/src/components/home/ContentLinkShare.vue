@@ -4,7 +4,7 @@
 			'has-background': background,
 			'link-share-is-fullwidth': isFullWidth,
 		}"
-		:style="{'background-image': `url(${background})`}"
+		:style="{'background-image': background && `url(${background})`}"
 		class="link-share-container"
 	>
 		<div class="has-text-centered link-share-view">
@@ -62,6 +62,7 @@ import {useRoute} from 'vue-router'
 import {useBaseStore} from '@/stores/base'
 import {useAuthStore} from '@/stores/auth'
 import {useCurrentProject} from '@/composables/useCurrentProject'
+import {useProjectBackground} from '@/composables/useProjectBackground'
 import {ensureProject} from '@/client/queries/projects'
 
 import Logo from '@/components/home/Logo.vue'
@@ -76,7 +77,7 @@ const authStore = useAuthStore()
 const route = useRoute()
 
 const {currentProject} = useCurrentProject()
-const background = computed(() => baseStore.background)
+const {background} = useProjectBackground(currentProject)
 const logoVisible = computed(() => baseStore.logoVisible)
 const projectLoadError = ref(false)
 

@@ -144,6 +144,7 @@ import { useBaseStore } from '@/stores/base'
 import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
 import {useCurrentProject} from '@/composables/useCurrentProject'
+import {useProjectBackground} from '@/composables/useProjectBackground'
 import {useLegalLinks} from '@/composables/useLegalLinks'
 
 const { t } = useI18n()
@@ -152,7 +153,7 @@ const {currentProject} = useCurrentProject()
 const projectTitle = computed(() => currentProject.value?.title
 	? getProjectTitle(currentProject.value)
 	: t('misc.loading'))
-const background = computed(() => baseStore.background)
+const {background} = useProjectBackground(currentProject)
 const canWriteCurrentProject = computed(() =>
 	currentProject.value?.max_permission !== null &&
 	currentProject.value?.max_permission !== undefined &&
