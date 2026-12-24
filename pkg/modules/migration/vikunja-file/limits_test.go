@@ -195,7 +195,7 @@ func TestVikunjaFileLimits(t *testing.T) {
 	t.Run("actual decompressed bytes are counted while reading", func(t *testing.T) {
 		setLimits(t, "2KB", "1GB", 10000)
 
-		b := &importBudget{remaining: 2 * 1024}
+		b := &byteBudget{remaining: 2 * 1024}
 		require.NoError(t, b.count(1024))
 		require.Error(t, b.count(1025), "the actual byte count must trip the budget")
 
