@@ -292,11 +292,6 @@ async function doReassign() {
 	flex: 0 1 15rem;
 }
 
-// `.table.has-actions` sets overflow: hidden which clips the dropdown menu.
-.admin-projects :deep(.table.has-actions) {
-	overflow: visible;
-}
-
 .admin-projects .loader-container {
 	container-type: inline-size;
 }
