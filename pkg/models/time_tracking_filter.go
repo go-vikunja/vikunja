@@ -21,10 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/config"
-
 	"github.com/ganigeorgiev/fexpr"
-	"github.com/jszwedko/go-datemath"
 	"xorm.io/builder"
 )
 
@@ -54,22 +51,9 @@ func timeEntryFilterCond(filter, filterTimezone string) (builder.Cond, error) {
 		return nil, nil
 	}
 
-	filter, err := prepareFilterForParsing(filter)
+	parsed, loc, err := parseFilterExpression(filter, filterTimezone)
 	if err != nil {
 		return nil, err
-	}
-
-	parsed, err := fexpr.Parse(filter)
-	if err != nil {
-		return nil, &ErrInvalidFilterExpression{Expression: filter, ExpressionError: err}
-	}
-
-	loc := config.GetTimeZone()
-	if filterTimezone != "" {
-		loc, err = time.LoadLocation(filterTimezone)
-		if err != nil {
-			return nil, &ErrInvalidTimezone{Name: filterTimezone, LoadError: err}
-		}
 	}
 
 	var budget businessDayBudget
@@ -107,18 +91,7 @@ func buildTimeEntryFilterCond(groups []fexpr.ExprGroup, loc *time.Location, budg
 		joins = append(joins, join)
 	}
 
-	if len(conds) == 0 {
-		return nil, nil
-	}
-	result := conds[0]
-	for i := 1; i < len(conds); i++ {
-		if joins[i] == filterConcatOr {
-			result = builder.Or(result, conds[i])
-			continue
-		}
-		result = builder.And(result, conds[i])
-	}
-	return result, nil
+	return joinConds(conds, joins), nil
 }
 
 func resolveTimeEntryFilter(field string, comparator taskFilterComparator, raw string, loc *time.Location, budget *businessDayBudget) (builder.Cond, error) {
@@ -169,7 +142,7 @@ func resolveTimeEntryFilter(field string, comparator taskFilterComparator, raw s
 			// NotNull, not Not{IsNull}: that renders "NOT col IS NULL", which flips under MySQL HIGH_NOT_PRECEDENCE.
 			return nullFilterCond(field, builder.IsNull{field}, builder.NotNull{field}, comparator)
 		}
-		value, err := timeEntryTimeFilterValue(raw, loc, budget)
+		value, err := filterDateValue(raw, loc, budget)
 		if err != nil {
 			return nil, ErrInvalidTimeEntryFilterValue{Field: field, Value: raw}
 		}
@@ -204,21 +177,4 @@ func timeEntryIntFilterValue(raw string, comparator taskFilterComparator) (any, 
 		return values, nil
 	}
 	return strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-}
-
-// timeEntryTimeFilterValue mirrors the task filter's date handling: datemath
-// (now, now-7d) first, then explicit date formats.
-func timeEntryTimeFilterValue(raw string, loc *time.Location, budget *businessDayBudget) (time.Time, error) {
-	if loc == nil {
-		loc = config.GetTimeZone()
-	}
-	if err := budget.spend(raw); err != nil {
-		return time.Time{}, err
-	}
-	if expr, err := safeDatemathParse(raw); err == nil {
-		// UTC for the same reason as the task filter, see getValueForField.
-		t := expr.Time(datemath.WithLocation(loc)).UTC()
-		return clampDateToDriverRange(t), nil
-	}
-	return parseTimeFromUserInput(raw, loc)
 }

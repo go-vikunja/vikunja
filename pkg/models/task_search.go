@@ -168,8 +168,6 @@ func convertFiltersToDBFilterCond(rawFilters []*taskFilter, includeNulls bool) (
 // convertFiltersToDBFilterCondWithAlias builds the filter condition against the
 // given task table alias. Passing "parent_tasks" lets the subtask-expansion root
 // condition ask "does the parent satisfy the filter" (see #2646).
-//
-//nolint:gocyclo // over the gocyclo threshold; not split yet
 func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNulls bool, taskAlias string) (filterCond builder.Cond, err error) {
 
 	var dbFilters = make([]builder.Cond, 0, len(rawFilters))
@@ -283,23 +281,23 @@ func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNull
 		dbFilterJoins = append(dbFilterJoins, f.join)
 	}
 
-	if len(dbFilters) > 0 {
-		filterCond = dbFilters[0]
-		if len(dbFilters) >= 1 {
-			for i := range dbFilters {
-				if len(dbFilters) > i+1 {
-					switch dbFilterJoins[i+1] {
-					case filterConcatOr:
-						filterCond = builder.Or(filterCond, dbFilters[i+1])
-					case filterConcatAnd:
-						filterCond = builder.And(filterCond, dbFilters[i+1])
-					}
-				}
-			}
-		}
+	return joinConds(dbFilters, dbFilterJoins), nil
+}
+
+func joinConds(conds []builder.Cond, joins []taskFilterConcatinator) builder.Cond {
+	if len(conds) == 0 {
+		return nil
 	}
 
-	return filterCond, nil
+	joined := conds[0]
+	for i := 1; i < len(conds); i++ {
+		if joins[i] == filterConcatOr {
+			joined = builder.Or(joined, conds[i])
+			continue
+		}
+		joined = builder.And(joined, conds[i])
+	}
+	return joined
 }
 
 func hasBucketIDInParsedFilter(filters []*taskFilter) bool {
