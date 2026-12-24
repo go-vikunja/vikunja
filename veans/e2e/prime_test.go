@@ -21,8 +21,7 @@ import (
 	"testing"
 )
 
-// TestPrime_RendersWithProjectAndBot pins the literal anchors hooks depend
-// on. Mirrors plan e2e test 12.
+// TestPrime_RendersWithProjectAndBot pins the literal anchors hooks depend on.
 func TestPrime_RendersWithProjectAndBot(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 	cfg := loadConfig(t, ws)

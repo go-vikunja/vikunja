@@ -26,23 +26,10 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// defaultAPIPort is what `VIKUNJA_SERVICE_INTERFACE` ships with — handy
-// when the user types just `myhost.example.com` for a default install
-// running on an unusual port.
 const defaultAPIPort = "3456"
 
-// DiscoverServer normalizes `input` and probes a small set of plausible
-// URLs for /api/v2/info, returning the canonical base URL (without the
-// /api/v2 suffix — that's what client.New expects) and the parsed Info.
-//
-// Probing /api/v2/info doubles as the "is this server new enough" check: a
-// Vikunja without /api/v2 fails discovery cleanly rather than limping along
-// against endpoints veans needs.
-//
-// Mirrors the discovery the Vikunja web frontend does in
-// helpers/checkAndSetApiUrl.ts: try the URL as-given, with the API path
-// appended, and with the default :3456 port. The first response that
-// parses as Info wins.
+// DiscoverServer returns the base URL (without /api/v2) of the first candidate
+// that answers /api/v2/info. A server without /api/v2 is too old for veans.
 func DiscoverServer(ctx context.Context, input string) (string, *Info, error) {
 	input = strings.TrimSpace(input)
 	if input == "" {
@@ -71,14 +58,7 @@ func DiscoverServer(ctx context.Context, input string) (string, *Info, error) {
 		input, strings.Join(attempts, "\n  - "), lastErr)
 }
 
-// serverCandidates expands `input` into the ordered list of base URLs
-// to probe for /api/v2/info. A "base URL" here is what client.New wants:
-// the origin + the path that should sit BEFORE /api/v2 (typically empty
-// or a reverse-proxy prefix). The probe itself adds /api/v2/info.
 func serverCandidates(input string) ([]string, error) {
-	// Strip a trailing /api/v1 or /api/v2[/] the user might have copied
-	// from a curl example. We add the API path back in the probe, and
-	// otherwise we'd end up calling /api/v2/api/v2/info.
 	trimmed := strings.TrimRight(input, "/")
 	trimmed = strings.TrimSuffix(trimmed, "/api/v1")
 	trimmed = strings.TrimSuffix(trimmed, "/api/v2")
@@ -104,10 +84,6 @@ func serverCandidates(input string) ([]string, error) {
 		schemes = []string{"http", "https"}
 	}
 
-	// Build the candidate set, dedup-preserving-order. The order here
-	// is the search policy: as-given, with default port, then the
-	// other allowed scheme for each. Stops on the first one that
-	// responds with a parseable Info.
 	var bases []string
 	add := func(scheme, host, path string) {
 		base := scheme + "://" + host + strings.TrimRight(path, "/")

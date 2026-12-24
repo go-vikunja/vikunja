@@ -28,21 +28,13 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// veansPrimeCommand is the literal command line every hook ends up invoking.
-// Centralising it here keeps the install logic and the duplicate-detection
-// reading the same string.
 const veansPrimeCommand = "veans prime"
 
 // claudeCodeHookEvent also fires after a compaction, so one hook is enough.
 const claudeCodeHookEvent = "SessionStart"
 
-// ClaudeCodeSettingsRelPath is the per-repo Claude Code settings file that
-// installClaudeCodeHook merges into. Exported so the `init` command can name
-// it in the manual-install blurb without re-typing the literal.
 const ClaudeCodeSettingsRelPath = ".claude/settings.json"
 
-// ClaudeCodeHookSnippet renders the JSON fragment a user would paste into
-// .claude/settings.json to get the same wiring the auto-installer performs.
 func ClaudeCodeHookSnippet() string {
 	settings := map[string]any{}
 	ensureClaudeHook(settings)
@@ -50,8 +42,6 @@ func ClaudeCodeHookSnippet() string {
 	return string(buf)
 }
 
-// offerClaudeCodeHook asks whether to install the hook, unless --no-hooks or
-// --install-claude already decided.
 func offerClaudeCodeHook(p auth.Prompter, opts *Options) (bool, error) {
 	switch {
 	case opts.NoHooks:
@@ -62,11 +52,7 @@ func offerClaudeCodeHook(p auth.Prompter, opts *Options) (bool, error) {
 	return promptYesNo(p, "Wire `veans prime` into Claude Code (.claude/settings.json)?", true)
 }
 
-// installClaudeCodeHook merges (or creates) `<repoRoot>/.claude/settings.json`
-// so SessionStart invokes `veans prime`. It writes inside root so repo symlinks
-// can't redirect the hook to e.g. ~/.claude. Returns the path, a human verb
-// describing what happened ("Wrote", "Updated", "Already configured"), and any
-// error.
+// Writes inside root so repo symlinks can't redirect the hook to e.g. ~/.claude.
 func installClaudeCodeHook(root *os.Root) (string, string, error) {
 	rel := filepath.FromSlash(ClaudeCodeSettingsRelPath)
 	path := filepath.Join(root.Name(), rel)
@@ -86,19 +72,6 @@ func installClaudeCodeHook(root *os.Root) (string, string, error) {
 	return path, "Wrote", nil
 }
 
-// ensureClaudeHook walks the settings object and appends a `veans prime`
-// command entry under hooks.SessionStart if one isn't already present. Returns
-// true iff the structure was modified.
-//
-// Claude Code's settings shape:
-//
-//	{
-//	  "hooks": {
-//	    "SessionStart": [
-//	      { "hooks": [ { "type": "command", "command": "veans prime" } ] }
-//	    ]
-//	  }
-//	}
 func ensureClaudeHook(settings map[string]any) bool {
 	hooks := mapAt(settings, "hooks")
 	entries, _ := hooks[claudeCodeHookEvent].([]any)
@@ -129,10 +102,6 @@ func ensureClaudeHook(settings map[string]any) bool {
 	return true
 }
 
-// readJSONOrEmpty reads `rel` as JSON or returns an empty object if the
-// file doesn't exist. The `existed` flag tells the caller whether the
-// resulting object was loaded from disk (so it can decide between
-// "Wrote" and "Updated").
 func readJSONOrEmpty(root *os.Root, rel string) (out map[string]any, existed bool, err error) {
 	buf, err := root.ReadFile(rel)
 	if err != nil {
@@ -151,12 +120,7 @@ func readJSONOrEmpty(root *os.Root, rel string) (out map[string]any, existed boo
 	return out, true, nil
 }
 
-// writeJSON encodes `data` with two-space indent (Claude Code's house
-// style) and a trailing newline, creating parent directories as needed.
-// Settings files written here may end up holding provider API keys, so we
-// default new files to 0o600 and preserve the existing mode on update so a
-// user who has tightened the file (e.g. to 0o600 explicitly, or chmod'd it
-// further) doesn't see their permissions widened on the next write.
+// Settings may hold API keys: new files get 0600, existing ones keep their mode.
 func writeJSON(root *os.Root, rel string, data map[string]any) error {
 	if err := root.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
 		return err
@@ -173,9 +137,6 @@ func writeJSON(root *os.Root, rel string, data map[string]any) error {
 	return root.WriteFile(rel, buf, mode)
 }
 
-// mapAt returns the map at key `k` on `m`, creating it if missing or if
-// the existing value is the wrong type. Lets ensureClaudeHook treat the
-// JSON object tree as if it were always well-shaped.
 func mapAt(m map[string]any, k string) map[string]any {
 	if v, ok := m[k].(map[string]any); ok {
 		return v

@@ -93,9 +93,6 @@ func runList(cmd *cobra.Command, rt *runtime, f *listFlags) ([]*client.Task, err
 		return nil, err
 	}
 
-	// Apply client-side filters AND-style. Pre-allocate as an empty
-	// (non-nil) slice so an empty result still encodes as `[]`, not `null` —
-	// the agent contract is "raw array".
 	scrapped := map[int64]bool{}
 	for _, t := range tasks {
 		if t.CurrentBucketID(rt.cfg.ViewID) == rt.cfg.Buckets.Scrapped {
@@ -148,10 +145,7 @@ func runList(cmd *cobra.Command, rt *runtime, f *listFlags) ([]*client.Task, err
 	return out, nil
 }
 
-// isReady reports whether t is ready to start: in the Todo bucket, not done,
-// and not blocked by any task that is neither done nor scrapped. "blocked" is
-// the relation kind on the dependent task — parenttask / subtask have no
-// bearing on readiness. Related tasks carry no buckets, hence the scrapped set.
+// Related tasks carry no buckets, hence the scrapped set.
 func isReady(t *client.Task, todoBucket, viewID int64, scrapped map[int64]bool) bool {
 	if t.Done || t.CurrentBucketID(viewID) != todoBucket {
 		return false
@@ -177,9 +171,7 @@ func branchLabel(branch string) string {
 	return labelNamespace + "branch:" + branch
 }
 
-// currentGitBranch returns the current git branch as reported by
-// `git rev-parse --abbrev-ref HEAD`, or "" if we're not in a git repo or
-// HEAD is detached. Failures are silent so callers can decide.
+// currentGitBranch returns "" outside a git repo or on a detached HEAD.
 func currentGitBranch(ctx context.Context) string {
 	out, err := git.Run(ctx, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {

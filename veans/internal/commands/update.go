@@ -83,12 +83,6 @@ func newUpdateCmd() *cobra.Command {
 	})
 }
 
-// runUpdate is intentionally a single linear flow — the steps it performs
-// (concurrency check → status → field changes → comments → field PATCH →
-// bucket move → label add/remove → refetch) all share the same task,
-// flag set, and error-handling shape. Splitting them produces five tiny
-// functions that each take the same five arguments.
-//
 //nolint:gocyclo // single-pass orchestration; each branch is one short stanza
 func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*client.Task, error) {
 	current, err := rt.client.GetTask(ctx, id)
@@ -96,7 +90,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		return nil, err
 	}
 
-	// Optimistic concurrency.
 	if f.ifUnchangedSince != "" {
 		ts, err := time.Parse(time.RFC3339, f.ifUnchangedSince)
 		if err != nil {
@@ -109,7 +102,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		}
 	}
 
-	// Resolve new status / done flag if --status is set.
 	var newStatus status.Status
 	if f.statusName != "" {
 		s, err := status.Parse(f.statusName)
@@ -144,9 +136,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		return nil, err
 	}
 
-	// Build the merge-patch payload from only the changed fields. PATCH leaves
-	// absent fields untouched, so omitting a field preserves it — the id rides
-	// in the URL, not the body.
 	body := &client.TaskPatch{}
 	dirty := false
 
@@ -159,8 +148,7 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		dirty = true
 	}
 
-	// Description ops are mutually-exclusive layers; --description wins
-	// outright, otherwise replace-old/new + append run on the current body.
+	// --description wins over replace-old/new and append.
 	newDesc, descChanged, err := composeDescription(current.Description, f)
 	if err != nil {
 		return nil, err
@@ -170,10 +158,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		dirty = true
 	}
 
-	// Status transitions: `done` is set on the task body (Update processes
-	// it natively), but the bucket move uses the dedicated TaskBucket
-	// endpoint after the field update so the change is visible on the
-	// Kanban view.
 	var bucketTransitionTarget int64
 	if newStatus != "" {
 		bucketTransitionTarget = status.BucketID(newStatus, rt.cfg.Buckets)
@@ -184,8 +168,7 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 
 	progress := &steps{task: rt.cfg.FormatTaskID(current.Index)}
 
-	// Comment first when transitioning to scrapped — the reason is part of
-	// the audit trail and should appear before the bucket move in the log.
+	// The reason must precede the bucket move in the task's history.
 	if newStatus == status.Scrapped {
 		if _, err := rt.client.AddTaskComment(ctx, id, "<strong>Scrapped:</strong> "+strings.TrimSpace(f.reason)); err != nil {
 			return nil, progress.fail("scrapped comment", err)
@@ -199,7 +182,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		progress.done("comment")
 	}
 
-	// Apply the field update if anything changed.
 	updated := current
 	if dirty {
 		u, err := rt.client.UpdateTask(ctx, id, body)
@@ -210,7 +192,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		progress.done("update fields")
 	}
 
-	// Move the task between buckets after the field update.
 	if bucketTransitionTarget != 0 {
 		if err := rt.client.MoveTaskToBucket(ctx,
 			rt.cfg.ProjectID, rt.cfg.ViewID, bucketTransitionTarget, id); err != nil {
@@ -219,8 +200,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 		progress.done("set bucket")
 	}
 
-	// Label add/remove run after the field update so a status transition
-	// can't clobber freshly-attached labels.
 	if err := attachLabels(ctx, rt, id, f.addLabels, "label-add ", progress); err != nil {
 		return nil, err
 	}
@@ -284,8 +263,6 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 	return updated, nil
 }
 
-// composeDescription folds --description / --description-replace-* / --description-append
-// into the existing body. Returns (new, changed, error).
 func resolveRefs(ctx context.Context, rt *runtime, refs []string) ([]int64, error) {
 	ids := make([]int64, len(refs))
 	for i, ref := range refs {
@@ -326,7 +303,6 @@ func setParent(ctx context.Context, rt *runtime, task *client.Task, parentID int
 
 func composeDescription(existing string, f *updateFlags) (string, bool, error) {
 	if f.descriptionIsSet {
-		// --description replaces wholesale.
 		return f.description, true, nil
 	}
 

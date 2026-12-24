@@ -38,7 +38,6 @@ import (
 //go:embed prompt.tmpl
 var promptTemplate string
 
-// primeContext is the data passed into the agent prompt template.
 type primeContext struct {
 	Server               string
 	ProjectID            int64

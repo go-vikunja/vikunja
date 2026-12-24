@@ -14,14 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package bootstrap orchestrates `veans init`. It chains together the steps
-// outlined in the plan: probe /info, acquire the human's transient token,
-// pick or create a project, designate a Kanban view, bootstrap canonical
-// buckets, create the bot user, share the project with the bot, mint the
-// bot's API token, and write .veans.yml.
-//
-// The flow is split into small functions so e2e tests can drive it with
-// scripted answers without going through the cobra command surface.
+// Package bootstrap implements `veans init`.
 package bootstrap
 
 import (
@@ -47,42 +40,28 @@ import (
 	"code.vikunja.io/veans/internal/trust"
 )
 
-// Options configures Init. All fields are optional unless noted; missing
-// values are filled in interactively from Prompter.
 type Options struct {
-	// ConfigPath is where .veans.yml will be written. Required.
 	ConfigPath string
 
-	// Server is the Vikunja base URL (e.g. https://vikunja.example.com).
-	// If empty, the prompter asks.
 	Server string
 
 	Login auth.LoginOptions
 
-	// BotUsername overrides the bot-<reponame> default. The "bot-" prefix is
-	// auto-prepended if missing — Vikunja will reject otherwise.
+	// The "bot-" prefix is added if missing.
 	BotUsername string
 
-	// ProjectID, when non-zero, skips the interactive project picker.
 	ProjectID int64
 
-	// ViewID, when non-zero, skips the interactive view picker.
 	ViewID int64
 
-	// Bucket bootstrap behavior:
-	//   AutoApproveBuckets — skip the prompt, create missing canonical buckets.
-	//   SkipBucketBootstrap — neither prompt nor create.
+	// SkipBucketBootstrap wins over AutoApproveBuckets.
 	AutoApproveBuckets  bool
 	SkipBucketBootstrap bool
 
-	// Claude Code hook installation. If the flag is not set, the user is
-	// prompted at the end of init. NoHooks skips the offering entirely
-	// and falls back to printing the snippet.
 	InstallClaudeCode bool
 	ClaudeCodeFlagSet bool
 	NoHooks           bool
 
-	// Out is where progress is written.
 	Out io.Writer
 
 	Trust *trust.Gate
@@ -90,22 +69,17 @@ type Options struct {
 	Prompter auth.Prompter
 }
 
-// Result is returned on success — just the bits printPostInitSummary reads.
 type Result struct {
-	Config  *config.Config
-	BotUser *client.BotUser
-	// InstallHook is what the user chose; when false, init prints the snippet.
+	Config      *config.Config
+	BotUser     *client.BotUser
 	InstallHook bool
 }
 
-// Init runs the full onboarding flow. Steps are deliberately sequential and
-// each prints a one-line progress note to opts.Out; failures are wrapped
-// with output.Error codes so cobra's error handler renders them cleanly.
 func Init(ctx context.Context, opts *Options) (*Result, error) {
 	prompter := opts.Prompter
 	store := credentials.Default()
 
-	// 1. Repo root, opened before the overwrite check so it sees symlinks.
+	// Opened before the overwrite check so it sees symlinks.
 	repoRoot, root, err := openRepoRoot(ctx)
 	if err != nil {
 		return nil, err
@@ -120,10 +94,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 		return nil, err
 	}
 
-	// Validate the bot-username override (if any) against server-side
-	// rules now, so we fail fast before steps 4–7 do real work that
-	// we'd then have to undo. SuggestedBotUsername's output is
-	// always valid, so we only need to validate user input.
+	// Fail before init creates anything on the server.
 	if opts.BotUsername != "" {
 		if err := validateBotUsername(normalizeBotUsername(opts.BotUsername, "")); err != nil {
 			return nil, err
@@ -134,7 +105,6 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	botUsername := normalizeBotUsername(opts.BotUsername, suggested)
 	progress(opts.Out, "Bot username will be %q", botUsername)
 
-	// 2. Server URL.
 	if opts.Server == "" {
 		v, err := prompter.ReadLine("Vikunja server URL: ")
 		if err != nil {
@@ -143,10 +113,6 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 		opts.Server = strings.TrimSpace(v)
 	}
 
-	// 3. Discover the actual API URL: the user might have typed bare
-	// "vikunja.example.com", or pasted the URL with /api/v1 already in
-	// it, or be on a default-port localhost install. DiscoverServer
-	// probes the plausible variants and returns the canonical base.
 	canonical, info, err := client.DiscoverServer(ctx, opts.Server)
 	if err != nil {
 		return nil, err
@@ -158,45 +124,35 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	human := client.New(canonical, "")
 	progress(opts.Out, "Connected to Vikunja %s at %s", info.Version, canonical)
 
-	// 4. Acquire human JWT (transient — used until step 11). Default is the
-	// OAuth flow; --token / --use-password / --username+--password override.
 	tok, err := auth.AcquireHumanToken(ctx, human, opts.Login, prompter, opts.Out)
 	if err != nil {
 		return nil, err
 	}
 	human.Token = tok
 
-	// 5. Pick (or accept passed) project.
 	project, err := pickProject(ctx, human, opts.ProjectID, prompter, opts.Out)
 	if err != nil {
 		return nil, err
 	}
 	progress(opts.Out, "Using project #%d %q (identifier=%q)", project.ID, project.Title, project.Identifier)
 
-	// 6. Pick (or accept passed) Kanban view.
 	view, err := pickKanbanView(ctx, human, project.ID, opts.ViewID, prompter, opts.Out)
 	if err != nil {
 		return nil, err
 	}
 	progress(opts.Out, "Using view #%d %q", view.ID, view.Title)
 
-	// 7. Bucket bootstrap (with strict-with-override prompt).
 	buckets, err := bootstrapBuckets(ctx, human, project.ID, view.ID, opts, prompter)
 	if err != nil {
 		return nil, err
 	}
 
-	// 8. Resolve the bot user: reuse one we already own if the name is
-	// taken by us, prompt for a fresh name (with a petname suggestion)
-	// if the name is taken by someone else, otherwise create new.
 	bot, err := resolveBotUser(ctx, human, botUsername, project.Title, prompter, opts.Out)
 	if err != nil {
 		return nil, err
 	}
 
-	// 9. Share the project with the bot. 409 ("user already has access")
-	// is the expected response when reusing a bot that was set up by a
-	// previous init run — treat it as a soft-success.
+	// A conflict means a previous init already shared it.
 	_, shareErr := human.ShareProjectWithUser(ctx, project.ID, &client.ProjectUser{
 		Username:   bot.Username,
 		Permission: client.PermissionReadWrite,
@@ -210,19 +166,16 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 		return nil, output.Wrap(output.CodeUnknown, shareErr, "share project with bot: %v", shareErr)
 	}
 
-	// 10. Mint the bot's token.
 	botToken, err := human.MintBotToken(ctx, "veans for "+project.Title, bot.ID)
 	if err != nil {
 		return nil, err
 	}
 
-	// 11. Persist credentials. Discard human JWT immediately after.
 	if err := store.Set(opts.Server, bot.Username, botToken); err != nil {
 		return nil, output.Wrap(output.CodeUnknown, err, "store bot token: %v", err)
 	}
 	human.Token = ""
 
-	// 12. Write .veans.yml.
 	cfg := &config.Config{
 		Server:            opts.Server,
 		FrontendURL:       cmp.Or(info.FrontendURL, opts.Server),
@@ -240,8 +193,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	}
 	progress(opts.Out, "Wrote %s", opts.ConfigPath)
 
-	// 13. Offer to install the Claude Code hook. Failures here are non-fatal —
-	// the repo is already configured; the user can install the hook by hand.
+	// The repo is configured by now, so a failed hook install is not fatal.
 	installHook, err := offerClaudeCodeHook(prompter, opts)
 	if err != nil {
 		return nil, err
@@ -284,10 +236,7 @@ func trustServer(gate *trust.Gate, typed, canonical string) error {
 	return gate.Record(canonical)
 }
 
-// confirmOverwriteExistingConfig refuses to silently clobber an existing
-// .veans.yml. The bot token in the credentials store is keyed on
-// (server, bot-username); a blind re-init can swap the project under
-// the agent's feet AND stomp the previous token in the keyring.
+// A blind re-init would swap the project and overwrite the stored bot token.
 func confirmOverwriteExistingConfig(opts *Options, dest configDest, p auth.Prompter) error {
 	if !dest.exists() {
 		return nil
@@ -372,15 +321,10 @@ func normalizeBotUsername(override, suggested string) string {
 	return override
 }
 
-// botUsernamePattern mirrors the server's username regex closely enough
-// to catch the rejections that would otherwise blow up steps 4–7 mid-init.
-// The server allows lowercase letters, digits, hyphens, underscores, and
-// dots; we additionally require the `bot-` prefix.
+// veans' own rule, stricter than the server's: it rejects only spaces, link-share-N
+// and a missing "bot-" prefix.
 var botUsernamePattern = regexp.MustCompile(`^bot-[a-z0-9][a-z0-9._-]*$`)
 
-// validateBotUsername mirrors the server-side rules so a bad
-// `--bot-username` override (or interactive prompt answer) fails fast
-// instead of dying with a 400 deep in step 8.
 func validateBotUsername(name string) error {
 	if !botUsernamePattern.MatchString(name) {
 		return output.New(output.CodeValidation,
@@ -398,7 +342,6 @@ func pickProject(ctx context.Context, c *client.Client, id int64, p auth.Prompte
 	if err != nil {
 		return nil, err
 	}
-	// Filter out archived projects to keep the list short.
 	var active []*client.Project
 	for _, pr := range projects {
 		if pr.IsArchived {
@@ -412,10 +355,6 @@ func pickProject(ctx context.Context, c *client.Client, id int64, p auth.Prompte
 		return createProject(ctx, c, p, out)
 	}
 
-	// picker.Pick reads os.Stdin directly via bubbletea. The prompter's
-	// buffered reader is idle here (all earlier prompts blocked at a
-	// newline in canonical mode), so there's no buffered input to lose;
-	// the terminal is restored to canonical mode when Pick returns.
 	res, err := picker.Pick(active)
 	switch {
 	case errors.Is(err, picker.ErrCanceled):
@@ -431,10 +370,6 @@ func pickProject(ctx context.Context, c *client.Client, id int64, p auth.Prompte
 	return res.Project, nil
 }
 
-// createProject prompts for the new project's title and identifier and
-// PUTs it. Title is required; identifier is optional (Vikunja caps it at
-// 10 chars). The fresh project comes with the default views — including
-// the Kanban view pickKanbanView is about to grab.
 func createProject(ctx context.Context, c *client.Client, p auth.Prompter, out io.Writer) (*client.Project, error) {
 	title, err := p.ReadLine("New project title: ")
 	if err != nil {
@@ -509,10 +444,7 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 		return config.Buckets{}, err
 	}
 
-	// Resolve canonical statuses to existing buckets via the alias table.
-	// Vikunja's default Kanban view ships with "To-Do" / "Doing" / "Done";
-	// matching them as Todo / InProgress / Done avoids creating a parallel
-	// set of buckets every time veans runs against a vanilla project.
+	// Aliases match Vikunja's default buckets, so init creates no parallel set.
 	matched := map[status.Status]*client.Bucket{}
 	for _, s := range status.All() {
 		for _, b := range existing {
@@ -584,9 +516,6 @@ func progress(w io.Writer, format string, args ...any) {
 	fmt.Fprintf(w, "  → "+format+"\n", args...)
 }
 
-// isConflictErr reports whether the wrapped HTTP error is a 409 — used by
-// init's "share project with bot" step, which legitimately gets one when
-// the bot is being reused from an earlier run.
 func isConflictErr(err error) bool {
 	var oe *output.Error
 	return errors.As(err, &oe) && oe.Code == output.CodeConflict

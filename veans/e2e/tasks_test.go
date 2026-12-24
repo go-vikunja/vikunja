@@ -58,7 +58,7 @@ func TestCreateShowList_RoundTrip(t *testing.T) {
 		t.Fatalf("expected veans:bug label on created task; got %+v", created.Labels)
 	}
 
-	// Show with --json — should be a raw object, not enveloped.
+	// A raw object, not enveloped.
 	id := fmt.Sprintf("%d", created.Index)
 	showOut, _, code := h.Run(t, ws, "show", id)
 	if code != 0 {
@@ -72,7 +72,7 @@ func TestCreateShowList_RoundTrip(t *testing.T) {
 		t.Fatalf("show returned wrong task: %d vs %d", shown.ID, created.ID)
 	}
 
-	// List with --json — should be a raw array.
+	// A raw array.
 	listOut, _, code := h.Run(t, ws, "list")
 	if code != 0 {
 		t.Fatalf("list exit %d", code)

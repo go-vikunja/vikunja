@@ -36,7 +36,6 @@ type attachmentUploadResult struct {
 	} `json:"errors"`
 }
 
-// UploadTaskAttachment uploads the file at path as an attachment to a task.
 func (c *Client) UploadTaskAttachment(ctx context.Context, taskID int64, path string) (*TaskAttachment, error) {
 	f, err := os.Open(path)
 	if err != nil {

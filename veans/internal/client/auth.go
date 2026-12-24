@@ -18,8 +18,6 @@ package client
 
 import "context"
 
-// Login posts to /login and returns the JWT bundle. The returned token is a
-// JWT good for the user's normal API calls; we use it transiently during init.
 func (c *Client) Login(ctx context.Context, req *LoginRequest) (*LoginResponse, error) {
 	var out LoginResponse
 	if err := c.Do(ctx, "POST", "/login", nil, req, &out); err != nil {
@@ -28,10 +26,6 @@ func (c *Client) Login(ctx context.Context, req *LoginRequest) (*LoginResponse, 
 	return &out, nil
 }
 
-// ExchangeOAuthCode swaps an authorization code (with the matching PKCE
-// verifier) for an access token via POST /oauth/token.
-// Vikunja requires JSON, not form-encoded — the standard OAuth library
-// helpers don't apply.
 func (c *Client) ExchangeOAuthCode(ctx context.Context, req *OAuthTokenRequest) (*OAuthTokenResponse, error) {
 	var out OAuthTokenResponse
 	if err := c.Do(ctx, "POST", "/oauth/token", nil, req, &out); err != nil {

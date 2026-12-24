@@ -14,9 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package status maps the five canonical veans statuses to Vikunja bucket
-// IDs and the `done` flag. The mapping is canonical and reflected verbatim
-// in the agent prompt (see internal/commands/prompt.tmpl).
+// Package status maps the veans statuses to Vikunja buckets and the done flag.
 package status
 
 import (
@@ -26,7 +24,6 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// Status is the agent-facing state name.
 type Status string
 
 const (
@@ -37,16 +34,11 @@ const (
 	Scrapped   Status = "scrapped"
 )
 
-// All returns the canonical statuses in display order.
 func All() []Status {
 	return []Status{Todo, InProgress, InReview, Completed, Scrapped}
 }
 
-// BucketTitleAliases lists titles that count as the canonical bucket for
-// each status. Vikunja's default Kanban view ships with "To-Do", "Doing"
-// and "Done" buckets — we accept those so a vanilla project doesn't grow
-// parallel buckets when veans init runs against it. The first entry is
-// the canonical title returned by BucketTitle().
+// The first entry is the canonical title; the others are Vikunja's default buckets.
 var BucketTitleAliases = map[Status][]string{
 	Todo:       {"Todo", "To-Do", "ToDo", "To Do", "To do", "Backlog"},
 	InProgress: {"In Progress", "In-Progress", "Doing", "WIP", "In progress"},
@@ -55,9 +47,6 @@ var BucketTitleAliases = map[Status][]string{
 	Scrapped:   {"Scrapped", "Cancelled", "Canceled", "Won't Do", "Wontfix"},
 }
 
-// MatchBucketTitle reports whether `title` matches `s` either as the
-// canonical title or one of its aliases. Comparison is case-insensitive
-// and tolerant of stray whitespace.
 func MatchBucketTitle(s Status, title string) bool {
 	want := normalizeBucketTitle(title)
 	for _, alias := range BucketTitleAliases[s] {
@@ -72,8 +61,6 @@ func normalizeBucketTitle(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
 }
 
-// BucketTitle returns the bucket name that backs each status. The canonical
-// title is the first entry in BucketTitleAliases — single source of truth.
 func (s Status) BucketTitle() string {
 	if aliases, ok := BucketTitleAliases[s]; ok && len(aliases) > 0 {
 		return aliases[0]
@@ -81,15 +68,11 @@ func (s Status) BucketTitle() string {
 	return ""
 }
 
-// Done reports whether tasks in this status should have done=true.
-// Scrapped is not done: Vikunja un-marks a task once it leaves the view's
-// done bucket, so done=true can't stick in the Scrapped bucket.
+// Scrapped is not done: Vikunja un-marks a task once it leaves the view's done bucket.
 func (s Status) Done() bool {
 	return s == Completed
 }
 
-// Parse normalizes user input. Accepts the canonical hyphenated form, plus
-// underscored/snake variants and a couple of natural-language synonyms.
 func Parse(raw string) (Status, error) {
 	n := strings.TrimSpace(strings.ToLower(raw))
 	n = strings.ReplaceAll(n, "_", "-")
@@ -111,7 +94,6 @@ func Parse(raw string) (Status, error) {
 		raw, strings.Join(allStrings(), ", "))
 }
 
-// BucketID resolves a status to the bucket ID stored in .veans.yml.
 func BucketID(s Status, b config.Buckets) int64 {
 	switch s {
 	case Todo:

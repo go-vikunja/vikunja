@@ -20,9 +20,6 @@ package credentials
 
 import "os"
 
-// Non-Unix platforms (Windows) don't get advisory file locking. Two
-// concurrent `veans login` runs on the same Windows machine can race and
-// lose a token; in practice veans runs from agent-driven shells on Linux
-// or macOS, so this trade-off is acceptable.
+// No locking off Unix: concurrent `veans login` runs can lose a token.
 func flockExclusive(*os.File) error { return nil }
 func flockUnlock(*os.File) error    { return nil }

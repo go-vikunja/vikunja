@@ -23,9 +23,7 @@ import (
 	"code.vikunja.io/veans/internal/client"
 )
 
-// labelNamespace is auto-prepended to label names that don't already have it,
-// so the agent's labels live in their own corner of the user's global label
-// list and don't pollute manually-curated labels.
+// Keeps the agent's labels apart from the user's own.
 const labelNamespace = "veans:"
 
 func normalizeLabelTitle(raw string) string {
@@ -39,10 +37,7 @@ func normalizeLabelTitle(raw string) string {
 	return labelNamespace + t
 }
 
-// getOrCreateLabelByTitle returns the ID of the label with the given title,
-// creating it under the current user if it doesn't exist. Labels are global
-// per user in Vikunja, so this only finds labels visible to whoever the
-// `c` client is authenticated as (i.e. the bot when called from veans).
+// Labels are per user, so this only sees those visible to the bot.
 func getOrCreateLabelByTitle(ctx context.Context, c *client.Client, title string) (*client.Label, error) {
 	existing, err := c.ListLabels(ctx, title)
 	if err != nil {
@@ -77,8 +72,6 @@ func attachLabels(ctx context.Context, rt *runtime, taskID int64, labels []strin
 	return nil
 }
 
-// findLabelOnTask returns the label with the given (already-normalized)
-// title attached to the task, or nil.
 func findLabelOnTask(t *client.Task, title string) *client.Label {
 	for _, l := range t.Labels {
 		if l.Title == title {
