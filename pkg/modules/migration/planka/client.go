@@ -39,9 +39,7 @@ import (
 
 // Budgets cap hostile response expansion and pagination (GHSA-wq92-8x3r-fm38).
 const (
-	defaultMaxResponseBytes = 4 << 20
-	budgetResponseBytes     = 128 << 20
-	budgetAttachmentBytes   = 64 << 20
+	budgetAttachmentBytes = 64 << 20
 	// Count retries because hostile 5xx responses multiply logical requests.
 	budgetRequestAttempts = 2000
 )
@@ -154,12 +152,11 @@ func newClient(rawURL string) (*client, error) {
 	}
 
 	return &client{
-		baseURL:    u.String(),
-		hc:         hc,
-		downloadHC: downloadHC,
-		budget:     budget,
-		// The recorded fixtures decode 72 entities for 25 items; 4 per item leaves headroom.
-		decodeBudget: migration.NewImportBudget(defaultMaxResponseBytes, budgetResponseBytes, migration.MaxItems()*4),
+		baseURL:      u.String(),
+		hc:           hc,
+		downloadHC:   downloadHC,
+		budget:       budget,
+		decodeBudget: migration.NewImportBudget(),
 	}, nil
 }
 

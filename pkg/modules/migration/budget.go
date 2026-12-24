@@ -25,27 +25,28 @@ import (
 
 // ImportBudget caps what one import job decodes from a source API.
 type ImportBudget struct {
-	maxResponseBytes int64
-	bytesLeft        int64
-	entitiesLeft     int64
+	MaxResponseBytes int64
+	BytesLeft        int64
+	EntitiesLeft     int64
 }
 
-func NewImportBudget(maxResponseBytes, maxTotalBytes, maxEntities int64) *ImportBudget {
+// NewImportBudget allows 4 entities per item, the recorded Planka and Kaneo fixtures need at most 3.
+func NewImportBudget() *ImportBudget {
 	return &ImportBudget{
-		maxResponseBytes: maxResponseBytes,
-		bytesLeft:        maxTotalBytes,
-		entitiesLeft:     maxEntities,
+		MaxResponseBytes: 4 << 20,
+		BytesLeft:        128 << 20,
+		EntitiesLeft:     MaxItems() * 4,
 	}
 }
 
 // Decode counts every object and array entry, including nulls, and shares the byte budget across calls.
 func (b *ImportBudget) Decode(body io.Reader, out any) error {
-	raw, err := io.ReadAll(io.LimitReader(body, min(b.maxResponseBytes, b.bytesLeft)+1))
-	b.bytesLeft -= int64(len(raw))
-	if b.bytesLeft < 0 {
+	raw, err := io.ReadAll(io.LimitReader(body, min(b.MaxResponseBytes, b.BytesLeft)+1))
+	b.BytesLeft -= int64(len(raw))
+	if b.BytesLeft < 0 {
 		return &ErrImportBudgetExceeded{Exceeded: "aggregate response bytes"}
 	}
-	if int64(len(raw)) > b.maxResponseBytes {
+	if int64(len(raw)) > b.MaxResponseBytes {
 		return &ErrImportBudgetExceeded{Exceeded: "response bytes"}
 	}
 	if err != nil {
@@ -69,8 +70,8 @@ func (b *ImportBudget) Decode(body io.Reader, out any) error {
 			continue
 		}
 		if d == '{' || (len(containers) > 0 && containers[len(containers)-1] == '[') {
-			b.entitiesLeft--
-			if b.entitiesLeft < 0 {
+			b.EntitiesLeft--
+			if b.EntitiesLeft < 0 {
 				return &ErrImportBudgetExceeded{Exceeded: "decoded entities"}
 			}
 		}
