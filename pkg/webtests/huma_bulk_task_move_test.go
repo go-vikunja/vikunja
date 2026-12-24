@@ -99,7 +99,11 @@ func TestBulkTaskBucketMoveV2(t *testing.T) {
 	}
 	assertBucket := func(t *testing.T, taskID, bucketID int64) {
 		t.Helper()
-		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": taskID, "project_view_id": 4, "bucket_id": bucketID}, false)
+		db.AssertExists(t, "task_buckets", map[string]interface{}{
+			"task_id":         taskID,
+			"project_view_id": 4,
+			"bucket_id":       bucketID,
+		}, false)
 	}
 	assertProblem := func(t *testing.T, status, code int, gotStatus int, body string) {
 		t.Helper()
@@ -117,10 +121,21 @@ func TestBulkTaskBucketMoveV2(t *testing.T) {
 		t.Helper()
 		assertBucket(t, 1, 1)
 		assertBucket(t, 9, 1)
-		db.AssertExists(t, "task_positions", map[string]interface{}{"task_id": 1, "project_view_id": 4, "position": 10000}, false)
-		db.AssertExists(t, "task_positions", map[string]interface{}{"task_id": 27, "project_view_id": 4, "position": 100}, false)
+		db.AssertExists(t, "task_positions", map[string]interface{}{
+			"task_id":         1,
+			"project_view_id": 4,
+			"position":        10000,
+		}, false)
+		db.AssertExists(t, "task_positions", map[string]interface{}{
+			"task_id":         27,
+			"project_view_id": 4,
+			"position":        100,
+		}, false)
 		db.AssertCount(t, "task_buckets", builder.Eq{"bucket_id": bucketID}, 3)
-		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "done": false}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":   1,
+			"done": false,
+		}, false)
 	}
 
 	t.Run("moves the tasks and returns their place", func(t *testing.T) {
@@ -136,8 +151,14 @@ func TestBulkTaskBucketMoveV2(t *testing.T) {
 			id       int64
 			position float64
 		}{
-			{id: 9, position: 400},
-			{id: 1, position: 550},
+			{
+				id:       9,
+				position: 400,
+			},
+			{
+				id:       1,
+				position: 550,
+			},
 		} {
 			assert.Equal(t, want.id, res.Tasks[i].ID)
 			assert.Equal(t, bucketID, res.Tasks[i].BucketID)
@@ -145,7 +166,11 @@ func TestBulkTaskBucketMoveV2(t *testing.T) {
 			assert.False(t, res.Tasks[i].Done)
 			assert.NotEmpty(t, res.Tasks[i].Title)
 			assertBucket(t, want.id, bucketID)
-			db.AssertExists(t, "task_positions", map[string]interface{}{"task_id": want.id, "project_view_id": 4, "position": want.position}, false)
+			db.AssertExists(t, "task_positions", map[string]interface{}{
+				"task_id":         want.id,
+				"project_view_id": 4,
+				"position":        want.position,
+			}, false)
 		}
 	})
 
@@ -219,7 +244,10 @@ func TestBulkTaskBucketMoveV2(t *testing.T) {
 		body := fmt.Sprintf(`{"task_ids":[9,1],"fields":["priority"],"values":{"priority":4},"bucket_move":{"bucket_id":%d,"after_task_id":27}}`, bucketID)
 		rec := humaRequest(t, e, http.MethodPost, "/api/v1/tasks/bulk", body, humaTokenFor(t, &testuser1), "")
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-		db.AssertExists(t, "tasks", map[string]interface{}{"id": 9, "priority": 4}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":       9,
+			"priority": 4,
+		}, false)
 		assertNothingMoved(t, bucketID)
 	})
 }
