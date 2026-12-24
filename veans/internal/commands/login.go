@@ -45,8 +45,8 @@ The default flow is OAuth 2.0 Authorization Code + PKCE — veans opens
 the authorize URL in your browser and catches the redirect. If the
 browser runs on another machine, paste the URL it was redirected to
 back into the terminal instead. Use
---token to paste in a personal API token, or --use-password / --username
-to force POST /login instead.
+--token to paste in a personal API token, or --use-password (or
+--username with --password) to force POST /login instead.
 
 Use this after revoking the bot's token in Vikunja's UI, or any time
 you want to rotate.`,
@@ -74,9 +74,9 @@ you want to rotate.`,
 
 func addLoginFlags(cmd *cobra.Command, opts *auth.LoginOptions) {
 	cmd.Flags().StringVar(&opts.Token, "token", "", "JWT or personal API token (skips OAuth/password; useful for SSO/OIDC instances)")
-	cmd.Flags().BoolVar(&opts.UsePassword, "use-password", false, "use POST /login (username+password) instead of the default OAuth flow")
-	cmd.Flags().StringVar(&opts.Username, "username", "", "your Vikunja username (implies --use-password)")
-	cmd.Flags().StringVar(&opts.Password, "password", "", "your Vikunja password (implies --use-password; prompted if empty)")
+	cmd.Flags().BoolVar(&opts.UsePassword, "use-password", false, "use POST /login instead of the default OAuth flow; asks for a missing username or password")
+	cmd.Flags().StringVar(&opts.Username, "username", "", "your Vikunja username (needs --password or --use-password)")
+	cmd.Flags().StringVar(&opts.Password, "password", "", "your Vikunja password (needs --username or --use-password)")
 	cmd.Flags().StringVar(&opts.TOTP, "totp", "", "TOTP code if your account requires 2FA")
 }
 
