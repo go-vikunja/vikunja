@@ -16,7 +16,7 @@ import {
 
 let resolvePost: ((value: unknown) => void) | null = null
 
-const post = vi.hoisted(() => vi.fn(() => {
+const post = vi.hoisted(() => vi.fn((_options: unknown) => {
 	return new Promise((resolve) => {
 		resolvePost = resolve
 	})
@@ -28,7 +28,14 @@ vi.mock('@/helpers/apiUrl', () => ({
 	getApiBaseUrl: () => apiUrls.base,
 }))
 
-vi.mock('@/client/generated', () => ({authRefreshToken: post}))
+vi.mock('@/client/generated', () => ({
+	async authRefreshToken(options: unknown) {
+		const result = await post(options) as {error?: unknown, response?: Response}
+		// Like the interceptor of publicClient. Imported per call because loadFreshAuth() resets the modules.
+		const {normalizeProblemBody} = await import('@/client/problem')
+		return {...result, error: normalizeProblemBody(result.error, result.response)}
+	},
+}))
 
 const desktop = vi.hoisted(() => ({
 	isDesktop: false,
