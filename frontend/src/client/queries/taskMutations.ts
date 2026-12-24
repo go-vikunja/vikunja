@@ -271,10 +271,19 @@ export function bulkUpdateTasksMutationOptions() {
 			}
 			return (await tasksBulkUpdate({body})).data.tasks ?? []
 		},
-		onSuccess: (tasks, {values}, client) => tasks.forEach(task => {
-			replaceTaskEverywhere(client, task)
-			if (values.done !== undefined) reconcileDoneBuckets(client, normalizeTask(task), values.done)
-		}),
+		onSuccess: (tasks, {values}, client) => {
+			// The server moves only cards whose done changes, and replacing a task overwrites its old done.
+			const unchanged = new Set<number | undefined>(client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})
+				.flatMap(([, board]) => board?.buckets ?? [])
+				.flatMap(bucket => bucket.tasks)
+				.filter(task => task.done === values.done)
+				.map(task => task.id))
+			tasks.forEach(task => {
+				replaceTaskEverywhere(client, task)
+				if (values.done === undefined || unchanged.has(task.id)) return
+				reconcileDoneBuckets(client, normalizeTask(task), values.done)
+			})
+		},
 		onSettled: async ({target, values, labelChanges}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
 			// A selector does not name the tasks it touched, so any cached detail may be stale.
