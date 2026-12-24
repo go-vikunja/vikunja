@@ -2005,7 +2005,7 @@ func addRepeatIntervalToTime(now, t time.Time, duration time.Duration) time.Time
 }
 
 func setTaskDatesDefault(oldTask, newTask *Task) {
-	if oldTask.RepeatAfter == 0 {
+	if oldTask.RepeatAfter <= 0 {
 		return
 	}
 
@@ -2070,7 +2070,7 @@ func setTaskDatesMonthRepeat(oldTask, newTask *Task) {
 }
 
 func setTaskDatesFromCurrentDateRepeat(oldTask, newTask *Task) {
-	if oldTask.RepeatAfter == 0 {
+	if oldTask.RepeatAfter <= 0 {
 		return
 	}
 
