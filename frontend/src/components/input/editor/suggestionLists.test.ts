@@ -1,0 +1,56 @@
+import {describe, it, expect, vi} from 'vitest'
+import {mount} from '@vue/test-utils'
+
+import CommandsList from './CommandsList.vue'
+import EmojiList from './emoji/EmojiList.vue'
+import MentionList from './mention/MentionList.vue'
+
+const names = ['one', 'two', 'three']
+
+describe.each([
+	['slash command', CommandsList, names.map(name => ({title: name, description: name, icon: 'font'}))],
+	['mention', MentionList, names.map(name => ({id: name, label: name, username: name}))],
+	['emoji', EmojiList, names.map(name => ({emoji: name, shortcode: name, annotation: name}))],
+])('%s list', (_, list, items) => {
+	function mountList(rows: unknown[]) {
+		const command = vi.fn()
+		const wrapper = mount(list as never, {
+			props: {items: rows, command},
+			global: {stubs: {Icon: true, UserAvatar: true}, mocks: {$t: (key: string) => key}},
+		})
+		const press = (key: string, options = {}) => (wrapper.vm as unknown as {
+			onKeyDown: (props: {event: KeyboardEvent}) => boolean
+		}).onKeyDown({event: new KeyboardEvent('keydown', {key, ...options})})
+		return {command, press}
+	}
+
+	it.each([
+		[[], 0],
+		[['ArrowDown'], 1],
+		[['ArrowDown', 'ArrowDown', 'ArrowDown'], 0],
+		[['ArrowUp'], 2],
+	])('accepts the selected row after %j', (keys, index) => {
+		const {command, press} = mountList(items)
+
+		for (const key of [...keys, 'Enter']) {
+			expect(press(key)).toBe(true)
+		}
+
+		expect(command).toHaveBeenCalledExactlyOnceWith(items[index])
+	})
+
+	it('leaves Enter alone while an input method is composing', () => {
+		const {command, press} = mountList(items)
+
+		expect(press('Enter', {isComposing: true})).toBe(false)
+		expect(command).not.toHaveBeenCalled()
+	})
+
+	it('accepts with Tab only in the emoji list', () => {
+		expect(mountList(items).press('Tab')).toBe(list === EmojiList)
+	})
+
+	it.each(['Enter', 'ArrowUp', 'ArrowDown'])('leaves %s to the editor without suggestions', key => {
+		expect(mountList([]).press(key)).toBe(false)
+	})
+})

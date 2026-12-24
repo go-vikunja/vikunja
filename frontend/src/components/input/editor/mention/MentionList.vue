@@ -77,6 +77,10 @@ export default {
 
 	methods: {
 		onKeyDown({event}: {event: KeyboardEvent}) {
+			if (this.items.length === 0) {
+				return false
+			}
+
 			if (event.key === 'ArrowUp') {
 				this.upHandler()
 				return true
