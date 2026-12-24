@@ -161,28 +161,16 @@ async function deleteToken(token: ApiToken) {
 			class="create-form"
 		>
 			<FormField
+				v-model="newBotUsername"
 				:label="$t('user.auth.username')"
 				:error="createError"
-			>
-				<template #default="{id}">
-					<input
-						:id="id"
-						v-model="newBotUsername"
-						class="input"
-						placeholder="bot-myassistant"
-					>
-				</template>
-			</FormField>
-			<FormField :label="$t('admin.users.nameLabel')">
-				<template #default="{id}">
-					<input
-						:id="id"
-						v-model="newBotName"
-						class="input"
-						:placeholder="$t('user.settings.bots.namePlaceholder')"
-					>
-				</template>
-			</FormField>
+				placeholder="bot-myassistant"
+			/>
+			<FormField
+				v-model="newBotName"
+				:label="$t('admin.users.nameLabel')"
+				:placeholder="$t('user.settings.bots.namePlaceholder')"
+			/>
 			<XButton
 				:loading="createMutation.isPending.value"
 				@click="createBot"
