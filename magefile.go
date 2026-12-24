@@ -1527,11 +1527,9 @@ func (Dev) MakeEvent(name, module string) error {
 	eventName := strings.ReplaceAll(strcase.ToDelimited(name, '.'), ".event", "")
 
 	newEventCode := `
-// ` + name + ` represents a ` + name + ` event
 type ` + name + ` struct {
 }
 
-// Name defines the name for ` + name + `
 func (t *` + name + `) Name() string {
 	return "` + eventName + `"
 }
@@ -1551,16 +1549,13 @@ func (Dev) MakeListener(name, event, module string) error {
 	name = strcase.ToCamel(name)
 	listenerName := strcase.ToDelimited(name, '.')
 	listenerCode := `
-// ` + name + `  represents a listener
 type ` + name + ` struct {
 }
 
-// Name defines the name for the ` + name + ` listener
 func (s *` + name + `) Name() string {
 	return "` + listenerName + `"
 }
 
-// Handle is executed when the event ` + name + ` listens on is fired
 func (s *` + name + `) Handle(msg *message.Message) (err error) {
 	event := &` + event + `{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -1641,11 +1636,9 @@ func (Dev) MakeNotification(name, module string) error {
 	notficationName := strings.ReplaceAll(strcase.ToDelimited(name, '.'), ".notification", "")
 
 	newNotificationCode := `
-// ` + name + ` represents a ` + name + ` notification
 type ` + name + ` struct {
 }
 
-// ToMail returns the mail notification for ` + name + `
 func (n *` + name + `) ToMail(lang string) *notifications.Mail {
 	return notifications.NewMail().
 		Subject("").
@@ -1654,12 +1647,10 @@ func (n *` + name + `) ToMail(lang string) *notifications.Mail {
 		Action("", "")
 }
 
-// ToDB returns the ` + name + ` notification in a format which can be saved in the db
 func (n *` + name + `) ToDB() any {
 	return nil
 }
 
-// Name returns the name of the notification
 func (n *` + name + `) Name() string {
 	return "` + notficationName + `"
 }
