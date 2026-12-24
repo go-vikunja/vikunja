@@ -10,7 +10,7 @@
 	>
 		<div
 			class="control"
-			:class="{'is-loading': showLoading || localLoading}"
+			:class="{'is-loading': showLoading}"
 		>
 			<div
 				ref="inputWrapper"
@@ -293,7 +293,6 @@ const accessibleName = computed(() => props.ariaLabel || props.placeholder || un
 
 const query = ref('')
 const searchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
-const localLoading = ref(false)
 const showLoading = useDelayedLoading(() => props.loading)
 const showSearchResults = ref(false)
 
@@ -414,7 +413,7 @@ const hasMultiple = computed(() => {
 	return props.multiple && selectedItems.value.length > 0
 })
 
-const removalAvailable = computed(() => !props.multiple && selectedItem.value !== null && query.value !== '' && !(props.loading || localLoading.value))
+const removalAvailable = computed(() => !props.multiple && selectedItem.value !== null && query.value !== '' && !props.loading)
 function resetSelectedValue() {
 	select(null)
 }
@@ -441,13 +440,8 @@ function search(e?: KeyboardEvent) {
 		searchTimeout.value = null
 	}
 
-	localLoading.value = true
-
 	searchTimeout.value = setTimeout(() => {
 		emit('search', query.value)
-		setTimeout(() => {
-			localLoading.value = false
-		}, 100) // The duration of the loading timeout of the services
 		showSearchResults.value = true
 	}, props.searchDelay)
 }
@@ -626,7 +620,6 @@ async function createOrSelectOnEnter() {
 
 		// Flush the debounced search; synchronous listeners update the result prop on the next render.
 		emit('search', query.value)
-		localLoading.value = false
 		showSearchResults.value = true
 		await nextTick()
 	}
