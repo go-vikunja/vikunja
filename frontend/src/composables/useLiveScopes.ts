@@ -28,6 +28,8 @@ const MAX_PROJECT_SCOPES = 20
 // The server allows 50 subscriptions, four of them events, and old and new scopes overlap on a change.
 const MAX_SCOPES = 22
 const MAX_HELD_SCOPES = 46
+// A navigation closes the previous page before the next one has loaded far enough to need its scopes.
+const RELEASE_DELAY_MS = 1000
 
 interface HeldScope {
 	release: () => void
@@ -101,7 +103,8 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 	const held = new Map<LiveScope, HeldScope>()
 	// Queries whose changes have reached this connection without a gap.
 	const covered = new WeakSet<Query>()
-	let reconcileQueued = false
+	let isReconcileQueued = false
+	let releaseTimer: ReturnType<typeof setTimeout> | undefined
 
 	const scopesOf = (query: Query) => resolveScopes(client, query.meta?.liveScopes)
 
@@ -146,21 +149,30 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 		endCoverage(coveredQueries().filter(query => !isFollowed(query)))
 	}
 
-	function reconcile() {
-		reconcileQueued = false
-		const wanted = limitScopes(cache.findAll({type: 'active'}).map(scopesOf))
-		wanted.forEach(hold)
+	const wantedScopes = () => limitScopes(cache.findAll({type: 'active'}).map(scopesOf))
+
+	function releaseUnwanted() {
+		const wanted = wantedScopes()
 		release([...held.keys()].filter(scope => !wanted.has(scope)))
 		// Those that did not fit before the release.
 		wanted.forEach(hold)
 	}
 
-	// Deferred, so a navigation adds the next page's scopes before this drops the previous page's.
+	function reconcile() {
+		isReconcileQueued = false
+		clearTimeout(releaseTimer)
+		const wanted = wantedScopes()
+		wanted.forEach(hold)
+		const hasRoom = [...wanted].every(scope => held.has(scope))
+		if (hasRoom) releaseTimer = setTimeout(releaseUnwanted, RELEASE_DELAY_MS)
+		else releaseUnwanted()
+	}
+
 	function queueReconcile() {
-		if (reconcileQueued) return
-		reconcileQueued = true
+		if (isReconcileQueued) return
+		isReconcileQueued = true
 		queueMicrotask(() => {
-			if (reconcileQueued) reconcile()
+			if (isReconcileQueued) reconcile()
 		})
 	}
 
@@ -209,7 +221,8 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 	onScopeDispose(() => {
 		stopObserving()
 		stopAcknowledging()
-		reconcileQueued = false
+		isReconcileQueued = false
+		clearTimeout(releaseTimer)
 		release([...held.keys()])
 	})
 }

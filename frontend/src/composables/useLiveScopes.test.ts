@@ -90,6 +90,7 @@ class FakeSocket {
 }
 
 const LATENCY = 50
+const RELEASE_DELAY = 1000
 let client: QueryClient
 let refresh: ReturnType<typeof vi.fn<(client: QueryClient, queryKey: QueryKey) => void>>
 let unmounts: (() => void)[] = []
@@ -249,7 +250,7 @@ it('ignores disabled and unobserved queries until they are enabled', async () =>
 		...list(12),
 		enabled: false,
 	})
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(frames()).toEqual([])
 
 	log = []
@@ -263,7 +264,7 @@ it('ignores disabled and unobserved queries until they are enabled', async () =>
 		...list(12),
 		enabled: false,
 	})
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(frames()).toEqual(['+project:12', '-project:12'])
 })
 
@@ -273,12 +274,12 @@ it('keeps a scope until the last observer of any query using it leaves', async (
 	const second = observe(list(12))
 	const board = observe(kanbanQuery(12, 4))
 	first.leave()
-	await tick()
+	await tick(RELEASE_DELAY)
 	second.leave()
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(frames()).toEqual(['+project:12'])
 	board.leave()
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(frames()).toEqual(['+project:12', '-project:12'])
 })
 
@@ -289,7 +290,7 @@ it('subscribes to the next project before unsubscribing from the previous one', 
 	log = []
 	observer.setOptions(list(13))
 	expect(log).toEqual(['+project:13', 'GET'])
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(log).toEqual(['+project:13', 'GET', '-project:12'])
 })
 
@@ -368,7 +369,7 @@ it('does not rely on all tasks for a project only readable as an instance admin'
 	await tick(LATENCY)
 	own.leave()
 	foreign.leave()
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(isStale(list(12))).toBe(false)
 	expect(isStale(list(99))).toBe(true)
 })
@@ -388,7 +389,7 @@ it.each([
 	acknowledge('tasks', 'task:42')
 	await tick(LATENCY)
 	detail.leave()
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(isStale(taskQuery(42))).toBe(stale)
 })
 
@@ -403,12 +404,12 @@ it('keeps a closed task detail fresh while its project is followed', async () =>
 	acknowledge('project:12', 'task:42')
 	await tick(LATENCY)
 	detail.leave()
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(frames()).toEqual(['+project:12', '+task:42', '-task:42'])
 	expect(isStale(taskQuery(42))).toBe(false)
 })
 
-it('keeps a task detail covered when its project opens as it closes', async () => {
+it('keeps a closed task detail covered when its project opens shortly after', async () => {
 	sdk.tasksRead.mockImplementation(respond({
 		id: 42,
 		project_id: 12,
@@ -417,10 +418,12 @@ it('keeps a task detail covered when its project opens as it closes', async () =
 	const detail = observe(taskQuery(42))
 	acknowledge('task:42')
 	await tick(LATENCY)
-	observe(list(12))
 	detail.leave()
-	await tick(1)
+	await tick(RELEASE_DELAY / 2)
+	observe(list(12))
 	acknowledge('project:12')
+	await tick(RELEASE_DELAY)
+	expect(frames()).toEqual(['+task:42', '+project:12', '-task:42'])
 	expect(isStale(taskQuery(42))).toBe(false)
 	expect(refresh).not.toHaveBeenCalled()
 })
@@ -435,7 +438,7 @@ it('refreshes a closed task detail once its project is followed after a gap', as
 	acknowledge('task:42')
 	await tick(LATENCY)
 	detail.leave()
-	await tick(1)
+	await tick(RELEASE_DELAY)
 	expect(isStale(taskQuery(42))).toBe(true)
 	observe(list(12))
 	acknowledge('project:12')
@@ -454,6 +457,20 @@ it('does not refresh queries covered throughout when too many scopes collapse in
 	const late = Array.from({length: 10}, (_, index) => list(index + 21).queryKey)
 	acknowledge('tasks')
 	expect(refresh.mock.calls.map(([, key]) => key)).toEqual(late)
+})
+
+it('keeps everything as it is when a query is only briefly unobserved', async () => {
+	start()
+	const observer = observe(list(12))
+	acknowledge('project:12')
+	await tick(LATENCY)
+	log = []
+	observer.leave()
+	await tick(RELEASE_DELAY - 1)
+	observe(list(12))
+	await tick(RELEASE_DELAY * 2)
+	expect(log).toEqual([])
+	expect(isStale(list(12))).toBe(false)
 })
 
 it('marks covered queries stale without fetching when the last observer leaves, and reconciles once on return', async () => {
@@ -484,7 +501,7 @@ it('leaves queries of scopes that are still held fresh when another scope ends',
 	acknowledge('project:12', 'task:42')
 	await tick(LATENCY)
 	detail.leave()
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(isStale(taskQuery(42))).toBe(true)
 	expect(isStale(list(12))).toBe(false)
 })
@@ -580,7 +597,7 @@ it('follows all tasks until the subprojects are known, then narrows without anot
 		id: 13,
 		parent_project_id: 12,
 	})
-	await tick(1)
+	await tick(RELEASE_DELAY)
 	expect(frames()).toEqual(['+project:12', '+tasks', '+project:13', '-tasks'])
 	acknowledge('project:13')
 	expect(refresh).not.toHaveBeenCalled()
@@ -625,11 +642,22 @@ it('never holds more scopes than the server allows, falling back to all tasks', 
 			most = Math.max(most, held.size)
 		}
 	}
-	await tick()
+	await tick(LATENCY + RELEASE_DELAY)
 	replay()
 	expect(held.size).toBe(22)
 	expect([...held]).toEqual(expect.arrayContaining(['projects', 'tasks', 'project:12', 'task:1']))
 	expect(most).toBeLessThanOrEqual(46)
+})
+
+it('gives up scopes early when the next page needs their room', async () => {
+	start()
+	for (let page = 0; page < 3; page++) {
+		const observers = Array.from({length: 20}, (_, index) => observe(taskQuery(page * 20 + index + 1)))
+		await tick(1)
+		if (page < 2) observers.forEach(observer => observer.leave())
+	}
+	for (let id = 41; id <= 60; id++) expect(frames()).toContain(`+task:${id}`)
+	expect(frames()).toContain('-task:1')
 })
 
 it('behaves as before when the server does not know scopes', async () => {
@@ -701,6 +729,6 @@ it('releases its scopes and marks what they covered stale when it stops', async 
 	expect(frames()).toEqual(['+project:12', '-project:12'])
 	expect(isStale(list(12))).toBe(true)
 	observe(list(13))
-	await tick()
+	await tick(RELEASE_DELAY)
 	expect(frames()).toEqual(['+project:12', '-project:12'])
 })

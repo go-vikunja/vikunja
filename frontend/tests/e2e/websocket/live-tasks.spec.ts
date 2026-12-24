@@ -367,8 +367,7 @@ test.describe('Live task updates', () => {
 		await settle(page, reads)
 		expect(listReads(reads, SHARED)).toHaveLength(1)
 		expect(listReads(reads, OTHER_SHARED)).toHaveLength(1)
-		// The first project's list closes while the second project loads, so either may come first.
-		expect(frames.filter(frame => frame.includes('project:')).sort()).toEqual([
+		await expect.poll(() => frames.filter(frame => frame.includes('project:'))).toEqual([
 			`+project:${SHARED}`,
 			`+project:${OTHER_SHARED}`,
 			`-project:${SHARED}`,
