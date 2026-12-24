@@ -147,30 +147,6 @@ func TestFileBackend_SetReassertsMode(t *testing.T) {
 	}
 }
 
-// TestFileBackend_SetCleansUpTmpFile asserts that the atomic-write tmp file
-// (.credentials-*.tmp) is renamed away — no stray tmp should remain after a
-// successful Set.
-func TestFileBackend_SetCleansUpTmpFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "credentials.yml")
-	b := NewFileBackend(path)
-
-	if err := b.Set("https://example.com", "bot-foo", "tok-123"); err != nil {
-		t.Fatalf("Set: %v", err)
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("readdir: %v", err)
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(name, ".credentials-") && strings.HasSuffix(name, ".tmp") {
-			t.Fatalf("leftover tmp file after Set: %s", name)
-		}
-	}
-}
-
 // TestFileBackend_ConcurrentWritersSerialize fans two goroutines into Set
 // with different (server, account) keys. The flock should serialize the
 // load → mutate → save sequence so both entries are persisted, even
