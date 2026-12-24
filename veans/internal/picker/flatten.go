@@ -38,19 +38,6 @@ type row struct {
 // (case-insensitive, via sahilm/fuzzy) and keeps a node iff it matches or any
 // descendant is kept; a kept-but-non-matching node is dimmed context.
 func flatten(forest []*node, query string) []row {
-	if query == "" {
-		var rows []row
-		var walk func(nodes []*node)
-		walk = func(nodes []*node) {
-			for _, n := range nodes {
-				rows = append(rows, row{project: n.project, title: n.title, identifier: n.identifier, depth: n.depth})
-				walk(n.children)
-			}
-		}
-		walk(forest)
-		return rows
-	}
-
 	var rows []row
 	var walk func(n *node) bool
 	walk = func(n *node) bool {
@@ -88,8 +75,11 @@ func flatten(forest []*node, query string) []row {
 }
 
 // matchTitle reports whether title fuzzy-matches query and, if so, the byte
-// offsets of the matched characters.
+// offsets of the matched characters. An empty query matches every title.
 func matchTitle(query, title string) (matches []int, matched bool) {
+	if query == "" {
+		return nil, true
+	}
 	results := fuzzy.Find(query, []string{title})
 	if len(results) == 0 {
 		return nil, false
