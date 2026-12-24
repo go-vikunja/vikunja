@@ -30,7 +30,6 @@ describe('MigrationCSV', () => {
 			data: {
 				columns: ['Title', 'Tags'],
 				delimiter: ',',
-				quote_char: '"',
 				date_format: '2006-01-02',
 				suggested_mapping: [
 					{column_index: 0, column_name: 'Title', attribute: 'title'},

@@ -110,16 +110,15 @@ type ColumnMapping struct {
 type DetectionResult struct {
 	Columns          []string        `json:"columns" doc:"The detected column header names, in order."`
 	Delimiter        string          `json:"delimiter" doc:"The detected field delimiter (one of \",\", \";\", tab, \"|\")."`
-	QuoteChar        string          `json:"quote_char" doc:"The detected quote character."`
 	DateFormat       string          `json:"date_format" doc:"The detected Go reference date layout used to parse date columns."`
 	SuggestedMapping []ColumnMapping `json:"suggested_mapping" doc:"A best-guess column-to-attribute mapping; the client may edit it before previewing or migrating."`
 	PreviewRows      [][]string      `json:"preview_rows" doc:"The first few raw rows of the file, for the client to render a preview."`
+	quoteChar        string
 }
 
 // ImportConfig contains the configuration for CSV import
 type ImportConfig struct {
 	Delimiter  string          `json:"delimiter" doc:"The field delimiter to parse with. Defaults to comma when empty."`
-	QuoteChar  string          `json:"quote_char" doc:"The quote character to parse with."`
 	DateFormat string          `json:"date_format" doc:"The Go reference date layout used to parse date columns."`
 	SkipRows   int             `json:"skip_rows" doc:"Number of leading rows to skip (e.g. a header row) before importing."`
 	Mapping    []ColumnMapping `json:"mapping" doc:"The column-to-attribute mappings that drive the import."`
@@ -371,10 +370,10 @@ func DetectCSVStructure(file io.ReaderAt, size int64) (*DetectionResult, error) 
 	return &DetectionResult{
 		Columns:          headers,
 		Delimiter:        delimiter,
-		QuoteChar:        quoteChar,
 		DateFormat:       dateFormat,
 		SuggestedMapping: suggestedMapping,
 		PreviewRows:      previewRows,
+		quoteChar:        quoteChar,
 	}, nil
 }
 

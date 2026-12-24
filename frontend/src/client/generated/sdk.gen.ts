@@ -779,7 +779,7 @@ export const mcpInfo = <ThrowOnError extends boolean = true>(options?: Options<M
 /**
  * Detect a CSV file's structure
  *
- * Analyzes an uploaded CSV file and returns its detected columns, delimiter, quote character and date format, plus a suggested column-to-attribute mapping the client can edit before previewing or migrating. Read-only: nothing is imported.
+ * Analyzes an uploaded CSV file and returns its detected columns, delimiter and date format, plus a suggested column-to-attribute mapping the client can edit before previewing or migrating. Read-only: nothing is imported.
  */
 export const migrationCsvDetect = <ThrowOnError extends boolean = true>(options: Options<MigrationCsvDetectData, ThrowOnError>): RequestResult<MigrationCsvDetectResponses, MigrationCsvDetectErrors, ThrowOnError> => (options.client ?? client).post<MigrationCsvDetectResponses, MigrationCsvDetectErrors, ThrowOnError>({
     ...formDataBodySerializer,

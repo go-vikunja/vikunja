@@ -775,10 +775,6 @@ export type DetectionResult = {
      */
     preview_rows?: Array<Array<string> | null> | null;
     /**
-     * The detected quote character.
-     */
-    quote_char?: string;
-    /**
      * A best-guess column-to-attribute mapping; the client may edit it before previewing or migrating.
      */
     suggested_mapping?: Array<ColumnMapping> | null;
@@ -4748,10 +4744,6 @@ export type DetectionResultWritable = {
      * The first few raw rows of the file, for the client to render a preview.
      */
     preview_rows?: Array<Array<string> | null> | null;
-    /**
-     * The detected quote character.
-     */
-    quote_char?: string;
     /**
      * A best-guess column-to-attribute mapping; the client may edit it before previewing or migrating.
      */
