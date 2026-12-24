@@ -103,28 +103,7 @@
 			</div>
 		</div>
 		<div v-else>
-			<Message
-				ref="resultMessage"
-				:variant="migrationStore.hasFailed ? 'danger' : 'info'"
-				role="status"
-				aria-live="polite"
-				tabindex="-1"
-				class="mbe-4"
-			>
-				<template v-if="migrationStore.hasFailed">
-					{{ $t(migrationStore.failureKey, {service: migrator.name, reason: migrationStore.errorMessage}) }}
-				</template>
-				<template v-else-if="migrationStore.isFinished">
-					{{ $t('migrate.migrationFinished', {service: migrator.name}) }}
-				</template>
-				<template v-else>
-					{{ $t('migrate.migrationStartedWillReciveEmail', {service: migrator.name}) }}
-				</template>
-			</Message>
-
-			<XButton :to="{name: 'home'}">
-				{{ $t('home.goToOverview') }}
-			</XButton>
+			<MigrationResult :service="migrator.name" />
 		</div>
 	</div>
 </template>
@@ -149,13 +128,14 @@ export default {
 </script>
 
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from 'vue'
+import {computed, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useRoute, useRouter} from 'vue-router'
 
 import Logo from '@/assets/logo.svg?component'
 import Message from '@/components/misc/Message.vue'
 import MigrationCredentialsForm, {type MigrationCredentials} from './MigrationCredentialsForm.vue'
+import MigrationResult from './MigrationResult.vue'
 
 import {useQuery} from '@tanstack/vue-query'
 import {migrationStatusQuery, useMigrationAuthMutation, useStartMigrationMutation} from '@/client/queries/migration'
@@ -264,16 +244,6 @@ watch(() => props.service, () => {
 }, {immediate: true})
 
 const uploadInput = ref<HTMLInputElement | null>(null)
-const resultMessage = ref<InstanceType<typeof Message> | null>(null)
-
-// the triggering button unmounts when the result message appears, so move focus there
-watch(migrationRunning, async (running) => {
-	if (!running) {
-		return
-	}
-	await nextTick()
-	resultMessage.value?.$el?.focus()
-})
 
 async function migrate(credentialsConfig?: MigrationCredentials) {
 	const provider = migrator.value.id
