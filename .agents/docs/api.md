@@ -31,22 +31,22 @@
 
 ### Query cache (TanStack Query)
 
-`frontend/src/client/queries/projects.ts` plus `frontend/src/composables/useProjects.ts` is the reference implementation. Pattern follows the TanStack docs and TkDodo's "Effective React Query Keys" / "Mastering Mutations": one key factory, option factories, one thin hook per operation.
+`frontend/src/client/queries/projects.ts` plus `frontend/src/composables/useProjects.ts` is the reference implementation. Pattern follows the TanStack docs and TkDodo's "Effective React Query Keys" / "Mastering Mutations": one key factory, query option factories, one hook per operation.
 
 Layering, per feature `foo`:
 
-- `client/queries/foo.ts`: `fooKeys` factory, `foosQuery()` via `queryOptions()`, `createFooMutationOptions()` etc. via `mutationOptions()`, thin hooks `useCreateFooMutation()` = `useMutation(createFooMutationOptions())`, imperative readers `ensureFoos()` / `refreshFoos()`, and pure lookup helpers over `Foo[]`.
+- `client/queries/foo.ts`: `fooKeys` factory, `foosQuery()` via `queryOptions()`, hooks `useCreateFooMutation()` = `useMutation(contextMutationOptions({...}))`, imperative readers `ensureFoos()` / `refreshFoos()`, and pure lookup helpers over `Foo[]`.
 - `composables/useFoos.ts`: read side only. `useQuery(foosQuery())`, `data ?? []`, `isPending`, lookup helpers bound to the reactive list. Do not put mutations in here; a create-only view must not subscribe to the list.
 - Components read through `useFoos()` and write through `useCreateFooMutation()` etc. They never touch `queryClient`.
-- `*MutationOptions()` are exported for tests and for the outside-component case below. Components and composables must not pass them to `useMutation` themselves; use the matching `use*Mutation()` hook.
-- Outside components (Pinia setup stores, router, plain modules) `use*` hooks have no inject context. Read via `ensureFoos()` / `refreshFoos()`; write via `useMutation(createFooMutationOptions(), queryClient)` in the store setup.
+- A mutation's only export is its hook. Options that hooks share stay in an unexported function.
+- Outside components (Pinia setup stores, router, plain modules) `use*` hooks have no inject context. Read via `ensureFoos()` / `refreshFoos()`; for a write, export the options and `useMutation(options, queryClient)` in the store setup.
 
 Rules:
 
 - Mutations use `contextMutationOptions` (`client/queries/contextMutation.ts`). It drops `onSuccess`/`onError`/ `onSettled` once the request context changed, toasts failures unless `toastError(input)` returns false, and its `optimistic` option does the cancel, snapshot and rollback. `toastError` sees the input, not the error, so it cannot suppress a single status.
 - Failed queries toast through `QueryCache.onError` in `client/queryClient.ts`; cancellations and request-context aborts are skipped. A query whose consumer renders its own error state sets `meta: {handlesError: true}`, or the user gets both. If it renders only some failures, pass a predicate instead (`projectQuery` uses `isProjectInTrashError`). Mutations are not covered there.
 - `mutationFn` shapes input, calls the generated client, returns the narrowed entity. No separate `createFoo` wrapper unless something else calls it. The client is configured with `throwOnError: true`, so failures throw; don't add `error` checks.
-- All cache writes (`setQueryData`, `invalidateQueries`, `cancelQueries`) live in mutation option callbacks. Use the `client` passed in the callback context, not the `queryClient` singleton. Never write to the cache from a plain exported function, a store action, or a socket handler.
+- All cache writes (`setQueryData`, `invalidateQueries`, `cancelQueries`) live in mutation option callbacks, or, for pushes and events that send no request, in `client/queries` functions taking a `QueryClient`. Use the passed `client`, not the singleton. Never write from a store action or socket handler.
 - Updaters must bail when the cached value is `undefined` (`current ? ... : current`, or `current?.map(...)`), so a query nobody mounted is never materialized.
 - Every mutation invalidates the affected list key in `onSettled`. A targeted `setQueryData` in `onSuccess` alone is not enough: a refetch started during the request would overwrite it. For expensive lists that `onSuccess` already patched (the paginated project list, task lists, boards), pass `refetchType: 'none'` so the list is only marked stale instead of reloading every page.
 - Also invalidate caches of other resources that derive from the changed relation, e.g. user search after a team membership or project share change (with `refetchType: 'none'`). Don't invalidate a parent detail that doesn't depend on the change.
