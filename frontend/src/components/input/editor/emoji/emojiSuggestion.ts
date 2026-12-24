@@ -1,28 +1,17 @@
-import {VueRenderer} from '@tiptap/vue-3'
 import type {Editor, Range} from '@tiptap/core'
 import {PluginKey, type EditorState} from '@tiptap/pm/state'
 
 import EmojiList from './EmojiList.vue'
 import {loadEmojis, filterEmojis, type EmojiEntry} from './emojiData'
-import {getPopupContainer} from '../popupContainer'
-import {createSuggestionPopup, type SuggestionPopup} from '../suggestionPopup'
+import {suggestionPopup} from '../suggestionPopup'
 
 const EmojiSuggestionPluginKey = new PluginKey('emojiSuggestion')
-
-export interface SuggestionProps {
-	editor: Editor
-	range: Range
-	query: string
-	clientRect?: (() => DOMRect | null) | null
-	items: EmojiEntry[]
-	command: (item: EmojiEntry) => void
-	event?: KeyboardEvent
-}
 
 const SHORTCODE_RE = /^[a-zA-Z0-9_]+$/
 
 export default function emojiSuggestionSetup() {
 	return {
+		...suggestionPopup(EmojiList),
 		pluginKey: EmojiSuggestionPluginKey,
 		char: ':',
 		allowedPrefixes: [' ', '\t', '\n'],
@@ -52,62 +41,6 @@ export default function emojiSuggestionSetup() {
 				.deleteRange(range)
 				.insertContent(props.emoji)
 				.run()
-		},
-
-		render: () => {
-			let component: VueRenderer
-			let popup: SuggestionPopup | null = null
-
-			const unmount = () => {
-				popup?.destroy()
-				popup = null
-				component?.destroy()
-			}
-
-			const mount = (props: SuggestionProps) => {
-				unmount()
-
-				component = new VueRenderer(EmojiList, {
-					props,
-					editor: props.editor,
-				})
-
-				if (!props.clientRect) {
-					unmount()
-					return
-				}
-
-				popup = createSuggestionPopup(
-					getPopupContainer(props.editor),
-					component.element!,
-					props.clientRect,
-					props.editor.view.dom,
-				)
-			}
-
-			return {
-				onStart: mount,
-
-				onUpdate(props: SuggestionProps) {
-					if (!popup) {
-						mount(props)
-						return
-					}
-					component?.updateProps(props)
-					popup.reposition()
-				},
-
-				onKeyDown(props: {event: KeyboardEvent}) {
-					if (props.event.key === 'Escape') {
-						if (props.event.isComposing) return false
-						if (popup) popup.element.style.display = 'none'
-						return true
-					}
-					return component?.ref?.onKeyDown(props)
-				},
-
-				onExit: unmount,
-			}
 		},
 	}
 }
