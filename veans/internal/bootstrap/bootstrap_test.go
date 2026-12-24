@@ -61,11 +61,6 @@ func TestValidateBotUsername(t *testing.T) {
 		{"bang", "bot-foo!", false},
 		{"space in body", "bot-foo bar", false},
 
-		// Invalid: reserved link-share pattern.
-		{"link-share-0", "bot-link-share-0", false},
-		{"link-share-1", "bot-link-share-1", false},
-		{"link-share-42", "bot-link-share-42", false},
-
 		// Edge: regex `^bot-[a-z0-9][a-z0-9._-]*$` requires at least one char
 		// after the `bot-` prefix, so a bare prefix is rejected.
 		{"bare prefix", "bot-", false},

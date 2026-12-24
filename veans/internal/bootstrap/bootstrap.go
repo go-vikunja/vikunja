@@ -411,11 +411,8 @@ func normalizeBotUsername(override, suggested string) string {
 // botUsernamePattern mirrors the server's username regex closely enough
 // to catch the rejections that would otherwise blow up steps 4–7 mid-init.
 // The server allows lowercase letters, digits, hyphens, underscores, and
-// dots; we additionally require the `bot-` prefix and forbid the
-// `link-share-N` shape Vikunja reserves for share-links.
+// dots; we additionally require the `bot-` prefix.
 var botUsernamePattern = regexp.MustCompile(`^bot-[a-z0-9][a-z0-9._-]*$`)
-
-var linkShareSuffix = regexp.MustCompile(`^bot-link-share-\d+$`)
 
 // validateBotUsername mirrors the server-side rules so a bad
 // `--bot-username` override (or interactive prompt answer) fails fast
@@ -424,11 +421,6 @@ func validateBotUsername(name string) error {
 	if !botUsernamePattern.MatchString(name) {
 		return output.New(output.CodeValidation,
 			"invalid bot username %q: must start with `bot-` and contain only lowercase letters, digits, hyphens, underscores, and dots",
-			name)
-	}
-	if linkShareSuffix.MatchString(name) {
-		return output.New(output.CodeValidation,
-			"invalid bot username %q: `link-share-N` is reserved by Vikunja for share-link users",
 			name)
 	}
 	return nil
