@@ -71,7 +71,7 @@ func confirmEmailWithToken(s *xorm.Session, token *Token, user *User) (err error
 	var cols []string
 	if user.PendingEmail != "" {
 		if time.Since(token.Created) > emailChangeTokenValidity {
-			if err := removeTokenByID(s, user, TokenEmailConfirm, token.ID); err != nil {
+			if _, err := removeTokenByID(s, user, TokenEmailConfirm, token.ID); err != nil {
 				return err
 			}
 			return invalidToken
