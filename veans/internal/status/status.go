@@ -20,7 +20,6 @@
 package status
 
 import (
-	"fmt"
 	"strings"
 
 	"code.vikunja.io/veans/internal/config"
@@ -113,20 +112,20 @@ func Parse(raw string) (Status, error) {
 }
 
 // BucketID resolves a status to the bucket ID stored in .veans.yml.
-func BucketID(s Status, b config.Buckets) (int64, error) {
+func BucketID(s Status, b config.Buckets) int64 {
 	switch s {
 	case Todo:
-		return b.Todo, nil
+		return b.Todo
 	case InProgress:
-		return b.InProgress, nil
+		return b.InProgress
 	case InReview:
-		return b.InReview, nil
+		return b.InReview
 	case Completed:
-		return b.Done, nil
+		return b.Done
 	case Scrapped:
-		return b.Scrapped, nil
+		return b.Scrapped
 	}
-	return 0, fmt.Errorf("unknown status %q", s)
+	return 0
 }
 
 func allStrings() []string {

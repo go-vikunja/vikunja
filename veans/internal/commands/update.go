@@ -200,11 +200,7 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 	// Kanban view.
 	var bucketTransitionTarget int64
 	if newStatus != "" {
-		bid, err := status.BucketID(newStatus, rt.cfg.Buckets)
-		if err != nil {
-			return nil, err
-		}
-		bucketTransitionTarget = bid
+		bucketTransitionTarget = status.BucketID(newStatus, rt.cfg.Buckets)
 		done := newStatus.Done()
 		body.Done = &done
 		dirty = true

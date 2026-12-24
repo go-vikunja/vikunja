@@ -134,8 +134,7 @@ func runList(cmd *cobra.Command, rt *runtime, f *listFlags) ([]*client.Task, err
 				if err != nil {
 					return nil, err
 				}
-				wantBucket, _ := status.BucketID(s, rt.cfg.Buckets)
-				if taskBucket == wantBucket {
+				if taskBucket == status.BucketID(s, rt.cfg.Buckets) {
 					ok = true
 					break
 				}

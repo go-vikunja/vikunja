@@ -114,11 +114,7 @@ func TestBucketID(t *testing.T) {
 	b := config.Buckets{Todo: 11, InProgress: 12, InReview: 13, Done: 14, Scrapped: 15}
 	want := map[Status]int64{Todo: 11, InProgress: 12, InReview: 13, Completed: 14, Scrapped: 15}
 	for _, s := range All() {
-		id, err := BucketID(s, b)
-		if err != nil {
-			t.Fatalf("BucketID(%q): %v", s, err)
-		}
-		if id != want[s] {
+		if id := BucketID(s, b); id != want[s] {
 			t.Errorf("BucketID(%q) = %d, want %d", s, id, want[s])
 		}
 	}
