@@ -100,6 +100,17 @@ describe('suggestionPopup', () => {
 		expect(accept).toHaveBeenCalledExactlyOnceWith('two')
 	})
 
+	it('closes on a click outside', async () => {
+		createEditor(document.body)
+		await type('@')
+
+		lists()[0].dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
+		expect(texts()).toEqual(['one'])
+
+		document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
+		expect(texts()).toEqual([])
+	})
+
 	it('opens inside an open dialog', async () => {
 		const dialog = document.body.appendChild(document.createElement('dialog'))
 		dialog.setAttribute('open', '')

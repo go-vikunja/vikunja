@@ -9,7 +9,6 @@ export function suggestionPopup(list: Component) {
 	return {
 		offset: {mainAxis: 8},
 		floatingUi: {middleware: [shift({padding: 8})]},
-		dismissOnOutsideClick: false,
 
 		render: () => {
 			// tiptap recreates the plugin view while a suggestion is active, so onUpdate
