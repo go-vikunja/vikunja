@@ -34,11 +34,8 @@ import (
 // reading the same string.
 const veansPrimeCommand = "veans prime"
 
-// ClaudeCodeHookEvents enumerates every Claude Code lifecycle event that
-// veans wires `veans prime` into. Both the auto-installer in this file and
-// the manual-install snippet rendered by the `init` command iterate this
-// list so the two paths can never drift.
-var ClaudeCodeHookEvents = []string{"SessionStart"}
+// claudeCodeHookEvent also fires after a compaction, so one hook is enough.
+const claudeCodeHookEvent = "SessionStart"
 
 // ClaudeCodeSettingsRelPath is the per-repo Claude Code settings file that
 // installClaudeCodeHook merges into. Exported so the `init` command can name
@@ -65,26 +62,10 @@ export const VeansPrime = {
 
 // ClaudeCodeHookSnippet renders the JSON fragment a user would paste into
 // .claude/settings.json to get the same wiring the auto-installer performs.
-// Generated from ClaudeCodeHookEvents + veansPrimeCommand so a new event
-// added to the install list automatically shows up in the manual snippet
-// too.
 func ClaudeCodeHookSnippet() string {
-	hooks := map[string]any{}
-	for _, event := range ClaudeCodeHookEvents {
-		hooks[event] = []any{
-			map[string]any{
-				"hooks": []any{
-					map[string]any{"type": "command", "command": veansPrimeCommand},
-				},
-			},
-		}
-	}
-	buf, err := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
-	if err != nil {
-		// MarshalIndent on a hand-built map[string]any can't realistically
-		// fail; fall back so callers never see an empty snippet.
-		return fmt.Sprintf(`{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": %q}]}]}}`, veansPrimeCommand)
-	}
+	settings := map[string]any{}
+	ensureClaudeHook(settings)
+	buf, _ := json.MarshalIndent(settings, "", "  ") //nolint:errchkjson // only maps and strings
 	return string(buf)
 }
 
@@ -157,13 +138,7 @@ func installClaudeCodeHook(root *os.Root) (string, string, error) {
 	if err != nil {
 		return path, "", err
 	}
-	changed := false
-	for _, event := range ClaudeCodeHookEvents {
-		if ensureClaudeHook(settings, event) {
-			changed = true
-		}
-	}
-	if !changed {
+	if !ensureClaudeHook(settings) {
 		return path, "Already configured", nil
 	}
 	if err := writeJSON(root, rel, settings); err != nil {
@@ -176,7 +151,7 @@ func installClaudeCodeHook(root *os.Root) (string, string, error) {
 }
 
 // ensureClaudeHook walks the settings object and appends a `veans prime`
-// command entry under hooks.<event> if one isn't already present. Returns
+// command entry under hooks.SessionStart if one isn't already present. Returns
 // true iff the structure was modified.
 //
 // Claude Code's settings shape:
@@ -188,9 +163,9 @@ func installClaudeCodeHook(root *os.Root) (string, string, error) {
 //	    ]
 //	  }
 //	}
-func ensureClaudeHook(settings map[string]any, event string) bool {
+func ensureClaudeHook(settings map[string]any) bool {
 	hooks := mapAt(settings, "hooks")
-	entries, _ := hooks[event].([]any)
+	entries, _ := hooks[claudeCodeHookEvent].([]any)
 
 	for _, entry := range entries {
 		entryMap, ok := entry.(map[string]any)
@@ -214,7 +189,7 @@ func ensureClaudeHook(settings map[string]any, event string) bool {
 			map[string]any{"type": "command", "command": veansPrimeCommand},
 		},
 	})
-	hooks[event] = entries
+	hooks[claudeCodeHookEvent] = entries
 	return true
 }
 

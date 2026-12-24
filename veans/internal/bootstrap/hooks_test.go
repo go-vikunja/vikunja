@@ -26,7 +26,7 @@ import (
 
 func TestEnsureClaudeHook_FreshFile(t *testing.T) {
 	s := map[string]any{}
-	if !ensureClaudeHook(s, "SessionStart") {
+	if !ensureClaudeHook(s) {
 		t.Fatal("expected change on empty settings")
 	}
 	hooks, ok := s["hooks"].(map[string]any)
@@ -50,10 +50,10 @@ func TestEnsureClaudeHook_FreshFile(t *testing.T) {
 
 func TestEnsureClaudeHook_Idempotent(t *testing.T) {
 	s := map[string]any{}
-	if !ensureClaudeHook(s, "SessionStart") {
+	if !ensureClaudeHook(s) {
 		t.Fatal("first call should change")
 	}
-	if ensureClaudeHook(s, "SessionStart") {
+	if ensureClaudeHook(s) {
 		t.Fatal("second call should NOT change")
 	}
 	ss := s["hooks"].(map[string]any)["SessionStart"].([]any)
@@ -81,7 +81,7 @@ func TestEnsureClaudeHook_PreservesOtherHooks(t *testing.T) {
 	if err := json.Unmarshal(raw, &s); err != nil {
 		t.Fatal(err)
 	}
-	if !ensureClaudeHook(s, "SessionStart") {
+	if !ensureClaudeHook(s) {
 		t.Fatal("expected change")
 	}
 	// PreToolUse + permissions untouched.
