@@ -86,7 +86,7 @@ export function useTaskDragToProject() {
 	 * Should be called in the drag end handler.
 	 *
 	 * @param e - The drag event with originalEvent containing mouse coordinates
-	 * @param onSuccess - Optional callback called for each moved task (e.g., to update local state)
+	 * @param onSuccess - Optional callback called after a single task was moved, not for a group (e.g., to update local state)
 	 * @returns Result indicating if tasks were moved and to which project
 	 */
 	async function handleTaskDropToProject(
@@ -103,9 +103,8 @@ export function useTaskDragToProject() {
 		const mouseX = e.originalEvent.clientX
 		const mouseY = e.originalEvent.clientY
 		const targetProjectId = findProjectIdAtPosition(mouseX, mouseY)
-		const tasks = dragged.filter(task => task.project_id !== targetProjectId)
 
-		if (!targetProjectId || targetProjectId <= 0 || tasks.length === 0) {
+		if (!targetProjectId || targetProjectId <= 0 || dragged[0].project_id === targetProjectId) {
 			setDraggedTasks([])
 			return {moved: false, targetProjectId}
 		}
@@ -113,11 +112,10 @@ export function useTaskDragToProject() {
 		try {
 			if (dragged.length === 1) {
 				await moveTask(dragged[0], targetProjectId)
+				onSuccess?.(dragged[0], targetProjectId)
 			} else {
-				await moveGroup(tasks, targetProjectId)
+				await moveGroup(dragged, targetProjectId)
 			}
-
-			tasks.forEach(task => onSuccess?.(task, targetProjectId))
 
 			return {moved: true, targetProjectId}
 		} catch {

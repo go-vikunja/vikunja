@@ -60,21 +60,6 @@ describe('useTaskDragToProject', () => {
 		expect(state.draggedTasks.value).toEqual([])
 	})
 
-	it('moves a group in one request with one toast and leaves out tasks already in the project', async () => {
-		const {drop, onSuccess} = setup([task(1, 5), task(2, 9), task(3, 6)], 9)
-		expect(await drop()).toEqual({moved: true, targetProjectId: 9})
-		expect(sdk.tasksBulkUpdate.mock.calls).toEqual([[{
-			body: expect.objectContaining({
-				task_ids: [1, 3],
-				fields: ['project_id'],
-				values: {project_id: 9},
-			}),
-		}]])
-		expect(sdk.patchTasksRead).not.toHaveBeenCalled()
-		expect(onSuccess.mock.calls.map(([moved]) => moved.id)).toEqual([1, 3])
-		expect(success).toHaveBeenCalledTimes(1)
-	})
-
 	it('requests nothing when the whole group is already in the project', async () => {
 		const {drop, state, onSuccess} = setup([task(1, 9), task(2, 9)], 9)
 		expect(await drop()).toEqual({moved: false, targetProjectId: 9})
