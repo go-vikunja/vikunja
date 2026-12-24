@@ -105,5 +105,5 @@ func TestAdminBypass_NonAdminCannotDeleteLinkShare(t *testing.T) {
 	s.Close()
 
 	res := adminReq(t, e, http.MethodDelete, "/api/v1/projects/2/shares/2", u, "")
-	assert.NotEqual(t, http.StatusOK, res.Code, "non-admin must not be able to delete a share on a project they don't own")
+	assert.Equal(t, http.StatusForbidden, res.Code, "non-admin must not be able to delete a share on a project they don't own")
 }

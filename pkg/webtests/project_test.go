@@ -134,7 +134,7 @@ func TestProject(t *testing.T) {
 				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "20"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `You don't have the permission to see this`)
-				assert.Empty(t, rec.Result().Header.Get("x-max-permissions"))
+				assert.Empty(t, rec.Result().Header.Get("x-max-permission"))
 			})
 			t.Run("Shared Via Team readonly", func(t *testing.T) {
 				rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "6"})
