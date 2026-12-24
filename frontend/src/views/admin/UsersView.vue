@@ -537,13 +537,6 @@ async function doDelete(mode: DeleteUserMode) {
 	margin-block-end: 1rem;
 }
 
-.admin-users__issuer-url {
-	margin-inline-start: 0.35rem;
-	color: var(--grey-600);
-	font-size: 0.85rem;
-	word-break: break-all;
-}
-
 .admin-users__issuer-url-value,
 .admin-users__subject {
 	font-family: monospace;

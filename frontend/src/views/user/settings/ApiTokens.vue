@@ -286,9 +286,3 @@ function onTokenCreated(token: IApiToken) {
 		</Modal>
 	</Card>
 </template>
-
-<style lang="scss" scoped>
-.preset-buttons {
-	margin-block-start: 1rem;
-}
-</style>

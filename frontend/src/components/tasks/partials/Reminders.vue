@@ -107,7 +107,6 @@ function removeReminderByIndex(index: number) {
 	display: flex;
 	align-items: center;
 
-	&[data-is-overdue] :deep(.datepicker .show),
 	.reminder-overdue {
 		color: var(--danger-text);
 	}

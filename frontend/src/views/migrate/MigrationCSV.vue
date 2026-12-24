@@ -406,10 +406,6 @@ function resetToUpload() {
 
 .mapping-header {
 	margin-block-end: 1.5rem;
-
-	h2 {
-		margin-block-end: 0.5rem;
-	}
 }
 
 .parsing-options {

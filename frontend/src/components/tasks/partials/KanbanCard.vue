@@ -4,7 +4,6 @@
 		class="task loader-container draggable"
 		:class="{
 			'is-loading': showLoading,
-			'draggable': !loadingInternal,
 			'has-light-text': !needsDarkText(color),
 			'has-custom-background-color': color ?? undefined,
 		}"
@@ -368,10 +367,6 @@ $task-background: var(--white);
 		color: var(--danger-text);
 	}
 
-	.label-wrapper .tag {
-		margin: .5rem .5rem 0 0;
-	}
-
 	.footer {
 		background: transparent;
 		padding: 0;
@@ -385,28 +380,9 @@ $task-background: var(--white);
 			padding-inline-start: 0;
 		}
 
-		.assignees {
-			display: flex;
-
-			.user {
-				display: inline;
-				margin: 0;
-
-				img {
-					margin: 0;
-				}
-			}
-		}
-
 		.priority-label {
 			font-size: .75rem;
 			padding: 0 .5rem 0 .25rem;
-
-			.icon {
-				block-size: 1rem;
-				padding: 0 .25rem;
-				margin-block-start: 0;
-			}
 		}
 	}
 
@@ -432,10 +408,6 @@ $task-background: var(--white);
 		font-size: .8rem;
 		margin-block-end: .25rem;
 		display: flex;
-	}
-
-	&.is-moving {
-		opacity: .5;
 	}
 
 	span {

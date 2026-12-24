@@ -221,11 +221,6 @@ function getViewRoute(view: ProjectView) {
 	font-size: .6rem;
 }
 
-// FIXME: this should be in notification and set via a prop
-.is-archived .notification.is-warning {
-	margin-block-end: 1rem;
-}
-
 .project-title-print {
 	display: none;
 	font-size: 1.75rem;

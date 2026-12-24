@@ -87,24 +87,4 @@ const projects = computed(() => {
 		align-items: stretch;
 	}
 }
-
-.project:not(:first-child) {
-	margin-block-start: 1rem;
-}
-
-.project-title {
-	display: flex;
-	align-items: center;
-}
-
-.is-archived {
-	font-size: 0.75rem;
-	border: 1px solid var(--grey-500);
-	color: $grey !important;
-	padding: 2px 4px;
-	border-radius: 3px;
-	font-family: $vikunja-font;
-	background: var(--white-translucent);
-	margin-inline-start: .5rem;
-}
 </style>
