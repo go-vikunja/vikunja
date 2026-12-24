@@ -39,9 +39,9 @@ func TestWebhookDeliveryListener_SkipsDisabledQueuedWebhook(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer ts.Close()
-	previousClient := webhookClient
-	webhookClient = ts.Client()
-	t.Cleanup(func() { webhookClient = previousClient })
+	previousClient := getWebhookHTTPClient
+	getWebhookHTTPClient = ts.Client
+	t.Cleanup(func() { getWebhookHTTPClient = previousClient })
 
 	s := db.NewSession()
 	defer s.Close()

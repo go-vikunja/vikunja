@@ -45,8 +45,6 @@ import (
 	"xorm.io/xorm"
 )
 
-var webhookClient *http.Client
-
 // The webhook target is user-configured, so its error body is untrusted and can be arbitrarily large.
 const maxWebhookErrorBodySize = 4096
 
@@ -377,16 +375,12 @@ func (w *Webhook) Delete(s *xorm.Session, _ web.Auth) (err error) {
 	return
 }
 
-func getWebhookHTTPClient() (client *http.Client) {
-	if webhookClient != nil {
-		return webhookClient
-	}
+var getWebhookHTTPClient = sync.OnceValue(newWebhookHTTPClient)
 
-	client = utils.NewSSRFSafeHTTPClient()
+func newWebhookHTTPClient() *http.Client {
+	client := utils.NewSSRFSafeHTTPClient()
 	client.Timeout = time.Duration(config.WebhooksTimeoutSeconds.GetInt()) * time.Second
-
-	webhookClient = client
-	return
+	return client
 }
 
 func (w *Webhook) sendWebhookPayload(p *WebhookPayload) (err error) {

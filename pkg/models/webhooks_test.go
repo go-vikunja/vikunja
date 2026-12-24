@@ -48,15 +48,15 @@ func TestWebhookErrorResponseBodyIsTruncated(t *testing.T) {
 	// httptest binds to loopback, which the SSRF-safe client blocks by default.
 	previousAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
 	config.OutgoingRequestsAllowNonRoutableIPs.Set(true)
-	previousClient := webhookClient
-	webhookClient = nil
+	previousClient := getWebhookHTTPClient
+	getWebhookHTTPClient = newWebhookHTTPClient
 
 	logDir := t.TempDir()
 	log.ConfigureStandardLogger(true, "file", logDir, "ERROR", "text")
 
 	t.Cleanup(func() {
 		config.OutgoingRequestsAllowNonRoutableIPs.Set(previousAllowNonRoutable)
-		webhookClient = previousClient
+		getWebhookHTTPClient = previousClient
 		log.InitLogger()
 	})
 
