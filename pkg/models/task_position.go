@@ -657,11 +657,9 @@ func calculateNewPositionsForTasks(s *xorm.Session, a web.Auth, tasks []*Task, v
 				recalculated = append(recalculated, id)
 			}
 		}
-		if len(recalculated) > 0 {
-			_, err = s.Where("project_view_id = ?", view.ID).In("task_id", recalculated).Delete(&TaskPosition{})
-			if err != nil {
-				return nil, err
-			}
+		_, err = s.Where("project_view_id = ?", view.ID).In("task_id", recalculated).Delete(&TaskPosition{})
+		if err != nil {
+			return nil, err
 		}
 
 		step, hasPositions, err = stepBelowLowestPosition(s, view.ID, len(needDefault))
