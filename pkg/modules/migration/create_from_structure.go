@@ -161,13 +161,7 @@ func insertFromStructure(s *xorm.Session, str []*models.ProjectWithTasksAndBucke
 			p.ParentProjectID = nil
 		}
 
-		p.ID = 0
-
-		for _, view := range p.Views {
-			view.ProjectID = 0
-		}
-
-		err = createProject(s, p, &archivedProjects, labels, user, provider, createdFiles, imported)
+		err = createProjectWithEverything(s, p, &archivedProjects, labels, user, provider, createdFiles, imported)
 		if err != nil {
 			return err
 		}
@@ -268,17 +262,6 @@ func (imp *importedTasks) createRelations(s *xorm.Session, user *user.User) erro
 	return models.CreateTaskRelationsForImport(s, imp.all, user)
 }
 
-func createProject(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, archivedProjectIDs *[]int64, labels map[string]*models.Label, user *user.User, provider FileProvider, createdFiles *[]int64, imported *importedTasks) (err error) {
-	err = createProjectWithEverything(s, project, archivedProjectIDs, labels, user, provider, createdFiles, imported)
-	if err != nil {
-		return err
-	}
-
-	log.Debugf("[creating structure] Created project %d", project.ID)
-
-	return
-}
-
 func createProjectBackground(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, user *user.User, provider FileProvider, createdFiles *[]int64) error {
 	backgroundFile, _, err := provider.OpenBackground(project)
 	if err != nil {
@@ -312,22 +295,14 @@ func createProjectBackground(s *xorm.Session, project *models.ProjectWithTasksAn
 }
 
 func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTasksAndBuckets, archivedProjects *[]int64, labels map[string]*models.Label, user *user.User, provider FileProvider, createdFiles *[]int64, imported *importedTasks) (err error) {
-	// The tasks and bucket slices are going to be reset during the creation of the project, so we rescue it here
-	// to be able to still loop over them aftere the project was created.
-	tasks := project.Tasks
-	originalBuckets := project.Buckets
 	needsDefaultBucket := false
-	oldViews := project.Views
 
 	// Saving the archived status to archive the project again after creating it
-	var wasArchived bool
-	if project.IsArchived {
-		wasArchived = true
-		project.IsArchived = false
-	}
+	wasArchived := project.IsArchived
+	project.IsArchived = false
 
+	// CreateProject would look up whether a project with the old id is archived.
 	project.ID = 0
-	project.Project.BackgroundFileID = 0
 	err = models.CreateProject(s, &project.Project, user, false, false)
 	if err != nil && models.IsErrProjectIdentifierIsNotUnique(err) {
 		project.Identifier = ""
@@ -353,7 +328,7 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 		log.Debugf("[creating structure] Creating %d buckets", len(project.Buckets))
 	}
 
-	for _, bucket := range originalBuckets {
+	for _, bucket := range project.Buckets {
 		if _, exists := bucketsByOldID[bucket.ID]; exists {
 			continue
 		}
@@ -379,11 +354,11 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 	}
 
 	// Create all views, create default views if we don't have any
-	viewsByOldIDs := make(map[int64]*models.ProjectView, len(oldViews))
-	if len(oldViews) > 0 {
+	viewsByOldIDs := make(map[int64]*models.ProjectView, len(project.Views))
+	if len(project.Views) > 0 {
 		type bucketReferences struct{ defaultID, doneID int64 }
 		references := make(map[*models.ProjectView]bucketReferences)
-		for _, view := range oldViews {
+		for _, view := range project.Views {
 			oldID := view.ID
 			view.ID = 0
 
@@ -431,11 +406,9 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 			}
 		}
 	} else {
-		if len(project.Views) == 0 {
-			err = models.CreateDefaultViewsForProject(s, &project.Project, user, true, true)
-			if err != nil {
-				return
-			}
+		err = models.CreateDefaultViewsForProject(s, &project.Project, user, true, true)
+		if err != nil {
+			return
 		}
 
 		// Only using the default views
@@ -452,29 +425,26 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 				break
 			}
 		}
-
 	}
 
-	log.Debugf("[creating structure] Creating %d tasks", len(tasks))
+	log.Debugf("[creating structure] Creating %d tasks", len(project.Tasks))
 
 	// Moving a done task into an imported bucket flips it back to open (it left the view's done bucket); restore after the loop in bulk.
 	now := time.Now()
 	taskIDsByDoneAt := make(map[time.Time][]int64)
 
 	setBucketOrDefault := func(task *models.Task) (err error) {
-		var bucketID = task.BucketID
-		bucket, exists := bucketsByOldID[bucketID]
+		bucket, exists := bucketsByOldID[task.BucketID]
 		if exists {
-			bucketID = bucket.ID
 			tb := &models.TaskBucket{
 				TaskID:        task.ID,
-				BucketID:      bucketID,
+				BucketID:      bucket.ID,
 				ProjectID:     task.ProjectID,
 				ProjectViewID: bucket.ProjectViewID,
 			}
 			err = tb.Update(s, user)
 			if err != nil {
-				log.Debugf("[creating structure] Error while updating task bucket %d for task %d: %s", bucketID, task.ID, err.Error())
+				log.Debugf("[creating structure] Error while updating task bucket %d for task %d: %s", bucket.ID, task.ID, err.Error())
 				return
 			}
 			if task.Done {
@@ -484,27 +454,24 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 				}
 				taskIDsByDoneAt[doneAt] = append(taskIDsByDoneAt[doneAt], task.ID)
 			}
-		} else if bucketID > 0 {
+		} else {
 			log.Debugf("[creating structure] No bucket created for original bucket id %d", task.BucketID)
-			bucketID = 0
-		}
-		if !exists || bucketID == 0 {
 			needsDefaultBucket = true
 		}
 
 		return
 	}
 
-	seedMissingTaskPositions(tasks)
+	seedMissingTaskPositions(project.Tasks)
 
 	type initialTask struct {
 		task     *models.Task
 		comments []*models.TaskComment
 		bucketID int64
 	}
-	initialTasks := make([]initialTask, 0, len(tasks))
+	initialTasks := make([]initialTask, 0, len(project.Tasks))
 	// Duplicate old ids resolve to the first queued struct.
-	canonicalByOldID := make(map[int64]*models.Task, len(tasks))
+	canonicalByOldID := make(map[int64]*models.Task, len(project.Tasks))
 	queue := func(task *models.Task, comments []*models.TaskComment) {
 		initialTasks = append(initialTasks, initialTask{
 			task:     task,
@@ -517,7 +484,7 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 			}
 		}
 	}
-	for _, t := range tasks {
+	for _, t := range project.Tasks {
 		if t == nil || t.Title == "" {
 			continue
 		}
@@ -734,9 +701,6 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 			}
 		}
 	}
-
-	project.Tasks = tasks
-	project.Buckets = originalBuckets
 
 	return nil
 }
