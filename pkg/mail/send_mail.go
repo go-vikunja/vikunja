@@ -19,7 +19,6 @@ package mail
 import (
 	"embed"
 	"fmt"
-	"io"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
@@ -38,9 +37,6 @@ type Opts struct {
 	Message     string
 	HTMLMessage string
 	ContentType ContentType
-	Boundary    string
-	Headers     []*header
-	Embeds      map[string]io.Reader
 	EmbedFS     map[string]*embed.FS
 	ThreadID    string
 }
@@ -51,14 +47,8 @@ type ContentType int
 // Enumerate all the team permissions
 const (
 	ContentTypePlain ContentType = iota
-	ContentTypeHTML
 	ContentTypeMultipart
 )
-
-type header struct {
-	Field   mail.Header
-	Content string
-}
 
 // SendTestMail sends a test mail to a recipient.
 // It works without a queue.
@@ -93,20 +83,9 @@ func getMessage(opts *Opts) *mail.Msg {
 	_ = m.To(opts.To)
 	m.Subject(opts.Subject)
 
-	for _, h := range opts.Headers {
-		m.SetGenHeader(h.Field, h.Content)
-	}
-
 	if opts.ThreadID != "" {
 		m.SetGenHeader(mail.HeaderInReplyTo, opts.ThreadID)
 		m.SetGenHeader(mail.HeaderReferences, opts.ThreadID)
-	}
-
-	for name, content := range opts.Embeds {
-		err := m.EmbedReader(name, content)
-		if err != nil {
-			log.Errorf("Could not create reader to embet into mail: %s", err)
-		}
 	}
 
 	for name, fs := range opts.EmbedFS {
@@ -119,8 +98,6 @@ func getMessage(opts *Opts) *mail.Msg {
 	switch opts.ContentType {
 	case ContentTypePlain:
 		m.SetBodyString("text/plain", opts.Message)
-	case ContentTypeHTML:
-		m.SetBodyString("text/html", opts.Message)
 	case ContentTypeMultipart:
 		m.SetBodyString("text/plain", opts.Message)
 		m.AddAlternativeString("text/html", opts.HTMLMessage)

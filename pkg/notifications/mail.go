@@ -122,11 +122,6 @@ func (m *Mail) Conversational() *Mail {
 	return m
 }
 
-// IsConversational returns whether the email uses conversational styling
-func (m *Mail) IsConversational() bool {
-	return m.conversational
-}
-
 // CreateConversationalHeader creates a GitHub-style header line with avatar, action text, and task reference.
 // The action string should already contain the doer's name (e.g. "alice left a comment").
 func CreateConversationalHeader(avatarDataURI, action, taskURL, projectTitle, taskIdentifier, taskTitle string) string {

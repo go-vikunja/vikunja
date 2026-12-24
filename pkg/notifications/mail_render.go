@@ -28,10 +28,8 @@ import (
 	"strings"
 	templatetext "text/template"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/i18n"
 	"code.vikunja.io/api/pkg/mail"
-	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark/v2/ast"
@@ -506,12 +504,6 @@ func RenderMail(m *Mail, lang string) (mailOpts *mail.Opts, err error) {
 		return nil, err
 	}
 
-	boundaryStr, err := utils.CryptoRandomString(13)
-	if err != nil {
-		return nil, err
-	}
-	boundary := "np" + boundaryStr
-
 	data := make(map[string]interface{})
 
 	data["Greeting"] = m.greeting
@@ -526,8 +518,6 @@ func RenderMail(m *Mail, lang string) (mailOpts *mail.Opts, err error) {
 	data["FooterLines"] = convertLinesToPlain(m.footerLines)
 	data["ActionText"] = m.actionText
 	data["ActionURL"] = m.actionURL
-	data["Boundary"] = boundary
-	data["FrontendURL"] = config.ServicePublicURL.GetString()
 	data["CopyURLText"] = i18n.T(lang, "notifications.common.copy_url")
 
 	if m.headerLine != nil {
@@ -566,7 +556,6 @@ func RenderMail(m *Mail, lang string) (mailOpts *mail.Opts, err error) {
 		ContentType: mail.ContentTypeMultipart,
 		Message:     plainContent.String(),
 		HTMLMessage: htmlContent.String(),
-		Boundary:    boundary,
 		ThreadID:    m.threadID,
 	}
 
