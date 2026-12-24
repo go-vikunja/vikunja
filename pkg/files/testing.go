@@ -48,7 +48,7 @@ func initFixtures(t *testing.T) {
 func InitTestFileFixtures(t *testing.T) {
 	t.Helper()
 	testfile := &File{ID: 1}
-	if err := storage.Write(testfile.fileID(), bytes.NewReader([]byte("testfile1")), 9); err != nil {
+	if err := storage.Write(testfile.fileID(), bytes.NewReader([]byte("testfile1"))); err != nil {
 		t.Fatal(err)
 	}
 }

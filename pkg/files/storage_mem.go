@@ -51,7 +51,7 @@ func (m *memStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	return io.NopCloser(bytes.NewReader(data)), int64(len(data)), nil
 }
 
-func (m *memStorage) Write(name string, content io.ReadSeeker, _ uint64) error {
+func (m *memStorage) Write(name string, content io.ReadSeeker) error {
 	if _, err := content.Seek(0, io.SeekStart); err != nil {
 		return err
 	}

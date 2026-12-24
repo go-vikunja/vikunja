@@ -60,7 +60,7 @@ func (l *localStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 }
 
 // Write goes through a temporary file, so no reader sees a partial file and a failed write leaves none behind.
-func (l *localStorage) Write(name string, content io.ReadSeeker, _ uint64) error {
+func (l *localStorage) Write(name string, content io.ReadSeeker) error {
 	if _, err := content.Seek(0, io.SeekStart); err != nil {
 		return err
 	}

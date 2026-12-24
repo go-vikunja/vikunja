@@ -243,7 +243,7 @@ func TestFileSave_UsesStorage(t *testing.T) {
 	storage = mem
 
 	content := []byte("test-content")
-	file := &File{ID: 123, Size: uint64(len(content))}
+	file := &File{ID: 123}
 
 	err := file.Save(bytes.NewReader(content))
 	require.NoError(t, err)
@@ -261,7 +261,7 @@ type failingWriteStorage struct {
 	*memStorage
 }
 
-func (failingWriteStorage) Write(string, io.ReadSeeker, uint64) error {
+func (failingWriteStorage) Write(string, io.ReadSeeker) error {
 	return errors.New("write failed")
 }
 

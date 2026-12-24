@@ -168,15 +168,15 @@ func ValidateFileStorage(ctx context.Context) error {
 
 	write, remove := storage.Write, storage.Remove
 	if cs, ok := storage.(contextStorage); ok {
-		write = func(name string, content io.ReadSeeker, size uint64) error {
-			return cs.writeContext(ctx, name, content, size)
+		write = func(name string, content io.ReadSeeker) error {
+			return cs.writeContext(ctx, name, content)
 		}
 		remove = func(name string) error {
 			return cs.removeContext(ctx, name)
 		}
 	}
 
-	err := write(filename, bytes.NewReader([]byte{}), 0)
+	err := write(filename, bytes.NewReader([]byte{}))
 	if err != nil {
 		return fmt.Errorf("failed to create test file: %w%s", err, diag)
 	}

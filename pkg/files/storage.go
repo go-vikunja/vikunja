@@ -27,7 +27,7 @@ type FileStorage interface {
 	Open(path string) (io.ReadCloser, error)
 	// OpenWithSize saves a Stat round trip; size is -1 when the backend does not report it.
 	OpenWithSize(path string) (content io.ReadCloser, size int64, err error)
-	Write(path string, content io.ReadSeeker, size uint64) error
+	Write(path string, content io.ReadSeeker) error
 	Stat(path string) (os.FileInfo, error)
 	Remove(path string) error
 	MkdirAll(path string, perm os.FileMode) error
@@ -40,6 +40,6 @@ type FileStorage interface {
 // contextStorage is implemented by backends doing network IO, so callers can bound
 // them with a deadline. Local and in-memory writes cannot block indefinitely.
 type contextStorage interface {
-	writeContext(ctx context.Context, path string, content io.ReadSeeker, size uint64) error
+	writeContext(ctx context.Context, path string, content io.ReadSeeker) error
 	removeContext(ctx context.Context, path string) error
 }

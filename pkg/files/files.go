@@ -210,7 +210,7 @@ func (f *File) removeBlob() error {
 
 // Save saves a file to storage
 func (f *File) Save(fcontent io.ReadSeeker) error {
-	err := storage.Write(f.fileID(), fcontent, f.Size)
+	err := storage.Write(f.fileID(), fcontent)
 	if err != nil {
 		return fmt.Errorf("failed to save file: %w", err)
 	}
