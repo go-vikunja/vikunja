@@ -411,8 +411,8 @@ describe('ProjectKanban', () => {
 			loadBoard.mockResolvedValue({data: {items: board}})
 		})
 
-		async function mountWithSelection(ids: number[]) {
-			const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
+		async function mountWithSelection(ids: number[], stub: typeof DRAGGABLE_STUB | false = DRAGGABLE_STUB) {
+			const wrapper = await mountKanban({BucketDraggable: stub, TaskDraggable: stub})
 			for (const id of ids) await wrapper.get(`[data-task-id="${id}"]`).trigger('click', {ctrlKey: true})
 			const vm = wrapper.vm as unknown as {
 				handleTaskDragStart: (e: unknown) => void,
@@ -544,6 +544,27 @@ describe('ProjectKanban', () => {
 			await drop()
 			expect(layout()).toEqual([[11, 12, 13, 14], [21, 22, 23], []])
 			expect(sdk.tasksBulkUpdate).toHaveBeenCalledTimes(1)
+			wrapper.unmount()
+		})
+
+		it('loads the rest of an emptied bucket only after the move is saved', async () => {
+			const rest = [card(15, 1, 800), card(16, 1, 900)]
+			loadBoard.mockResolvedValue({data: {items: [{...board[0], count: 6}, board[1], board[2]]}})
+			const save = Promise.withResolvers<unknown>()
+			sdk.tasksBulkUpdate.mockReturnValueOnce(save.promise)
+			const {wrapper, drag} = await mountWithSelection([11, 12, 13, 14], false)
+			loadBucketPage.mockClear()
+			loadBucketPage.mockResolvedValue({data: {items: [...board[0].tasks, ...rest]}})
+			await (await drag(11, 0, 1, 1))()
+			expect(sdk.tasksBulkUpdate).toHaveBeenCalledTimes(1)
+			expect(loadBucketPage).not.toHaveBeenCalled()
+
+			loadBucketPage.mockResolvedValue({data: {items: rest}})
+			save.resolve(moved([[11, 2, 120], [12, 2, 140], [13, 2, 160], [14, 2, 180]]))
+			await flushPromises()
+			expect(loadBucketPage).toHaveBeenCalledTimes(1)
+			expect(cachedLayout()).toEqual([[15, 16], [21, 11, 12, 13, 14, 22, 23], []])
+			expect(cachedBoard()?.buckets.map(bucket => bucket.count)).toEqual([2, 7, 0])
 			wrapper.unmount()
 		})
 	})

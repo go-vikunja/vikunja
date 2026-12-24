@@ -620,6 +620,8 @@ function handleTaskContainerScroll(id: number, el: HTMLElement) {
 function loadNextBucketPage(id: number) {
 	// Mid-drag the copy in `buckets` is one task short, which would look like a missing page.
 	const bucket = board.data.value?.buckets.find(item => item.id === id)
+	// Until the move is saved, the server still returns the moved cards in their old bucket.
+	if (moveGroupMutation.isPending.value) return
 	if (bucketPageMutation.isPending.value || !bucket || !bucketHasMore(bucket)) return
 	return bucketPageMutation.mutateAsync({
 		project: projectId.value,
@@ -661,7 +663,7 @@ async function fillUnderfilledBuckets() {
 		fillingBuckets = false
 	}
 }
-watch([() => board.data.value, drag], fillUnderfilledBuckets, {flush: 'post'})
+watch([() => board.data.value, drag, moveGroupMutation.isPending], fillUnderfilledBuckets, {flush: 'post'})
 
 function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 	if (!board.dragBuckets.value) board.startDrag()
