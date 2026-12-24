@@ -541,5 +541,28 @@ describe('ProjectKanban', () => {
 			expect(cachedBoard()?.buckets.map(bucket => bucket.count)).toEqual([2, 7, 0])
 			wrapper.unmount()
 		})
+
+		it('keeps loading an emptied bucket when a scrolled page arrives after the move is saved', async () => {
+			const fifth = card(15, 1, 800)
+			const sixth = card(16, 1, 900)
+			loadBoard.mockResolvedValue({data: {items: [{...board[0], count: 6}, board[1], board[2]]}})
+			const page = Promise.withResolvers<unknown>()
+			sdk.tasksBulkUpdate.mockResolvedValue(moved([[11, 2, 120], [12, 2, 140], [13, 2, 160], [14, 2, 180]]))
+			const {wrapper, drag} = await mountWithSelection([11, 12, 13, 14], false)
+			const vm = wrapper.vm as unknown as {handleTaskContainerScroll: (id: number, el: HTMLElement) => void}
+			loadBucketPage.mockClear()
+			loadBucketPage.mockReturnValueOnce(page.promise)
+			vm.handleTaskContainerScroll(1, document.createElement('div'))
+			await (await drag(11, 0, 1, 1))()
+			expect(loadBucketPage).toHaveBeenCalledTimes(1)
+			expect(cachedLayout()).toEqual([[], [21, 11, 12, 13, 14, 22, 23], []])
+
+			loadBucketPage.mockResolvedValue({data: {items: [fifth, sixth]}})
+			page.resolve({data: {items: [...board[0].tasks, fifth]}})
+			await flushPromises()
+			expect(loadBucketPage).toHaveBeenCalledTimes(2)
+			expect(cachedLayout()).toEqual([[15, 16], [21, 11, 12, 13, 14, 22, 23], []])
+			wrapper.unmount()
+		})
 	})
 })

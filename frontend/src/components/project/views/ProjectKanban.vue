@@ -617,7 +617,7 @@ function handleTaskContainerScroll(id: number, el: HTMLElement) {
 	if (scrollTopMax > threshold) {
 		return
 	}
-	loadNextBucketPage(id)?.catch(() => { /* Mutation reports the error. */ })
+	loadNextBucketPage(id)?.then(fillUnderfilledBuckets).catch(() => { /* Mutation reports the error. */ })
 }
 
 function loadNextBucketPage(id: number) {
