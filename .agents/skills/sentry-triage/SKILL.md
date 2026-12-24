@@ -61,7 +61,7 @@ Rules that must be in every brief (they are in the template, keep them):
 - Verify the bug is not already fixed on `origin/main` before changing code; stop and report instead of forcing a PR.
 - Reproduce with a failing test first where feasible; state which tests fail without the fix.
 - Fix at the boundary (make the bad state unrepresentable), not by sprinkling `?.` in consumers.
-- Backend: `mage test:filter` only, narrowest filter, `mage test:web` at most once. Frontend: touched test files only, no full suite, no `pnpm typecheck` (broken on main, ~1600 errors, 40+ min under load).
+- Backend: `mage test:filter` only, narrowest filter, `mage test:web` at most once. Frontend: touched test files only, no full suite, `pnpm typecheck` once at the end (main has no errors).
 - New world-error codes: `git fetch origin` and grep `origin/main` for the highest code first; three agents picked the same "next free" code in one day. `pkg/web/error_codes_test.go` now fails on duplicates, but only after rebase.
 - End with the `open-pr` skill and a report: PR URL, root cause, files, tests, what was skipped and why.
 
@@ -105,7 +105,6 @@ Investigation-only worktrees with no PR: remove the same way once the report is 
 ## Known standing items (update when they change)
 
 - Release naming fix for Sentry semver ordering: not done.
-- `pnpm typecheck` red on main: not done.
 - Sentry inbound filter for allowed domains (scanner events from `panel.secureky.eu`): settings change, not done.
 - `en.json` maps 1025 to a timezone string, Go has 1025 as TOTP passcode used.
 - API-CLOUD-1G lives in the cloud-sync plugin repo (not checked out); needs `%w` wrapping there.

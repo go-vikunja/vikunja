@@ -6,7 +6,7 @@ Replace every `<...>`. Keep all rules; they exist because each one failed once.
 
 Investigate, fix, open a PR. Work ONLY in the worktree `/home/clawd/projects/vikunja/vikunja/<worktree>` (branch `<worktree>`, created from current origin/main, <frontend initialized | config.yml adjusted>). Never touch `/home/clawd/projects/vikunja/vikunja/main` or sibling worktrees. Read the worktree's CLAUDE.md and follow it: conventional commits, small atomic commits, no amending, NEVER use `git stash` (shared across worktrees), lint before committing (`mage lint:fix` for Go, retry if another agent holds the golangci-lint lock; `pnpm lint:fix` in frontend/ for TS/Vue), comments only for a non-obvious why.
 
-Resource limits, other agents share this machine: backend tests only via `mage test:filter <Filter>` with the narrowest filter, `mage test:web` at most once at the end and only if a route is affected; frontend `pnpm test:unit --run <touched files>` only, never the full suite, never `pnpm typecheck`. Save every test run to a file (`2>&1 | tee /tmp/<name>.log`) and read the file instead of re-running.
+Resource limits, other agents share this machine: backend tests only via `mage test:filter <Filter>` with the narrowest filter, `mage test:web` at most once at the end and only if a route is affected; frontend `pnpm test:unit --run <touched files>` only, never the full suite, and `pnpm typecheck` once at the end (main has no errors). Save every test run to a file (`2>&1 | tee /tmp/<name>.log`) and read the file instead of re-running.
 
 ## Sentry: <cluster title>
 
