@@ -508,7 +508,7 @@ const bubbleMarks = [
 	{mark: 'italic', label: 'input.editor.italic', icon: 'italic'},
 	{mark: 'underline', label: 'input.editor.underline', icon: 'underline'},
 	{mark: 'strike', label: 'input.editor.strikethrough', icon: 'strikethrough'},
-	{mark: 'code', label: 'input.editor.code', icon: 'code'},
+	{mark: 'code', label: 'input.editor.inlineCode', icon: 'code'},
 ] as const
 
 function setLink(event: MouseEvent) {

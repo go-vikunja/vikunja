@@ -1032,6 +1032,7 @@
       "underline": "Underline",
       "code": "Code",
       "codeTooltip": "Capture a code snippet.",
+      "inlineCode": "Inline code",
       "quote": "Quote",
       "quoteTooltip": "Capture a quote.",
       "bulletList": "Bullet list",
