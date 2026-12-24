@@ -209,62 +209,33 @@ func newNotificationSanitizer() *bluemonday.Policy {
 	return p
 }
 
-func convertLinesToHTML(lines []*mailLine) (linesHTML []templatehtml.HTML, err error) {
+func convertLinesToHTML(lines []*mailLine, paragraphs bool) (linesHTML []templatehtml.HTML, err error) {
 	p := newNotificationSanitizer()
 
 	for _, line := range lines {
-		if line.isHTML {
-			sanitized := p.Sanitize(line.Text)
-			if trimmed := strings.TrimSpace(sanitized); trimmed != "" && !startsWithBlockElement(trimmed) {
-				sanitized = "<p>" + sanitized + "</p>"
+		text := line.Text
+		if !line.isHTML {
+			var buf bytes.Buffer
+			err = renderMarkdown([]byte(text), &buf)
+			if err != nil {
+				return nil, err
 			}
-			// #nosec G203 -- the html is sanitized
-			linesHTML = append(linesHTML, templatehtml.HTML(ensurePMargins(sanitized)))
-			continue
+			text = buf.String()
 		}
 
-		var buf bytes.Buffer
-		err = renderMarkdown([]byte(line.Text), &buf)
-		if err != nil {
-			return nil, err
+		sanitized := p.Sanitize(text)
+		trimmed := strings.TrimSpace(sanitized)
+		if !paragraphs {
+			sanitized = strings.TrimSpace(strings.ReplaceAll(rePTag.ReplaceAllString(sanitized, ""), "</p>", ""))
+		} else if trimmed != "" && !startsWithBlockElement(trimmed) {
+			sanitized = "<p>" + sanitized + "</p>"
 		}
 		// #nosec G203 -- the html is sanitized
-		linesHTML = append(linesHTML, templatehtml.HTML(ensurePMargins(p.Sanitize(buf.String()))))
+		linesHTML = append(linesHTML, templatehtml.HTML(ensurePMargins(sanitized)))
 	}
 
 	return
 }
-
-// sanitizeLinesToHTML sanitizes lines without wrapping in <p> tags or adding margins.
-// Used for footer lines and other content that should not have paragraph styling.
-func sanitizeLinesToHTML(lines []*mailLine) (linesHTML []templatehtml.HTML, err error) {
-	p := newNotificationSanitizer()
-
-	for _, line := range lines {
-		if line.isHTML {
-			// #nosec G203 -- the html is sanitized
-			linesHTML = append(linesHTML, templatehtml.HTML(p.Sanitize(line.Text)))
-			continue
-		}
-
-		var buf bytes.Buffer
-		err = renderMarkdown([]byte(line.Text), &buf)
-		if err != nil {
-			return nil, err
-		}
-		sanitized := p.Sanitize(buf.String())
-		// Strip <p> wrapping added by goldmark since the template already provides a container
-		sanitized = rePTagOpen.ReplaceAllString(sanitized, "")
-		sanitized = strings.ReplaceAll(sanitized, "</p>", "")
-		sanitized = strings.TrimSpace(sanitized)
-		// #nosec G203 -- the html is sanitized
-		linesHTML = append(linesHTML, templatehtml.HTML(sanitized))
-	}
-
-	return
-}
-
-var rePTagOpen = regexp.MustCompile(`<p[^>]*>`)
 
 func startsWithBlockElement(html string) bool {
 	lower := strings.ToLower(html)
@@ -525,17 +496,18 @@ func RenderMail(m *Mail, lang string) (mailOpts *mail.Opts, err error) {
 		data["HeaderLineHTML"] = templatehtml.HTML(newNotificationSanitizer().Sanitize(m.headerLine.Text))
 	}
 
-	data["IntroLinesHTML"], err = convertLinesToHTML(m.introLines)
+	data["IntroLinesHTML"], err = convertLinesToHTML(m.introLines, true)
 	if err != nil {
 		return nil, err
 	}
 
-	data["OutroLinesHTML"], err = convertLinesToHTML(m.outroLines)
+	data["OutroLinesHTML"], err = convertLinesToHTML(m.outroLines, true)
 	if err != nil {
 		return nil, err
 	}
 
-	data["FooterLinesHTML"], err = sanitizeLinesToHTML(m.footerLines)
+	// The template already puts a container around the footer
+	data["FooterLinesHTML"], err = convertLinesToHTML(m.footerLines, false)
 	if err != nil {
 		return nil, err
 	}
