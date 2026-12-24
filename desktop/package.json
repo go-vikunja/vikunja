@@ -3,7 +3,7 @@
   "version": "v0.1.0",
   "description": "Vikunja's frontend as a standalone desktop application.",
   "main": "main.js",
-  "repository": "https://code.vikunja.io/desktop",
+  "repository": "https://github.com/go-vikunja/vikunja",
   "license": "GPL-3.0-or-later",
   "packageManager": "pnpm@12.29.0",
   "author": {
@@ -20,8 +20,7 @@
   "build": {
     "appId": "io.vikunja.desktop",
     "files": [
-      "**/*",
-      "preload-quick-entry.js"
+      "**/*"
     ],
     "productName": "Vikunja Desktop",
     "artifactName": "${productName}-${version}.${ext}",
