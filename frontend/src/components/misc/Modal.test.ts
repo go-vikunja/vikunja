@@ -23,42 +23,9 @@ afterEach(() => {
 })
 
 describe('Modal.vue — open race condition (#2590)', () => {
-	it('opens the dialog when enabled flips false → true', async () => {
-		const wrapper = mount(Modal, {
-			...globalMocks,
-			attachTo: document.body,
-			props: {enabled: false},
-			slots: {default: '<p class="test-body">hi</p>'},
-		})
-
-		// Pre-condition: dialog is not yet in the DOM.
-		expect(document.querySelector('dialog.modal-dialog')).toBeNull()
-
-		// Flip enabled → true. This is the failure path in the bug report.
-		// The fix must call showModal() deterministically — i.e. once the
-		// <dialog> element is mounted via the dialogRef watcher, not via a
-		// nextTick that may fire before the mount flush under Electron.
-		await wrapper.setProps({enabled: true})
-		await flushPromises()
-		await nextTick()
-
-		const dialog = document.querySelector('dialog.modal-dialog') as HTMLDialogElement | null
-		expect(dialog).not.toBeNull()
-		expect(dialog!.hasAttribute('open')).toBe(true)
-		expect(showModalSpy).toHaveBeenCalledTimes(1)
-
-		wrapper.unmount()
-	})
 
 	it('calls showModal synchronously with the render flush, not via a deferred nextTick (#2590)', async () => {
-		// Regression guard: the buggy implementation scheduled showModal() via
-		// nextTick *after* setting showDialog = true, so the call landed in a
-		// microtask that could fire before the <dialog> mount flush under
-		// Electron/Chromium. The fix invokes showModal() from a watch on the
-		// dialogRef template ref, which Vue populates during the same flush
-		// that mounts the element. That means by the time `await nextTick()`
-		// resolves after the first state change, the dialog must already have
-		// [open] set — no additional flushPromises or extra ticks required.
+		// A showModal() deferred with nextTick can run before the <dialog> mounts.
 		const wrapper = mount(Modal, {
 			...globalMocks,
 			attachTo: document.body,
@@ -67,14 +34,13 @@ describe('Modal.vue — open race condition (#2590)', () => {
 		})
 		expect(document.querySelector('dialog.modal-dialog')).toBeNull()
 
-		// Flip enabled and wait exactly one render flush. After this, the
-		// dialog is mounted AND showModal has been called.
+		// Exactly one render flush, no flushPromises.
 		wrapper.setProps({enabled: true})
 		await nextTick()
 
 		const dialog = document.querySelector('dialog.modal-dialog') as HTMLDialogElement | null
 		expect(dialog).not.toBeNull()
-		expect(showModalSpy).toHaveBeenCalled()
+		expect(showModalSpy).toHaveBeenCalledTimes(1)
 		expect(showModalSpy.mock.instances[0]).toBe(dialog)
 		expect(dialog!.hasAttribute('open')).toBe(true)
 
@@ -82,11 +48,6 @@ describe('Modal.vue — open race condition (#2590)', () => {
 	})
 
 	it('calls showModal on the exact dialog element that is mounted (race regression)', async () => {
-		// This test asserts the fix's contract: whenever the <dialog> element
-		// is mounted (i.e. dialogRef becomes non-null), showModal() is called
-		// on *that* element. The buggy implementation instead relied on a
-		// nextTick callback whose timing could fire before the dialog mounted,
-		// skipping the showModal() call entirely and leaving .open === false.
 		const wrapper = mount(Modal, {
 			...globalMocks,
 			attachTo: document.body,
@@ -98,9 +59,6 @@ describe('Modal.vue — open race condition (#2590)', () => {
 
 		const dialog = document.querySelector('dialog.modal-dialog') as HTMLDialogElement | null
 		expect(dialog).not.toBeNull()
-		// The fingerprint from the bug report: element is mounted but .open
-		// is false because showModal() was never called. The fix guarantees
-		// these two always agree.
 		expect(dialog!.hasAttribute('open')).toBe(true)
 		expect(showModalSpy).toHaveBeenCalled()
 		expect(showModalSpy.mock.instances[0]).toBe(dialog)

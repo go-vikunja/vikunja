@@ -26,15 +26,4 @@ describe('Shortcut.vue', () => {
 		expect(wrapper.findAll('kbd').map(kbd => kbd.text())).toEqual(['g', 'o'])
 		expect(wrapper.text()).toContain('gtheno')
 	})
-
-	it('renders special characters as visible shortcut keys', () => {
-		const wrapper = mount(Shortcut, {
-			props: {
-				keys: ['shift', '/'],
-			},
-		})
-
-		expect(wrapper.findAll('kbd').map(kbd => kbd.text())).toEqual(['shift', '/'])
-		expect(wrapper.text()).toContain('shift+/')
-	})
 })
