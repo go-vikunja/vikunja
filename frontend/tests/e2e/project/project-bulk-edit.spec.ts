@@ -1105,6 +1105,11 @@ test.describe('Bulk edit on the kanban board', () => {
 
 		await page.keyboard.press('x')
 		await expectSelected(page, [TITLES[0]])
+
+		// The title link is the card's tab stop.
+		await card(page, TITLES[1]).getByRole('link', {name: TITLES[1]}).focus()
+		await page.keyboard.press('x')
+		await expectSelected(page, TITLES.slice(0, 2))
 	})
 
 	test('Kanban: Esc clears the selection', async ({authenticatedPage: page}) => {
