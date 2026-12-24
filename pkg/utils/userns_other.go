@@ -30,9 +30,6 @@ type UIDMapEntry struct {
 // IsUserNamespaceActive always returns false on non-Linux platforms.
 func IsUserNamespaceActive() bool { return false }
 
-// GetUIDMapping returns nil on non-Linux platforms.
-func GetUIDMapping() ([]UIDMapEntry, error) { return nil, nil }
-
 // MapToHostUID always returns mapped=false on non-Linux platforms.
 func MapToHostUID(_ int64) (int64, bool) { return 0, false }
 

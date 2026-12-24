@@ -123,18 +123,6 @@ func IsUserNamespaceActive() bool {
 	return !isTrivialMapping(uidMapEntries)
 }
 
-// GetUIDMapping returns a copy of the parsed uid_map entries.
-// The returned slice is safe to modify without affecting cached state.
-func GetUIDMapping() ([]UIDMapEntry, error) {
-	uidMapOnce.Do(loadUIDMap)
-	if uidMapEntries == nil {
-		return nil, uidMapErr
-	}
-	out := make([]UIDMapEntry, len(uidMapEntries))
-	copy(out, uidMapEntries)
-	return out, uidMapErr
-}
-
 // MapToHostUID maps a container UID to the corresponding host UID.
 // Returns mapped=false if no mapping covers that UID.
 func MapToHostUID(containerUID int64) (hostUID int64, mapped bool) {
