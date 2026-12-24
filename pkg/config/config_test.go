@@ -174,10 +174,11 @@ func TestDeprecatedWebhookKeysMigration(t *testing.T) {
 		assert.True(t, OutgoingRequestsAllowNonRoutableIPs.GetBool())
 	})
 	t.Run("outgoingrequests.* wins over webhooks.*", func(t *testing.T) {
-		initConfigFromYAML(t, "webhooks:\n  proxyurl: http://old:8080\n  proxypassword: old\noutgoingrequests:\n  proxyurl: http://new:8080\n  proxypassword: new\n")
+		initConfigFromYAML(t, "webhooks:\n  proxyurl: http://old:8080\n  proxypassword: old\n  allownonroutableips: true\noutgoingrequests:\n  proxyurl: http://new:8080\n  proxypassword: new\n  allownonroutableips: false\n")
 
 		assert.Equal(t, "http://new:8080", OutgoingRequestsProxyURL.GetString())
 		assert.Equal(t, "new", OutgoingRequestsProxyPassword.GetString())
+		assert.False(t, OutgoingRequestsAllowNonRoutableIPs.GetBool())
 	})
 }
 

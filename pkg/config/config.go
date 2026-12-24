@@ -539,7 +539,6 @@ func initDefaultConfig() {
 	// Webhook
 	WebhooksEnabled.setDefault(true)
 	WebhooksTimeoutSeconds.setDefault(30)
-	WebhooksAllowNonRoutableIPs.setDefault(false)
 	// Audit
 	AuditEnabled.setDefault(false)
 	AuditLogfile.setDefault("") // empty means <log.path>/audit.log, resolved at init
@@ -568,13 +567,6 @@ func migrateDeprecatedKey(deprecated, replacement Key) {
 	// The replacement can have a default, so only InConfig tells whether it was set.
 	if !viper.InConfig(string(replacement)) || replacement.GetString() == "" {
 		replacement.Set(value)
-	}
-}
-
-func migrateDeprecatedWebhookKeys() {
-	if WebhooksAllowNonRoutableIPs.GetBool() && !OutgoingRequestsAllowNonRoutableIPs.GetBool() {
-		log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", WebhooksAllowNonRoutableIPs, OutgoingRequestsAllowNonRoutableIPs)
-		OutgoingRequestsAllowNonRoutableIPs.Set("true")
 	}
 }
 
@@ -848,10 +840,10 @@ func InitConfig() {
 	}
 
 	migrateDeprecatedKey(ServiceJWTSecret, ServiceSecret)
+	migrateDeprecatedKey(WebhooksAllowNonRoutableIPs, OutgoingRequestsAllowNonRoutableIPs)
 	migrateDeprecatedKey(WebhooksProxyURL, OutgoingRequestsProxyURL)
 	migrateDeprecatedKey(WebhooksProxyPassword, OutgoingRequestsProxyPassword)
 	migrateDeprecatedKey(MigrationVikunjaFileMaxUserStorage, MigrationMaxUserStorage)
-	migrateDeprecatedWebhookKeys()
 	warnDeprecatedLegalKeys()
 
 	generateServiceSecretIfEmpty()
