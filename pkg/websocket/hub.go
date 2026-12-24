@@ -116,3 +116,17 @@ func (h *Hub) connectionsForScopes(scopes ...string) []*Connection {
 	}
 	return matching
 }
+
+// connectionsWithScope returns the user's connections subscribed to any scope, whichever it is.
+func (h *Hub) connectionsWithScope(userID int64) []*Connection {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	var matching []*Connection
+	for _, conn := range h.connections[userID] {
+		if conn.hasScope() {
+			matching = append(matching, conn)
+		}
+	}
+	return matching
+}
