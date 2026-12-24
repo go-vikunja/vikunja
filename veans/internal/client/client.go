@@ -75,17 +75,15 @@ func New(baseURL, token string) *Client {
 }
 
 // vikunjaError matches the RFC 9457 problem+json body /api/v2 returns
-// (huma.ErrorModel augmented with Vikunja's numeric domain `code`). The
-// human-readable message lives in `detail`; `title` is the status text
-// fallback. `message` is v1's legacy field, kept only as a fallback so a
-// stray legacy/proxy error body still yields a readable message instead of
-// raw JSON. The HTTP status used for output.Code mapping comes from the
-// response status line, not this body.
+// (huma.ErrorModel). The human-readable message lives in `detail`; `title` is
+// the status text fallback. `message` is v1's legacy field, kept only as a
+// fallback so a stray legacy/proxy error body still yields a readable message
+// instead of raw JSON. The HTTP status used for output.Code mapping comes from
+// the response status line, not this body.
 type vikunjaError struct {
 	Title   string `json:"title"`
 	Detail  string `json:"detail"`
 	Message string `json:"message"`
-	Code    int    `json:"code"`
 }
 
 // Do performs a single JSON request against /api/v2<path>. body, if non-nil,
@@ -162,11 +160,8 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 // x-pagination-total-pages header, which is gone). Single-object responses
 // stay unwrapped.
 type Paginated[T any] struct {
-	Items      []T   `json:"items"`
-	Total      int64 `json:"total"`
-	Page       int   `json:"page"`
-	PerPage    int   `json:"per_page"`
-	TotalPages int   `json:"total_pages"`
+	Items      []T `json:"items"`
+	TotalPages int `json:"total_pages"`
 }
 
 // doList GETs `path` and decodes the standard v2 list envelope, returning the

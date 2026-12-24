@@ -31,11 +31,9 @@ type User struct {
 
 // BotUser is what `POST /user/bots` returns.
 type BotUser struct {
-	ID       int64     `json:"id"`
-	Username string    `json:"username"`
-	Name     string    `json:"name,omitempty"`
-	Status   int       `json:"status,omitempty"`
-	Created  time.Time `json:"created,omitempty"`
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+	Name     string `json:"name,omitempty"`
 }
 
 // BotUserCreate is the request body for POST /user/bots.
@@ -48,7 +46,6 @@ type BotUserCreate struct {
 type Project struct {
 	ID              int64   `json:"id"`
 	Title           string  `json:"title"`
-	Description     string  `json:"description,omitempty"`
 	Identifier      string  `json:"identifier,omitempty"`
 	IsArchived      bool    `json:"is_archived,omitempty"`
 	ParentProjectID int64   `json:"parent_project_id,omitempty"`
@@ -63,18 +60,10 @@ type ProjectView struct {
 	ID        int64  `json:"id"`
 	Title     string `json:"title"`
 	ProjectID int64  `json:"project_id"`
-	// view_kind / bucket_configuration_mode are serialized as strings on
-	// the wire (custom MarshalJSON on the parent enums), not ints.
-	ViewKind       string `json:"view_kind"`
-	BucketConfMode string `json:"bucket_configuration_mode,omitempty"`
+	ViewKind  string `json:"view_kind"`
 }
 
-const (
-	ViewKindList   = "list"
-	ViewKindGantt  = "gantt"
-	ViewKindTable  = "table"
-	ViewKindKanban = "kanban"
-)
+const ViewKindKanban = "kanban"
 
 // Bucket is a kanban bucket bound to a single project view.
 type Bucket struct {
@@ -215,24 +204,17 @@ type ProjectUser struct {
 	Permission int    `json:"permission"`
 }
 
-// Permission constants for project sharing.
-const (
-	PermissionRead      = 0
-	PermissionReadWrite = 1
-	PermissionAdmin     = 2
-)
+const PermissionReadWrite = 1
 
 // APIToken is the request and response shape for `POST /tokens`. The plaintext
 // `Token` field is only populated on creation. Vikunja requires ExpiresAt;
 // callers that want a long-lived token use FarFuture (year 9999).
 type APIToken struct {
-	ID          int64               `json:"id,omitempty"`
 	Title       string              `json:"title"`
 	Token       string              `json:"token,omitempty"`
 	Permissions map[string][]string `json:"permissions"`
 	ExpiresAt   time.Time           `json:"expires_at"`
 	OwnerID     int64               `json:"owner_id,omitempty"`
-	Created     time.Time           `json:"created,omitempty"`
 }
 
 // FarFuture is what veans uses for "no expiry" since Vikunja's API token
@@ -242,23 +224,8 @@ var FarFuture = time.Date(9999, time.December, 31, 0, 0, 0, 0, time.UTC)
 
 // Info is the parsed shape of `GET /info`.
 type Info struct {
-	Version             string `json:"version"`
-	FrontendURL         string `json:"frontend_url"`
-	MOTD                string `json:"motd,omitempty"`
-	LinkSharingEnabled  bool   `json:"link_sharing_enabled"`
-	RegistrationEnabled bool   `json:"registration_enabled"`
-	Auth                struct {
-		Local struct {
-			Enabled bool `json:"enabled"`
-		} `json:"local"`
-		OpenIDConnect struct {
-			Enabled   bool `json:"enabled"`
-			Providers []struct {
-				Key  string `json:"key"`
-				Name string `json:"name"`
-			} `json:"providers"`
-		} `json:"openid_connect"`
-	} `json:"auth"`
+	Version     string `json:"version"`
+	FrontendURL string `json:"frontend_url"`
 }
 
 // LoginRequest is the body for `POST /login`.
@@ -283,13 +250,9 @@ type OAuthTokenRequest struct {
 	ClientID     string `json:"client_id,omitempty"`
 	RedirectURI  string `json:"redirect_uri,omitempty"`
 	CodeVerifier string `json:"code_verifier,omitempty"`
-	RefreshToken string `json:"refresh_token,omitempty"`
 }
 
 // OAuthTokenResponse mirrors the standard RFC 6749 response.
 type OAuthTokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-	RefreshToken string `json:"refresh_token,omitempty"`
+	AccessToken string `json:"access_token"`
 }
