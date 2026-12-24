@@ -363,22 +363,25 @@ test.describe('Project View Kanban', () => {
 		await expect(page).toHaveURL(new RegExp(`/tasks/${tasks[0].id}`), {timeout: 1000})
 	})
 
-	test('Should mark a task done when ctrl-clicking its kanban card title', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('Should mark a task done when alt-clicking its kanban card title', async ({authenticatedPage: page, apiContext, userToken}) => {
 		const [task] = await createTaskWithBuckets(buckets, 1)
 		await page.goto('/projects/1/4')
 
 		const card = page.locator('.kanban .bucket .tasks .task').filter({hasText: task.title}).first()
 		await expect(card).toBeVisible()
+		const downloads: string[] = []
+		page.on('download', download => downloads.push(download.url()))
 
 		const update = page.waitForResponse(r =>
 			new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
 		)
-		await card.getByRole('link', {name: task.title}).click({modifiers: ['ControlOrMeta']})
+		await card.getByRole('link', {name: task.title}).click({modifiers: ['Alt']})
 		expect((await update).ok()).toBeTruthy()
 
 		await expect(card.locator('.kanban-card__done')).toBeVisible()
-		await expect(page).toHaveURL(/\/projects\/1\/4/)
+		await expect(page).toHaveURL(/\/projects\/1\/4$/)
 		expect(page.context().pages()).toHaveLength(1)
+		expect(downloads).toEqual([])
 
 		const stored = await apiContext.get(`tasks/${task.id}`, {
 			headers: {Authorization: `Bearer ${userToken}`},
@@ -404,7 +407,7 @@ test.describe('Project View Kanban', () => {
 		const [task] = await TaskFactory.create(1, {
 			id: 100,
 			project_id: project.id,
-			title: 'Ctrl click to done',
+			title: 'Alt click to done',
 			done: false,
 		})
 		await TaskBucketFactory.create(1, {
@@ -424,7 +427,7 @@ test.describe('Project View Kanban', () => {
 		const update = page.waitForResponse(r =>
 			new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
 		)
-		await card.locator('.task-id').click({modifiers: ['ControlOrMeta']})
+		await card.locator('.task-id').click({modifiers: ['Alt']})
 		expect((await update).ok()).toBeTruthy()
 
 		await expect(doneBucket).toContainText(task.title)
