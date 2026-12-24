@@ -5,6 +5,7 @@ import {enableAutoUnmount, flushPromises, shallowMount, type VueWrapper} from '@
 import {createMemoryHistory, createRouter, type RouteLocationRaw} from 'vue-router'
 
 const sdk = vi.hoisted(() => ({
+	projectsRead: vi.fn(async () => ({data: {id: 1, title: 'Project', views: []}})),
 	tasksRead: vi.fn(),
 	patchTasksRead: vi.fn(),
 	tasksList: vi.fn(async () => ({data: {items: []}})),
