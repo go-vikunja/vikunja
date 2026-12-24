@@ -3,8 +3,7 @@
 		<Message
 			v-if="confirmedEmailSuccess"
 			variant="success"
-			text-align="center"
-			class="mbe-4"
+			class="has-text-centered mbe-4"
 		>
 			{{ $t('user.auth.confirmEmailSuccess') }}
 		</Message>

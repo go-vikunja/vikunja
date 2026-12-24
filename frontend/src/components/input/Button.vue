@@ -19,16 +19,12 @@
 			<Icon
 				v-if="!$slots.default"
 				:icon="icon"
-				:style="{color: iconColor}"
 			/>
 			<span
 				v-else
 				class="icon is-small"
 			>
-				<Icon
-					:icon="icon"
-					:style="{color: iconColor}"
-				/>
+				<Icon :icon="icon" />
 			</span>
 		</template>
 		<span>
@@ -51,7 +47,6 @@ export type ButtonTypes = 'primary' | 'secondary' | 'tertiary'
 const props = defineProps({
 	variant: {type: String as PropType<ButtonTypes>, default: 'primary'},
 	icon: {type: [String, Array, Object] as PropType<IconProp>, default: undefined},
-	iconColor: {type: String, default: undefined},
 	loading: {type: Boolean, default: false},
 	disabled: {type: Boolean, default: false},
 	shadow: {type: Boolean, default: true},
