@@ -214,15 +214,17 @@ describe('GanttChart.vue bars', () => {
 			expect(saved()).toEqual([])
 		})
 
-		it('ends when the chart goes away', async () => {
+		it.each([
+			['press', () => pointer(bar().element, 'pointerdown')],
+			['drag', () => pull(bar(), 3)],
+		])('ends a %s when the chart goes away', async (_, start) => {
 			await mountTasks(task(1))
-			await pull(bar(), 3)
+			await start()
 
 			chart.unmount()
-			expect(document.body.style.cursor).toBe('')
-			await release()
+			await pointer(document, 'pointermove', START_X + 10)
 
-			expect(saved()).toEqual([])
+			expect(document.body.style.cursor).toBe('')
 		})
 	})
 
@@ -375,6 +377,20 @@ describe('GanttChart.vue bars', () => {
 		})
 	})
 
+	it.each(['ArrowLeft', 'ArrowRight', ' '])('does not scroll when %o is pressed on a bar', async key => {
+		await mountTasks(task(1))
+		const event = new KeyboardEvent('keydown', {
+			key,
+			code: key,
+			bubbles: true,
+			cancelable: true,
+		})
+
+		slider().element.dispatchEvent(event)
+
+		expect(event.defaultPrevented).toBe(true)
+	})
+
 	it.each(['Tab', 'click'])('opens the task that got the focus by %s with enter', async cause => {
 		await mountTasks(task(1), task(2))
 		if (cause === 'click') {
@@ -386,6 +402,17 @@ describe('GanttChart.vue bars', () => {
 		await press('Enter', {}, 1)
 
 		expect(push.mock.calls.flat()).toEqual([expect.objectContaining({params: {id: '2'}})])
+	})
+
+	it('draws a band around a parent and its subtasks', async () => {
+		const child = task(2, {
+			end_date: august(20, 17),
+			related_tasks: {parenttask: [task(1)]},
+		})
+		await mountTasks(task(1, {related_tasks: {subtask: [child]}}), child, task(3))
+
+		expect(chart.findAll('.gantt-group-band').map(band => band.attributes('style')))
+			.toEqual([`top: 0px; height: 80px; left: ${9 * DAY - 12}px; width: ${11 * DAY + 24}px;`])
 	})
 
 	describe('relation arrows', () => {
