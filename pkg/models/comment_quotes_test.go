@@ -120,6 +120,44 @@ func TestTaskComment_CommentReplies_Notifications(t *testing.T) {
 		db.AssertCount(t, "notifications", notifQuery(tc.ID, 2), 1)
 	})
 
+	t.Run("a subscribed author who already has the notification does not get a second one", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		grantUser1WriteOnProject3(t, s)
+
+		_, err := s.Insert(&Subscription{
+			UserID:     2,
+			EntityType: SubscriptionEntityTask,
+			EntityID:   32,
+		})
+		require.NoError(t, err)
+		parent := &TaskComment{Comment: "original", TaskID: 32, AuthorID: 2}
+		_, err = s.Insert(parent)
+		require.NoError(t, err)
+
+		task, err := GetTaskByIDSimple(s, 32)
+		require.NoError(t, err)
+
+		tc := &TaskComment{
+			Comment: fmt.Sprintf(`<blockquote data-comment-id="%d">original</blockquote><p>thanks!</p>`, parent.ID),
+			TaskID:  32,
+		}
+		err = tc.Create(s, doer)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		for range 2 {
+			events.TestListener(t, &TaskCommentCreatedEvent{
+				Task:    &task,
+				Doer:    doer,
+				Comment: tc,
+			}, &SendTaskCommentNotification{})
+		}
+
+		db.AssertCount(t, "notifications", notifQuery(tc.ID, 2), 1)
+	})
+
 	t.Run("blockquote and @mention referring to the same user still result in exactly one notification", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

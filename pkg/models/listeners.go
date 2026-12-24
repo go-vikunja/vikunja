@@ -19,6 +19,7 @@ package models
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -327,14 +328,18 @@ func ensureTaskIdentifier(s *xorm.Session, task *Task) error {
 	return nil
 }
 
-func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notifications.NotificationWithSubject) (users map[int64]*user.User, err error) {
-	users, err = FindMentionedUsersInText(sess, text)
+func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notifications.NotificationWithSubject) error {
+	users, err := FindMentionedUsersInText(sess, text)
 	if err != nil {
-		return
+		return err
 	}
 
+	return notifyUsersOnce(sess, task, users, n)
+}
+
+func notifyUsersOnce(sess *xorm.Session, task *Task, users map[int64]*user.User, n notifications.NotificationWithSubject) error {
 	if len(users) == 0 {
-		return
+		return nil
 	}
 
 	log.Debugf("Processing %d mentioned users for text %d", len(users), n.SubjectID())
@@ -343,7 +348,7 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 	for _, u := range users {
 		can, _, err := (&Task{ID: task.ID}).CanRead(sess, u)
 		if err != nil {
-			return users, err
+			return err
 		}
 
 		if !can {
@@ -353,7 +358,7 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 		// Don't notify a user if they were already notified
 		dbn, err := notifications.GetNotificationsForNameAndUser(sess, u.ID, n.Name(), n.SubjectID())
 		if err != nil {
-			return users, err
+			return err
 		}
 
 		if len(dbn) > 0 {
@@ -362,14 +367,14 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 
 		err = notifications.Notify(u, n, sess)
 		if err != nil {
-			return users, err
+			return err
 		}
 		notified++
 	}
 
 	log.Debugf("Notified %d mentioned users for text %d", notified, n.SubjectID())
 
-	return
+	return nil
 }
 
 func notifySubscribers(sess *xorm.Session, subscribers []*SubscriptionWithUser, doer *user.User, skip map[int64]*user.User, build func(subscriber *user.User) notifications.Notification) error {
@@ -423,7 +428,7 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 		Mentioned: true,
 		Project:   project,
 	}
-	mentionedUsers, err := notifyMentionedUsers(sess, event.Task, event.Comment.Comment, n)
+	mentionedUsers, err := FindMentionedUsersInText(sess, event.Comment.Comment)
 	if err != nil {
 		return err
 	}
@@ -435,36 +440,13 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 	if err != nil {
 		return err
 	}
-	for _, u := range quotedAuthors {
-		if _, has := mentionedUsers[u.ID]; has {
-			continue
-		}
 
-		can, _, err := (&Task{ID: event.Task.ID}).CanRead(sess, u)
-		if err != nil {
-			return err
-		}
-		if !can {
-			continue
-		}
-
-		dbn, err := notifications.GetNotificationsForNameAndUser(sess, u.ID, n.Name(), n.SubjectID())
-		if err != nil {
-			return err
-		}
-		if len(dbn) > 0 {
-			continue
-		}
-
-		err = notifications.Notify(u, n, sess)
-		if err != nil {
-			return err
-		}
-
-		if mentionedUsers == nil {
-			mentionedUsers = make(map[int64]*user.User)
-		}
-		mentionedUsers[u.ID] = u
+	usersToNotify := make(map[int64]*user.User, len(mentionedUsers)+len(quotedAuthors))
+	maps.Copy(usersToNotify, quotedAuthors)
+	maps.Copy(usersToNotify, mentionedUsers)
+	err = notifyUsersOnce(sess, event.Task, usersToNotify, n)
+	if err != nil {
+		return err
 	}
 
 	subscribers, err := GetSubscriptionsForEntity(sess, SubscriptionEntityTask, event.Task.ID)
@@ -474,7 +456,7 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 
 	log.Debugf("Sending task comment notifications to %d subscribers for task %d", len(subscribers), event.Task.ID)
 
-	err = notifySubscribers(sess, subscribers, event.Doer, mentionedUsers, func(*user.User) notifications.Notification {
+	err = notifySubscribers(sess, subscribers, event.Doer, usersToNotify, func(*user.User) notifications.Notification {
 		return &TaskCommentNotification{
 			Doer:    event.Doer,
 			Task:    event.Task,
@@ -524,7 +506,7 @@ func (s *HandleTaskCommentEditMentions) Handle(msg *message.Message) (err error)
 		Mentioned: true,
 		Project:   project,
 	}
-	_, err = notifyMentionedUsers(sess, event.Task, event.Comment.Comment, n)
+	err = notifyMentionedUsers(sess, event.Task, event.Comment.Comment, n)
 	if err != nil {
 		return err
 	}
@@ -715,7 +697,7 @@ func (s *HandleTaskCreateMentions) Handle(msg *message.Message) (err error) {
 		IsNew:   true,
 		Project: project,
 	}
-	_, err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
+	err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
 	if err != nil {
 		return err
 	}
@@ -757,7 +739,7 @@ func (s *HandleTaskUpdatedMentions) Handle(msg *message.Message) (err error) {
 		Project: project,
 	}
 
-	_, err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
+	err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
 	if err != nil {
 		return err
 	}
