@@ -19,7 +19,6 @@ package apiv2
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
@@ -33,17 +32,7 @@ import (
 	"xorm.io/xorm"
 )
 
-// userInfoBody is the GET /user response: the public user fields plus the
-// computed account facts v1 returned alongside the user object.
-type userInfoBody struct {
-	user.User
-	Settings            *models.UserGeneralSettings `json:"settings" readOnly:"true" doc:"The current user's settings."`
-	DeletionScheduledAt time.Time                   `json:"deletion_scheduled_at" readOnly:"true" doc:"When the account is scheduled for deletion, if a deletion was requested."`
-	IsLocalUser         bool                        `json:"is_local_user" readOnly:"true" doc:"True if the user authenticates locally (not via LDAP or OpenID)."`
-	AuthProvider        string                      `json:"auth_provider" readOnly:"true" doc:"The name of the source the user authenticated with: 'local', 'ldap', or the configured OpenID provider name."`
-	IsAdmin             bool                        `json:"is_admin" readOnly:"true" doc:"True if the user is an instance administrator."`
-	PendingEmail        string                      `json:"pending_email,omitempty" readOnly:"true" doc:"A new email address waiting for confirmation, if the user requested a change. Empty otherwise."`
-}
+type userInfoBody shared.UserInfo
 
 // userAvatarProviderBody is the get/set body for the user's avatar provider.
 type userAvatarProviderBody struct {
@@ -162,31 +151,14 @@ func RegisterUserSettingsRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterUserSettingsRoutes) }
 
 func userShow(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[userInfoBody], error) {
-	s := db.NewSession()
-	defer s.Close()
-
-	u, err := models.GetUserOrLinkShareUserWithEmail(s, a)
-	if err != nil {
-		return nil, err
-	}
-
-	info := &userInfoBody{
-		User:                *u,
-		Settings:            models.NewUserGeneralSettings(u),
-		DeletionScheduledAt: u.DeletionScheduledAt,
-		IsLocalUser:         u.Issuer == user.IssuerLocal,
-		IsAdmin:             u.IsAdmin,
-		PendingEmail:        u.PendingEmail,
-	}
-
 	//nolint:contextcheck // openid.GetAllProviders/Issuer (called via shared) take
 	// no context; threading one would change those signatures across both APIs.
-	info.AuthProvider, err = shared.GetAuthProviderName(u)
+	info, err := shared.LoadUserInfo(a)
 	if err != nil {
 		return nil, err
 	}
 
-	return &singleBody[userInfoBody]{Body: info}, nil
+	return &singleBody[userInfoBody]{Body: (*userInfoBody)(info)}, nil
 }
 
 func userChangePassword(ctx context.Context, a web.Auth, in *struct {
