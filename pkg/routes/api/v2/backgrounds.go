@@ -175,17 +175,7 @@ func backgroundUnsplashSet(_ context.Context, a web.Auth, in *struct {
 	s := db.NewSession()
 	defer s.Close()
 
-	project := &models.Project{ID: in.ProjectID}
-	can, err := project.CanWrite(s, a)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-	project, err = models.GetProjectSimpleByID(s, in.ProjectID)
+	project, err := writableProjectForBackground(s, a, in.ProjectID)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
