@@ -19,10 +19,15 @@ import {
 	projectKeys,
 	type ProjectListResult,
 } from '@/client/queries/projects'
+import {
+	taskKeys,
+	type TaskResponse,
+} from '@/client/queries/tasks'
 
 const MAX_PROJECT_SCOPES = 20
 // The server allows 50 subscriptions, four of them events, and old and new scopes overlap on a change.
 const MAX_SCOPES = 22
+const MAX_HELD_SCOPES = 46
 
 interface HeldScope {
 	release: () => void
@@ -42,11 +47,13 @@ function projectScopes(
 		(includeSubprojects || view?.filter?.include_subprojects)
 	if (!withSubprojects) return [`project:${project}`]
 
+	// Kept next to all tasks, which leaves out projects only readable as an instance admin.
+	const fallback: LiveScope[] = [`project:${project}`, 'tasks']
 	const projects = client.getQueryData<ProjectListResult>(projectKeys.list())?.projects
-	if (!projects) return ['tasks']
+	if (!projects) return fallback
 	const archived = new Set(projects.filter(({is_archived}) => is_archived).map(({id}) => id))
 	const ids = descendantIds(projects, project).filter(id => id === project || !archived.has(id))
-	return ids.length > MAX_PROJECT_SCOPES ? ['tasks'] : ids.map((id): LiveScope => `project:${id}`)
+	return ids.length > MAX_PROJECT_SCOPES ? fallback : ids.map((id): LiveScope => `project:${id}`)
 }
 
 function resolveScopes(client: QueryClient, source: LiveScopeSource | undefined): LiveScope[] {
@@ -54,6 +61,36 @@ function resolveScopes(client: QueryClient, source: LiveScopeSource | undefined)
 	if (source === 'projects') return [source]
 	if ('task' in source) return source.task > 0 ? [`task:${source.task}`] : []
 	return projectScopes(client, source)
+}
+
+function projectIdOf(client: QueryClient, scope: LiveScope): number | undefined {
+	const [resource, id] = scope.split(':')
+	if (resource === 'project') return Number(id)
+	return client.getQueriesData<TaskResponse>({queryKey: [...taskKeys.details, Number(id)]})
+		.find(([, task]) => task)?.[1]?.project_id
+}
+
+// The project index leaves out projects only readable as an instance admin, as all tasks does.
+function isCoveredByAllTasks(client: QueryClient, scope: LiveScope): boolean {
+	if (scope === 'projects') return false
+	if (scope === 'tasks') return true
+	const projectId = projectIdOf(client, scope)
+	return client.getQueryData<ProjectListResult>(projectKeys.list())
+		?.projects.some(({id}) => id === projectId) ?? false
+}
+
+// Over the limit, all tasks stands in for subprojects, then for open tasks and projects that do not fit.
+function limitScopes(scopesByQuery: LiveScope[][]): Set<LiveScope> {
+	const all = new Set(scopesByQuery.flat())
+	if (all.size <= MAX_SCOPES) return all
+	const open = new Set(scopesByQuery.flatMap(scopes => scopes.slice(0, 1)))
+	const ofKind = (prefix: string) => [...open].filter(scope => scope.startsWith(prefix))
+	return new Set([
+		...ofKind('projects'),
+		'tasks' as const,
+		...ofKind('project:'),
+		...ofKind('task:'),
+	].slice(0, MAX_SCOPES))
 }
 
 export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey) => void) {
@@ -65,10 +102,14 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 
 	const scopesOf = (query: Query) => resolveScopes(client, query.meta?.liveScopes)
 
+	function allTasksSince(scope: LiveScope): number | undefined {
+		const since = held.get('tasks')?.since
+		return since !== undefined && isCoveredByAllTasks(client, scope) ? since : undefined
+	}
+
 	function hold(scope: LiveScope) {
-		if (held.has(scope)) return
-		// Everything but the project index is already covered by all tasks, without a gap when narrowing.
-		const since = scope === 'projects' ? undefined : held.get('tasks')?.since
+		if (held.has(scope) || held.size >= MAX_HELD_SCOPES) return
+		const since = allTasksSince(scope)
 		held.set(scope, {
 			release: socket.subscribeScope(scope),
 			since,
@@ -80,7 +121,7 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 		if (scopes.length === 0) return undefined
 		let latest = 0
 		for (const scope of scopes) {
-			const candidates = [held.get(scope)?.since, scope === 'projects' ? undefined : held.get('tasks')?.since]
+			const candidates = [held.get(scope)?.since, allTasksSince(scope)]
 			const since = Math.min(...candidates.filter(value => value !== undefined))
 			if (since === Infinity) return undefined
 			latest = Math.max(latest, since)
@@ -113,12 +154,11 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 
 	function reconcile() {
 		reconcileQueued = false
-		let wanted = new Set(cache.findAll({type: 'active'}).flatMap(scopesOf))
-		if (wanted.size > MAX_SCOPES) {
-			wanted = new Set(wanted.has('projects') ? ['projects', 'tasks'] : ['tasks'])
-		}
+		const wanted = limitScopes(cache.findAll({type: 'active'}).map(scopesOf))
 		wanted.forEach(hold)
 		release([...held.keys()].filter(scope => !wanted.has(scope)))
+		// Those that did not fit before the release.
+		wanted.forEach(hold)
 	}
 
 	// Deferred, so a navigation adds the next page's scopes before this drops the previous page's.

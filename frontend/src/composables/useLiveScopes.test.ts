@@ -344,6 +344,7 @@ it('does not refresh a query again when an unrelated scope is acknowledged', asy
 })
 
 it('does not refresh a query that all tasks already covered when its own scope is acknowledged', async () => {
+	seedProjects({id: 12})
 	start()
 	observe(list(12))
 	observe(tasksQuery())
@@ -351,6 +352,44 @@ it('does not refresh a query that all tasks already covered when its own scope i
 	await tick(LATENCY + 1)
 	acknowledge('project:12')
 	expect(refresh).not.toHaveBeenCalled()
+})
+
+it('does not rely on all tasks for a project only readable as an instance admin', async () => {
+	seedProjects({id: 12})
+	start()
+	observe(tasksQuery())
+	acknowledge('tasks')
+	const own = observe(list(12))
+	const foreign = observe(list(99))
+	await tick(LATENCY + 1)
+	acknowledge('project:12', 'project:99')
+	expect(refresh.mock.calls.map(([, key]) => key)).toEqual([list(99).queryKey])
+
+	await tick(LATENCY)
+	own.leave()
+	foreign.leave()
+	await tick()
+	expect(isStale(list(12))).toBe(false)
+	expect(isStale(list(99))).toBe(true)
+})
+
+it.each([
+	['readable', 12, false],
+	['admin-only', 99, true],
+])('all tasks keeps covering a closed task detail only in a readable project: %s', async (_name, project, stale) => {
+	sdk.tasksRead.mockImplementation(respond({
+		id: 42,
+		project_id: project,
+	}))
+	seedProjects({id: 12})
+	start()
+	observe(tasksQuery())
+	const detail = observe(taskQuery(42))
+	acknowledge('tasks', 'task:42')
+	await tick(LATENCY)
+	detail.leave()
+	await tick()
+	expect(isStale(taskQuery(42))).toBe(stale)
 })
 
 it('marks covered queries stale without fetching when the last observer leaves, and reconciles once on return', async () => {
@@ -471,15 +510,15 @@ it('follows a subproject that is added while its parent is open', async () => {
 it('follows all tasks until the subprojects are known, then narrows without another fetch', async () => {
 	start()
 	observe(listWithSubprojects(12))
-	acknowledge('tasks')
+	acknowledge('project:12', 'tasks')
 	await tick(LATENCY)
 	seedProjects({id: 12}, {
 		id: 13,
 		parent_project_id: 12,
 	})
 	await tick(1)
-	expect(frames()).toEqual(['+tasks', '+project:12', '+project:13', '-tasks'])
-	acknowledge('project:12', 'project:13')
+	expect(frames()).toEqual(['+project:12', '+tasks', '+project:13', '-tasks'])
+	acknowledge('project:13')
 	expect(refresh).not.toHaveBeenCalled()
 	expect(isStale(listWithSubprojects(12))).toBe(false)
 })
@@ -492,21 +531,27 @@ const parentWithChildren = (count: number): Project[] => [
 	})),
 ]
 
-it.each([
-	[19, 20, '+project:100'],
-	[20, 1, '+tasks'],
-])('with %i subprojects sends %i scopes', (children, count, first) => {
-	seedProjects(...parentWithChildren(children))
+it('follows up to 20 projects one by one', () => {
+	seedProjects(...parentWithChildren(19))
 	start()
 	observe(listWithSubprojects(100))
-	expect(frames()).toHaveLength(count)
-	expect(frames()[0]).toBe(first)
+	expect(frames()).toHaveLength(20)
+	expect(frames()).not.toContain('+tasks')
+})
+
+// Instance admins get projects they can only read as admin through the project scope, never through all tasks.
+it('follows all tasks and the open project itself beyond 20 projects', () => {
+	seedProjects(...parentWithChildren(20))
+	start()
+	observe(listWithSubprojects(100))
+	expect(frames()).toEqual(['+project:100', '+tasks'])
 })
 
 it('never holds more scopes than the server allows, falling back to all tasks', async () => {
 	start()
 	observe(projectsQuery())
 	for (let id = 1; id <= 60; id++) observe(taskQuery(id))
+	observe(list(12))
 	const held = new Set<string>()
 	let most = 0
 	const replay = () => {
@@ -518,7 +563,8 @@ it('never holds more scopes than the server allows, falling back to all tasks', 
 	}
 	await tick()
 	replay()
-	expect([...held].sort()).toEqual(['projects', 'tasks'])
+	expect(held.size).toBe(22)
+	expect([...held]).toEqual(expect.arrayContaining(['projects', 'tasks', 'project:12', 'task:1']))
 	expect(most).toBeLessThanOrEqual(46)
 })
 
