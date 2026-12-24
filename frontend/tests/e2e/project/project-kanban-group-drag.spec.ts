@@ -169,10 +169,9 @@ function expectOneGroupMove(writes: Write[], {taskIds, to, after = 0}: {taskIds:
 const waitForBulk = (page: Page) => page.waitForResponse(response =>
 	new URL(response.url()).pathname.endsWith('/tasks/bulk') && response.request().method() === 'PUT')
 
-async function pointOn(page: Page, id: number) {
+async function pointOn(page: Page, id: number, half: 'upper' | 'lower' = 'upper') {
 	const box = (await card(page, id).boundingBox())!
-	// Sortable may not swap at the exact centre.
-	return {x: box.x + box.width / 2, y: box.y + box.height / 3}
+	return {x: box.x + box.width / 2, y: box.y + box.height * (half === 'upper' ? .25 : .75)}
 }
 
 async function pickUp(page: Page, id: number) {
@@ -183,18 +182,20 @@ async function pickUp(page: Page, id: number) {
 	await expect(page.locator('.kanban.is-dragging')).toBeVisible()
 }
 
-// Which side of a card Sortable inserts at depends on where the drag came from, so aim until the card is there.
+// Sortable inserts a card from another list above or below the target by the half the pointer is on, but swaps
+// within a list on either half, so aim until the card is there.
 async function dragTo(page: Page, id: number, {to, after}: {to: number, after?: number}) {
 	await expect.poll(async () => {
 		const order = (await shownLayout(page))[to]
 		const slot = after === undefined ? 0 : order.filter(item => item !== id).indexOf(after) + 1
-		if (order.indexOf(id) === slot) return true
+		const current = order.indexOf(id)
+		if (current === slot) return true
 
 		const over = order[slot] ?? order[order.length - 1]
 		const list = (await bucket(page, to).locator('.tasks').boundingBox())!
 		const {x, y} = over === undefined
 			? {x: list.x + list.width / 2, y: list.y + 10}
-			: await pointOn(page, over)
+			: await pointOn(page, over, order[slot] === undefined || (current !== -1 && current < slot) ? 'lower' : 'upper')
 		await page.mouse.move(x, y, {steps: 10})
 		await page.mouse.move(x + 1, y + 1)
 		return (await shownLayout(page))[to].indexOf(id) === slot
