@@ -32,9 +32,5 @@ func checkUser() CheckResult {
 		username = u.Username
 	}
 
-	return CheckResult{
-		Name:   "User",
-		Passed: true,
-		Value:  fmt.Sprintf("%s (uid=%d)", username, uid),
-	}
+	return pass("User", fmt.Sprintf("%s (uid=%d)", username, uid))
 }

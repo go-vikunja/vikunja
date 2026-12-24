@@ -19,9 +19,5 @@
 package doctor
 
 func checkUserNamespace() CheckResult {
-	return CheckResult{
-		Name:   "User namespace",
-		Passed: true,
-		Value:  "not applicable (Linux only)",
-	}
+	return pass("User namespace", "not applicable (Linux only)")
 }

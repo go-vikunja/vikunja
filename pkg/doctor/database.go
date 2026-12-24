@@ -17,6 +17,7 @@
 package doctor
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -32,11 +33,7 @@ func CheckDatabase() CheckGroup {
 
 	if dbType == "sqlite" {
 		if config.DatabasePath.GetString() == db.DatabasePathMemory {
-			group.Results = append(group.Results, CheckResult{
-				Name:   "Database file",
-				Passed: true,
-				Value:  "memory (ephemeral, nothing to verify)",
-			})
+			group.Results = append(group.Results, pass("Database file", "memory (ephemeral, nothing to verify)"))
 			return group
 		}
 
@@ -50,11 +47,7 @@ func CheckDatabase() CheckGroup {
 	}
 
 	if _, err := db.CreateDBEngine(); err != nil {
-		group.Results = append(group.Results, CheckResult{
-			Name:   "Connection",
-			Passed: false,
-			Error:  err.Error(),
-		})
+		group.Results = append(group.Results, fail("Connection", err))
 		return group
 	}
 
@@ -71,81 +64,47 @@ func CheckDatabase() CheckGroup {
 }
 
 func checkSqliteFile() CheckResult {
-	result := CheckResult{Name: "Database file"}
-
 	path, err := db.ResolvedDatabasePath()
 	if err != nil {
-		result.Error = err.Error()
-		return result
+		return fail("Database file", err)
 	}
 
 	info, err := os.Stat(path)
 	if err != nil {
-		result.Error = err.Error()
-		return result
+		return fail("Database file", err)
 	}
 
 	if info.IsDir() {
-		result.Error = fmt.Sprintf("%s exists but is not a file", path)
-		return result
+		return fail("Database file", fmt.Errorf("%s exists but is not a file", path))
 	}
 
-	result.Passed = true
-	result.Value = path
-	return result
+	return pass("Database file", path)
 }
 
 func checkDatabaseConnection() CheckResult {
 	if err := db.Ping(); err != nil {
-		return CheckResult{
-			Name:   "Connection",
-			Passed: false,
-			Error:  err.Error(),
-		}
+		return fail("Connection", err)
 	}
 
-	return CheckResult{
-		Name:   "Connection",
-		Passed: true,
-		Value:  "OK",
-	}
+	return pass("Connection", "OK")
 }
 
 func checkDatabaseVersion(dbType string) CheckResult {
 	s := db.NewSession()
 	defer s.Close()
 
-	var versionQuery string
-	switch dbType {
-	case "sqlite":
+	versionQuery := "SELECT version()"
+	if dbType == "sqlite" {
 		versionQuery = "SELECT sqlite_version()"
-	case "mysql":
-		versionQuery = "SELECT version()"
-	case "postgres":
-		versionQuery = "SELECT version()"
-	default:
-		return CheckResult{
-			Name:   "Server version",
-			Passed: false,
-			Error:  fmt.Sprintf("unknown database type: %s", dbType),
-		}
 	}
 
 	results, err := s.QueryString(versionQuery)
 	if err != nil {
-		return CheckResult{
-			Name:   "Server version",
-			Passed: false,
-			Error:  err.Error(),
-		}
+		return fail("Server version", err)
 	}
 
 	if len(results) == 0 || len(results[0]) == 0 {
-		return CheckResult{
-			Name:   "Server version",
-			Passed: false,
-			Error:  "could not retrieve version",
-		}
+		return fail("Server version", errors.New("could not retrieve version"))
 	}
 
 	// Get the first value from the result map
@@ -155,11 +114,7 @@ func checkDatabaseVersion(dbType string) CheckResult {
 		break
 	}
 
-	return CheckResult{
-		Name:   "Server version",
-		Passed: true,
-		Value:  version,
-	}
+	return pass("Server version", version)
 }
 
 var paradeDBIndexes = []string{
@@ -181,26 +136,14 @@ func checkParadeDB() []CheckResult {
 		Cols("extversion").
 		Get(&version)
 	if err != nil {
-		return []CheckResult{{
-			Name:   "ParadeDB",
-			Passed: false,
-			Error:  err.Error(),
-		}}
+		return []CheckResult{fail("ParadeDB", err)}
 	}
 
 	if !installed {
-		return []CheckResult{{
-			Name:   "ParadeDB",
-			Passed: true,
-			Value:  "not installed (using substring search)",
-		}}
+		return []CheckResult{pass("ParadeDB", "not installed (using substring search)")}
 	}
 
-	results := []CheckResult{{
-		Name:   "ParadeDB",
-		Passed: true,
-		Value:  "pg_search " + version,
-	}}
+	results := []CheckResult{pass("ParadeDB", "pg_search "+version)}
 
 	var existing []string
 	err = s.Table("pg_catalog.pg_indexes").
@@ -208,11 +151,7 @@ func checkParadeDB() []CheckResult {
 		Cols("indexname").
 		Find(&existing)
 	if err != nil {
-		return append(results, CheckResult{
-			Name:   "ParadeDB indexes",
-			Passed: false,
-			Error:  err.Error(),
-		})
+		return append(results, fail("ParadeDB indexes", err))
 	}
 
 	if len(existing) < len(paradeDBIndexes) {
@@ -226,16 +165,8 @@ func checkParadeDB() []CheckResult {
 				missing = append(missing, name)
 			}
 		}
-		return append(results, CheckResult{
-			Name:   "ParadeDB indexes",
-			Passed: false,
-			Error:  fmt.Sprintf("missing: %s (restart Vikunja to create them)", strings.Join(missing, ", ")),
-		})
+		return append(results, fail("ParadeDB indexes", fmt.Errorf("missing: %s (restart Vikunja to create them)", strings.Join(missing, ", "))))
 	}
 
-	return append(results, CheckResult{
-		Name:   "ParadeDB indexes",
-		Passed: true,
-		Value:  fmt.Sprintf("%d present", len(paradeDBIndexes)),
-	})
+	return append(results, pass("ParadeDB indexes", fmt.Sprintf("%d present", len(paradeDBIndexes))))
 }

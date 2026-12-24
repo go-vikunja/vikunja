@@ -29,9 +29,5 @@ func checkUser() CheckResult {
 		username = u.Username
 	}
 
-	return CheckResult{
-		Name:   "User",
-		Passed: true,
-		Value:  username,
-	}
+	return pass("User", username)
 }

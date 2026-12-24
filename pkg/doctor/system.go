@@ -42,42 +42,22 @@ func CheckSystem() CheckGroup {
 }
 
 func checkVersion() CheckResult {
-	return CheckResult{
-		Name:   "Version",
-		Passed: true,
-		Value:  version.Version,
-	}
+	return pass("Version", version.Version)
 }
 
 func checkGoVersion() CheckResult {
-	return CheckResult{
-		Name:   "Go",
-		Passed: true,
-		Value:  runtime.Version(),
-	}
+	return pass("Go", runtime.Version())
 }
 
 func checkOS() CheckResult {
-	return CheckResult{
-		Name:   "OS",
-		Passed: true,
-		Value:  fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH),
-	}
+	return pass("OS", fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH))
 }
 
 func checkWorkingDirectory() CheckResult {
 	wd, err := os.Getwd()
 	if err != nil {
-		return CheckResult{
-			Name:   "Working directory",
-			Passed: false,
-			Error:  err.Error(),
-		}
+		return fail("Working directory", err)
 	}
 
-	return CheckResult{
-		Name:   "Working directory",
-		Passed: true,
-		Value:  wd,
-	}
+	return pass("Working directory", wd)
 }

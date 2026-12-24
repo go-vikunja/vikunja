@@ -24,11 +24,7 @@ import (
 
 func checkUserNamespace() CheckResult {
 	if !utils.IsUserNamespaceActive() {
-		return CheckResult{
-			Name:   "User namespace",
-			Passed: true,
-			Value:  "not active",
-		}
+		return pass("User namespace", "not active")
 	}
 
 	return CheckResult{

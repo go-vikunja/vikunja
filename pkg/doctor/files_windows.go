@@ -21,19 +21,9 @@ package doctor
 import "os"
 
 func checkDiskSpace(_ string) CheckResult {
-	return CheckResult{
-		Name:   "Disk space",
-		Passed: true,
-		Value:  "check not available on Windows",
-	}
+	return pass("Disk space", "check not available on Windows")
 }
 
 func checkDirectoryOwnership(_ os.FileInfo) []CheckResult {
-	return []CheckResult{
-		{
-			Name:   "Directory owner",
-			Passed: true,
-			Value:  "ownership check not available on Windows",
-		},
-	}
+	return []CheckResult{pass("Directory owner", "ownership check not available on Windows")}
 }
