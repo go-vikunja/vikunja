@@ -141,7 +141,7 @@ test.describe('Project webhooks', () => {
 		const secondPage = page.waitForResponse(r =>
 			r.url().includes('/projects/1/webhooks') && r.url().includes('page=2') && r.request().method() === 'GET',
 		)
-		await page.getByRole('button', {name: 'Goto page 2'}).click()
+		await page.getByRole('button', {name: 'Go to page 2'}).click()
 		await secondPage
 		await expect(rows).toHaveCount(1)
 
