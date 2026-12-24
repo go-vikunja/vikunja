@@ -33,9 +33,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/avatar/empty"
 	"code.vikunja.io/api/pkg/modules/avatar/gravatar"
 	"code.vikunja.io/api/pkg/modules/avatar/initials"
-	"code.vikunja.io/api/pkg/modules/avatar/ldap"
 	"code.vikunja.io/api/pkg/modules/avatar/marble"
-	"code.vikunja.io/api/pkg/modules/avatar/openid"
 	"code.vikunja.io/api/pkg/modules/avatar/upload"
 	"code.vikunja.io/api/pkg/modules/imageutils"
 	"code.vikunja.io/api/pkg/user"
@@ -62,8 +60,6 @@ func FlushAllCaches(u *user.User) {
 		&upload.Provider{},
 		&gravatar.Provider{},
 		&initials.Provider{},
-		&ldap.Provider{},
-		&openid.Provider{},
 		&marble.Provider{},
 		&botmarble.Provider{},
 		&empty.Provider{},
@@ -152,14 +148,10 @@ func GetProvider(u *user.User) Provider {
 		return &gravatar.Provider{}
 	case "initials":
 		return &initials.Provider{}
-	case "upload":
+	case "upload", "ldap", "openid":
 		return &upload.Provider{}
 	case "marble":
 		return &marble.Provider{}
-	case "ldap":
-		return &ldap.Provider{}
-	case "openid":
-		return &openid.Provider{}
 	default:
 		return &empty.Provider{}
 	}
