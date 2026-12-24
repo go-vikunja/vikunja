@@ -170,76 +170,45 @@ func (tp *TaskPosition) refresh(s *xorm.Session) (err error) {
 	return nil
 }
 
-// upsertTaskPosition atomically inserts or updates the position row for the
-// given task and view. A separate exists-check followed by an insert races
-// with concurrent requests doing the same and violates the unique index on
-// (task_id, project_view_id).
-func upsertTaskPosition(s *xorm.Session, tp *TaskPosition) (err error) {
-	onConflict := "ON CONFLICT (task_id, project_view_id) DO UPDATE SET position = excluded.position"
-	if db.Type() == schemas.MYSQL {
-		onConflict = "ON DUPLICATE KEY UPDATE position = VALUES(position)"
-	}
-
-	// Raw SQL bypasses xorm's bean-based table-name handling, so qualify the
-	// table ourselves to honor a configured postgres schema (database.schema).
-	table := s.Engine().TableName(tp, true)
-	_, err = s.Exec(
-		"INSERT INTO "+table+" (task_id, project_view_id, position) VALUES (?, ?, ?) "+onConflict,
-		tp.TaskID, tp.ProjectViewID, tp.Position)
-	return
+func upsertTaskPosition(s *xorm.Session, tp *TaskPosition) error {
+	return bulkInsertTaskPositions(s, []*TaskPosition{tp}, true)
 }
 
-// bulkInsertTaskPositions inserts position rows in batches, tolerating rows
-// whose (task_id, project_view_id) pair already exists because a concurrent
-// transaction created them in the meantime. The overwrite flag decides who
-// wins such a conflict:
-//
-// Callers which only add rows for tasks that had none (saved filter healing,
-// the task-created listener) pass false: if another transaction beat them to
-// it, the existing row is the correct state — e.g. a position the user set
-// via drag & drop in between — and the caller's value is stale, so the row is
-// kept as is.
-//
-// The recalculation paths pass true: their values are authoritative and win
-// over a row committed between the recalculation's delete and reinsert
-// (invisible to the delete's snapshot under READ COMMITTED), which a plain
-// insert would trip over on the unique index.
-func bulkInsertTaskPositions(s *xorm.Session, positions []*TaskPosition, overwrite bool) (err error) {
-	// Keep statements well below the parameter limits of all supported databases.
-	const batchSize = 100
+func bulkInsertTaskPositions(s *xorm.Session, positions []*TaskPosition, overwrite bool) error {
+	return insertTaskViewRows(s, &TaskPosition{}, "position", positions, overwrite, func(tp *TaskPosition) []any {
+		return []any{tp.TaskID, tp.ProjectViewID, tp.Position}
+	})
+}
 
-	var onConflict string
+// insertTaskViewRows inserts into a table with a unique (task_id, project_view_id). A concurrent
+// transaction may have created a row since the caller looked: callers which only fill gaps keep it,
+// it may hold a position the user just set. Callers with authoritative values overwrite it, a
+// recalculation for example, whose delete misses rows committed after it.
+func insertTaskViewRows[T any](s *xorm.Session, table any, column string, rows []T, overwrite bool, values func(T) []any) error {
+	onConflict := "ON CONFLICT (task_id, project_view_id) DO NOTHING"
 	switch {
 	case db.Type() == schemas.MYSQL && overwrite:
-		onConflict = "ON DUPLICATE KEY UPDATE position = VALUES(position)"
+		onConflict = "ON DUPLICATE KEY UPDATE " + column + " = VALUES(" + column + ")"
 	case db.Type() == schemas.MYSQL:
 		// The self-assignment is a no-op update which only ignores duplicate
 		// keys, unlike INSERT IGNORE which would swallow unrelated errors too.
-		onConflict = "ON DUPLICATE KEY UPDATE position = position"
+		onConflict = "ON DUPLICATE KEY UPDATE " + column + " = " + column
 	case overwrite:
-		onConflict = "ON CONFLICT (task_id, project_view_id) DO UPDATE SET position = excluded.position"
-	default:
-		onConflict = "ON CONFLICT (task_id, project_view_id) DO NOTHING"
+		onConflict = "ON CONFLICT (task_id, project_view_id) DO UPDATE SET " + column + " = excluded." + column
 	}
 
 	// Raw SQL bypasses xorm's bean-based table-name handling, so qualify the
 	// table ourselves to honor a configured postgres schema (database.schema).
-	table := s.Engine().TableName(&TaskPosition{}, true)
+	insert := "INSERT INTO " + s.Engine().TableName(table, true) + " (task_id, project_view_id, " + column + ") VALUES "
 
-	for start := 0; start < len(positions); start += batchSize {
-		batch := positions[start:min(start+batchSize, len(positions))]
-
-		placeholders := make([]string, 0, len(batch))
-		args := make([]interface{}, 1, len(batch)*3+1)
-		for _, p := range batch {
-			placeholders = append(placeholders, "(?, ?, ?)")
-			args = append(args, p.TaskID, p.ProjectViewID, p.Position)
+	for batch := range slices.Chunk(rows, idChunkSize) {
+		placeholders := strings.TrimSuffix(strings.Repeat("(?, ?, ?), ", len(batch)), ", ")
+		args := make([]any, 0, len(batch)*3+1)
+		args = append(args, insert+placeholders+" "+onConflict)
+		for _, row := range batch {
+			args = append(args, values(row)...)
 		}
-
-		args[0] = "INSERT INTO " + table + " (task_id, project_view_id, position) VALUES " + strings.Join(placeholders, ", ") + " " + onConflict
-
-		_, err = s.Exec(args...)
-		if err != nil {
+		if _, err := s.Exec(args...); err != nil {
 			return err
 		}
 	}

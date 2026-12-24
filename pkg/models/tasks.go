@@ -1333,16 +1333,7 @@ func placeTasksInViews(s *xorm.Session, a web.Auth, views []*ProjectView, tasks 
 		}
 	}
 
-	// Keep statements well below the parameter limits of all supported databases.
-	const taskBucketBatchSize = 100
-	for chunk := range slices.Chunk(taskBuckets, taskBucketBatchSize) {
-		_, err = s.Insert(chunk)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return bulkInsertTaskBuckets(s, taskBuckets, false)
 }
 
 func setTasksInBucketInViews(s *xorm.Session, views []*ProjectView, tasks []*Task, a web.Auth, setBucket bool, providedBuckets map[int64]*Bucket) ([]*TaskPosition, []*TaskBucket, error) {
