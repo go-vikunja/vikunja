@@ -6,18 +6,18 @@
 		{{ emptyText }}
 	</p>
 	<component
-		:is="card ? Card : 'div'"
+		:is="compact ? 'div' : Card"
 		v-else
-		v-bind="card ? {padding: false, hasContent: false} : {}"
+		v-bind="compact ? {} : {padding: false, hasContent: false}"
 	>
 		<div class="has-horizontal-overflow">
 			<table class="table has-actions is-hoverable is-fullwidth mbe-0">
 				<thead>
 					<tr>
-						<th v-if="!hideLabelColumn">
+						<th v-if="!compact">
 							{{ $t('task.attributes.project') }}
 						</th>
-						<th v-if="!hideLabelColumn">
+						<th v-if="!compact">
 							{{ $t('timeTracking.form.task') }}
 						</th>
 						<th>{{ $t('misc.user') }}</th>
@@ -37,7 +37,7 @@
 						:key="row.entry.id"
 						v-cy="'timeEntry'"
 					>
-						<td v-if="!hideLabelColumn">
+						<td v-if="!compact">
 							<span
 								v-if="isPrivateEntry(row.entry)"
 								v-cy="'timeEntryNoProject'"
@@ -58,7 +58,7 @@
 								> &gt; </span>
 							</template>
 						</td>
-						<td v-if="!hideLabelColumn">
+						<td v-if="!compact">
 							<RouterLink
 								v-if="row.entry.task_id > 0 && !row.entry.in_trash"
 								:to="{ name: 'task.detail', params: { id: row.entry.task_id } }"
@@ -116,7 +116,7 @@
 				<tfoot>
 					<tr>
 						<td
-							:colspan="hideLabelColumn ? 3 : 5"
+							:colspan="compact ? 3 : 5"
 							class="has-text-weight-bold"
 						>
 							{{ $t(paged ? 'timeTracking.list.pageTotal' : 'timeTracking.list.total') }}
@@ -151,18 +151,14 @@ import type {TimeEntryResponse as ITimeEntry} from '@/client/queries/timeEntries
 
 const props = withDefaults(defineProps<{
 	entries: ITimeEntry[]
-	// Drop the project + task columns when every entry belongs to the same task
-	// (e.g. the task-detail page).
-	hideLabelColumn?: boolean
-	// Wrap the table in a Card box; set false to render it inline (no card background).
-	card?: boolean
+	// For the entries of a single task: no project and task columns, no card.
+	compact?: boolean
 	// Override the empty-state message (defaults to the per-day wording).
 	emptyText?: string
 	// The entries are one page of a longer list, so the footer sum is page-local.
 	paged?: boolean
 }>(), {
-	hideLabelColumn: false,
-	card: true,
+	compact: false,
 	emptyText: '',
 	paged: false,
 })

@@ -57,11 +57,10 @@
 		/>
 		<TimeEntryList
 			class="mbs-4"
+			compact
 			:entries="entries"
-			:card="false"
 			:empty-text="$t('timeTracking.list.emptyTask')"
 			:paged="totalPages > 1"
-			hide-label-column
 			@edit="editingEntry = $event"
 			@delete="onDelete"
 		/>
