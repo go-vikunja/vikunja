@@ -231,9 +231,7 @@ func setupSentry(e *echo.Echo) {
 	}
 	defer sentry.Flush(5 * time.Second)
 
-	e.Use(SentryMiddleware(SentryOptions{
-		Repanic: true,
-	}))
+	e.Use(SentryMiddleware())
 }
 
 // RegisterRoutes registers all routes for the application.

@@ -27,15 +27,9 @@ import (
 // sentryHubKey is the context key for storing the Sentry hub
 type sentryHubKey struct{}
 
-// SentryOptions holds options for the sentry middleware
-type SentryOptions struct {
-	// Repanic configures whether to repanic after recovery
-	Repanic bool
-}
-
 // SentryMiddleware returns a middleware that captures panics and reports them to Sentry.
 // It also attaches a Sentry hub to the request context.
-func SentryMiddleware(options SentryOptions) echo.MiddlewareFunc {
+func SentryMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			hub := sentry.GetHubFromContext(c.Request().Context())
@@ -53,13 +47,11 @@ func SentryMiddleware(options SentryOptions) echo.MiddlewareFunc {
 
 			defer func() {
 				if err := recover(); err != nil {
-					eventID := hub.RecoverWithContext(
+					hub.RecoverWithContext(
 						context.WithValue(c.Request().Context(), sentry.RequestContextKey, c.Request()),
 						err,
 					)
-					if eventID != nil && options.Repanic {
-						panic(err)
-					}
+					panic(err)
 				}
 			}()
 
