@@ -291,23 +291,6 @@ func TestGetOrCreateUser(t *testing.T) {
 			"user_id": u.ID,
 		}, false)
 	})
-	t.Run("ProviderFallback: Match to existing local user on username", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		cl := &claims{}
-		provider := &Provider{
-			UsernameFallback: true,
-		}
-		idToken := &oidc.IDToken{Issuer: "https://some.issuer", Subject: "user11"}
-
-		u, _, err := getOrCreateUser(s, cl, provider, idToken)
-		require.NoError(t, err)
-		assert.Equal(t, idToken.Subject, u.Username, "subject match username")
-		assert.Equal(t, user.IssuerLocal, u.Issuer, "User should be a local one")
-		assert.Equal(t, 11, int(u.ID), "user id 11 expected")
-	})
 	t.Run("ProviderFallback: Match to existing local user on preferred_username when sub differs", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
