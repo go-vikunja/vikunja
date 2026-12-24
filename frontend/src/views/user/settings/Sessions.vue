@@ -85,7 +85,7 @@ async function deleteSession() {
 						<td>
 							{{ session.device_info }}
 							<span
-								v-if="session.id === authStore.currentSessionId"
+								v-if="session.id === authStore.session?.sid"
 								class="tag is-primary mis-2"
 							>
 								{{ $t('user.settings.sessions.current') }}
@@ -95,7 +95,7 @@ async function deleteSession() {
 						<td>{{ formatDateSince(session.last_active) }}</td>
 						<td class="has-text-end">
 							<XButton
-								v-if="session.id !== authStore.currentSessionId"
+								v-if="session.id !== authStore.session?.sid"
 								variant="secondary"
 								@click="confirmDelete(session)"
 							>

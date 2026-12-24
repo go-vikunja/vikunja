@@ -170,7 +170,6 @@ export const useAuthStore = defineStore('auth', () => {
 		window.vikunjaDesktop?.updateQuickEntryShortcut(shortcut || '')
 	}, {immediate: true})
 	
-	const currentSessionId = ref<string | null>(null)
 	const lastUserInfoRefresh = ref<Date | null>(null)
 	// The JWT whose refresh failed for good this boot.
 	let failedRefresh: string | null = null
@@ -214,10 +213,6 @@ export const useAuthStore = defineStore('auth', () => {
 			return
 		}
 		invalidateAvatarQueries(info.value.username)
-	}
-
-	function updateLastUserRefresh() {
-		lastUserInfoRefresh.value = new Date()
 	}
 
 	function cancelRefreshRetry() {
@@ -426,7 +421,6 @@ export const useAuthStore = defineStore('auth', () => {
 				const payload = JSON.parse(atob(base64)) as JwtClaims
 				jwtUserType = payload.type
 				isAuthenticated = payload.exp >= serverNowSeconds()
-				currentSessionId.value = payload.sid ?? null
 
 				if (isAuthenticated) {
 					// Only set user from JWT if we don't already have a fully loaded
@@ -453,7 +447,6 @@ export const useAuthStore = defineStore('auth', () => {
 							const p = JSON.parse(atob(b64)) as JwtClaims
 							// The server just issued it, so it's valid even if our clock disagrees.
 							isAuthenticated = true
-							currentSessionId.value = p.sid ?? null
 							setSession(p)
 						}
 					} catch (e) {
@@ -491,8 +484,6 @@ export const useAuthStore = defineStore('auth', () => {
 			setSession(null)
 			redirectToSpecifiedProvider()
 		}
-		
-		return Promise.resolve(authenticated)
 	}
 
 	async function refreshUserInfo() {
@@ -508,7 +499,7 @@ export const useAuthStore = defineStore('auth', () => {
 				await setLanguage(newUser.settings.language as SupportedLocale)
 			}
 
-			updateLastUserRefresh()
+			lastUserInfoRefresh.value = new Date()
 
 			return newUser
 		} catch (e) {
@@ -630,9 +621,6 @@ export const useAuthStore = defineStore('auth', () => {
 		info: readonly(info),
 		settings: readonly(settings),
 
-		currentSessionId: readonly(currentSessionId),
-		lastUserInfoRefresh: readonly(lastUserInfoRefresh),
-
 		authUser,
 		authLinkShare,
 		userDisplayName,
@@ -640,14 +628,10 @@ export const useAuthStore = defineStore('auth', () => {
 		identityKey,
 
 		isLoading: readonly(isLoading),
-		setIsLoading,
-
 
 		setSession,
 		setAuthenticated,
 		setNeedsTotpPasscode,
-
-		updateLastUserRefresh,
 
 		login,
 		register,
