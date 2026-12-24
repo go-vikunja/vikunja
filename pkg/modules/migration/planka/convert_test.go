@@ -17,7 +17,6 @@
 package planka
 
 import (
-	"bytes"
 	"strconv"
 	"strings"
 	"testing"
@@ -88,9 +87,9 @@ func TestConvertItemLimit(t *testing.T) {
 	}
 
 	downloads := 0
-	_, err := convertPlankaToVikunja(singleBoardData(bd), func(*plankaAttachment) (*bytes.Buffer, error) {
+	_, err := convertPlankaToVikunja(singleBoardData(bd), func(*plankaAttachment) (*models.TaskAttachment, error) {
 		downloads++
-		return bytes.NewBufferString("x"), nil
+		return &models.TaskAttachment{}, nil
 	})
 	var limitErr *migration.ErrImportItemLimitExceeded
 	require.ErrorAs(t, err, &limitErr)
