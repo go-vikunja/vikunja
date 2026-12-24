@@ -230,14 +230,13 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		Where("team_projects.project_id = ?", tl.ProjectID).
 		Where(db.ILIKE("teams.name", search)).
 		OrderBy("team_projects.id")
-	searchReadableTeamsOnly := search != "" && !IsInstanceAdmin(s, a)
-	if searchReadableTeamsOnly {
+	if search != "" && !IsInstanceAdmin(s, a) {
 		query = query.Where(readableTeamSearchCond(a))
 	}
 	if limit > 0 {
 		query = query.Limit(limit, start)
 	}
-	err = query.Find(&all)
+	totalItems, err = query.FindAndCount(&all)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -265,23 +264,10 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 
 	err = addMoreInfoToTeams(s, teams)
 	if err != nil {
-		return
-	}
-
-	countQuery := s.
-		Table("teams").
-		Join("INNER", "team_projects", "team_id = teams.id").
-		Where("team_projects.project_id = ?", tl.ProjectID).
-		Where(db.ILIKE("teams.name", search))
-	if searchReadableTeamsOnly {
-		countQuery = countQuery.Where(readableTeamSearchCond(a))
-	}
-	totalItems, err = countQuery.Count(&TeamWithPermission{})
-	if err != nil {
 		return nil, 0, 0, err
 	}
 
-	return all, len(all), totalItems, err
+	return all, len(all), totalItems, nil
 }
 
 // Update updates a team <-> project relation
