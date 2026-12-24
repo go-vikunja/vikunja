@@ -106,6 +106,5 @@ Investigation-only worktrees with no PR: remove the same way once the report is 
 
 - Release naming fix for Sentry semver ordering: not done.
 - Sentry inbound filter for allowed domains (scanner events from `panel.secureky.eu`): settings change, not done.
-- `en.json` maps 1025 to a timezone string, Go has 1025 as TOTP passcode used.
 - API-CLOUD-1G lives in the cloud-sync plugin repo (not checked out); needs `%w` wrapping there.
 - API-CLOUD-1X waits on #3697.
