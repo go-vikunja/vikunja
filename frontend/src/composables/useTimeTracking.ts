@@ -1,4 +1,4 @@
-import {computed, ref, toValue, type MaybeRefOrGetter} from 'vue'
+import {computed, ref, toValue, type MaybeRefOrGetter, type Ref} from 'vue'
 import {useIntervalFn} from '@vueuse/core'
 import {keepPreviousData, useQuery} from '@tanstack/vue-query'
 import {activeTimerQuery, timeEntriesQuery} from '@/client/queries/timeEntries'
@@ -6,6 +6,7 @@ import {useAuthStore} from '@/stores/auth'
 import {useConfigStore} from '@/stores/config'
 import {PRO_FEATURE} from '@/constants/proFeatures'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {useClampedPage} from '@/composables/useClampedPage'
 
 export function useTimeTracking() {
 	const auth = useAuthStore()
@@ -41,7 +42,7 @@ export type UseTimeEntriesOptions = {
 	enabled?: MaybeRefOrGetter<boolean>
 	// Only for consumers whose filter stays inside one scope; a per-task list would show another task's entries.
 	keepPrevious?: boolean
-	page?: MaybeRefOrGetter<number>
+	page?: Ref<number>
 }
 
 export function useTimeEntries(
@@ -49,7 +50,7 @@ export function useTimeEntries(
 	{
 		enabled = true,
 		keepPrevious = false,
-		page = 1,
+		page = ref(1),
 	}: UseTimeEntriesOptions = {},
 ) {
 	const auth = useAuthStore()
@@ -58,11 +59,12 @@ export function useTimeEntries(
 		...timeEntriesQuery(
 			toValue(filter),
 			Intl.DateTimeFormat().resolvedOptions().timeZone,
-			toValue(page),
+			page.value,
 		),
 		enabled: toValue(enabled) && !auth.isLinkShareAuth && config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
 		...(keepPrevious ? {placeholderData: keepPreviousData} : {}),
 	})))
+	useClampedPage(page, query)
 	return {
 		entries: computed(() => query.data.value?.items ?? []),
 		totalPages: computed(() => query.data.value?.total_pages ?? 0),

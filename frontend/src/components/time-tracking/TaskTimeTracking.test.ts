@@ -28,6 +28,7 @@ const RUNNING = {
 const sdk = vi.hoisted(() => ({
 	running: null as Record<string, unknown> | null,
 	timeEntriesList: vi.fn(),
+	timeEntriesDelete: vi.fn(),
 	timeEntriesTimerStop: vi.fn(),
 }))
 
@@ -38,6 +39,8 @@ vi.mock('@/message', () => ({
 }))
 
 import TaskTimeTracking from './TaskTimeTracking.vue'
+import TimeEntryList from './TimeEntryList.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 
 const cy: Directive<HTMLElement, string> = {
 	mounted(el, {value}) {
@@ -122,5 +125,37 @@ describe('TaskTimeTracking', () => {
 
 		expect(sdk.timeEntriesTimerStop).toHaveBeenCalledOnce()
 		expect(wrapper.find('[data-cy="taskRunningTimer"]').exists()).toBe(false)
+	})
+
+	it('steps back when the last entry of a page is deleted', async () => {
+		sdk.running = null
+		const ids = [1, 2, 3]
+		sdk.timeEntriesList.mockImplementation(async ({query}: {query: {page: number}}) => ({
+			data: {
+				items: ids.slice((query.page - 1) * 2, query.page * 2).map(id => ({
+					...RUNNING,
+					id,
+					end_time: RUNNING.start_time,
+				})),
+				total: ids.length,
+				per_page: 2,
+				total_pages: Math.ceil(ids.length / 2),
+			},
+		}))
+		sdk.timeEntriesDelete.mockImplementation(async () => { ids.pop() })
+		const wrapper = await mountFor(42)
+		const list = wrapper.findComponent(TimeEntryList)
+		const pagination = wrapper.findComponent(Pagination)
+		const shownIds = () => list.props('entries').map(({id}) => id)
+
+		pagination.vm.$emit('pageChanged', 2)
+		await flushPromises()
+		expect(shownIds()).toEqual([3])
+
+		list.vm.$emit('delete', list.props('entries')[0])
+		await flushPromises()
+
+		expect(pagination.props('currentPage')).toBe(1)
+		expect(shownIds()).toEqual([1, 2])
 	})
 })

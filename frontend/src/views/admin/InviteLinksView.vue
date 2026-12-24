@@ -77,7 +77,7 @@
 		<Pagination
 			:total-pages="totalPages"
 			:current-page="page"
-			@pageChanged="goToPage"
+			@pageChanged="page = $event"
 		/>
 
 		<Modal
@@ -215,6 +215,7 @@ import {
 import type {UserInviteLink, InviteLinkTeam} from '@/client/generated'
 import {useConfigStore} from '@/stores/config'
 import {useTitle} from '@/composables/useTitle'
+import {useClampedPage} from '@/composables/useClampedPage'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {error} from '@/message'
 
@@ -223,7 +224,8 @@ useTitle(() => t('admin.inviteLinks.title'))
 const configStore = useConfigStore()
 const {copy, copied} = useClipboard({legacy: true})
 const page = ref(1)
-const {data, isPending: loading} = useQuery(computed(() => adminInvitesQuery(page.value)))
+const {data, isPending: loading, isPlaceholderData} = useQuery(computed(() => adminInvitesQuery(page.value)))
+useClampedPage(page, {data, isPlaceholderData})
 const links = computed(() => data.value?.items ?? [])
 const totalPages = computed(() => data.value?.total_pages ?? 0)
 const createOpen = ref(false)
@@ -243,8 +245,6 @@ const {data: teamData, isFetching: loadingTeams} = useQuery(computed(() => ({
 const teamResults = computed(() => teamData.value?.items ?? [])
 const minimumExpiry = ref('')
 const form = reactive({name: '', maxUses: '' as string | number, expiresAt: '', skipEmailConfirm: false})
-
-function goToPage(nextPage = page.value) { page.value = nextPage }
 
 function openCreate() {
 	Object.assign(form, {name: '', maxUses: '', expiresAt: '', skipEmailConfirm: false})
@@ -285,17 +285,15 @@ async function submitCreate() {
 			`register#invite-link=${encodeURIComponent(link.token!)}`,
 			base.endsWith('/') ? base : `${base}/`,
 		).toString()
-		goToPage(1)
+		page.value = 1
 	} catch { /* Mutation reports the error. */ }
 }
 
 async function deleteLink() {
 	if (pendingDelete.value?.id === undefined || deleting.value) return
 	try {
-		const nextPage = links.value.length === 1 && page.value > 1 ? page.value - 1 : page.value
 		await deleteMutation.mutateAsync(pendingDelete.value.id)
 		pendingDelete.value = null
-		goToPage(nextPage)
 	} catch { /* Mutation reports the error. */ }
 }
 

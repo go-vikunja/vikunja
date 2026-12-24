@@ -165,19 +165,13 @@ function onSaved() {
 	showForm.value = false
 }
 
-async function onDelete(entry: ITimeEntry) {
-	if (deleteMutation.isPending.value) {
-		return
-	}
-	try {
-		await deleteMutation.mutateAsync({
+function onDelete(entry: ITimeEntry) {
+	if (!deleteMutation.isPending.value) {
+		deleteMutation.mutate({
 			id: entry.id,
 			taskId: entry.task_id,
 		})
-	} catch {
-		return
 	}
-	currentPage.value = Math.min(currentPage.value, Math.max(1, totalPages.value))
 }
 
 // --- Filter ---------------------------------------------------------------
