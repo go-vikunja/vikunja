@@ -112,7 +112,7 @@
 								class="is-italic"
 								:aria-expanded="isOpen ? 'true' : 'false'"
 							>
-								{{ $t('task.detail.due', {at: dueDateFormatted}) }}
+								{{ $t('task.detail.due', {at: formatDisplayDate(task.due_date)}) }}
 							</time>
 						</BaseButton>
 					</template>
@@ -209,7 +209,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref, watch, onMounted, computed} from 'vue'
+import {ref, computed} from 'vue'
 
 import {getHexColor, isRecurringTask, isTaskOverdue} from '@/helpers/task'
 import type {Task as ITask} from '@/client/generated'
@@ -235,7 +235,6 @@ import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useFavoriteTaskMutation, useUpdateTaskMutation} from '@/client/queries/taskMutations'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
-import {useIntervalFn} from '@vueuse/core'
 import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
@@ -284,22 +283,6 @@ const taskDetailRoute = computed(() => ({
 	// TODO: re-enable opening task detail in modal
 	// state: { backdropView: router.currentRoute.value.fullPath },
 }))
-
-function updateDueDate() {
-	if (!task.value.due_date) {
-		return
-	}
-
-	dueDateFormatted.value = formatDisplayDate(task.value.due_date)
-}
-
-const dueDateFormatted = ref('')
-useIntervalFn(updateDueDate, 60_000, {
-	immediateCallback: true,
-})
-onMounted(updateDueDate)
-
-watch(() => task.value.due_date, updateDueDate)
 
 const isOverdue = computed(() => isTaskOverdue(task.value))
 
