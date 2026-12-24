@@ -17,12 +17,9 @@
 		<Filters
 			ref="filtersRef"
 			v-model="value"
-			:has-title="true"
 			class="filter-popup"
-			:change-immediately="false"
 			:filter-from-view="filterFromView"
 			:view
-			show-close
 			@close="modalOpen = false"
 			@showResults="showResults"
 			@update:modelValue="updateFilters"

@@ -40,8 +40,7 @@
 					:class="{ 'disabled': loadingModel}"
 					:disabled="loadingModel"
 					class="has-no-shadow has-no-border"
-					:has-footer="false"
-					:change-immediately="true"
+					embedded
 				/>
 			</FormField>
 			<button

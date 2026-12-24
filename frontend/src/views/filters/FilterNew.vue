@@ -37,8 +37,7 @@
 					:class="{ 'disabled': showLoading}"
 					:disabled="showLoading"
 					class="has-no-shadow has-no-border"
-					:has-footer="false"
-					:change-immediately="true"
+					embedded
 				/>
 			</FormField>
 
