@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, useSlots, useId, ref, useAttrs} from 'vue'
-import {useDelayedLoading} from '@/composables/useDelayedLoading'
+
+import FormInput from '@/components/input/FormInput.vue'
 
 interface Props {
 	modelValue?: string | number
@@ -18,16 +19,6 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
 	'update:modelValue': [value: string | number]
 }>()
-const showLoading = useDelayedLoading(() => props.loading)
-
-function handleInput(event: Event) {
-	const value = (event.target as HTMLInputElement).value
-	if (typeof props.modelValue === 'number') {
-		emit('update:modelValue', value === '' ? '' : Number(value))
-	} else {
-		emit('update:modelValue', value)
-	}
-}
 
 defineOptions({
 	inheritAttrs: false,
@@ -52,23 +43,7 @@ const controlClasses = computed(() => [
 	{'is-expanded': hasAddon.value},
 ])
 
-const inputClasses = computed(() => [
-	'input',
-	{
-		'disabled': props.disabled,
-		'is-loading': showLoading.value,
-	},
-])
-
-const inputBindings = computed(() => {
-	const bindings: Record<string, unknown> = {}
-	if (props.modelValue !== undefined) {
-		bindings.value = props.modelValue
-	}
-	return bindings
-})
-
-const inputRef = ref<HTMLInputElement | null>(null)
+const inputRef = ref<InstanceType<typeof FormInput> | null>(null)
 defineExpose({
 	get value() {
 		return inputRef.value?.value ?? ''
@@ -81,35 +56,13 @@ defineExpose({
 
 <template>
 	<div :class="fieldClasses">
-		<template v-if="layout === 'two-col'">
-			<label
-				v-if="label"
-				class="two-col"
-			>
-				<span>{{ label }}</span>
-				<slot
-					:id="inputId"
-					:error-id="errorId"
-				>
-					<input
-						:id="inputId"
-						ref="inputRef"
-						v-bind="{ ...$attrs, ...inputBindings }"
-						:class="inputClasses"
-						:disabled="disabled || undefined"
-						:aria-invalid="error ? true : undefined"
-						:aria-describedby="describedBy"
-						@input="handleInput"
-					>
-				</slot>
-			</label>
-			<div
-				v-if="$slots.addon"
-				class="control"
-			>
-				<slot name="addon" />
-			</div>
-		</template>
+		<label
+			v-if="layout === 'two-col'"
+			class="two-col"
+		>
+			<span>{{ label }}</span>
+			<slot :id="inputId" />
+		</label>
 		<template v-else>
 			<label
 				v-if="label"
@@ -119,20 +72,18 @@ defineExpose({
 				{{ label }}
 			</label>
 			<div :class="controlClasses">
-				<slot
-					:id="inputId"
-					:error-id="errorId"
-				>
-					<input
+				<slot :id="inputId">
+					<FormInput
 						:id="inputId"
 						ref="inputRef"
-						v-bind="{ ...$attrs, ...inputBindings }"
-						:class="inputClasses"
-						:disabled="disabled || undefined"
+						v-bind="$attrs"
+						:model-value="modelValue"
+						:disabled="disabled"
+						:loading="loading"
 						:aria-invalid="error ? true : undefined"
 						:aria-describedby="describedBy"
-						@input="handleInput"
-					>
+						@update:modelValue="emit('update:modelValue', $event)"
+					/>
 				</slot>
 			</div>
 			<div

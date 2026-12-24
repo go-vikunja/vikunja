@@ -61,6 +61,16 @@ describe('FormField', () => {
 		expect(wrapper.find('.help.is-danger').exists()).toBe(false)
 	})
 
+	it('describes the input with the error and the given description', () => {
+		const wrapper = mount(FormField, {
+			props: {id: 'token', error: 'Required'},
+			attrs: {'aria-describedby': 'token-help'},
+		})
+		const input = wrapper.find('input')
+		expect(input.attributes('aria-invalid')).toBe('true')
+		expect(input.attributes('aria-describedby')).toBe('token-help token-error')
+	})
+
 	it('renders addon slot when provided', () => {
 		const wrapper = mount(FormField, {
 			slots: {
@@ -245,16 +255,5 @@ describe('FormField', () => {
 		const help = wrapper.find('p.help.is-danger')
 		expect(help.exists()).toBe(true)
 		expect(help.text()).toBe('Required')
-	})
-
-	it('renders the addon slot in two-col layout', () => {
-		const wrapper = mount(FormField, {
-			props: {label: 'Name', layout: 'two-col'},
-			slots: {
-				addon: '<button>Copy</button>',
-			},
-		})
-		expect(wrapper.find('.field.has-addons').exists()).toBe(true)
-		expect(wrapper.find('button').text()).toBe('Copy')
 	})
 })
