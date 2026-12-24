@@ -11,7 +11,7 @@ import {
 	mergeTask,
 	shouldInitEndDateFromDueDate,
 	mapTasksDeep,
-	removeTask,
+	removeTasks,
 	moveTaskToBucket,
 	getDefaultBucketId,
 	buildDefaultRemindersForQuickAdd,
@@ -94,8 +94,8 @@ describe('task domain helpers', () => {
 		).toEqual([{id: 2, title: 'new child'}])
 		const cyclic: Task = {id: 1, related_tasks: {subtask: [{id: 2, related_tasks: {parenttask: [{id: 1}]}}]}}
 		expect(mapTasksDeep([cyclic], 1, task => mergeTask(task, cyclic))).toEqual([cyclic])
-		expect(removeTask(tasks, 2)[0].related_tasks?.subtask).toEqual([])
-		expect(removeTask(tasks, 1)).toEqual([])
+		expect(removeTasks(tasks, task => task.id === 2)[0].related_tasks?.subtask).toEqual([])
+		expect(removeTasks(tasks, task => task.id === 1)).toEqual([])
 		expect(tasks[0].title).toBe('old')
 	})
 	it('keeps cached attachments, reactions and creator when a response omits them', () => {

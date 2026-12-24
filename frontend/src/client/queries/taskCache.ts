@@ -1,6 +1,6 @@
 import {hashKey, type QueryClient, type QueryKey} from '@tanstack/vue-query'
-import type {ProjectView, Task} from '@/client/generated'
-import {getDefaultBucketId, mapTasksDeep, mergeTask, removeTask} from '@/helpers/task'
+import type {Bucket, ProjectView, Task} from '@/client/generated'
+import {getDefaultBucketId, mapTasksDeep, mergeTask, removeTasks} from '@/helpers/task'
 import {
 	normalizeTask,
 	taskKeys,
@@ -8,9 +8,16 @@ import {
 	type TaskFilterParams,
 	type TaskResponse,
 } from './tasks'
-import {kanbanKeys, type BoardData} from './kanban'
+import {bucketKeys, kanbanKeys, type BoardData} from './kanban'
 import {totalPagesFor} from './pagination'
 import {getCachedProject} from './projects'
+import {
+	boardScope,
+	isRealProject,
+	listScope,
+	scopeCovers,
+	type CollectionScope,
+} from './taskScopes'
 
 // Applies `update` to every cached copy of task `id` (detail, lists, boards, nested relations),
 // so a mutation response patches all mounted views without refetching them.
@@ -42,25 +49,33 @@ export function mapTaskEverywhere(
 	})
 }
 
+export type TaskMatch = (task: Task) => boolean
+
 // undefined: task absent, entry stays untouched
-type TaskRemoval = (tasks: readonly TaskResponse[], id: number) => TaskResponse[] | undefined
+type TaskRemoval = (tasks: readonly TaskResponse[]) => TaskResponse[] | undefined
 
 // Relations cross projects, so a move only drops top-level membership.
-const dropMembership: TaskRemoval = (tasks, id) => tasks.some(task => task.id === id)
+const dropMembership = (id: number): TaskRemoval => tasks => tasks.some(task => task.id === id)
 	? tasks.filter(task => task.id !== id)
 	: undefined
 
-const dropEverywhere: TaskRemoval = (tasks, id) => containsTask(tasks, id)
-	? removeTask(tasks, id).map(normalizeTask)
+// Lists that expand subtasks also hold tasks of other projects; those did not move.
+const dropMoved = (id: number, destination: number): TaskRemoval => tasks =>
+	tasks.some(task => task.id === id && task.project_id !== destination)
+		? dropMembership(id)(tasks)
+		: undefined
+
+const dropEverywhere = (matches: TaskMatch): TaskRemoval => tasks => containsMatch(tasks, matches)
+	? removeTasks(tasks, matches).map(normalizeTask)
 	: undefined
 
-// Favorites and saved filters span projects.
-const isRealProject = (project: number | null | undefined): project is number =>
-	typeof project === 'number' && project > 0
+export function containsMatch(tasks: readonly Task[], matches: TaskMatch): boolean {
+	return tasks.some(task => matches(task)
+		|| Object.values(task.related_tasks ?? {}).some(children => containsMatch(children ?? [], matches)))
+}
 
-function containsTask(tasks: readonly Task[], id: number): boolean {
-	return tasks.some(task => task.id === id
-		|| Object.values(task.related_tasks ?? {}).some(children => containsTask(children ?? [], id)))
+export function containsTask(tasks: readonly Task[], id: number): boolean {
+	return containsMatch(tasks, task => task.id === id)
 }
 
 export function taskQueryKeys(client: QueryClient, id: number): QueryKey[] {
@@ -76,24 +91,22 @@ export function taskQueryKeys(client: QueryClient, id: number): QueryKey[] {
 	].map(([key]) => key)
 }
 
-type CollectionRemoval = {kind: 'move', project: number} | {kind: 'delete'}
-
-function removeTaskFromCollections(client: QueryClient, id: number, removal: CollectionRemoval) {
-	const movedTo = removal.kind === 'move' ? removal.project : undefined
-	const remove: TaskRemoval = movedTo === undefined ? dropEverywhere : dropMembership
-	const inScope = (project: number | null | undefined) =>
-		movedTo === undefined || (isRealProject(project) && project !== movedTo)
+function removeFromCollections(
+	client: QueryClient,
+	remove: TaskRemoval,
+	inScope: (scope: CollectionScope) => boolean = () => true,
+) {
 	for (const [key, tasks] of client.getQueriesData<TaskResponse[]>({queryKey: taskKeys.allLists})) {
-		if (!tasks || !inScope(taskKeys.projectOf(key))) continue
-		const items = remove(tasks, id)
+		if (!tasks || !inScope(listScope(key))) continue
+		const items = remove(tasks)
 		if (items) client.setQueryData(key, items)
 	}
 	// Every cached page of a scope shares total and total_pages, not only the page holding the task.
 	const removedPerScope = new Map<string, number>()
 	const scopeOf = (key: QueryKey) => hashKey(key.slice(0, -1))
 	for (const [key, list] of client.getQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists})) {
-		if (!list || !inScope(taskKeys.projectOf(key))) continue
-		const items = remove(list.items, id)
+		if (!list || !inScope(listScope(key))) continue
+		const items = remove(list.items)
 		if (!items) continue
 		client.setQueryData(key, {...list, items})
 		removedPerScope.set(scopeOf(key), (removedPerScope.get(scopeOf(key)) ?? 0) + list.items.length - items.length)
@@ -106,15 +119,15 @@ function removeTaskFromCollections(client: QueryClient, id: number, removal: Col
 		client.setQueryData(key, {...list, total, total_pages})
 	}
 	for (const [key, board] of client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})) {
-		if (!board || !inScope(kanbanKeys.projectOf(key))) continue
-		const next = removeFromBoard(board, id, remove)
+		if (!board || !inScope(boardScope(key))) continue
+		const next = removeFromBoard(board, remove)
 		if (next) client.setQueryData(key, next)
 	}
 }
 
-function removeFromBoard(board: BoardData, id: number, remove: TaskRemoval): BoardData | undefined {
+function removeFromBoard(board: BoardData, remove: TaskRemoval): BoardData | undefined {
 	const buckets = board.buckets.map(bucket => {
-		const tasks = remove(bucket.tasks, id)
+		const tasks = remove(bucket.tasks)
 		if (!tasks) return bucket
 		return {...bucket, tasks, count: Math.max(0, bucket.count - (bucket.tasks.length - tasks.length))}
 	})
@@ -123,23 +136,113 @@ function removeFromBoard(board: BoardData, id: number, remove: TaskRemoval): Boa
 
 // A move keeps pseudo-project boards (membership is server-decided), so the drag source drops its own card.
 export function removeTaskFromBoard(client: QueryClient, key: QueryKey, id: number) {
-	client.setQueryData<BoardData>(key, board => board && removeFromBoard(board, id, dropMembership))
+	client.setQueryData<BoardData>(key, board => board && removeFromBoard(board, dropMembership(id)))
 }
 
 export function replaceTaskEverywhere(client: QueryClient, updated: Task) {
 	if (updated.id === undefined) return
-	if (updated.project_id) {
-		removeTaskFromCollections(client, updated.id, {kind: 'move', project: updated.project_id})
+	const destination = updated.project_id
+	if (destination) {
+		removeFromCollections(client, dropMoved(updated.id, destination), scope =>
+			isRealProject(scope.project) && !scopeCovers(client, scope, destination))
 	}
 	mapTaskEverywhere(client, updated.id, current => normalizeTask(mergeTask(current, updated)))
 }
 
-export function removeTaskEverywhere(client: QueryClient, id: number) {
-	removeTaskFromCollections(client, id, {kind: 'delete'})
-	client.removeQueries({queryKey: [...taskKeys.details, id]})
+// Leaves the detail queries of the matching tasks alone; their owner decides between removal and refetch.
+export function removeTaskCopies(client: QueryClient, matches: TaskMatch) {
+	removeFromCollections(client, dropEverywhere(matches))
 	client.setQueriesData<TaskResponse>({queryKey: taskKeys.details}, current =>
-		current ? removeTask([current], id).map(normalizeTask)[0] : current,
+		current && !matches(current) && containsMatch([current], matches)
+			? normalizeTask(removeTasks([current], matches)[0])
+			: undefined,
 	)
+}
+
+export function findCachedTask(client: QueryClient, id: number): TaskResponse | undefined {
+	const cards = client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})
+		.flatMap(([, board]) => board?.buckets.flatMap(bucket => bucket.tasks) ?? [])
+	const items = [
+		...client.getQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists}).map(([, list]) => list?.items),
+		...client.getQueriesData<TaskResponse[]>({queryKey: taskKeys.allLists}).map(([, list]) => list),
+	].flatMap(list => list ?? [])
+	const details = client.getQueriesData<TaskResponse>({queryKey: taskKeys.details})
+		.flatMap(([, detail]) => detail ?? [])
+	return [...cards, ...items, ...details].find(task => task.id === id)
+}
+
+// setQueryData would make patched queries look freshly fetched and clear their stale mark or error.
+export function keepFetchState(client: QueryClient, patch: () => void) {
+	const before = client.getQueryCache().getAll().map(query => ({
+		query,
+		state: query.state,
+	}))
+	patch()
+	for (const {query, state} of before) {
+		if (query.state.dataUpdateCount === state.dataUpdateCount) continue
+		query.setState({
+			dataUpdatedAt: state.dataUpdatedAt,
+			isInvalidated: state.isInvalidated,
+			status: state.status,
+			error: state.error,
+		})
+	}
+}
+
+export function removeTaskEverywhere(client: QueryClient, id: number) {
+	client.removeQueries({queryKey: [...taskKeys.details, id]})
+	removeTaskCopies(client, task => task.id === id)
+}
+
+export function repositionInLists(client: QueryClient, id: number, view: number, position: number) {
+	for (const [key, list] of client.getQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists})) {
+		const params = taskKeys.paramsOf(key)
+		if (!list || !params || taskKeys.viewOf(key) !== view) continue
+		if (!list.items.some(task => task.id === id && task.position !== position)) continue
+		const direction = params.order_by?.[0] === 'desc' ? -1 : 1
+		const items = list.items.map(task => task.id === id ? {...task, position} : task)
+		client.setQueryData(key, {
+			...list,
+			items: params.sort_by?.[0] === 'position'
+				? items.sort((a, b) => direction * (a.position - b.position))
+				: items,
+		})
+	}
+}
+
+export function cachedTaskBucketId(client: QueryClient, task: number, view: number): number | undefined {
+	for (const [, detail] of client.getQueriesData<TaskResponse>({queryKey: taskKeys.details})) {
+		if (detail?.id !== task) continue
+		const bucket = detail.buckets?.find(item => item.project_view_id === view)
+		if (bucket?.id !== undefined) return bucket.id
+	}
+	return undefined
+}
+
+export function cachedViewBuckets(client: QueryClient, project: number, view: number) {
+	const board = client.getQueriesData<BoardData>({queryKey: kanbanKeys.view(project, view)})
+		.find(([, data]) => data)?.[1]
+	return board?.buckets ?? client.getQueryData<Bucket[]>(bucketKeys.list(project, view))
+}
+
+// The detail's buckets array is the only source of the bucket label and nothing refetches it.
+// Returns false if the bucket is not cached.
+export function setTaskBucket(
+	client: QueryClient,
+	{project, view, bucket, task}: {project: number, view: number, bucket: number, task: number},
+): boolean {
+	const target = cachedViewBuckets(client, project, view)?.find(item => item.id === bucket)
+	if (!target) return false
+	const {tasks: _tasks, ...entry} = target
+	mapTaskEverywhere(client, task, current => current.buckets
+		? {
+			...current,
+			buckets: current.buckets.map(item => item.project_view_id === view
+				? {...entry, project_view_id: view}
+				: item),
+		}
+		: current)
+	return true
 }
 
 // Mirrors the server, which places a task without a stored position above the view's lowest one.
@@ -179,7 +282,7 @@ export function insertTaskIntoBoards(client: QueryClient, created: Task) {
 		const target = targetBucketId(view, board, task)
 		if (target === undefined) continue
 		// A card left over from another tab would otherwise show twice.
-		const deduped = removeFromBoard(board, task.id, dropMembership) ?? board
+		const deduped = removeFromBoard(board, dropMembership(task.id)) ?? board
 		const position = task.positions?.find(item => item.project_view_id === viewId)?.position
 			?? (task.position || positionAboveBoard(deduped, task))
 		client.setQueryData(key, {
