@@ -17,23 +17,8 @@
 package handler
 
 import (
-	"bytes"
-	"context"
-	"errors"
-	_ "image/gif"  // To make sure the decoder used for generating blurHashes recognizes gifs
-	_ "image/jpeg" // To make sure the decoder used for generating blurHashes recognizes jpgs
-	_ "image/png"  // To make sure the decoder used for generating blurHashes recognizes pngs
-
-	"github.com/disintegration/imaging"
-
-	_ "golang.org/x/image/bmp"  // To make sure the decoder used for generating blurHashes recognizes bmps
-	_ "golang.org/x/image/webp" // To make sure the decoder used for generating blurHashes recognizes webps
-
-	"image"
-	"io"
 	"net/http"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -45,25 +30,12 @@ import (
 	auth2 "code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/modules/background"
 	"code.vikunja.io/api/pkg/modules/background/unsplash"
-	"code.vikunja.io/api/pkg/modules/background/upload"
-	"code.vikunja.io/api/pkg/modules/imageutils"
 	"code.vikunja.io/api/pkg/web"
 	webfiles "code.vikunja.io/api/pkg/web/files"
 
-	"github.com/bbrks/go-blurhash"
-	"github.com/gabriel-vasile/mimetype"
 	"github.com/labstack/echo/v5"
-	"golang.org/x/image/draw"
 	"xorm.io/xorm"
 )
-
-var allowedImageMimes = []string{
-	"image/jpeg",
-	"image/png",
-	"image/gif",
-	"image/bmp",
-	"image/webp",
-}
 
 // BackgroundProvider represents a thing which holds a background provider
 // Lets us get a new fresh provider every time we need one.
@@ -173,13 +145,6 @@ func (bp *BackgroundProvider) SetBackground(c *echo.Context) error {
 	return c.JSON(http.StatusOK, project)
 }
 
-func CreateBlurHashFromImage(src image.Image) (hash string, err error) {
-	dst := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	draw.NearestNeighbor.Scale(dst, dst.Rect, src, src.Bounds(), draw.Over, nil)
-
-	return blurhash.Encode(4, 3, dst)
-}
-
 // UploadBackground uploads a background and passes the id of the uploaded file as an Image to the Set function of the BackgroundProvider.
 func (bp *BackgroundProvider) UploadBackground(c *echo.Context) error {
 	if err := bp.checkBackgroundWritable(c); err != nil {
@@ -196,7 +161,7 @@ func (bp *BackgroundProvider) UploadBackground(c *echo.Context) error {
 	}
 	defer srcf.Close()
 
-	bg, err := PrepareBackground(c.Request().Context(), srcf, file.Filename)
+	bg, err := background.PrepareBackground(c.Request().Context(), srcf, file.Filename)
 	if err != nil {
 		return uploadErrorResponse(c, err)
 	}
@@ -210,7 +175,7 @@ func (bp *BackgroundProvider) UploadBackground(c *echo.Context) error {
 		_ = s.Rollback()
 		return err
 	}
-	if err := SaveBackground(s, auth, project, bg); err != nil {
+	if err := background.SaveBackground(s, auth, project, bg); err != nil {
 		_ = s.Rollback()
 		return uploadErrorResponse(c, err)
 	}
@@ -234,82 +199,16 @@ func (bp *BackgroundProvider) checkBackgroundWritable(c *echo.Context) error {
 }
 
 func uploadErrorResponse(c *echo.Context, err error) error {
-	if IsErrFileIsNoImage(err) {
+	if background.IsErrFileIsNoImage(err) {
 		return c.JSON(http.StatusBadRequest, models.Message{Message: "Uploaded file is no image."})
 	}
 	if files.IsErrFileIsTooLarge(err) {
 		return echo.ErrBadRequest
 	}
-	if IsErrFileUnsupportedImageFormat(err) {
-		return c.JSON(http.StatusBadRequest, models.Message{Message: "Unsupported image format. Allowed: " + strings.Join(allowedImageMimes, ",")})
+	if background.IsErrFileUnsupportedImageFormat(err) {
+		return c.JSON(http.StatusBadRequest, models.Message{Message: "Unsupported image format. Allowed: " + strings.Join(background.AllowedImageMimes, ",")})
 	}
 	return err
-}
-
-type EncodedBackground struct {
-	jpeg     []byte
-	blurHash string
-	filename string
-}
-
-func (bg *EncodedBackground) Size() int64 {
-	return int64(len(bg.jpeg))
-}
-
-// May queue for decode capacity; call outside a transaction.
-func PrepareBackground(ctx context.Context, src io.ReadSeeker, filename string) (*EncodedBackground, error) {
-	mime, err := mimetype.DetectReader(src)
-	if err != nil {
-		return nil, err
-	}
-	if !strings.HasPrefix(mime.String(), "image") {
-		return nil, ErrFileIsNoImage{Mime: mime.String()}
-	}
-	if !slices.ContainsFunc(allowedImageMimes, mime.Is) {
-		return nil, ErrFileUnsupportedImageFormat{Mime: mime.String()}
-	}
-
-	open := func() (io.ReadCloser, error) {
-		if _, err := src.Seek(0, io.SeekStart); err != nil {
-			return nil, err
-		}
-		return io.NopCloser(src), nil
-	}
-	bg := &EncodedBackground{filename: filename}
-	buf := bytes.Buffer{}
-	err = imageutils.Decode(ctx, open, func(img image.Image, _ string) error {
-		dst := imaging.Fit(img, background.MaxBackgroundImageHeight, background.MaxBackgroundImageHeight, imaging.Lanczos)
-		if err := imaging.Encode(&buf, dst, imaging.JPEG, imaging.JPEGQuality(80)); err != nil {
-			return err
-		}
-		hash, err := CreateBlurHashFromImage(img)
-		bg.blurHash = hash
-		return err
-	})
-	if err != nil {
-		if errors.Is(err, imageutils.ErrUndecodable) {
-			return nil, ErrFileUnsupportedImageFormat{Mime: mime.String()}
-		}
-		return nil, err
-	}
-	bg.jpeg = buf.Bytes()
-	return bg, nil
-}
-
-func SaveBackground(s *xorm.Session, auth web.Auth, project *models.Project, bg *EncodedBackground) error {
-	f, err := files.CreateWithSession(s, bytes.NewReader(bg.jpeg), bg.filename, auth)
-	if err != nil {
-		return err
-	}
-
-	project.BackgroundBlurHash = bg.blurHash
-	p := upload.Provider{}
-	img := &background.Image{ID: strconv.FormatInt(f.ID, 10)}
-	if err := p.Set(s, img, project, auth); err != nil {
-		return err
-	}
-	project.BackgroundFileID = f.ID
-	return nil
 }
 
 func checkProjectBackgroundRights(s *xorm.Session, c *echo.Context) (project *models.Project, auth web.Auth, err error) {
