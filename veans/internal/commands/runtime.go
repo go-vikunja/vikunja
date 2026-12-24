@@ -45,7 +45,7 @@ type runtime struct {
 	client *client.Client
 }
 
-func loadRuntime(ctx context.Context) (*runtime, error) {
+func loadConfig() (*config.Config, error) {
 	path, err := config.Find("")
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
@@ -54,7 +54,11 @@ func loadRuntime(ctx context.Context) (*runtime, error) {
 		}
 		return nil, err
 	}
-	cfg, err := config.Load(path)
+	return config.Load(path)
+}
+
+func loadRuntime(ctx context.Context) (*runtime, error) {
+	cfg, err := loadConfig()
 	if err != nil {
 		return nil, err
 	}

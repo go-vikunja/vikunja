@@ -65,14 +65,10 @@ context.
 If no .veans.yml is found upward from the current directory, prime exits
 silently with status 0 — that makes the hook safe to install globally.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path, err := config.Find("")
-			if err != nil {
-				if errors.Is(err, config.ErrNotFound) {
-					return nil // silent — globally-installed hook safety
-				}
-				return err
+			cfg, err := loadConfig()
+			if errors.Is(err, config.ErrNotFound) {
+				return nil // silent — globally-installed hook safety
 			}
-			cfg, err := config.Load(path)
 			if err != nil {
 				return err
 			}
