@@ -159,6 +159,18 @@ func TestLinkSharing_ReadAll(t *testing.T) {
 		assert.Len(t, shares, 1)
 		assert.Equal(t, int64(4), shares[0].ID)
 	})
+	t.Run("search total", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		require.NoError(t, (&LinkSharing{ProjectID: 1, Name: "Customers"}).Create(s, doer))
+
+		_, count, total, err := (&LinkSharing{ProjectID: 1}).ReadAll(s, doer, "customers", 1, 50)
+		require.NoError(t, err)
+		assert.Equal(t, 1, count)
+		assert.Equal(t, int64(1), total)
+	})
 	t.Run("should forbid read-only users from listing link shares", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

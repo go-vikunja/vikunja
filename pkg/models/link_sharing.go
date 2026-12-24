@@ -260,7 +260,7 @@ func (share *LinkSharing) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	if limit > 0 {
 		query = query.Limit(limit, start)
 	}
-	err = query.Find(&shares)
+	totalItems, err = query.FindAndCount(&shares)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -281,14 +281,6 @@ func (share *LinkSharing) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 			s.SharedBy = sharedBy
 		}
 		s.Password = ""
-	}
-
-	// Total count
-	totalItems, err = s.
-		Where("project_id = ? AND hash LIKE ?", share.ProjectID, "%"+search+"%").
-		Count(&LinkSharing{})
-	if err != nil {
-		return nil, 0, 0, err
 	}
 
 	return shares, len(shares), totalItems, err
