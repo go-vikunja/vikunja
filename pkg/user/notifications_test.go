@@ -65,6 +65,26 @@ func TestShouldNotify(t *testing.T) {
 		"locked user, password reset":        {userID: 18, notification: &ResetPasswordNotification{}, want: true},
 		"disabled user, password reset":      {userID: 17, notification: &ResetPasswordNotification{}, want: false},
 		"bot user, password reset":           {userID: 23, notification: &ResetPasswordNotification{}, want: false},
+		"locked user, password lockout": {
+			userID:       18,
+			notification: &AccountLockedAfterInvalidPasswordNotification{},
+			want:         true,
+		},
+		"locked user, totp lockout": {
+			userID:       18,
+			notification: &PasswordAccountLockedAfterInvalidTOTPNotification{},
+			want:         true,
+		},
+		"disabled user, password lockout": {
+			userID:       17,
+			notification: &AccountLockedAfterInvalidPasswordNotification{},
+			want:         false,
+		},
+		"disabled user, totp lockout": {
+			userID:       17,
+			notification: &PasswordAccountLockedAfterInvalidTOTPNotification{},
+			want:         false,
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
