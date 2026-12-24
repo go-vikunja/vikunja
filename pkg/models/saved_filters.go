@@ -633,165 +633,170 @@ func addTaskToFilterViews(s *xorm.Session, task *Task, views []filterView, state
 }
 
 func RegisterAddTaskToFilterViewCron() {
-	const logPrefix = "[Add Task To Filter View Cron] "
-
-	err := cron.Schedule("* * * * *", func() {
-		s := db.NewSession()
-		defer s.Close()
-
-		// Get all filters with a date clause and a manual kanban view
-		where := "filters LIKE '%_date%'"
-		if db.GetDialect() == builder.POSTGRES {
-			where = "filters::jsonb ?| array['due_date', 'start_date', 'end_date']"
-		}
-
-		filters := map[int64]*SavedFilter{}
-		err := s.Where(where).Find(&filters)
-		if err != nil {
-			log.Errorf("%sError fetching filters: %s", logPrefix, err)
-			return
-		}
-
-		_, err = dropFiltersWithInactiveOwners(s, filters)
-		if err != nil {
-			log.Errorf("%sError checking filter owners: %s", logPrefix, err)
-			return
-		}
-
-		if len(filters) == 0 {
-			return
-		}
-
-		kanbanFilterViews, err := getKanbanFilterViewsForFilters(s, filters)
-		if err != nil {
-			log.Errorf("%sError fetching kanban filter views: %s", logPrefix, err)
-			return
-		}
-
-		if len(kanbanFilterViews) == 0 {
-			return
-		}
-
-		log.Debugf("%sFound %d kanban filter views with dates", logPrefix, len(kanbanFilterViews))
-
-		filterTasksCache := make(map[int64][]*Task)
-		filterTaskIDsCache := make(map[int64]map[int64]struct{})
-		newTaskBuckets := []*TaskBucket{}
-		newTaskPositions := []*TaskPosition{}
-
-		viewsToRecalc := map[int64]struct {
-			view    *ProjectView
-			ownerID int64
-		}{}
-		staleTaskIDsByView := map[int64][]int64{}
-		staleViews := []*ProjectView{}
-		for _, view := range kanbanFilterViews {
-			filterID := GetSavedFilterIDFromProjectID(view.ProjectID)
-			filter := filters[filterID]
-
-			// currently saved
-			tasks, has := filterTasksCache[filterID]
-			if !has {
-				tc := &TaskCollection{
-					ProjectID: view.ProjectID,
-				}
-				resultTasks, _, _, err := tc.ReadAll(s, &user.User{ID: filter.OwnerID}, "", 1, -1)
-				if err != nil {
-					log.Errorf("%sError fetching tasks for filter %d: %s", logPrefix, filterID, err)
-					continue
-				}
-				tasks = resultTasks.([]*Task)
-				filterTasksCache[filterID] = tasks
-				filterTaskIDsCache[filterID] = taskIDSet(tasks)
-			}
-
-			// Get saved tasks in task_buckets and task_positions
-			savedTaskBuckets := []*TaskBucket{}
-			err = s.Where("project_view_id = ?", view.ID).Find(&savedTaskBuckets)
-			if err != nil {
-				log.Errorf("%sError fetching saved task buckets: %s", logPrefix, err)
-				continue
-			}
-			savedTaskBucketMap := make(map[int64]*TaskBucket)
-			for _, tb := range savedTaskBuckets {
-				savedTaskBucketMap[tb.TaskID] = tb
-			}
-
-			savedTaskPositions := []*TaskPosition{}
-			err = s.Where("project_view_id = ?", view.ID).Find(&savedTaskPositions)
-			if err != nil {
-				log.Errorf("%sError fetching saved task positions: %s", logPrefix, err)
-				continue
-			}
-			savedTaskPositionMap := make(map[int64]*TaskPosition)
-			for _, tp := range savedTaskPositions {
-				savedTaskPositionMap[tp.TaskID] = tp
-			}
-
-			// Collect new tasks to task_buckets and task_positions
-			for _, task := range tasks {
-				if _, exists := savedTaskBucketMap[task.ID]; !exists {
-					view.DefaultBucketID, err = getDefaultBucketID(s, view)
-					if err != nil {
-						log.Errorf("%sError fetching default bucket for view %d: %s", logPrefix, view.ID, err)
-						continue
-					}
-					tb := &TaskBucket{
-						TaskID:        task.ID,
-						ProjectViewID: view.ID,
-						BucketID:      view.DefaultBucketID,
-					}
-					newTaskBuckets = append(newTaskBuckets, tb)
-				}
-				if _, exists := savedTaskPositionMap[task.ID]; !exists {
-					// Mark view for recalculation - RecalculateTaskPositions will create
-					// positions for all tasks including new ones
-					if _, ok := viewsToRecalc[view.ID]; !ok {
-						viewsToRecalc[view.ID] = struct {
-							view    *ProjectView
-							ownerID int64
-						}{view: view, ownerID: filter.OwnerID}
-					}
-				}
-			}
-
-			// Remove tasks that should not be there
-			if staleIDs := staleFilterTaskIDs(savedTaskBucketMap, filterTaskIDsCache[filterID]); len(staleIDs) > 0 {
-				staleTaskIDsByView[view.ID] = staleIDs
-				staleViews = append(staleViews, view)
-			}
-		}
-
-		// The loop above reads for seconds; only lock the views actually written, right before writing them.
-		viewsToLock := staleViews
-		for _, data := range viewsToRecalc {
-			viewsToLock = append(viewsToLock, data.view)
-		}
-		if len(viewsToLock) > 0 {
-			if err := lockViewsForPositionUpdate(s, viewsToLock); err != nil {
-				log.Errorf("%sError locking kanban filter views: %s", logPrefix, err)
-				return
-			}
-		}
-
-		for viewID, staleIDs := range staleTaskIDsByView {
-			deleteStaleFilterTasks(s, logPrefix, viewID, staleIDs)
-		}
-
-		upsertRelatedTaskProperties(s, logPrefix, newTaskBuckets, newTaskPositions)
-
-		for _, data := range viewsToRecalc {
-			if err := RecalculateTaskPositions(s, data.view, &user.User{ID: data.ownerID}); err != nil {
-				log.Errorf("%sError recalculating task positions for view %d: %s", logPrefix, data.view.ID, err)
-			}
-		}
-
-		if err := s.Commit(); err != nil {
-			log.Errorf("%sError committing: %s", logPrefix, err)
-		}
-	})
+	err := cron.Schedule("* * * * *", runAddTaskToFilterViewCron)
 	if err != nil {
 		log.Fatalf("Could register add task to filter view cron: %s", err)
+	}
+}
+
+// runAddTaskToFilterViewCron is the cron body, extracted so it can be run directly in a test.
+func runAddTaskToFilterViewCron() {
+	const logPrefix = "[Add Task To Filter View Cron] "
+
+	s := db.NewSession()
+	defer s.Close()
+
+	// Get all filters with a date clause and a manual kanban view
+	where := "filters LIKE '%_date%'"
+	if db.GetDialect() == builder.POSTGRES {
+		where = "filters::jsonb ?| array['due_date', 'start_date', 'end_date']"
+	}
+
+	filters := map[int64]*SavedFilter{}
+	err := s.Where(where).Find(&filters)
+	if err != nil {
+		log.Errorf("%sError fetching filters: %s", logPrefix, err)
+		return
+	}
+
+	_, err = dropFiltersWithInactiveOwners(s, filters)
+	if err != nil {
+		log.Errorf("%sError checking filter owners: %s", logPrefix, err)
+		return
+	}
+
+	if len(filters) == 0 {
+		return
+	}
+
+	kanbanFilterViews, err := getKanbanFilterViewsForFilters(s, filters)
+	if err != nil {
+		log.Errorf("%sError fetching kanban filter views: %s", logPrefix, err)
+		return
+	}
+
+	if len(kanbanFilterViews) == 0 {
+		return
+	}
+
+	log.Debugf("%sFound %d kanban filter views with dates", logPrefix, len(kanbanFilterViews))
+
+	filterTasksCache := make(map[int64][]*Task)
+	filterTaskIDsCache := make(map[int64]map[int64]struct{})
+	newTaskBuckets := []*TaskBucket{}
+	newTaskPositions := []*TaskPosition{}
+
+	viewsToRecalc := map[int64]struct {
+		view    *ProjectView
+		ownerID int64
+	}{}
+	staleTaskIDsByView := map[int64][]int64{}
+	staleViews := []*ProjectView{}
+	for _, view := range kanbanFilterViews {
+		filterID := GetSavedFilterIDFromProjectID(view.ProjectID)
+		filter := filters[filterID]
+
+		// currently saved
+		tasks, has := filterTasksCache[filterID]
+		if !has {
+			tc := &TaskCollection{
+				ProjectID: view.ProjectID,
+			}
+			// Page 0 reads every matching task. Page 1 would cap at one page, so any
+			// task beyond it counts as stale and loses its bucket and position each run.
+			resultTasks, _, _, err := tc.ReadAll(s, &user.User{ID: filter.OwnerID}, "", 0, -1)
+			if err != nil {
+				log.Errorf("%sError fetching tasks for filter %d: %s", logPrefix, filterID, err)
+				continue
+			}
+			tasks = resultTasks.([]*Task)
+			filterTasksCache[filterID] = tasks
+			filterTaskIDsCache[filterID] = taskIDSet(tasks)
+		}
+
+		// Get saved tasks in task_buckets and task_positions
+		savedTaskBuckets := []*TaskBucket{}
+		err = s.Where("project_view_id = ?", view.ID).Find(&savedTaskBuckets)
+		if err != nil {
+			log.Errorf("%sError fetching saved task buckets: %s", logPrefix, err)
+			continue
+		}
+		savedTaskBucketMap := make(map[int64]*TaskBucket)
+		for _, tb := range savedTaskBuckets {
+			savedTaskBucketMap[tb.TaskID] = tb
+		}
+
+		savedTaskPositions := []*TaskPosition{}
+		err = s.Where("project_view_id = ?", view.ID).Find(&savedTaskPositions)
+		if err != nil {
+			log.Errorf("%sError fetching saved task positions: %s", logPrefix, err)
+			continue
+		}
+		savedTaskPositionMap := make(map[int64]*TaskPosition)
+		for _, tp := range savedTaskPositions {
+			savedTaskPositionMap[tp.TaskID] = tp
+		}
+
+		// Collect new tasks to task_buckets and task_positions
+		for _, task := range tasks {
+			if _, exists := savedTaskBucketMap[task.ID]; !exists {
+				view.DefaultBucketID, err = getDefaultBucketID(s, view)
+				if err != nil {
+					log.Errorf("%sError fetching default bucket for view %d: %s", logPrefix, view.ID, err)
+					continue
+				}
+				tb := &TaskBucket{
+					TaskID:        task.ID,
+					ProjectViewID: view.ID,
+					BucketID:      view.DefaultBucketID,
+				}
+				newTaskBuckets = append(newTaskBuckets, tb)
+			}
+			if _, exists := savedTaskPositionMap[task.ID]; !exists {
+				// Mark view for recalculation - RecalculateTaskPositions will create
+				// positions for all tasks including new ones
+				if _, ok := viewsToRecalc[view.ID]; !ok {
+					viewsToRecalc[view.ID] = struct {
+						view    *ProjectView
+						ownerID int64
+					}{view: view, ownerID: filter.OwnerID}
+				}
+			}
+		}
+
+		// Remove tasks that should not be there
+		if staleIDs := staleFilterTaskIDs(savedTaskBucketMap, filterTaskIDsCache[filterID]); len(staleIDs) > 0 {
+			staleTaskIDsByView[view.ID] = staleIDs
+			staleViews = append(staleViews, view)
+		}
+	}
+
+	// The loop above reads for seconds; only lock the views actually written, right before writing them.
+	viewsToLock := staleViews
+	for _, data := range viewsToRecalc {
+		viewsToLock = append(viewsToLock, data.view)
+	}
+	if len(viewsToLock) > 0 {
+		if err := lockViewsForPositionUpdate(s, viewsToLock); err != nil {
+			log.Errorf("%sError locking kanban filter views: %s", logPrefix, err)
+			return
+		}
+	}
+
+	for viewID, staleIDs := range staleTaskIDsByView {
+		deleteStaleFilterTasks(s, logPrefix, viewID, staleIDs)
+	}
+
+	upsertRelatedTaskProperties(s, logPrefix, newTaskBuckets, newTaskPositions)
+
+	for _, data := range viewsToRecalc {
+		if err := RecalculateTaskPositions(s, data.view, &user.User{ID: data.ownerID}); err != nil {
+			log.Errorf("%sError recalculating task positions for view %d: %s", logPrefix, data.view.ID, err)
+		}
+	}
+
+	if err := s.Commit(); err != nil {
+		log.Errorf("%sError committing: %s", logPrefix, err)
 	}
 }
 
