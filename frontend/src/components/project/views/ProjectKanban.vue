@@ -418,10 +418,10 @@ const bucketLimitInputRef = ref<HTMLInputElement | null>(null)
 
 const drag = ref(false)
 const dragBucket = ref(false)
-const sourceBucket = ref(0)
 
 type DragGroup = {
 	cardId: number
+	sourceBucket: number
 	taskIds: number[]
 }
 const dragGroup = shallowRef<DragGroup | null>(null)
@@ -922,12 +922,7 @@ function isBucketFull(bucket: BucketResponse) {
 function shouldAcceptDrop(bucket: BucketResponse) {
 	if (!dragGroup.value) return !isBucketFull(bucket)
 	// Refused by its source, a card stays in the last bucket it visited. The drop checks the limit.
-	return bucket.id === sourceBucket.value || bucketAcceptsTasks(bucket, dragGroup.value.taskIds)
-}
-
-function dragstart(bucket: BucketResponse) {
-	drag.value = true
-	sourceBucket.value = bucket.id
+	return bucket.id === dragGroup.value.sourceBucket || bucketAcceptsTasks(bucket, dragGroup.value.taskIds)
 }
 
 function handleTaskDragStart(e: SortableEvent) {
@@ -939,10 +934,14 @@ function handleTaskDragStart(e: SortableEvent) {
 	if (task) {
 		board.startDrag()
 		const group = selection.isSelected(taskId) ? selection.selectedTasks.value : [task]
-		dragGroup.value = {cardId: taskId, taskIds: group.map(({id}) => id)}
+		dragGroup.value = {
+			cardId: taskId,
+			sourceBucket: bucket.id,
+			taskIds: group.map(({id}) => id),
+		}
 		setDraggedTasks(group)
 	}
-	dragstart(bucket)
+	drag.value = true
 }
 
 function toggleDefaultBucket(bucket: BucketResponse) {
