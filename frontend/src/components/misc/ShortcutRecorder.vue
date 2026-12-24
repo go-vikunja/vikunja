@@ -172,7 +172,7 @@ function clear() {
 
 	&.is-recording {
 		border-color: var(--primary);
-		box-shadow: 0 0 0 0.125em rgba(var(--primary-rgb), 0.25);
+		box-shadow: 0 0 0 0.125em hsla(var(--primary-hsl), .25);
 	}
 }
 
