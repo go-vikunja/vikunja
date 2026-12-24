@@ -61,7 +61,7 @@
 							:row-id="`row-${index}`"
 							:is-collapsed="collapsedTaskIds.has(Number(bar.id))"
 							@barPointerDown="handleBarPointerDown"
-							@startResize="startResize"
+							@startResize="dragBar"
 							@moveBar="moveBar"
 							@openTask="openTask"
 							@toggleCollapse="toggleCollapse(Number(bar.id))"
@@ -132,20 +132,11 @@ const dayjsLanguageLoading = useDayjsLanguageSync(dayjs)
 const ganttContainer = ref<HTMLElement | null>(null)
 const router = useRouter()
 
-const isDragging = ref(false)
-const isResizing = ref(false)
-
 const dragState = ref<{
 	barId: string
-	startX: number
-	originalStart: Date
-	originalEnd: Date
-	currentDays: number
+	days: number
 	edge?: 'start' | 'end'
 } | null>(null)
-
-let dragMoveHandler: ((e: PointerEvent) => void) | null = null
-let dragStopHandler: (() => void) | null = null
 
 const dateFromDate = computed(() => dayjs(filters.value.dateFrom).startOf('day').toDate())
 const dateToDate = computed(() => dayjs(filters.value.dateTo).endOf('day').toDate())
@@ -407,7 +398,7 @@ const ROW_HEIGHT = 40
 const barPositions = computed(() => {
 	const positions = new Map<number, GanttBarPosition>()
 	const ds = dragState.value
-	const dragPixelOffset = ds ? ds.currentDays * dayWidthPixels.value : 0
+	const dragPixelOffset = ds ? ds.days * dayWidthPixels.value : 0
 
 	ganttBars.value.forEach((bar, rowIndex) => {
 		const taskId = Number(bar.id)
@@ -417,15 +408,13 @@ const barPositions = computed(() => {
 
 		// Apply drag/resize offset for the active bar
 		if (ds && bar.id === ds.barId && dragPixelOffset !== 0) {
-			if (isDragging.value) {
+			if (ds.edge === 'end') {
+				width += dragPixelOffset
+			} else {
 				x += dragPixelOffset
-			} else if (isResizing.value) {
-				if (ds.edge === 'start') {
-					x += dragPixelOffset
-					width -= dragPixelOffset
-				} else {
-					width += dragPixelOffset
-				}
+			}
+			if (ds.edge === 'start') {
+				width -= dragPixelOffset
 			}
 		}
 
@@ -568,223 +557,80 @@ function openTask(bar: GanttBarModel) {
 	})
 }
 
-// Double-click and drag detection
-let lastClickTime = 0
-let dragStarted = false
+let stopTracking = () => {}
+
+function trackPointer(onMove: (event: PointerEvent) => void, onEnd = () => {}) {
+	function stop() {
+		document.removeEventListener('pointermove', onMove)
+		document.removeEventListener('pointerup', end)
+	}
+	function end() {
+		stop()
+		onEnd()
+	}
+
+	document.addEventListener('pointermove', onMove)
+	document.addEventListener('pointerup', end)
+	stopTracking = stop
+	return stop
+}
 
 const DOUBLE_CLICK_THRESHOLD_MS = 500
 const DRAG_THRESHOLD_PIXELS = 5
 
+let lastClickTime = 0
+
 function handleBarPointerDown(bar: GanttBarModel, event: PointerEvent) {
-	event.preventDefault()
-	
 	const slider = (event.target as Element).closest<SVGElement>('[role="slider"]')
 	setTimeout(() => slider?.focus({preventScroll: true}))
-	
+
 	const currentTime = Date.now()
-	const timeDiff = currentTime - lastClickTime
-	
-	if (timeDiff < DOUBLE_CLICK_THRESHOLD_MS) {	
+	if (currentTime - lastClickTime < DOUBLE_CLICK_THRESHOLD_MS) {
 		openTask(bar)
 		lastClickTime = 0
 		return
 	}
-	
 	lastClickTime = currentTime
-	dragStarted = false
-	
-	const startX = event.clientX
-	const startY = event.clientY
-	
-	const handleMove = (e: PointerEvent) => {
-		const diffX = Math.abs(e.clientX - startX)
-		const diffY = Math.abs(e.clientY - startY)
-		
-		// Start drag if mouse moved more than threshhold
-		if (!dragStarted && (diffX > DRAG_THRESHOLD_PIXELS || diffY > DRAG_THRESHOLD_PIXELS)) {	
-			dragStarted = true
-			document.removeEventListener('pointermove', handleMove)
-			document.removeEventListener('pointerup', handleStop)
-			startDrag(bar, event)
+
+	const stop = trackPointer(({clientX, clientY}) => {
+		const distance = Math.max(Math.abs(clientX - event.clientX), Math.abs(clientY - event.clientY))
+		if (distance > DRAG_THRESHOLD_PIXELS) {
+			stop()
+			dragBar(bar, event)
 		}
-	}
-	
-	const handleStop = () => {
-		document.removeEventListener('pointermove', handleMove)
-		document.removeEventListener('pointerup', handleStop)
-		// If no drag was started, this was just a click (do nothing)
-	}
-	
-	document.addEventListener('pointermove', handleMove)
-	document.addEventListener('pointerup', handleStop)
+	})
 }
 
-function setCursor(cursor: string, barElement?: Element | null) {
-	document.body.style.setProperty('cursor', cursor, 'important')
-	if (barElement) {
-		(barElement as HTMLElement).style.setProperty('cursor', cursor, 'important')
-	}
-}
+function dragBar(bar: GanttBarModel, event: PointerEvent, edge?: 'start' | 'end') {
+	const barElement = (event.target as Element).closest('[role="slider"]')!.querySelector<SVGElement>('.gantt-bar')!
+	const styles = [document.body.style, barElement.style]
+	styles.forEach(style => style.setProperty('cursor', edge ? 'col-resize' : 'grabbing', 'important'))
 
-function clearCursor(barElement?: Element | null) {
-	document.body.style.removeProperty('cursor')
-	if (barElement) {
-		(barElement as HTMLElement).style.removeProperty('cursor')
-	}
-}
-
-function startDrag(bar: GanttBarModel, event: PointerEvent) {
-	event.preventDefault()
-	
-	isDragging.value = true
 	dragState.value = {
 		barId: bar.id,
-		startX: event.clientX,
-		originalStart: new Date(bar.start),
-		originalEnd: new Date(bar.end),
-		currentDays: 0,
-	}
-	
-	const barGroup = (event.target as Element).closest('g')
-	const barElement = barGroup?.querySelector('.gantt-bar')
-	setCursor('grabbing', barElement)
-	
-	const handleMove = (e: PointerEvent) => {
-		if (!dragState.value || !isDragging.value) return
-		
-		const diff = e.clientX - dragState.value.startX
-		const days = Math.round(diff / dayWidthPixels.value)
-		
-		if (days !== dragState.value.currentDays) {
-			dragState.value.currentDays = days
-		}
-	}
-	
-	const handleStop = () => {
-		if (dragMoveHandler) {
-			document.removeEventListener('pointermove', dragMoveHandler)
-			dragMoveHandler = null
-		}
-		if (dragStopHandler) {
-			document.removeEventListener('pointerup', dragStopHandler)
-			dragStopHandler = null
-		}
-		
-		clearCursor(barElement)
-		
-		if (dragState.value && dragState.value.currentDays !== 0) {
-			const newStart = new Date(dragState.value.originalStart)
-			newStart.setDate(newStart.getDate() + dragState.value.currentDays)
-			const newEnd = new Date(dragState.value.originalEnd)
-			newEnd.setDate(newEnd.getDate() + dragState.value.currentDays)
-			
-			updateGanttTask(bar.id, newStart, newEnd)
-		}
-		
-		isDragging.value = false
-		dragState.value = null
-	}
-	
-	// Store handlers for cleanup
-	dragMoveHandler = handleMove
-	dragStopHandler = handleStop
-	
-	document.addEventListener('pointermove', handleMove)
-	document.addEventListener('pointerup', handleStop)
-}
-
-function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEvent) {
-	event.preventDefault()
-	event.stopPropagation() // Prevent drag from triggering
-	
-	isResizing.value = true
-	dragState.value = {
-		barId: bar.id,
-		startX: event.clientX,
-		originalStart: new Date(bar.start),
-		originalEnd: new Date(bar.end),
-		currentDays: 0,
+		days: 0,
 		edge,
 	}
-	
-	const barGroup = (event.target as Element).closest('g')
-	const barElement = barGroup?.querySelector('.gantt-bar')
-	setCursor('col-resize', barElement)
-	
-	const handleMove = (e: PointerEvent) => {
-		if (!dragState.value || !isResizing.value) return
-		
-		const diff = e.clientX - dragState.value.startX
-		const days = Math.round(diff / dayWidthPixels.value)
-		
-		if (edge === 'start') {
-			const newStart = new Date(dragState.value.originalStart)
-			newStart.setDate(newStart.getDate() + days)
-			if (newStart >= dragState.value.originalEnd) return
-		} else {
-			const newEnd = new Date(dragState.value.originalEnd)
-			newEnd.setDate(newEnd.getDate() + days)
-			if (newEnd <= dragState.value.originalStart) return
+	const state = dragState.value
+
+	trackPointer(({clientX}) => {
+		const days = Math.round((clientX - event.clientX) / dayWidthPixels.value)
+		const {start, end} = shiftDates(bar, days, edge)
+		if (!edge || start < end) {
+			state.days = days
 		}
-		
-		if (days !== dragState.value.currentDays) {
-			dragState.value.currentDays = days
-		}
-	}
-	
-	const handleStop = () => {
-		if (dragMoveHandler) {
-			document.removeEventListener('pointermove', dragMoveHandler)
-			dragMoveHandler = null
-		}
-		if (dragStopHandler) {
-			document.removeEventListener('pointerup', dragStopHandler)
-			dragStopHandler = null
-		}
-		
-		clearCursor(barElement)
-		
-		if (dragState.value && dragState.value.currentDays !== 0) {
-			if (edge === 'start') {
-				const newStart = new Date(dragState.value.originalStart)
-				newStart.setDate(newStart.getDate() + dragState.value.currentDays)
-				
-				// Ensure start doesn't go past end
-				if (newStart < dragState.value.originalEnd) {
-					updateGanttTask(bar.id, newStart, dragState.value.originalEnd)
-				}
-			} else {
-				const newEnd = new Date(dragState.value.originalEnd)
-				newEnd.setDate(newEnd.getDate() + dragState.value.currentDays)
-				
-				// Ensure end doesn't go before start
-				if (newEnd > dragState.value.originalStart) {
-					updateGanttTask(bar.id, dragState.value.originalStart, newEnd)
-				}
-			}
-		}
-		
-		isResizing.value = false
+	}, () => {
+		styles.forEach(style => style.removeProperty('cursor'))
 		dragState.value = null
-	}
-	
-	// Store handlers for cleanup
-	dragMoveHandler = handleMove
-	dragStopHandler = handleStop
-	
-	document.addEventListener('pointermove', handleMove)
-	document.addEventListener('pointerup', handleStop)
+		if (state.days !== 0) {
+			const {start, end} = shiftDates(bar, state.days, edge)
+			updateGanttTask(bar.id, start, end)
+		}
+	})
 }
 
 onUnmounted(() => {
-	if (dragMoveHandler) {
-		document.removeEventListener('pointermove', dragMoveHandler)
-		dragMoveHandler = null
-	}
-	if (dragStopHandler) {
-		document.removeEventListener('pointerup', dragStopHandler)
-		dragStopHandler = null
-	}
+	stopTracking()
 	document.body.style.removeProperty('cursor')
 })
 </script>

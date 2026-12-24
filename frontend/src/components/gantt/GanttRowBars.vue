@@ -73,7 +73,7 @@
 				class="gantt-bar"
 				role="button"
 				:aria-label="getBarAriaLabel(bar)"
-				@pointerdown="handleBarPointerDown(bar, $event)"
+				@pointerdown.prevent="emit('barPointerDown', bar, $event)"
 			/>
 
 			<!-- Parent summary bar (full height with diamond endpoints) -->
@@ -83,7 +83,7 @@
 				class="gantt-bar gantt-parent-bar"
 				role="button"
 				:aria-label="getBarAriaLabel(bar)"
-				@pointerdown="handleBarPointerDown(bar, $event)"
+				@pointerdown.prevent="emit('barPointerDown', bar, $event)"
 			>
 				<rect
 					:x="x"
@@ -129,7 +129,7 @@
 				class="gantt-resize-handle gantt-resize-left"
 				role="button"
 				:aria-label="$t('project.gantt.resizeStartDate', { task: bar.meta?.label || bar.id })"
-				@pointerdown="startResize(bar, 'start', $event)"
+				@pointerdown.stop.prevent="emit('startResize', bar, $event, 'start')"
 			/>
 
 			<!-- Right resize handle (hidden for startOnly bars) -->
@@ -146,7 +146,7 @@
 				class="gantt-resize-handle gantt-resize-right"
 				role="button"
 				:aria-label="$t('project.gantt.resizeEndDate', { task: bar.meta?.label || bar.id })"
-				@pointerdown="startResize(bar, 'end', $event)"
+				@pointerdown.stop.prevent="emit('startResize', bar, $event, 'end')"
 			/>
 
 			<!-- Task label with clipping -->
@@ -250,7 +250,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	(e: 'barPointerDown', bar: GanttBarModel, event: PointerEvent): void
-	(e: 'startResize', bar: GanttBarModel, edge: 'start' | 'end', event: PointerEvent): void
+	(e: 'startResize', bar: GanttBarModel, event: PointerEvent, edge: 'start' | 'end'): void
 	(e: 'moveBar', bar: GanttBarModel, days: number, edge?: 'start' | 'end'): void
 	(e: 'openTask', bar: GanttBarModel): void
 	(e: 'toggleCollapse'): void
@@ -400,14 +400,6 @@ function onKeyDown(event: KeyboardEvent) {
 	} else {
 		emit('moveBar', props.bar, direction)
 	}
-}
-
-function handleBarPointerDown(bar: GanttBarModel, event: PointerEvent) {
-	emit('barPointerDown', bar, event)
-}
-
-function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEvent) {
-	emit('startResize', bar, edge, event)
 }
 </script>
 
