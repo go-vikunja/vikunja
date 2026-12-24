@@ -874,7 +874,7 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 
 	var positionsMap = make(map[int64]*TaskPosition)
 	if view != nil {
-		positions, err := getPositionsForView(s, view)
+		positions, err := getPositionsForView(s, view, taskIDs)
 		if err != nil {
 			return err
 		}

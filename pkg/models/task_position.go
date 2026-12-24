@@ -512,10 +512,11 @@ func RecalculateTaskPositions(s *xorm.Session, view *ProjectView, a web.Auth) (e
 	return nil
 }
 
-func getPositionsForView(s *xorm.Session, view *ProjectView) (positions []*TaskPosition, err error) {
+func getPositionsForView(s *xorm.Session, view *ProjectView, taskIDs []int64) (positions []*TaskPosition, err error) {
 	positions = []*TaskPosition{}
 	err = s.
 		Where("project_view_id = ?", view.ID).
+		In("task_id", taskIDs).
 		Find(&positions)
 	return
 }
