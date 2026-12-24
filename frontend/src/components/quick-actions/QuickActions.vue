@@ -495,12 +495,12 @@ function searchTasks() {
 
 	const {text, project: projectName, labels} = parsedQuery.value
 
-	let filter = ''
+	const filters: string[] = []
 
 	if (projectName !== null) {
 		const project = projectList.findProjectByExactname(projectName)
 		if (project !== null) {
-			filter += ' project = ' + project.id
+			filters.push('project = ' + project.id)
 		}
 	}
 
@@ -509,7 +509,7 @@ function searchTasks() {
 			.map(label => label.id)
 			.filter((id): id is number => typeof id === 'number')
 		if (labelIds.length > 0) {
-			filter += 'labels in ' + labelIds.join(', ')
+			filters.push('labels in ' + labelIds.join(', '))
 		}
 	}
 
@@ -518,7 +518,7 @@ function searchTasks() {
 		// undone tasks first, most relevant first within each group (relevance is
 		// only honored on backends that can score the search, see the API docs)
 		sort_by: ['done', 'relevance'],
-		filter,
+		filter: filters.join(' && '),
 	}
 
 	taskSearchTimeout.value = setTimeout(async () => {

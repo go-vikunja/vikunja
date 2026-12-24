@@ -15,8 +15,8 @@ import type {QuickAddPrefill} from '@/helpers/quickAddPrefill'
 const sdk = vi.hoisted(() => ({
 	teamsList: vi.fn(async () => ({data: {items: []}})),
 	tasksList: vi.fn(async () => ({data: {items: []}})),
-	labelsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
-	projectsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
+	labelsList: vi.fn(async () => ({data: {items: [{id: 7, title: 'urgent'}], total_pages: 1}})),
+	projectsList: vi.fn(async () => ({data: {items: [{id: 5, title: 'Garden'}], total_pages: 1}})),
 	projectsRead: vi.fn(async () => ({data: {id: 1, title: 'Test'}})),
 }))
 
@@ -97,6 +97,21 @@ describe('QuickActions', () => {
 		expect(errors).toEqual([])
 		expect(event.defaultPrevented).toBe(true)
 		expect(useBaseStore().quickActionsActive).toBe(false)
+	})
+
+	it('searches tasks by text, project and labels at once', async () => {
+		const {wrapper} = await mountQuickActions(null)
+
+		const input = wrapper.get('input.input')
+		await input.setValue('water +Garden *urgent')
+		await input.trigger('keyup')
+
+		await vi.waitFor(() => expect(sdk.tasksList).toHaveBeenCalledWith(expect.objectContaining({
+			query: expect.objectContaining({
+				q: 'water',
+				filter: 'project = 5 && labels in 7',
+			}),
+		})))
 	})
 
 	it('opens the new task command with a prefill', async () => {
