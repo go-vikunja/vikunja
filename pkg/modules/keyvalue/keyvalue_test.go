@@ -28,13 +28,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRememberReturnsExisting(t *testing.T) {
+func TestRememberValueReturnsExisting(t *testing.T) {
 	store = memory.NewStorage()
 	err := Put("foo", "bar")
 	require.NoError(t, err)
 
 	called := false
-	val, err := Remember("foo", func() (interface{}, error) {
+	val, err := RememberValue("foo", func() (string, error) {
 		called = true
 		return "baz", nil
 	})
@@ -44,11 +44,11 @@ func TestRememberReturnsExisting(t *testing.T) {
 	assert.False(t, called)
 }
 
-func TestRememberComputesAndStores(t *testing.T) {
+func TestRememberValueComputesAndStores(t *testing.T) {
 	store = memory.NewStorage()
 
 	called := 0
-	val, err := Remember("foo", func() (interface{}, error) {
+	val, err := RememberValue("foo", func() (string, error) {
 		called++
 		return "bar", nil
 	})
@@ -62,7 +62,7 @@ func TestRememberComputesAndStores(t *testing.T) {
 	assert.True(t, exists)
 	assert.Equal(t, "bar", v)
 
-	val, err = Remember("foo", func() (interface{}, error) {
+	val, err = RememberValue("foo", func() (string, error) {
 		called++
 		return "baz", nil
 	})
@@ -72,11 +72,11 @@ func TestRememberComputesAndStores(t *testing.T) {
 	assert.Equal(t, 1, called)
 }
 
-func TestRememberErrorDoesNotStore(t *testing.T) {
+func TestRememberValueErrorDoesNotStore(t *testing.T) {
 	store = memory.NewStorage()
 
-	_, err := Remember("foo", func() (interface{}, error) {
-		return nil, errors.New("fail")
+	_, err := RememberValue("foo", func() (string, error) {
+		return "", errors.New("fail")
 	})
 
 	require.Error(t, err)
