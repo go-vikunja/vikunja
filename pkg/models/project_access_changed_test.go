@@ -25,6 +25,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/license"
+	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -459,6 +460,40 @@ func TestProjectAccessChanged_Created(t *testing.T) {
 				ProjectIDs: []int64{duplicate.Project.ID},
 			},
 		}, changes)
+	})
+}
+
+func TestProjectAccessChanged_UserDeleted(t *testing.T) {
+	notifications.Fake()
+	t.Cleanup(notifications.Unfake)
+
+	t.Run("shared sub-project is purged with its parent", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		// User 7 owns nothing but this tree and project 18.
+		_, err := f.s.In("id", f.subtree()).Cols("owner_id").Update(&Project{OwnerID: 7})
+		require.NoError(t, err)
+		_, err = f.s.Insert(&ProjectUser{
+			ProjectID: f.child.ID,
+			UserID:    f.member.ID,
+		})
+		require.NoError(t, err)
+		_, err = f.s.ID(19).Cols("owner_id").Update(&Project{OwnerID: 6})
+		require.NoError(t, err)
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, append([]int64{18}, f.subtree()...), func() error {
+			return DeleteUser(f.s, &user.User{ID: 7})
+		})
+		_, err = GetProjectSimpleByID(f.s, f.child.ID)
+		require.Error(t, err)
+	})
+	t.Run("nobody else could read their projects", func(t *testing.T) {
+		s := newFixtureSession(t)
+		_, err := s.ID(19).Cols("owner_id").Update(&Project{OwnerID: 6})
+		require.NoError(t, err)
+
+		assert.Empty(t, projectAccessChanges(t, s, func() error {
+			return DeleteUser(s, &user.User{ID: 7})
+		}))
 	})
 }
 

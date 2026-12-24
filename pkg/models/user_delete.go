@@ -18,6 +18,7 @@ package models
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"code.vikunja.io/api/pkg/cron"
@@ -154,6 +155,17 @@ func DeleteUser(s *xorm.Session, u *user.User) (err error) {
 		return err
 	}
 	projectIDs, _ := getProjectIDsFromProjects(projects)
+	// Projects without direct shares are purged even when a sub-project is shared; the others get a new admin.
+	readerIDs, err := projectReaderIDs(s, projectIDs...)
+	if err != nil {
+		return err
+	}
+	otherReaderIDs := slices.DeleteFunc(readerIDs, func(id int64) bool {
+		return slices.Contains(ownerIDs, id)
+	})
+	if err = dispatchProjectAccessChanged(s, otherReaderIDs, projectIDs); err != nil {
+		return err
+	}
 	views, err := lockProjectTreeViewsForPositionUpdate(s, projectIDs...)
 	if err != nil {
 		return err
