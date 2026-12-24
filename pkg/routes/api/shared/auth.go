@@ -190,11 +190,26 @@ func RefreshUserToken(c *echo.Context) (accessToken string, err error) {
 	return result.AccessToken, nil
 }
 
-// LogoutSession deletes the session and returns its OIDC RP-Initiated Logout URL
-// for the frontend to redirect to (empty for non-OIDC sessions or when no logout
-// endpoint is configured). An empty sid is a no-op. The caller clears the refresh
-// cookie.
-func LogoutSession(sid string) (endSessionURL string, err error) {
+// Logout returns the OIDC RP-Initiated Logout URL for the frontend to redirect to
+// (empty for non-OIDC sessions or when no logout endpoint is configured).
+func Logout(c *echo.Context) (oidcLogoutURL string, err error) {
+	auth.ClearRefreshTokenCookie(c)
+
+	oidcLogoutURL, err = logoutSession(auth.SessionIDFromContext(c))
+	if err != nil {
+		return "", err
+	}
+
+	if userID := auth.SessionUserIDFromContext(c); userID != 0 {
+		if err := events.DispatchWithContext(c.Request().Context(), &user.LogoutEvent{UserID: userID}); err != nil {
+			log.Errorf("Could not dispatch logout event: %s", err)
+		}
+	}
+
+	return oidcLogoutURL, nil
+}
+
+func logoutSession(sid string) (endSessionURL string, err error) {
 	if sid == "" {
 		return "", nil
 	}
