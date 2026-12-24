@@ -81,8 +81,10 @@ test.describe('WebSocket Frontend Integration', () => {
 	})
 
 	test('websocket disconnects on logout', async ({authenticatedPage: page}) => {
+		const socketPromise = page.waitForEvent('websocket')
 		await page.goto('/')
-		await page.waitForLoadState('networkidle')
+		const socket = await socketPromise
+		await socket.waitForEvent('framereceived')
 
 		// Perform logout — click user menu then logout button
 		await page.locator('.navbar .username-dropdown-trigger').click()
@@ -91,7 +93,6 @@ test.describe('WebSocket Frontend Integration', () => {
 		// After logout, should redirect to login page
 		await expect(page).toHaveURL(/\/login/, {timeout: 5000})
 
-		// Verify the notification bell is gone (no authenticated UI)
-		await expect(page.locator('.notifications .trigger-button')).toHaveCount(0)
+		await expect.poll(() => socket.isClosed()).toBe(true)
 	})
 })

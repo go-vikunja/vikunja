@@ -175,14 +175,20 @@ test.describe('Project View Kanban', () => {
 		await expect(page.locator('.kanban .bucket .bucket-header span.limit').first()).toContainText('/3')
 	})
 
-	test('Can rename a bucket', async ({authenticatedPage: page}) => {
+	test('Can rename a bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await page.goto('/projects/1/4')
 
 		const titleElement = page.locator('.kanban .bucket .bucket-header .title').first()
 		await titleElement.click()
 		await titleElement.fill('New Bucket Title')
 		await titleElement.press('Enter')
-		await expect(titleElement).toContainText('New Bucket Title')
+
+		await expect.poll(async () => {
+			const response = await apiContext.get('projects/1/views/4/buckets', {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			return (await response.json()).map((bucket: {title: string}) => bucket.title)
+		}).toContain('New Bucket Title')
 	})
 
 	test('Can delete a bucket', async ({authenticatedPage: page}) => {
@@ -563,6 +569,7 @@ test.describe('Project View Kanban', () => {
 		await page.goto(`/projects/${task.project_id}/${view.id}`)
 		await loadTasksPromise
 
+		await expect(page.locator('.bucket .tasks .task')).toContainText(task.title)
 		await expect(page.locator('.bucket .tasks .task .footer .icon svg')).not.toBeVisible()
 	})
 
@@ -577,6 +584,7 @@ test.describe('Project View Kanban', () => {
 		await page.goto(`/projects/${task.project_id}/${view.id}`)
 		await loadTasksPromise
 
+		await expect(page.locator('.bucket .tasks .task')).toContainText(task.title)
 		await expect(page.locator('.bucket .tasks .task .footer .icon svg')).not.toBeVisible()
 	})
 

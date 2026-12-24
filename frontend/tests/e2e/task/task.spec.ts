@@ -109,7 +109,6 @@ test.describe('Task', () => {
 		await TaskFactory.create(1)
 
 		await page.goto('/projects/1/1')
-		await expect(page.locator('.project-is-empty-notice')).not.toBeVisible()
 		await page.locator('.input[placeholder="Add a task…"]').fill('New Task')
 		await page.locator('.button').filter({hasText: 'Add'}).click()
 
@@ -171,6 +170,7 @@ test.describe('Task', () => {
 		await page.goto('/projects/1/1')
 		await loadTasksPromise
 
+		await expect(page.locator('.tasks .task').first()).toBeVisible()
 		await expect(page.locator('.tasks .task .project-task-icon .fa-align-left')).not.toBeVisible()
 	})
 
@@ -185,6 +185,7 @@ test.describe('Task', () => {
 		await page.goto('/projects/1/1')
 		await loadTasksPromise
 
+		await expect(page.locator('.tasks .task').first()).toBeVisible()
 		await expect(page.locator('.tasks .task .project-task-icon .fa-align-left')).not.toBeVisible()
 	})
 

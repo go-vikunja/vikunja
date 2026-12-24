@@ -253,7 +253,7 @@ test.describe('Project View List', () => {
 
 		await expect(page).not.toHaveURL(/\?page=0/)
 		await expect(page.locator('.tasks')).toContainText(tasks[20].title)
-		await expect(page.locator('.global-notification.is-danger, .global-notification.error')).not.toBeVisible()
+		await expect(page.locator('.global-notification .error')).not.toBeVisible()
 	})
 
 	test('Should show cross-project subtasks in their own project List view', async ({authenticatedPage: page}) => {

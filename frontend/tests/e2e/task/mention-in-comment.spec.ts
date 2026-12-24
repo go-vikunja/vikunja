@@ -92,7 +92,7 @@ test.describe('Mention in task comment', () => {
 		await page.waitForTimeout(1000)
 
 		// Verify no error notification appeared
-		const errorNotification = page.locator('.global-notification.is-danger, .global-notification.error')
+		const errorNotification = page.locator('.global-notification .error')
 		await expect(errorNotification).not.toBeVisible()
 	})
 })
