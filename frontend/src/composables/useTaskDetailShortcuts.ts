@@ -1,6 +1,6 @@
 import {ref, onMounted, onBeforeUnmount} from 'vue'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
-import {eventToShortcutString} from '@/helpers/shortcut'
+import {eventToShortcutString, isTypingTarget} from '@/helpers/shortcut'
 import {SHORTCUTS} from '@/constants/shortcuts'
 
 import {getTaskIdentifier} from '@/helpers/task'
@@ -44,15 +44,7 @@ export function useTaskDetailShortcuts({
 			return
 		}
 
-		const target = event.target as HTMLElement
-
-		if (
-			target.tagName.toLowerCase() === 'input' ||
-			target.tagName.toLowerCase() === 'textarea' ||
-			target.contentEditable === 'true'
-		) {
-			return
-		}
+		if (isTypingTarget(event)) return
 
 		if (shortcutString === SHORTCUTS.taskDetail.doneAndBack) {
 			event.preventDefault()
