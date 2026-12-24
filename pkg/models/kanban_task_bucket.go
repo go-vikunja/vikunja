@@ -17,6 +17,8 @@
 package models
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"code.vikunja.io/api/pkg/db"
@@ -77,6 +79,11 @@ func (b *TaskBucket) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (b *TaskBucket) upsert(s *xorm.Session) (err error) {
+	return upsertTaskBuckets(s, []*TaskBucket{b})
+}
+
+// A task may appear only once per view; postgres rejects a statement updating a row twice.
+func upsertTaskBuckets(s *xorm.Session, taskBuckets []*TaskBucket) (err error) {
 	// A native upsert moves the task in one atomic statement, without
 	// depending on the affected-row count (MySQL/MariaDB report 0 affected
 	// rows for an unchanged value).
@@ -87,10 +94,105 @@ func (b *TaskBucket) upsert(s *xorm.Session) (err error) {
 
 	// Raw SQL bypasses xorm's bean-based table-name handling, so qualify the
 	// table ourselves to honor a configured postgres schema (database.schema).
-	table := s.Engine().TableName(b, true)
-	query := "INSERT INTO " + table + " (task_id, project_view_id, bucket_id) VALUES (?, ?, ?) " + onConflict
-	_, err = s.Exec(query, b.TaskID, b.ProjectViewID, b.BucketID)
-	return
+	table := s.Engine().TableName(&TaskBucket{}, true)
+	for batch := range slices.Chunk(taskBuckets, idChunkSize) {
+		values := strings.TrimSuffix(strings.Repeat("(?, ?, ?), ", len(batch)), ", ")
+		args := make([]any, 0, len(batch)*3+1)
+		args = append(args, "INSERT INTO "+table+" (task_id, project_view_id, bucket_id) VALUES "+values+" "+onConflict)
+		for _, tb := range batch {
+			args = append(args, tb.TaskID, tb.ProjectViewID, tb.BucketID)
+		}
+		if _, err = s.Exec(args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyDoneBucketRules changes only t; bucketID is where the task ends up, as repeating tasks don't stay in the done bucket.
+func (t *Task) applyDoneBucketRules(s *xorm.Session, view *ProjectView, oldBucketID, newBucketID int64) (bucketID int64, doneChanged bool, err error) {
+	if view.DoneBucketID == 0 {
+		return newBucketID, false, nil
+	}
+
+	bucketID = newBucketID
+	if view.DoneBucketID == newBucketID && !t.Done {
+		doneChanged = true
+		t.Done = true
+		if t.isRepeating() {
+			oldTask := *t
+			oldTask.Done = false
+			updateDone(&oldTask, t)
+			// A repeating task doesn't stay in the done bucket; route
+			// it back to the view's default bucket so the user sees
+			// the next iteration waiting in the "To-Do" column.
+			bucketID = oldBucketID
+			if view.DefaultBucketID != 0 || oldBucketID == 0 {
+				bucketID, err = getDefaultBucketID(s, view)
+				if err != nil {
+					return 0, false, err
+				}
+			}
+		}
+	}
+
+	if oldBucketID == view.DoneBucketID && t.Done && bucketID != view.DoneBucketID {
+		doneChanged = true
+		t.Done = false
+	}
+
+	if doneChanged {
+		t.DoneAt = time.Time{}
+		if t.Done {
+			t.DoneAt = time.Now()
+		}
+	}
+	return bucketID, doneChanged, nil
+}
+
+func (t *Task) saveDoneChange(s *xorm.Session) error {
+	_, err := s.Where("id = ?", t.ID).
+		Cols(
+			"done",
+			"due_date",
+			"start_date",
+			"end_date",
+			"done_at",
+		).
+		Update(t)
+	if err != nil {
+		return err
+	}
+
+	return t.updateReminders(s, t)
+}
+
+// moveToOtherDoneBuckets moves done tasks into the done buckets of view's sibling views.
+func moveToOtherDoneBuckets(s *xorm.Session, view *ProjectView, doneTasks []*Task) error {
+	if len(doneTasks) == 0 {
+		return nil
+	}
+
+	viewsWithDoneBucket := []*ProjectView{}
+	err := s.
+		Where("project_id = ? AND view_kind = ? AND bucket_configuration_mode = ? AND id != ? AND done_bucket_id != 0",
+			view.ProjectID, ProjectViewKindKanban, BucketConfigurationModeManual, view.ID).
+		Find(&viewsWithDoneBucket)
+	if err != nil {
+		return err
+	}
+
+	taskBuckets := make([]*TaskBucket, 0, len(viewsWithDoneBucket)*len(doneTasks))
+	for _, v := range viewsWithDoneBucket {
+		for _, task := range doneTasks {
+			taskBuckets = append(taskBuckets, &TaskBucket{
+				TaskID:        task.ID,
+				ProjectViewID: v.ID,
+				BucketID:      v.DoneBucketID,
+			})
+		}
+	}
+	return upsertTaskBuckets(s, taskBuckets)
 }
 
 // updateTaskBucket is internally used to actually do the update.
@@ -142,91 +244,29 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 		bucket.Count = taskCount
 	}
 
-	var updateBucket = true
-
-	// mark task done if moved into or out of the done bucket
-	// Only change the done state if the task's done value actually changes
 	var doneChanged bool
-	if view.DoneBucketID != 0 {
-		if view.DoneBucketID == b.BucketID && !task.Done {
-			doneChanged = true
-			task.Done = true
-			if task.isRepeating() {
-				oldTask := *task
-				oldTask.Done = false
-				updateDone(&oldTask, task)
-				// A repeating task doesn't stay in the done bucket; route
-				// it back to the view's default bucket so the user sees
-				// the next iteration waiting in the "To-Do" column.
-				if view.DefaultBucketID != 0 || oldTaskBucket.BucketID == 0 {
-					b.BucketID, err = getDefaultBucketID(s, view)
-					if err != nil {
-						return err
-					}
-				} else {
-					b.BucketID = oldTaskBucket.BucketID
-				}
-				// The task is already in the correct bucket, so there is
-				// nothing to move and no count to bump.
-				updateBucket = b.BucketID != oldTaskBucket.BucketID
-			}
-		}
-
-		if oldTaskBucket.BucketID == view.DoneBucketID && task.Done && b.BucketID != view.DoneBucketID {
-			doneChanged = true
-			task.Done = false
-		}
+	b.BucketID, doneChanged, err = task.applyDoneBucketRules(s, view, oldTaskBucket.BucketID, b.BucketID)
+	if err != nil {
+		return err
 	}
 
 	if doneChanged {
-		if task.Done {
-			task.DoneAt = time.Now()
-		} else {
-			task.DoneAt = time.Time{}
-		}
-		_, err = s.Where("id = ?", task.ID).
-			Cols(
-				"done",
-				"due_date",
-				"start_date",
-				"end_date",
-				"done_at",
-			).
-			Update(task)
-		if err != nil {
-			return
-		}
-
-		err = task.updateReminders(s, task)
+		err = task.saveDoneChange(s)
 		if err != nil {
 			return
 		}
 
 		// Since the done state of the task was changed, we need to move the task into all done buckets everywhere
 		if task.Done {
-			viewsWithDoneBucket := []*ProjectView{}
-			err = s.
-				Where("project_id = ? AND view_kind = ? AND bucket_configuration_mode = ? AND id != ? AND done_bucket_id != 0",
-					view.ProjectID, ProjectViewKindKanban, BucketConfigurationModeManual, view.ID).
-				Find(&viewsWithDoneBucket)
+			err = moveToOtherDoneBuckets(s, view, []*Task{task})
 			if err != nil {
 				return
-			}
-			for _, v := range viewsWithDoneBucket {
-				newBucket := &TaskBucket{
-					TaskID:        task.ID,
-					ProjectViewID: v.ID,
-					BucketID:      v.DoneBucketID,
-				}
-				err = newBucket.upsert(s)
-				if err != nil {
-					return
-				}
 			}
 		}
 	}
 
-	if updateBucket {
+	// A repeating task may have been routed back to where it already is.
+	if b.BucketID != oldTaskBucket.BucketID {
 		err = b.upsert(s)
 		if err != nil {
 			return
