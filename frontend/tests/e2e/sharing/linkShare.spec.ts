@@ -138,7 +138,7 @@ test.describe('Link shares', () => {
 	//      the current `info.value.id`. Because users and link shares share
 	//      the same numeric id space, a user whose id happened to match the
 	//      link share's id would keep the old USER `info.value.type` and
-	//      `authLinkShare` would never flip to true.
+	//      `isLinkShareAuth` would never flip to true.
 	//
 	// This test forces the id collision scenario so it covers both issues.
 	test('Can view a link share while logged in as a user with a colliding id', async ({page, apiContext}) => {

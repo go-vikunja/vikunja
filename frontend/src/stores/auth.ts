@@ -176,8 +176,6 @@ export const useAuthStore = defineStore('auth', () => {
 
 	const authUser = computed(() => authenticated.value && session.value?.type === AUTH_TYPES.USER)
 
-	const authLinkShare = computed(() => authenticated.value && session.value?.type === AUTH_TYPES.LINK_SHARE)
-
 	const userDisplayName = computed(() => info.value ? getDisplayName(info.value) : undefined)
 	
 	const isLinkShareAuth = computed(() => session.value?.type === AUTH_TYPES.LINK_SHARE)
@@ -416,7 +414,7 @@ export const useAuthStore = defineStore('auth', () => {
 					// LINK_SHARE can have the same `id`. Without the type check, a
 					// logged-in user opening a link share whose id collides with
 					// their user id would keep the USER session and never flip
-					// `authLinkShare` to true, causing the router guard to bounce
+					// `isLinkShareAuth` to true, causing the router guard to bounce
 					// between /share/:hash/auth and the project view forever.
 					setSession(payload)
 				} else if (payload.type === AUTH_TYPES.USER && failedRefresh !== jwt) {
@@ -605,7 +603,6 @@ export const useAuthStore = defineStore('auth', () => {
 		settings: readonly(settings),
 
 		authUser,
-		authLinkShare,
 		userDisplayName,
 		isLinkShareAuth,
 		identityKey,

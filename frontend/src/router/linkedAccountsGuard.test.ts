@@ -3,7 +3,7 @@ import {describe, it, expect, vi, beforeEach} from 'vitest'
 const {authStore, baseStore, configStore} = vi.hoisted(() => {
 	const authStore = {
 		authUser: true,
-		authLinkShare: false,
+		isLinkShareAuth: false,
 		currentAccount: {id: 1, username: 'user1', is_local_user: true} as Record<string, unknown> | null,
 		checkAuth: vi.fn(async () => {}),
 		refreshUserInfo: vi.fn(async () => {}),

@@ -73,7 +73,7 @@ function authStoreStub({pending_email = 'new@example.com', ...overrides}: {pendi
 	const server = {pending_email}
 	const store = {
 		authUser: true,
-		authLinkShare: false,
+		isLinkShareAuth: false,
 		// stale on purpose: this session was opened before the change was requested elsewhere
 		info: {pending_email: ''},
 		verifyEmail: vi.fn(async () => {
