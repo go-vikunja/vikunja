@@ -121,38 +121,21 @@ func connectLDAP() (string, error) {
 func checkOpenID() CheckGroup {
 	group := CheckGroup{Name: "OpenID Connect"}
 
-	// Parse raw config to get all providers (including ones that fail to connect)
-	rawProviders := config.AuthOpenIDProviders.Get()
-	if rawProviders == nil {
-		group.Results = []CheckResult{pass("Providers", "none configured")}
+	// Not GetAllProviders, which leaves out providers that fail to connect.
+	providers, err := openid.ParseProviderConfigs()
+	if err != nil {
+		group.Results = []CheckResult{fail("Configuration", err)}
 		return group
 	}
 
-	// Convert to map[string]interface{}
-	var providerMap map[string]interface{}
-	switch p := rawProviders.(type) {
-	case map[string]interface{}:
-		providerMap = p
-	case map[interface{}]interface{}:
-		providerMap = make(map[string]interface{}, len(p))
-		for k, v := range p {
-			if key, ok := k.(string); ok {
-				providerMap[key] = v
-			}
-		}
-	default:
-		group.Results = []CheckResult{fail("Configuration", errors.New("invalid provider configuration format"))}
-		return group
-	}
-
-	if len(providerMap) == 0 {
+	if len(providers) == 0 {
 		group.Results = []CheckResult{pass("Providers", "none configured")}
 		return group
 	}
 
 	providerIssuers := make(map[string]string)
-	for key, p := range providerMap {
-		result, issuer := checkOpenIDProvider(key, p)
+	for key, pi := range providers {
+		result, issuer := checkOpenIDProvider(key, pi)
 		group.Results = append(group.Results, result)
 		if issuer != "" {
 			providerIssuers[key] = issuer
@@ -167,22 +150,10 @@ func checkOpenID() CheckGroup {
 	return group
 }
 
-func checkOpenIDProvider(key string, rawProvider interface{}) (CheckResult, string) {
+func checkOpenIDProvider(key string, pi map[string]interface{}) (CheckResult, string) {
 	name := "Provider: " + key
 
-	// Extract provider config
-	var pi map[string]interface{}
-	switch p := rawProvider.(type) {
-	case map[string]interface{}:
-		pi = p
-	case map[interface{}]interface{}:
-		pi = make(map[string]interface{}, len(p))
-		for k, v := range p {
-			if kStr, ok := k.(string); ok {
-				pi[kStr] = v
-			}
-		}
-	default:
+	if pi == nil {
 		return fail(name, errors.New("invalid configuration format")), ""
 	}
 
