@@ -58,6 +58,17 @@ func dispatchProjectAccessChanged(s *xorm.Session, userIDs, projectIDs []int64) 
 	return nil
 }
 
+func dispatchTeamProjectAccessChanged(s *xorm.Session, userID int64, teamIDs ...int64) error {
+	if len(teamIDs) == 0 {
+		return nil
+	}
+	projectIDs, err := teamProjectIDs(s, teamIDs...)
+	if err != nil {
+		return err
+	}
+	return dispatchProjectAccessChanged(s, []int64{userID}, projectIDs)
+}
+
 // Everyone who can read at least one of the projects or their live sub-projects, except through instance admin rights.
 func projectReaderIDs(s *xorm.Session, projectIDs ...int64) ([]int64, error) {
 	grantingIDs := builder.Select("ancestor_id").

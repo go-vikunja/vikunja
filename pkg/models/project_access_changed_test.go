@@ -271,6 +271,64 @@ func TestProjectAccessChanged_Shared(t *testing.T) {
 	})
 }
 
+func TestProjectAccessChanged_TeamJoined(t *testing.T) {
+	t.Run("member added", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		team := f.shareViaTeam(t)
+
+		assertProjectAccessChanged(t, f.s, []int64{3}, f.subtree(), func() error {
+			return (&TeamMember{
+				TeamID:   team.ID,
+				Username: "user3",
+			}).Create(f.s, f.owner)
+		})
+	})
+	t.Run("member added by the external team sync", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		teams := []*Team{}
+		for _, share := range []struct {
+			externalID string
+			projectID  int64
+		}{
+			{
+				externalID: "access-changed-parent",
+				projectID:  f.parent.ID,
+			},
+			{
+				externalID: "access-changed-other",
+				projectID:  1,
+			},
+		} {
+			team := &Team{
+				Name:       share.externalID,
+				ExternalID: share.externalID,
+				Issuer:     "https://access-changed.issuer",
+			}
+			_, err := f.s.Insert(team)
+			require.NoError(t, err)
+			_, err = f.s.Insert(&TeamProject{
+				TeamID:    team.ID,
+				ProjectID: share.projectID,
+			})
+			require.NoError(t, err)
+			teams = append(teams, team)
+		}
+
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, append([]int64{1}, f.subtree()...), func() error {
+			return SyncExternalTeamsForUser(f.s, f.member, teams, "https://access-changed.issuer", "OIDC")
+		})
+	})
+	t.Run("team created", func(t *testing.T) {
+		s := newFixtureSession(t)
+		assert.Empty(t, projectAccessChanges(t, s, func() error {
+			return (&Team{Name: "no projects yet"}).Create(s, &user.User{
+				ID:       1,
+				Username: "user1",
+			})
+		}))
+	})
+}
+
 func TestProjectAccessChanged_Internal(t *testing.T) {
 	webhookEvents := maps.Clone(availableWebhookEvents)
 	userDirectedEvents := maps.Clone(userDirectedWebhookEvents)
