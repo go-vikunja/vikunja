@@ -130,6 +130,23 @@ func conditionalReadResponse[T any](p *conditional.Params, body *T, modified tim
 // emptyBody marks delete / no-content operations.
 type emptyBody struct{}
 
+// Without it, Huma documents a binary body as a base64 string in JSON.
+func binaryResponse(description string, contentTypes ...string) *huma.Response {
+	content := make(map[string]*huma.MediaType, len(contentTypes))
+	for _, contentType := range contentTypes {
+		content[contentType] = &huma.MediaType{
+			Schema: &huma.Schema{
+				Type:   huma.TypeString,
+				Format: "binary",
+			},
+		}
+	}
+	return &huma.Response{
+		Description: description,
+		Content:     content,
+	}
+}
+
 // AccessRemovalParams carries the cleanup options for operations that revoke project access.
 type AccessRemovalParams struct {
 	DeleteWebhooks   bool `query:"delete_webhooks" default:"true" doc:"Delete the webhooks owned by users who lose access. Set to false to keep them: they transfer to you with the same destination if you can write to the project; otherwise they are disabled. Your own webhooks are deleted if you lose access."`

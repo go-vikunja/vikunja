@@ -61,16 +61,8 @@ func RegisterUserExportRoutes(api huma.API) {
 		Path:          "/user/export/download",
 		Tags:          tags,
 		DefaultStatus: http.StatusOK,
-		// Spell out the binary response; the default would be modeled as JSON.
 		Responses: map[string]*huma.Response{
-			"200": {
-				Description: "The data export as a zip file.",
-				Content: map[string]*huma.MediaType{
-					"application/zip": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The data export as a zip file.", "application/zip"),
 		},
 	}, userExportDownload)
 

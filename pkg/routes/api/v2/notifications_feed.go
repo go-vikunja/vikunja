@@ -45,14 +45,7 @@ func RegisterNotificationsFeedRoutes(api huma.API) {
 		// lets it through and the handler authenticates itself.
 		Security: []map[string][]string{{"BasicAuth": {}}},
 		Responses: map[string]*huma.Response{
-			"200": {
-				Description: "The notifications Atom feed.",
-				Content: map[string]*huma.MediaType{
-					"application/atom+xml": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The notifications Atom feed.", "application/atom+xml"),
 		},
 	}, notificationsAtomFeed)
 }

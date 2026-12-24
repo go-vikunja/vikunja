@@ -64,16 +64,8 @@ func RegisterBackgroundRoutes(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/projects/{project}/background",
 		Tags:        tags,
-		// Spell out the binary response; the default would be modeled as JSON.
 		Responses: map[string]*huma.Response{
-			"200": {
-				Description: "The project background as a jpeg image.",
-				Content: map[string]*huma.MediaType{
-					"image/jpeg": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The project background as a jpeg image.", "image/jpeg"),
 		},
 	}, backgroundGet)
 
@@ -110,14 +102,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 		}, backgroundUnsplashSet)
 
 		unsplashProxyResponses := map[string]*huma.Response{
-			"200": {
-				Description: "The proxied Unsplash image as a jpeg image.",
-				Content: map[string]*huma.MediaType{
-					"image/jpeg": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The proxied Unsplash image as a jpeg image.", "image/jpeg"),
 		}
 
 		RegisterAuthed(api, huma.Operation{
@@ -127,8 +112,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 			Method:      http.MethodGet,
 			Path:        "/backgrounds/unsplash/images/{image}",
 			Tags:        tags,
-			// Spell out the binary response; the default would be modeled as JSON.
-			Responses: unsplashProxyResponses,
+			Responses:   unsplashProxyResponses,
 		}, backgroundUnsplashImage)
 
 		RegisterAuthed(api, huma.Operation{
@@ -138,8 +122,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 			Method:      http.MethodGet,
 			Path:        "/backgrounds/unsplash/images/{image}/thumb",
 			Tags:        tags,
-			// Spell out the binary response; the default would be modeled as JSON.
-			Responses: unsplashProxyResponses,
+			Responses:   unsplashProxyResponses,
 		}, backgroundUnsplashThumb)
 	}
 }

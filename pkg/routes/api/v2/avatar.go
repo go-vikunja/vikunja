@@ -51,17 +51,8 @@ func RegisterAvatarRoutes(api huma.API) {
 		Method: http.MethodGet,
 		Path:   "/avatar/{username}",
 		Tags:   []string{"user"},
-		// Spell out the binary response; a bare []byte Body would otherwise be
-		// modeled as a base64 JSON string instead of binary image data.
 		Responses: map[string]*huma.Response{
-			"200": {
-				Description: "The avatar image bytes. The Content-Type header carries the actual image type.",
-				Content: map[string]*huma.MediaType{
-					"application/octet-stream": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The avatar image bytes. The Content-Type header carries the actual image type.", "application/octet-stream"),
 		},
 	}, avatarGet)
 }
