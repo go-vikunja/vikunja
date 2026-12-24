@@ -736,12 +736,6 @@ describe('task mutations', () => {
 
 	it.each([
 		{
-			name: 'into the default bucket',
-			project: 1,
-			view: {default_bucket_id: 3},
-			expected: [[1], []],
-		},
-		{
 			name: 'nowhere without a default bucket',
 			project: 1,
 			view: {done_bucket_id: 6},

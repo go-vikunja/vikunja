@@ -970,7 +970,7 @@ test.describe('Bulk edit on the kanban board', () => {
 	const ctrlClick = (page: Page, title: string) =>
 		card(page, title).locator('.task-id').click({modifiers: ['ControlOrMeta']})
 
-	async function seedBoard(titles = TITLES, project = {}) {
+	async function seedBoard(titles = TITLES, project = {}, task = {}) {
 		const inBacklog = titles.length / 2
 		await ProjectFactory.create(1, project)
 		await ProjectViewFactory.create(1, {
@@ -978,6 +978,7 @@ test.describe('Bulk edit on the kanban board', () => {
 			project_id: 1,
 			view_kind: 3,
 			bucket_configuration_mode: 1,
+			default_bucket_id: BACKLOG,
 			done_bucket_id: DONE,
 		})
 		await BucketFactory.create(3, {
@@ -988,6 +989,7 @@ test.describe('Bulk edit on the kanban board', () => {
 		await TaskFactory.create(titles.length, {
 			project_id: 1,
 			title: (i: number) => titles[i - 1],
+			...task,
 		})
 		await TaskBucketFactory.create(titles.length, {
 			bucket_id: (i: number) => i <= inBacklog ? BACKLOG : DOING,
@@ -1049,6 +1051,29 @@ test.describe('Bulk edit on the kanban board', () => {
 		for (const [id, done] of [[1, true], [2, false], [3, true], [4, false]] as const) {
 			expect((await fetchTask(apiContext, userToken, id)).done).toBe(done)
 		}
+	})
+
+	test('Kanban: marking a repeating card done moves it to the default bucket', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		await seedBoard(TITLES, {}, {repeat_after: 86400})
+		const bar = await openBoard(page)
+
+		await ctrlClick(page, TITLES[2])
+		const bulk = waitForBulk(page)
+		await bar.getByRole('button', {name: 'Mark done'}).click()
+		expect((await bulk).ok()).toBe(true)
+
+		await expect(bucket(page, BACKLOG)).toContainText(TITLES[2])
+		await expect(bucket(page, DOING)).not.toContainText(TITLES[2])
+		expect(await bucketTaskIds(apiContext, userToken, 1, 4)).toMatchObject({
+			[BACKLOG]: [1, 2, 3],
+			[DOING]: [4],
+			[DONE]: [],
+		})
+		expect((await fetchTask(apiContext, userToken, 3)).done).toBe(false)
 	})
 
 	test('Kanban: ctrl-click on the title link selects without a new tab', async ({
