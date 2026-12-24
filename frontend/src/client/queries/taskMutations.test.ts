@@ -859,7 +859,16 @@ describe('task mutations', () => {
 			.toEqual(expected)
 	})
 
-	it('leaves a done card in its bucket when a bulk edit does not touch done', async () => {
+	it.each([
+		{
+			name: 'does not touch done',
+			values: {priority: 3},
+		},
+		{
+			name: 'marks it done again',
+			values: {done: true},
+		},
+	])('leaves a done card in its bucket when a bulk edit $name', async ({values}) => {
 		const {projectKeys} = await import('./projects')
 		const client = new QueryClient()
 		const board = kanbanKeys.board(1, 2)
@@ -894,7 +903,7 @@ describe('task mutations', () => {
 					id: 1,
 					project_id: 1,
 					done: true,
-					priority: 3,
+					...values,
 				}],
 			},
 		})
@@ -905,7 +914,7 @@ describe('task mutations', () => {
 					kind: 'ids',
 					taskIds: [1],
 				},
-				values: {priority: 3},
+				values,
 			})
 		expect(client.getQueryData<BoardData>(board)?.buckets.map(bucket => bucket.tasks.map(task => task.id)))
 			.toEqual([[1], []])
