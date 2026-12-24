@@ -1,7 +1,7 @@
 <template>
 	<div
 		class="task"
-		:data-is-overdue="isOverdue() || undefined"
+		:data-is-overdue="isOverdue || undefined"
 	>
 		<span>
 			<span
@@ -57,7 +57,7 @@
 			class="dueDate"
 		>
 			<OverdueIndicator
-				v-if="isOverdue()"
+				v-if="isOverdue"
 				class="mie-1"
 			/>
 			<time
@@ -78,13 +78,13 @@
 				<Icon icon="paperclip" />
 			</span>
 			<span
-				v-if="task.description"
+				v-if="!isEditorContentEmpty(task.description ?? '')"
 				class="project-task-icon"
 			>
 				<Icon icon="align-left" />
 			</span>
 			<span
-				v-if="(task.repeat_after ?? 0) > 0"
+				v-if="isRecurringTask(task)"
 				class="project-task-icon"
 			>
 				<Icon icon="history" />
@@ -108,7 +108,7 @@
 import {computed} from 'vue'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 
-import {getHexColor} from '@/helpers/task'
+import {getHexColor, isRecurringTask, isTaskOverdue} from '@/helpers/task'
 import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
@@ -119,6 +119,7 @@ import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 import ColorBubble from '@/components/misc/ColorBubble.vue'
 
 import {formatDisplayDate, formatISO, formatDateLong} from '@/helpers/time/formatDate'
+import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 
 import {useProjects} from '@/composables/useProjects'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
@@ -130,10 +131,7 @@ const props = defineProps<{
 const projectList = useProjects()
 
 const dueDate = computed(() => parseDateOrNull(props.task.due_date))
-// Not a computed: `new Date()` is no reactive dependency, so it would never refresh.
-function isOverdue() {
-	return dueDate.value !== null && dueDate.value <= new Date() && !props.task.done
-}
+const isOverdue = computed(() => isTaskOverdue(props.task))
 const project = computed(() => projectList.projects[props.task.project_id ?? 0])
 </script>
 
