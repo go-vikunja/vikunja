@@ -58,13 +58,40 @@ describe('board mutations', () => {
 		expect(client.getQueryData<BoardData>(key)!.buckets[0].tasks.map(task => task.id)).toEqual([1, 2, 3])
 	})
 
-	it('skips cards of a late page that were moved to another bucket in the meantime', async () => {
+	it.each([
+		{
+			mode: 'manual',
+			expected: [[1, 3], [2]],
+		},
+		{
+			mode: 'filter',
+			expected: [[1, 2, 3], [2]],
+		},
+	])('skips cards of a late page held by another bucket, except on a filter board: $mode', async ({
+		mode,
+		expected,
+	}) => {
 		const client = new QueryClient()
 		const key = kanbanKeys.board(1, 2)
+		client.setQueryData(projectKeys.detail(1), {
+			id: 1,
+			views: [{
+				id: 2,
+				bucket_configuration_mode: mode,
+			}],
+		})
 		client.setQueryData(key, {
 			buckets: [
-				{id: 3, count: 2, tasks: [{id: 1}]},
-				{id: 4, count: 1, tasks: [{id: 2}]},
+				{
+					id: 3,
+					count: 2,
+					tasks: [{id: 1}],
+				},
+				{
+					id: 4,
+					count: 1,
+					tasks: [{id: 2}],
+				},
 			],
 		})
 		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 1}, {id: 2}, {id: 3}]}})
@@ -78,7 +105,7 @@ describe('board mutations', () => {
 				page: 1,
 			})
 		expect(client.getQueryData<BoardData>(key)!.buckets.map(bucket => bucket.tasks.map(task => task.id)))
-			.toEqual([[1, 3], [2]])
+			.toEqual(expected)
 	})
 
 	it('keeps the board when a page holds no unseen tasks', async () => {
