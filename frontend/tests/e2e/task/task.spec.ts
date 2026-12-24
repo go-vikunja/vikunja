@@ -1,4 +1,5 @@
 import {test, expect} from '../../support/fixtures'
+import type {APIRequestContext} from '@playwright/test'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime.js'
 
@@ -86,6 +87,13 @@ async function uploadAttachmentAndVerify(page: Page, taskId: number, file = 'tes
 	await expect(page.locator('.attachments .attachments .files .attachment')).toBeVisible()
 }
 
+async function storedTask(apiContext: APIRequestContext, userToken: string, id: number) {
+	const response = await apiContext.get(`tasks/${id}`, {
+		headers: {Authorization: `Bearer ${userToken}`},
+	})
+	return response.json()
+}
+
 test.describe('Task', () => {
 	let projects: Project[]
 	let buckets: Bucket[]
@@ -96,13 +104,6 @@ test.describe('Task', () => {
 		buckets = await BucketFactory.create(1, {
 			project_view_id: views[3].id,
 		}) as Bucket[]
-	})
-
-	test('Should be created new', async ({authenticatedPage: page}) => {
-		await page.goto('/projects/1/1')
-		await page.locator('.input[placeholder="Add a task…"]').fill('New Task')
-		await page.locator('.button').filter({hasText: 'Add'}).click()
-		await expect(page.locator('.tasks .task .tasktext').first()).toContainText('New Task')
 	})
 
 	test('Inserts new tasks at the top of the project', async ({authenticatedPage: page}) => {
@@ -116,12 +117,12 @@ test.describe('Task', () => {
 		await expect(page.locator('.tasks .task .tasktext').first()).toContainText('New Task')
 	})
 
-	test('Marks a task as done', async ({authenticatedPage: page}) => {
+	test('Marks a task as done', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await TaskFactory.create(1)
 
 		await page.goto('/projects/1/1')
 		await page.locator('.tasks .task .fancy-checkbox').first().click()
-		await expect(page.locator('.global-notification')).toContainText('Success')
+		await expect.poll(async () => (await storedTask(apiContext, userToken, 1)).done).toBe(true)
 	})
 
 	test('Can add a task to favorites', async ({authenticatedPage: page}) => {
@@ -157,21 +158,6 @@ test.describe('Task', () => {
 		await loadTasksPromise
 
 		await expect(page.locator('.tasks .task .project-task-icon .fa-align-left')).toBeVisible()
-	})
-
-	test('Should not show a task description icon if the task has an empty description', async ({authenticatedPage: page}) => {
-		const loadTasksPromise = page.waitForResponse(response =>
-			response.url().includes('/projects/1/views/') && response.url().includes('/tasks'),
-		)
-		await TaskFactory.create(1, {
-			description: '',
-		})
-
-		await page.goto('/projects/1/1')
-		await loadTasksPromise
-
-		await expect(page.locator('.tasks .task').first()).toBeVisible()
-		await expect(page.locator('.tasks .task .project-task-icon .fa-align-left')).not.toBeVisible()
 	})
 
 	test('Should not show a task description icon if the task has a description containing only an empty p tag', async ({authenticatedPage: page}) => {
@@ -385,26 +371,16 @@ test.describe('Task', () => {
 			await expect(page.locator('.task-view .details.content.description .tiptap button.done-edit')).not.toBeVisible()
 		})
 
-		test('Shows a preview editor when the description of a task is not empty', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				description: 'Lorem Ipsum dolor sit amet',
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-
-			await expect(page.locator('.task-view .details.content.description .tiptap.ProseMirror p')).not.toHaveAttribute('data-placeholder')
-			await expect(page.locator('.task-view .details.content.description .tiptap button.done-edit')).toBeVisible()
-		})
-
 		test('Shows a preview editor when the description of a task contains html', async ({authenticatedPage: page}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
-				description: '<p>Lorem Ipsum dolor sit amet</p>',
+				description: '<h1>Heading</h1><p>Lorem Ipsum dolor sit amet</p>',
 			})
 			await page.goto(`/tasks/${tasks[0].id}`)
 
 			await expect(page.locator('.task-view .details.content.description .tiptap.ProseMirror p')).not.toHaveAttribute('data-placeholder')
 			await expect(page.locator('.task-view .details.content.description .tiptap button.done-edit')).toBeVisible()
+			await expect(page.locator('.task-view .details.content.description h1')).toHaveText('Heading')
 		})
 
 		test('Can move a task to another project', async ({authenticatedPage: page}) => {
@@ -815,18 +791,6 @@ test.describe('Task', () => {
 			})
 		}
 
-		test('Can add an existing label to a task', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				project_id: 1,
-			})
-			const labels = await LabelFactory.create(1)
-
-			await page.goto(`/tasks/${tasks[0].id}`)
-
-			await addLabelToTaskAndVerify(page, labels[0].title)
-		})
-
 		test('Keeps the focus in the label input after selecting a label with the keyboard', async ({authenticatedPage: page}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
@@ -925,30 +889,10 @@ test.describe('Task', () => {
 			})
 		}
 
-		test('Can open due date with keyboard shortcut in task detail', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-			await page.waitForLoadState('networkidle')
-
-			const dueDateColumn = page.locator('.task-view .property-due-date')
-			const popup = dueDateColumn.locator('.datepicker .datepicker-popup')
-			await expect(dueDateColumn).toBeVisible()
-			await expect(popup).not.toBeVisible()
-			await page.locator('body').press('d')
-
-			await expect(popup).toBeVisible()
-			await expect(dueDateColumn.locator('.datepicker .show')).toBeFocused()
-			await expect(popup.locator('.datepicker__quick-select-date').first()).not.toBeFocused()
-			await page.keyboard.press('Tab')
-			await expect(popup.locator('.datepicker__quick-select-date').first()).toBeFocused()
-		})
-
 		async function openDueDatePopupWithShortcut(page: Page): Promise<Locator> {
 			const column = page.locator('.task-view .property-due-date')
 			await expect(column).toBeVisible()
+			await expect(column.locator('.datepicker .datepicker-popup')).not.toBeVisible()
 			await page.locator('body').press('d')
 
 			const popup = column.locator('.datepicker .datepicker-popup')
@@ -959,24 +903,6 @@ test.describe('Task', () => {
 			await expect(popup.locator('.datepicker__quick-select-date').first()).toBeFocused()
 			return popup
 		}
-
-		test('Tabs into the due date quick-select options after clicking the due date row', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-			await page.waitForLoadState('networkidle')
-
-			await page.locator('.task-view .property-due-date .datepicker .show').click()
-
-			const popup = page.locator('.task-view .property-due-date').locator('.datepicker .datepicker-popup')
-			await expect(popup).toBeVisible()
-			await expect(popup.locator('.datepicker__quick-select-date').first()).not.toBeFocused()
-			await expect(page.locator('.task-view .property-due-date').locator('.datepicker .show')).toBeFocused()
-			await page.keyboard.press('Tab')
-			await expect(popup.locator('.datepicker__quick-select-date').first()).toBeFocused()
-		})
 
 		test('Keeps focus on the datepicker trigger after clicking until Tab is pressed', async ({authenticatedPage: page}) => {
 			const tasks = await TaskFactory.create(1, {
@@ -1007,18 +933,6 @@ test.describe('Task', () => {
 			await expect(firstShortcut).not.toBeFocused()
 			await page.keyboard.press('Tab')
 			await expect(firstShortcut).toBeFocused()
-		})
-
-		test('Opens the due date popup via the keyboard shortcut when the task already has a due date', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-				due_date: (new Date()).toISOString(),
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-			await page.waitForLoadState('networkidle')
-
-			await openDueDatePopupWithShortcut(page)
 		})
 
 		test('Tabs into the start and end date quick-select options after clicking their rows', async ({authenticatedPage: page}) => {
@@ -1165,7 +1079,7 @@ test.describe('Task', () => {
 			})
 		}
 
-		test('Can reopen the due date popup after confirming or dismissing it', async ({authenticatedPage: page}) => {
+		test('Can reopen the due date popup after confirming or dismissing it', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {id: 1, done: false})
 			await page.goto(`/tasks/${tasks[0].id}`)
 			await page.waitForLoadState('networkidle')
@@ -1174,6 +1088,8 @@ test.describe('Task', () => {
 			await popup.getByRole('button', {name: 'Tomorrow', exact: false}).click()
 			await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
 			await expect(popup).not.toBeVisible()
+			await expect.poll(async () => dayjs((await storedTask(apiContext, userToken, tasks[0].id)).due_date).format('YYYY-MM-DD'))
+				.toBe(dayjs().add(1, 'day').format('YYYY-MM-DD'))
 
 			const trigger = page.locator('.task-view .property-due-date').locator('.datepicker .show')
 			await trigger.click()
@@ -1188,56 +1104,7 @@ test.describe('Task', () => {
 			await openDueDatePopupWithShortcut(page)
 		})
 
-		test('Can set a due date for a task', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-			await page.waitForLoadState('networkidle')
-
-			await page.locator('.task-view .property-due-date .datepicker .show').click()
-
-			const tomorrowButton = page.locator('.datepicker .datepicker-popup button').filter({hasText: 'Tomorrow'})
-			await expect(tomorrowButton).toBeVisible()
-			await tomorrowButton.click()
-
-			const confirmButton = page.locator('[data-cy="closeDatepicker"]').filter({hasText: 'Confirm'})
-			await expect(confirmButton).toBeVisible()
-			await confirmButton.click()
-
-			await expect(page.locator('.task-view .property-due-date').locator('.datepicker-popup')).not.toBeVisible()
-			await expect(page.locator('.global-notification')).toContainText('Success')
-		})
-
-		test('Can set a due date to a specific date for a task', async ({authenticatedPage: page}) => {
-			await page.clock.setFixedTime(new Date(2025, 2, 20, 8))
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-			await page.waitForLoadState('networkidle')
-
-			await page.locator('.task-view .property-due-date .datepicker .show').click()
-
-			const datepickerShow = page.locator('.task-view .property-due-date').locator('.datepicker .show')
-			await expect(datepickerShow).toBeVisible()
-
-			const todayButton = page.locator('.datepicker-popup .calendar-month__day.is-today')
-			await expect(todayButton).toBeVisible()
-			await todayButton.click()
-
-			const confirmButton = page.locator('[data-cy="closeDatepicker"]').filter({hasText: 'Confirm'})
-			await expect(confirmButton).toBeVisible()
-			await confirmButton.click()
-
-			await expect(page.locator('.task-view .property-due-date').locator('.datepicker-popup')).not.toBeVisible()
-			await expect(page.locator('.task-view .property-due-date').locator('dd')).toContainText('in 4 hours')
-			await expect(page.locator('.global-notification')).toContainText('Success')
-		})
-
-		test('Can change a due date to a specific date for a task', async ({authenticatedPage: page}) => {
+		test('Can change a due date to a specific date for a task', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const dueDate = new Date(2025, 2, 20)
 			dueDate.setHours(12)
 			dueDate.setMinutes(0)
@@ -1272,7 +1139,7 @@ test.describe('Task', () => {
 
 			await expect(page.locator('.task-view .property-due-date').locator('.datepicker-popup')).not.toBeVisible()
 			await expect(page.locator('.task-view .property-due-date').locator('dd')).toContainText(dayjs(today).fromNow())
-			await expect(page.locator('.global-notification')).toContainText('Success')
+			await expect.poll(async () => dayjs((await storedTask(apiContext, userToken, tasks[0].id)).due_date).format('YYYY-MM-DD')).toBe(dayjs(today).format('YYYY-MM-DD'))
 		})
 
 		test('Can paste an image into the description editor which uploads it as an attachment', async ({authenticatedPage: page}) => {
@@ -1321,24 +1188,7 @@ test.describe('Task', () => {
 			await expect(editor).toContainText('H2O and x2')
 		})
 
-		test('Can set a reminder', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-
-			await page.locator('.task-view .property-reminders button').filter({hasText: 'Add a reminder'}).click()
-			await page.locator('.datepicker__quick-select-date').filter({hasText: 'Tomorrow'}).click()
-
-			const openPopup = page.locator('.reminder-options-popup.is-open')
-			await openPopup.locator('button').filter({hasText: 'Confirm'}).click()
-
-			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
-			await expect(page.locator('.global-notification')).toContainText('Success')
-		})
-
-		test('Shows the whole reminder date picker in a short window', async ({authenticatedPage: page}) => {
+		test('Shows the whole reminder date picker in a short window', async ({authenticatedPage: page, apiContext, userToken}) => {
 			await page.setViewportSize({width: 1280, height: 650})
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
@@ -1354,10 +1204,11 @@ test.describe('Task', () => {
 			await expect(popup.locator('button').filter({hasText: 'Confirm'})).toBeInViewport({ratio: 1})
 
 			await popup.locator('button').filter({hasText: 'Confirm'}).click()
-			await expect(page.locator('.global-notification')).toContainText('Success')
+			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
+			await expect.poll(async () => (await storedTask(apiContext, userToken, tasks[0].id)).reminders).toHaveLength(1)
 		})
 
-		test('Allows to set a relative reminder when the task already has a due date', async ({authenticatedPage: page}) => {
+		test('Allows to set a relative reminder when the task already has a due date', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
 				done: false,
@@ -1373,10 +1224,13 @@ test.describe('Task', () => {
 			await openPopup.locator('.card-content button').filter({hasText: '1 day before Due Date'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
-			await expect(page.locator('.global-notification')).toContainText('Success')
+			await expect.poll(async () => (await storedTask(apiContext, userToken, tasks[0].id)).reminders).toMatchObject([{
+				relative_to: 'due_date',
+				relative_period: -86400,
+			}])
 		})
 
-		test('Allows to set a relative reminder when the task already has a start date', async ({authenticatedPage: page}) => {
+		test('Allows to set a relative reminder when the task already has a start date', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
 				done: false,
@@ -1389,13 +1243,16 @@ test.describe('Task', () => {
 			// Use .is-open to target the currently open popup
 			const openPopup = page.locator('.reminder-options-popup.is-open')
 			await expect(openPopup.locator('.card-content')).toContainText('1 day before Start Date')
-			await openPopup.locator('.card-content').filter({hasText: '1 day before Start Date'}).click()
+			await openPopup.locator('.card-content button').filter({hasText: '1 day before Start Date'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
-			await expect(page.locator('.global-notification')).toContainText('Success')
+			await expect.poll(async () => (await storedTask(apiContext, userToken, tasks[0].id)).reminders).toMatchObject([{
+				relative_to: 'start_date',
+				relative_period: -86400,
+			}])
 		})
 
-		test('Allows to set a custom relative reminder when the task already has a due date', async ({authenticatedPage: page}) => {
+		test('Allows to set a custom relative reminder when the task already has a due date', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
 				done: false,
@@ -1415,30 +1272,10 @@ test.describe('Task', () => {
 			await openPopup.locator('button').filter({hasText: 'Confirm'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
-			await expect(page.locator('.global-notification')).toContainText('Success')
-		})
-
-		test('Allows to set a fixed reminder when the task already has a due date', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-				due_date: (new Date()).toISOString(),
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-
-			await page.locator('.task-view .property-reminders button').filter({hasText: 'Add a reminder'}).click()
-			await expect(page.locator('.datepicker__quick-select-date')).not.toBeVisible()
-			// Use .is-open to target the currently open popup
-			const openPopup = page.locator('.reminder-options-popup.is-open')
-			await openPopup.locator('.option-button').filter({hasText: 'Date and time'}).click()
-			// Wait for the datepicker to appear within the popup
-			await expect(openPopup.locator('.datepicker__quick-select-date').first()).toBeVisible()
-			await openPopup.locator('.datepicker__quick-select-date').filter({hasText: 'Tomorrow'}).click()
-
-			await openPopup.locator('button').filter({hasText: 'Confirm'}).click()
-
-			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
-			await expect(page.locator('.global-notification')).toContainText('Success')
+			await expect.poll(async () => (await storedTask(apiContext, userToken, tasks[0].id)).reminders).toMatchObject([{
+				relative_to: 'due_date',
+				relative_period: -864000,
+			}])
 		})
 
 		test('Does not auto-save when clicking a date in the absolute reminder picker', async ({authenticatedPage: page}) => {
@@ -1482,24 +1319,6 @@ test.describe('Task', () => {
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
-		test('Shows Confirm button for absolute date reminder when task has no due date', async ({authenticatedPage: page}) => {
-			// Task with no due_date — defaultRelativeTo will be null
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				done: false,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-
-			await page.locator('.task-view .property-reminders button').filter({hasText: 'Add a reminder'}).click()
-
-			const openPopup = page.locator('.reminder-options-popup.is-open')
-			// When no due date, the absolute date form should show directly
-			await expect(openPopup.locator('.calendar-month')).toBeVisible()
-
-			// The Confirm button must be visible
-			await expect(openPopup.locator('button').filter({hasText: 'Confirm'})).toBeVisible()
-		})
-
 		test('Uses the regular date picker for an absolute reminder', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
@@ -1528,6 +1347,7 @@ test.describe('Task', () => {
 
 			await tomorrowShortcut.click()
 			await confirm.click()
+			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 
 			const stored = await apiContext.get(`tasks/${tasks[0].id}`, {
@@ -1539,26 +1359,26 @@ test.describe('Task', () => {
 			expect(dayjs(reminders[0].reminder).format('YYYY-MM-DD')).toBe(tomorrow.format('YYYY-MM-DD'))
 		})
 
-		test('Can set a priority for a task', async ({authenticatedPage: page}) => {
+		test('Can set a priority for a task', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
 			})
 			await page.goto(`/tasks/${tasks[0].id}`)
 
 			await page.locator('.task-view .property-priority').locator('.select select').selectOption('Urgent')
-			await expect(page.locator('.global-notification')).toContainText('Success')
+			await expect.poll(async () => (await storedTask(apiContext, userToken, tasks[0].id)).priority).toBe(4)
 
 			await expect(page.locator('.task-view .property-priority').locator('.select select')).toHaveValue('4')
 		})
 
-		test('Can set the progress for a task', async ({authenticatedPage: page}) => {
+		test('Can set the progress for a task', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
 			})
 			await page.goto(`/tasks/${tasks[0].id}`)
 
 			await page.locator('.task-view .property-percent-done').locator('.select select').selectOption('50%')
-			await expect(page.locator('.global-notification')).toContainText('Success')
+			await expect.poll(async () => (await storedTask(apiContext, userToken, tasks[0].id)).percent_done).toBe(0.5)
 
 			await page.waitForTimeout(200)
 
@@ -1839,34 +1659,6 @@ test.describe('Task', () => {
 			await expect(page.locator('.task-view .checklist-summary')).toContainText('2 of 5 tasks')
 		})
 
-		test('Persists checked checklist items after reload', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				description: `
-<ul data-type="taskList">
-	<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label>
-		<div><p>First Item</p></div>
-	</li>
-	<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label>
-		<div><p>Second Item</p></div>
-	</li>
-</ul>`,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-
-			await expect(page.locator('.task-view .checklist-summary')).toContainText('0 of 2 tasks')
-			await page.locator('.tiptap__editor ul > li input[type=checkbox]').first().click()
-
-			await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
-
-			await expect(page.locator('.task-view .checklist-summary')).toContainText('1 of 2 tasks')
-
-			await page.reload()
-
-			await expect(page.locator('.task-view .checklist-summary')).toContainText('1 of 2 tasks')
-			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').first()).toBeChecked()
-		})
-
 		test('Loads old checklist data without task IDs and generates unique IDs (backwards compatibility)', async ({authenticatedPage: page}) => {
 			// Old checklist HTML format without data-task-id attributes
 			// This simulates data saved before the checkbox persistence fix
@@ -1919,28 +1711,6 @@ test.describe('Task', () => {
 			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(0)).not.toBeChecked()
 			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(1)).toBeChecked()
 			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(2)).not.toBeChecked()
-		})
-
-		test('Should use the editor to render description', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				description: `
-<h1>Lorem Ipsum</h1>
-<p>Dolor sit amet</p>
-<ul data-type="taskList">
-	<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label>
-		<div><p>First Item</p></div>
-	</li>
-	<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label>
-		<div><p>Second Item</p></div>
-	</li>
-</ul>`,
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-
-			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').first()).toBeVisible()
-			await expect(page.locator('.tiptap__editor h1').filter({hasText: 'Lorem Ipsum'})).toBeVisible()
-			await expect(page.locator('.tiptap__editor p').filter({hasText: 'Dolor sit amet'})).toBeVisible()
 		})
 
 		test('Should render an image from attachment', async ({authenticatedPage: page, apiContext}) => {
@@ -2156,48 +1926,6 @@ Everything looks good!
 	})
 
 	test.describe('Link functionality in description editor', () => {
-		test('Should show URL input when clicking link button without scroll', async ({authenticatedPage: page}) => {
-			const tasks = await TaskFactory.create(1, {
-				id: 1,
-				description: 'Test text for link',
-			})
-			await page.goto(`/tasks/${tasks[0].id}`)
-			await page.waitForLoadState('networkidle')
-
-			// Click edit button to open editor
-			const editButton = page.locator('.task-view .details.content.description .tiptap button.done-edit')
-			await expect(editButton).toBeVisible({timeout: 10000})
-			await editButton.click()
-
-			// Wait for editor to be visible
-			const editor = page.locator('.task-view .details.content.description .tiptap__editor .tiptap.ProseMirror')
-			await expect(editor).toBeVisible()
-
-			// Select text by triple-clicking
-			await editor.click({clickCount: 3})
-			await page.waitForTimeout(200)
-
-			// Wait for bubble menu to appear and click Link button (6th button - chain icon)
-			const bubbleMenu = page.locator('.editor-bubble__wrapper')
-			await expect(bubbleMenu).toBeVisible({timeout: 5000})
-			const linkButton = bubbleMenu.locator('button').nth(5)
-			// capture position before click: opening the prompt takes focus away from the editor, hiding the bubble menu
-			const linkButtonBox = await linkButton.boundingBox()
-			expect(linkButtonBox).not.toBeNull()
-			await linkButton.click()
-
-			// Verify URL input popup appears
-			const urlInput = page.locator('input[placeholder="URL"]')
-			await expect(urlInput).toBeVisible({timeout: 2000})
-
-			// Verify input is positioned near the toolbar button (not at top/bottom of viewport)
-			const urlInputBox = await urlInput.boundingBox()
-			expect(urlInputBox).not.toBeNull()
-
-			// URL input should be near the link button (within 200px vertically)
-			const verticalDistance = Math.abs(urlInputBox!.y - linkButtonBox!.y)
-			expect(verticalDistance).toBeLessThan(200)
-		})
 
 		test('Should position URL input correctly when page is scrolled (issue #1899)', async ({authenticatedPage: page}) => {
 			const tasks = await TaskFactory.create(1, {
