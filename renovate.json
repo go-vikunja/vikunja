@@ -51,13 +51,6 @@
       ]
     },
     {
-      "groupName": "histoire",
-      "matchPackageNames": [
-        "@histoire/{/,}**",
-        "histoire{/,}**"
-      ]
-    },
-    {
       "groupName": "tiptap",
       "matchPackageNames": [
         "@tiptap/{/,}**",
