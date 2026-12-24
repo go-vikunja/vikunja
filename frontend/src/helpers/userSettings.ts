@@ -56,15 +56,6 @@ interface ExtraSettingsLinks {
 	[key: string]: ExtraSettingsLink
 }
 
-export function isNavigableUrl(url: string): boolean {
-	try {
-		const {protocol} = new URL(url, window.location.origin)
-		return protocol === 'http:' || protocol === 'https:'
-	} catch {
-		return false
-	}
-}
-
 export type UserSettings = Required<Omit<UserGeneralSettings, '$schema' | 'frontend_settings' | 'extra_settings_links' | 'language'>> & {
 	frontend_settings: FrontendSettings
 	extra_settings_links: ExtraSettingsLinks

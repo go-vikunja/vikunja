@@ -47,7 +47,8 @@ import {
 } from '@/constants/auth'
 
 import router from '@/router'
-import {navigableUrl, useConfigStore} from '@/stores/config'
+import {useConfigStore} from '@/stores/config'
+import {navigableUrl} from '@/helpers/navigableUrl'
 import type {IProvider} from '@/types/IProvider'
 import {queryClient} from '@/client/queryClient'
 import {isRequestContextAbort} from '@/client/requestContext'

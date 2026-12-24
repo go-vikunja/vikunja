@@ -17,9 +17,9 @@ import {contextMutationOptions} from './contextMutation'
 import type {ClientRequestContext} from '@/client/requestContext'
 import {AUTH_TYPES, type AuthType} from '@/constants/auth'
 import {invalidateAvatarQueries} from './avatars'
+import {isNavigableUrl} from '@/helpers/navigableUrl'
 import {
 	defaultFrontendSettings,
-	isNavigableUrl,
 	type ExtraSettingsLink,
 	type FrontendSettings,
 	type UserSettings,
