@@ -66,8 +66,7 @@
 						</tbody>
 					</table>
 				</div>
-				<PaginationEmit
-					v-if="totalPages > 1"
+				<Pagination
 					:total-pages="totalPages"
 					:current-page="currentPage"
 					@pageChanged="goToPage"
@@ -351,7 +350,7 @@ import {useAuthStore} from '@/stores/auth'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import Card from '@/components/misc/Card.vue'
 import Modal from '@/components/misc/Modal.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import XButton from '@/components/input/Button.vue'
 import FormField from '@/components/input/FormField.vue'
 import FormInput from '@/components/input/FormInput.vue'

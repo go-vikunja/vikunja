@@ -9,7 +9,6 @@ import XButton from '@/components/input/Button.vue'
 import FormField from '@/components/input/FormField.vue'
 import Message from '@/components/misc/Message.vue'
 import Pagination from '@/components/misc/Pagination.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
 import ApiTokenForm from '@/components/token/ApiTokenForm.vue'
 
 import {botsQuery, useCreateBotMutation, useUpdateBotMutation, useDeleteBotMutation} from '@/client/queries/bots'
@@ -307,7 +306,7 @@ async function deleteToken(token: ApiToken) {
 						</tbody>
 					</table>
 				</div>
-				<PaginationEmit
+				<Pagination
 					:total-pages="tokenPageByBot[bot.id]?.total_pages ?? 0"
 					:current-page="tokenPages[bot.id] ?? 1"
 					@pageChanged="(page: number) => tokenPages[bot.id] = page"

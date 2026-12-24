@@ -95,8 +95,7 @@
 			</p>
 		</div>
 
-		<PaginationEmit
-			v-if="totalPages > 1"
+		<Pagination
 			:total-pages="totalPages"
 			:current-page="currentPage"
 			@pageChanged="currentPage = $event"
@@ -136,7 +135,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import Card from '@/components/misc/Card.vue'
 import ColorBubble from '@/components/misc/ColorBubble.vue'
 import Modal from '@/components/misc/Modal.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import EmptyTrashModal from '@/components/trash/EmptyTrashModal.vue'
 import TrashRowActions from '@/components/trash/TrashRowActions.vue'
 

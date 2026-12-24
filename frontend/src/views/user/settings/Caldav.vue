@@ -87,7 +87,6 @@
 		</div>
 
 		<Pagination
-			v-if="totalPages > 1"
 			:total-pages="totalPages"
 			:current-page="page"
 		/>

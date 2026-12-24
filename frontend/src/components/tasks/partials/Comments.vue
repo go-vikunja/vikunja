@@ -128,8 +128,7 @@
 				</div>
 			</div>
 
-			<PaginationEmit
-				v-if="totalPages > 1"
+			<Pagination
 				:total-pages="totalPages"
 				:current-page="currentPage"
 				@pageChanged="changePage"
@@ -221,7 +220,7 @@ import {useI18n} from 'vue-i18n'
 import BaseButton from '@/components/base/BaseButton.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 import Editor from '@/components/input/AsyncEditor'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import UserAvatar from '@/components/misc/UserAvatar.vue'
 
 import {useQuery} from '@tanstack/vue-query'

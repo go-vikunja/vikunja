@@ -18,7 +18,7 @@ import FormField from '@/components/input/FormField.vue'
 import FormInput from '@/components/input/FormInput.vue'
 import Expandable from '@/components/base/Expandable.vue'
 import User from '@/components/misc/User.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import {formatDateShort} from '@/helpers/time/formatDate'
 import {isValidHttpUrl} from '@/helpers/isValidHttpUrl'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
@@ -348,7 +348,7 @@ function doDelete() {
 				</tr>
 			</tbody>
 		</table>
-		<PaginationEmit
+		<Pagination
 			:total-pages="totalPages"
 			:current-page="currentPage"
 			@pageChanged="currentPage = $event"

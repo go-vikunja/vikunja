@@ -64,8 +64,7 @@
 			</p>
 		</div>
 
-		<PaginationEmit
-			v-if="totalPages > 1"
+		<Pagination
 			:total-pages="totalPages"
 			:current-page="currentPage"
 			@pageChanged="currentPage = $event"
@@ -103,7 +102,7 @@ import {useQuery} from '@tanstack/vue-query'
 
 import Card from '@/components/misc/Card.vue'
 import Modal from '@/components/misc/Modal.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import SingleTaskInlineReadonly from '@/components/tasks/partials/SingleTaskInlineReadonly.vue'
 import EmptyTrashModal from '@/components/trash/EmptyTrashModal.vue'
 import TrashRowActions from '@/components/trash/TrashRowActions.vue'

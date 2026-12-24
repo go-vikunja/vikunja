@@ -74,8 +74,7 @@
 				</tbody>
 			</table>
 		</div>
-		<PaginationEmit
-			v-if="totalPages > 1"
+		<Pagination
 			:total-pages="totalPages"
 			:current-page="page"
 			@pageChanged="goToPage"
@@ -210,7 +209,7 @@ import FormCheckbox from '@/components/input/FormCheckbox.vue'
 import Multiselect from '@/components/input/Multiselect.vue'
 import TimeDisplay from '@/components/misc/TimeDisplay.vue'
 import User from '@/components/misc/User.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import {useQuery} from '@tanstack/vue-query'
 import {
 	adminInvitesQuery,
