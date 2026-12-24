@@ -425,8 +425,7 @@ func (e *TimeEntryDeletedEvent) Name() string {
 // API Token Events
 
 // API token events carry IDs only: the freshly created token struct holds the
-// raw token string, which must never end up in a message payload (the poison
-// queue logs payloads on handler failure).
+// raw token string, which must never end up in a message payload.
 
 type APITokenIssuedEvent struct {
 	TokenID int64 `json:"token_id"`
