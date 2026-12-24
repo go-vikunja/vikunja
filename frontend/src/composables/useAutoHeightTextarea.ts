@@ -1,45 +1,15 @@
 import {ref, toValue, watch, type MaybeRefOrGetter} from 'vue'
 import {debouncedWatch, tryOnMounted, useWindowSize} from '@vueuse/core'
 
-// TODO: also add related styles
-// OR: replace with vueuse function
+// TODO: replace with field-sizing: content when all supported browsers have it
 export function useAutoHeightTextarea(value: MaybeRefOrGetter<string>) {
 	const textarea = ref<HTMLTextAreaElement | null>(null)
-	const minHeight = ref(0)
-	const height = ref('')
 
-	// adapted from https://github.com/LeaVerou/stretchy/blob/47f5f065c733029acccb755cae793009645809e2/src/stretchy.js#L34
-	function resize(textareaEl: HTMLTextAreaElement | null) {
-		if (!textareaEl) return
+	function resize() {
+		if (!textarea.value) return
 
-		let empty
-
-		// the value here is the attribute value
-		if (!textareaEl.value && textareaEl.placeholder) {
-			empty = true
-			textareaEl.value = textareaEl.placeholder
-		}
-
-		// const cs = getComputedStyle(textareaEl)
-
-		textareaEl.style.minHeight = ''
-		textareaEl.style.height = '0'
-		height.value = textareaEl.scrollHeight + 'px'
-
-		textareaEl.style.height = height.value
-
-		// calculate min-height for the first time
-		if (!minHeight.value) {
-			minHeight.value = parseFloat(height.value)
-		}
-
-		textareaEl.style.minHeight = minHeight.value.toString()
-
-
-		if (empty) {
-			textareaEl.value = ''
-		}
-
+		textarea.value.style.height = '0'
+		textarea.value.style.height = textarea.value.scrollHeight + 'px'
 	}
 
 	tryOnMounted(() => {
@@ -53,7 +23,7 @@ export function useAutoHeightTextarea(value: MaybeRefOrGetter<string>) {
 
 	debouncedWatch(
 		windowWidth,
-		() => resize(textarea.value),
+		resize,
 		{debounce: 200},
 	)
 
@@ -61,15 +31,12 @@ export function useAutoHeightTextarea(value: MaybeRefOrGetter<string>) {
 	// So instead we watch the value that we bound to it.
 	watch(
 		() => [textarea.value, toValue(value)],
-		() => resize(textarea.value),
+		resize,
 		{
 			immediate: true, // calculate initial size
 			flush: 'post', // resize after value change is rendered to DOM
 		},
 	)
 
-	return {
-		textarea,
-		height,
-	}
+	return {textarea}
 }
