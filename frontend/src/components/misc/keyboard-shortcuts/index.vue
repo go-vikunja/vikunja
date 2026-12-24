@@ -18,13 +18,9 @@
 					class="mbe-4"
 				>
 					{{
-						typeof s.available === 'undefined' ?
-							$t('keyboardShortcuts.allPages') :
-							(
-								s.available($route)
-									? $t('keyboardShortcuts.currentPageOnly')
-									: $t('keyboardShortcuts.somePagesOnly')
-							)
+						s.available($route)
+							? $t('keyboardShortcuts.currentPageOnly')
+							: $t('keyboardShortcuts.somePagesOnly')
 					}}
 				</Message>
 

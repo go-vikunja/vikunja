@@ -62,9 +62,7 @@ function initEvents(events: string[]) {
 	)
 }
 
-watch(availableEvents, (events) => {
-	if (events) initEvents(events)
-}, {immediate: true})
+watch(availableEvents, initEvents, {immediate: true})
 
 const webhookTargetUrlValid = ref(true)
 const selectedEventsValid = ref(true)
