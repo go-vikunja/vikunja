@@ -1,4 +1,3 @@
-import {createRandomID} from '@/helpers/randomId'
 import {computePosition, flip, shift, offset} from '@floating-ui/dom'
 import {nextTick} from 'vue'
 import {eventToShortcutString} from '@/helpers/shortcut'
@@ -7,7 +6,6 @@ import {getPopupContainer} from '@/components/input/editor/popupContainer'
 
 export default function inputPrompt(pos: ClientRect, placeholder: string, oldValue: string = '', editor?: Editor): Promise<string | null> {
 	return new Promise((resolve) => {
-		const id = 'link-input-' + createRandomID()
 		// Append inside the open task <dialog> (top-layer) when present, otherwise
 		// document.body. A body-level popup is painted behind a showModal() dialog
 		// and unfocusable through its focus trap, breaking the link prompt in the
@@ -30,7 +28,6 @@ export default function inputPrompt(pos: ClientRect, placeholder: string, oldVal
 		inputElement.className = 'input'
 		inputElement.placeholder = placeholder
 		inputElement.setAttribute('aria-label', placeholder)
-		inputElement.id = id
 		inputElement.value = oldValue
 		wrapperDiv.appendChild(inputElement)
 		popupElement.appendChild(wrapperDiv)
@@ -88,33 +85,28 @@ export default function inputPrompt(pos: ClientRect, placeholder: string, oldVal
 
 		window.addEventListener('scroll', handleScroll, true)
 
-		let focusedInputEl: HTMLInputElement | null = null
-		let blurHandler: (() => void) | null = null
 		// A mousedown outside the popup is the start of a deliberate dismissal click;
 		// the blur it triggers must NOT be countered by the re-assert below. Reset on
 		// mouseup so a drag that never produces a click doesn't latch this forever.
 		let dismissing = false
 
-		nextTick(() => {
-			const inputEl = document.getElementById(id) as HTMLInputElement | null
-			inputEl?.focus()
+		// ProseMirror re-asserts DOM focus to keep the selection highlight
+		// painted (notably for an image NodeSelection), stealing it from this
+		// input. activeElement is still <body> during the blur event, so defer
+		// the check a macrotask.
+		const handleBlur = () => setTimeout(() => {
+			if (
+				!dismissing
+				&& document.body.contains(inputElement)
+				&& !popupElement.contains(document.activeElement)
+			) {
+				inputElement.focus()
+			}
+		}, 0)
 
-			// ProseMirror re-asserts DOM focus to keep the selection highlight
-			// painted (notably for an image NodeSelection), stealing it from this
-			// input. activeElement is still <body> during the blur event, so defer
-			// the check a macrotask.
-			blurHandler = () => setTimeout(() => {
-				if (
-					!dismissing
-					&& document.body.contains(inputEl)
-					&& document.activeElement !== inputEl
-					&& !popupElement.contains(document.activeElement)
-				) {
-					inputEl?.focus()
-				}
-			}, 0)
-			inputEl?.addEventListener('blur', blurHandler)
-			focusedInputEl = inputEl
+		nextTick(() => {
+			inputElement.focus()
+			inputElement.addEventListener('blur', handleBlur)
 		})
 
 		// The prompt is a sub-modal of the enclosing task <dialog>. Native modal
@@ -149,15 +141,13 @@ export default function inputPrompt(pos: ClientRect, placeholder: string, oldVal
 			document.removeEventListener('mousedown', handleOutsideMousedown, true)
 			document.removeEventListener('mouseup', handleOutsideMouseup, true)
 			dialog?.removeEventListener('cancel', handleDialogCancel)
-			if (blurHandler) {
-				focusedInputEl?.removeEventListener('blur', blurHandler)
-			}
+			inputElement.removeEventListener('blur', handleBlur)
 			if (container.contains(popupElement)) {
 				container.removeChild(popupElement)
 			}
 		}
 
-		document.getElementById(id)?.addEventListener('keydown', event => {
+		inputElement.addEventListener('keydown', event => {
 			const shortcutString = eventToShortcutString(event)
 
 			if (shortcutString === 'Escape') {
@@ -173,13 +163,7 @@ export default function inputPrompt(pos: ClientRect, placeholder: string, oldVal
 				return
 			}
 
-			if (event.isComposing) {
-				return
-			}
-
-			const url = (event.target as HTMLInputElement).value
-
-			resolve(url)
+			resolve(inputElement.value)
 			cleanup()
 		})
 
