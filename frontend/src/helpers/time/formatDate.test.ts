@@ -1,9 +1,11 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 import {createPinia, setActivePinia} from 'pinia'
 
-import {dateIsValid, formatDate, formatDateSince, formatISO} from './formatDate'
+import {dateIsValid, formatDate, formatDateSince, formatDisplayDateFormat, formatISO} from './formatDate'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {i18n, setLanguage} from '@/i18n'
+import {DATE_DISPLAY} from '@/constants/dateDisplay'
+import {TIME_FORMAT} from '@/constants/timeFormat'
 
 describe('dateIsValid', () => {
 	it.each([
@@ -86,5 +88,34 @@ describe('formatDateSince', () => {
 	it('returns a relative time for older dates', () => {
 		const {now} = useGlobalNow()
 		expect(formatDateSince(new Date(now.value.getTime() - 5 * 60_000))).toBe('5 minutes ago')
+	})
+})
+
+describe('formatDisplayDateFormat', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia())
+	})
+
+	it.each([
+		['MM_DD_YYYY', '07-25-2022 05:00 PM', '07-25-2022 17:00'],
+		['DD_MM_YYYY', '25-07-2022 05:00 PM', '25-07-2022 17:00'],
+		['YYYY_MM_DD', '2022-07-25 05:00 PM', '2022-07-25 17:00'],
+		['MM_SLASH_DD_YYYY', '07/25/2022 05:00 PM', '07/25/2022 17:00'],
+		['DD_SLASH_MM_YYYY', '25/07/2022 05:00 PM', '25/07/2022 17:00'],
+		['YYYY_SLASH_MM_DD', '2022/07/25 05:00 PM', '2022/07/25 17:00'],
+		['DAY_MONTH_YEAR', 'July 25, 2022 at 5:00 PM', 'July 25, 2022 at 17:00'],
+		['WEEKDAY_DAY_MONTH_YEAR', 'Monday, July 25, 2022 at 5:00 PM', 'Monday, July 25, 2022 at 17:00'],
+	] as const)('formats %s with a 12h and a 24h clock', (format, with12h, with24h) => {
+		const date = new Date(2022, 6, 25, 17, 0)
+
+		expect(formatDisplayDateFormat(date, DATE_DISPLAY[format], TIME_FORMAT.HOURS_12)).toBe(with12h)
+		expect(formatDisplayDateFormat(date, DATE_DISPLAY[format], TIME_FORMAT.HOURS_24)).toBe(with24h)
+	})
+
+	it('formats a relative date', () => {
+		const {now} = useGlobalNow()
+		const date = new Date(now.value.getTime() - 5 * 86_400_000)
+
+		expect(formatDisplayDateFormat(date, DATE_DISPLAY.RELATIVE, TIME_FORMAT.HOURS_24)).toBe('5 days ago')
 	})
 })
