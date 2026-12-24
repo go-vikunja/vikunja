@@ -28,6 +28,7 @@ import (
 
 	"xorm.io/builder"
 	"xorm.io/xorm"
+	"xorm.io/xorm/schemas"
 )
 
 // SavedFilter represents a saved bunch of filters
@@ -641,7 +642,7 @@ func RegisterAddTaskToFilterViewCron() {
 
 		// Get all filters with a date clause and a manual kanban view
 		where := "filters LIKE '%_date%'"
-		if db.GetDialect() == builder.POSTGRES {
+		if db.Type() == schemas.POSTGRES {
 			where = "filters::jsonb ?| array['due_date', 'start_date', 'end_date']"
 		}
 

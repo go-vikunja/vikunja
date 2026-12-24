@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 
 	"github.com/asaskevich/govalidator"
+	"xorm.io/xorm/schemas"
 )
 
 // CustomValidator is a dummy struct to use govalidator with echo
@@ -36,14 +37,11 @@ func init() {
 
 	// Custom validator for database TEXT fields that adapts to the database being used
 	govalidator.TagMap["dbtext"] = func(str string) bool {
-		// Get the current database dialect
-		dialect := db.GetDialect()
-
 		// Default limit for MySQL and unknown databases (65KB safely under TEXT limit)
 		maxLength := 65000
 
 		// For databases that support larger text fields
-		if dialect == "postgres" || dialect == "sqlite3" {
+		if db.Type() == schemas.POSTGRES || db.Type() == schemas.SQLITE {
 			maxLength = 1048576 // ~1MB limit for PostgreSQL and SQLite
 		}
 
