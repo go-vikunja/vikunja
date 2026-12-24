@@ -60,6 +60,23 @@ func getOrCreateLabelByTitle(ctx context.Context, c *client.Client, title string
 	return created, nil
 }
 
+// attachLabels records one step per label, named stepPrefix plus the title.
+func attachLabels(ctx context.Context, rt *runtime, taskID int64, labels []string, stepPrefix string, progress *steps) error {
+	for _, raw := range labels {
+		title := normalizeLabelTitle(raw)
+		step := stepPrefix + title
+		l, err := getOrCreateLabelByTitle(ctx, rt.client, title)
+		if err != nil {
+			return progress.fail(step, err)
+		}
+		if err := rt.client.AddLabelToTask(ctx, taskID, l.ID); err != nil {
+			return progress.fail(step, err)
+		}
+		progress.done(step)
+	}
+	return nil
+}
+
 // findLabelOnTask returns the label with the given (already-normalized)
 // title attached to the task, or nil. Used by --label-remove to know which
 // label ID to detach.

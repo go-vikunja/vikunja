@@ -106,17 +106,8 @@ func runCreate(ctx context.Context, rt *runtime, title string, f *createFlags) (
 
 	progress := &steps{task: rt.cfg.FormatTaskID(created.Index), completed: []string{"create"}}
 
-	for _, raw := range f.labels {
-		title := normalizeLabelTitle(raw)
-		step := "label " + title
-		l, err := getOrCreateLabelByTitle(ctx, rt.client, title)
-		if err != nil {
-			return nil, progress.fail(step, err)
-		}
-		if err := rt.client.AddLabelToTask(ctx, created.ID, l.ID); err != nil {
-			return nil, progress.fail(step, err)
-		}
-		progress.done(step)
+	if err := attachLabels(ctx, rt, created.ID, f.labels, "label ", progress); err != nil {
+		return nil, err
 	}
 
 	if f.parent != "" {

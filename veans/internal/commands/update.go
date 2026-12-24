@@ -245,17 +245,8 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 
 	// Label add/remove run after the field update so a status transition
 	// can't clobber freshly-attached labels.
-	for _, raw := range f.addLabels {
-		title := normalizeLabelTitle(raw)
-		step := "label-add " + title
-		l, err := getOrCreateLabelByTitle(ctx, rt.client, title)
-		if err != nil {
-			return nil, progress.fail(step, err)
-		}
-		if err := rt.client.AddLabelToTask(ctx, id, l.ID); err != nil {
-			return nil, progress.fail(step, err)
-		}
-		progress.done(step)
+	if err := attachLabels(ctx, rt, id, f.addLabels, "label-add ", progress); err != nil {
+		return nil, err
 	}
 	for _, raw := range f.removeLabels {
 		title := normalizeLabelTitle(raw)
