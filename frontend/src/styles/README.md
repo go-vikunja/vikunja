@@ -23,12 +23,11 @@ styles/
 │   └── shadows.scss        Shadow tokens (--shadow-xs/sm/md/lg) + dark mode
 │
 ├── theme/                  Global theme rules — selectors that style the whole app
-│   ├── theme.scss          Base resets, focus-visible ring, .box / .is-fullwidth / etc.
+│   ├── theme.scss          Base resets, focus-visible ring, .is-fullwidth / etc.
 │   ├── typography.scss     Heading styles using $vikunja-font
 │   ├── navigation.scss     .menu / .menu-list styling used by the sidebar
 │   ├── form.scss           Field / control / button add-on tweaks
 │   ├── scrollbars.scss     Custom scrollbar colors
-│   ├── link-share.scss     Tweaks for the public link-share layout
 │   ├── loading.scss        .loader-container / .is-loading spinner styling
 │   ├── background.scss     Optional project background image layer
 │   ├── content.scss        .content overrides (Bulma's rich-text container)
