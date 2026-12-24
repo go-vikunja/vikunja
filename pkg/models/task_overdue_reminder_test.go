@@ -153,7 +153,7 @@ func TestGetUndoneOverDueTasks(t *testing.T) {
 	})
 	t.Run("due date as restored from a dump before 2.5.0", func(t *testing.T) {
 		if db.Type() != schemas.SQLITE {
-			t.Skip("only SQLite keeps the text of a date")
+			t.Skip("only SQLite keeps the text of a date") //nolint:forbidigo // environment gate
 		}
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
