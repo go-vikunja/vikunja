@@ -64,7 +64,6 @@ func CreateUser(c *echo.Context) error {
 
 	newUser, err := models.CreateUserAsAdmin(s, doer, body)
 	if err != nil {
-		_ = s.Rollback()
 		events.CleanupPending(s)
 		return err
 	}

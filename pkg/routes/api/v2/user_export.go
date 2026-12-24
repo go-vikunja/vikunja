@@ -84,14 +84,12 @@ func userExportRequest(ctx context.Context, a web.Auth, in *userExportPasswordBo
 
 	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	events.DispatchOnCommit(s, &models.UserDataExportRequestedEvent{User: u})
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		events.CleanupPending(s)
 		return nil, err
 	}
@@ -108,18 +106,15 @@ func userExportDownload(ctx context.Context, a web.Auth, in *userExportPasswordB
 
 	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	exportFile, err := models.GetUserDataExportFile(s, u)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 

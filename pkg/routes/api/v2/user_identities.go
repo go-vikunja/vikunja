@@ -108,7 +108,6 @@ func userIdentitiesLink(ctx context.Context, a web.Auth, in *struct {
 
 	identity, err := openid.LinkIdentity(ctx, s, u, &in.Body)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, translateOpenIDError(err)
 	}
 	if err := s.Commit(); err != nil {
@@ -159,7 +158,6 @@ func userIdentitiesUnlink(ctx context.Context, a web.Auth, in *struct {
 	}
 
 	if err := openid.UnlinkIdentity(ctx, s, u, in.Identity, in.Body.Password, in.Body.TOTPPasscode); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := s.Commit(); err != nil {

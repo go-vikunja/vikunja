@@ -117,12 +117,10 @@ func userDeletionRequest(ctx context.Context, a web.Auth, in *userDeletionPasswo
 
 	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if err := user.RequestDeletion(s, u); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -153,12 +151,10 @@ func userDeletionCancel(ctx context.Context, a web.Auth, in *userDeletionPasswor
 
 	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if err := user.CancelDeletion(s, u); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 

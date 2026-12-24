@@ -202,7 +202,6 @@ func runUserAction(ctx context.Context, a web.Auth, action func(*xorm.Session, *
 	defer events.CleanupPending(s)
 
 	if err := action(s, doer); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 

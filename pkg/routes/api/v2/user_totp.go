@@ -177,7 +177,6 @@ func totpEnroll(ctx context.Context, a web.Auth, in *totpEnrollBody) (*totpStatu
 
 	t, err := user.EnrollTOTP(ctx, s, u, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := s.Commit(); err != nil {
@@ -197,11 +196,9 @@ func totpEnable(ctx context.Context, a web.Auth, in *totpEnableBody) (*totpMessa
 	}
 
 	if err := user.EnableTOTP(ctx, s, u, in.Body.Password, in.Body.Passcode); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := models.DeleteAllUserSessions(s, u.ID); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := s.Commit(); err != nil {
@@ -221,7 +218,6 @@ func totpDisable(ctx context.Context, a web.Auth, in *totpDisableBody) (*totpMes
 	}
 
 	if err := user.DisableTOTPWithReauth(ctx, s, u, in.Body.Password, in.Body.TOTPPasscode); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := s.Commit(); err != nil {

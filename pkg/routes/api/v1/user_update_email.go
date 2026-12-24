@@ -60,12 +60,10 @@ func UpdateUserEmail(c *echo.Context) (err error) {
 	defer s.Close()
 
 	if err := user.ChangeUserEmail(c.Request().Context(), s, emailUpdate.User, emailUpdate.Password, emailUpdate.NewEmail); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 

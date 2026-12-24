@@ -81,12 +81,10 @@ func UserTOTPEnroll(c *echo.Context) error {
 
 	t, err := user.EnrollTOTP(c.Request().Context(), s, u, pass.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -126,17 +124,14 @@ func UserTOTPEnable(c *echo.Context) error {
 
 	err = user.EnableTOTP(c.Request().Context(), s, u, body.Password, body.Passcode)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	if err := models.DeleteAllUserSessions(s, u.ID); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 	events.DispatchPending(c.Request().Context(), s)
@@ -176,12 +171,10 @@ func UserTOTPDisable(c *echo.Context) error {
 
 	err = user.DisableTOTPWithReauth(c.Request().Context(), s, u, login.Password, login.TOTPPasscode)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 

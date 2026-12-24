@@ -136,7 +136,6 @@ func authRegister(ctx context.Context, in *struct{ Body registerUserRequest }) (
 		defer events.CleanupPending(s)
 		created, err := models.RegisterUserViaInviteLink(s, *in.Body.InviteToken, &user.User{Username: in.Body.Username, Password: in.Body.Password, Email: in.Body.Email, Language: in.Body.Language})
 		if err != nil {
-			_ = s.Rollback()
 			return nil, err
 		}
 		if err := shared.CommitRegistration(ctx, s); err != nil {

@@ -46,7 +46,6 @@ func RequestUserDataExport(c *echo.Context) error {
 
 	u, err := confirmPassword(c, s)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -56,7 +55,6 @@ func RequestUserDataExport(c *echo.Context) error {
 
 	err = s.Commit()
 	if err != nil {
-		_ = s.Rollback()
 		events.CleanupPending(s)
 		return err
 	}
@@ -84,7 +82,6 @@ func DownloadUserDataExport(c *echo.Context) error {
 
 	u, err := confirmPassword(c, s)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -92,12 +89,10 @@ func DownloadUserDataExport(c *echo.Context) error {
 	if err := func() error {
 		exportFile, err = models.GetUserDataExportFile(s, u)
 		if err != nil {
-			_ = s.Rollback()
 			return err
 		}
 
 		if err := s.Commit(); err != nil {
-			_ = s.Rollback()
 			return err
 		}
 

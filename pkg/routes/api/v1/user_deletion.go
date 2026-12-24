@@ -81,19 +81,16 @@ func UserRequestDeletion(c *echo.Context) error {
 
 	u, err := confirmPassword(c, s)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = user.RequestDeletion(s, u)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = s.Commit()
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -155,19 +152,16 @@ func UserCancelDeletion(c *echo.Context) error {
 
 	u, err := confirmPassword(c, s)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = user.CancelDeletion(s, u)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = s.Commit()
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 

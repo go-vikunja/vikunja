@@ -63,7 +63,6 @@ func RegisterUser(ctx context.Context, in *UserRegister) (*user.User, error) {
 		Language: in.Language,
 	})
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -75,7 +74,6 @@ func RegisterUser(ctx context.Context, in *UserRegister) (*user.User, error) {
 
 func CommitRegistration(ctx context.Context, s *xorm.Session) error {
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -107,12 +105,10 @@ func AuthenticateUserCredentials(ctx context.Context, login *user.Login) (*user.
 
 	u, ldapAvatar, err := resolveLoginUser(ctx, s, login)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if err := user.CheckUserCanAuthenticate(u); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -128,7 +124,6 @@ func AuthenticateUserCredentials(ctx context.Context, login *user.Login) (*user.
 	}
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -252,12 +247,10 @@ func ResetPassword(reset *user.PasswordReset) error {
 
 	userID, err := user.ResetPassword(s, reset)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	if err := models.DeleteAllUserSessions(s, userID); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
