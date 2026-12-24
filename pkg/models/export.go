@@ -40,6 +40,8 @@ import (
 	"xorm.io/xorm"
 )
 
+const exportRetention = 7 * 24 * time.Hour
+
 // The caller deletes the replaced export only after committing.
 func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, err error) {
 	dumpFile, err := os.CreateTemp("", "vikunja-export-*.zip")
@@ -506,19 +508,13 @@ func OpenUserDataExportFile(exportFile *files.File) error {
 }
 
 // GetUserDataExportStatus returns metadata about the user's current data export, or
-// nil when none exists. The expiry mirrors the cleanup cron's 7-day retention.
+// nil when none exists.
 func GetUserDataExportStatus(s *xorm.Session, u *user.User) (*UserExportStatus, error) {
-	if u.ExportFileID == 0 {
+	exportFile, err := GetUserDataExportFile(s, u)
+	if IsErrUserDataExportDoesNotExist(err) {
 		return nil, nil
 	}
-
-	exportFile := &files.File{ID: u.ExportFileID}
-	if err := exportFile.LoadFileMetaByID(s); err != nil {
-		// A missing meta row means there is no export — mirror the download path
-		// (404 there) instead of surfacing a 500.
-		if files.IsErrFileDoesNotExist(err) {
-			return nil, nil
-		}
+	if err != nil {
 		return nil, err
 	}
 
@@ -526,7 +522,7 @@ func GetUserDataExportStatus(s *xorm.Session, u *user.User) (*UserExportStatus, 
 		ID:      exportFile.ID,
 		Size:    exportFile.Size,
 		Created: exportFile.Created,
-		Expires: exportFile.Created.Add(7 * 24 * time.Hour),
+		Expires: exportFile.Created.Add(exportRetention),
 	}, nil
 }
 
@@ -564,7 +560,7 @@ func cleanupOldUserExports() {
 	}
 
 	fs := []*files.File{}
-	err = s.Where("created < ?", time.Now().Add(-time.Hour*24*7)).In("id", fileIDs).Find(&fs)
+	err = s.Where("created < ?", time.Now().Add(-exportRetention)).In("id", fileIDs).Find(&fs)
 	if err != nil {
 		log.Errorf(logPrefix+"Could not get users with export files: %s", err)
 		return
