@@ -148,8 +148,9 @@ it('deletes the matching active timer without affecting another user', async () 
 	expect(client.getQueryData(timeEntryKeys.active(8))).toMatchObject({id: 5})
 })
 
-it('drops the deleted entry from a loaded list and decrements the task entry count', async () => {
+it('drops the deleted entry from a loaded list and decrements the total of every page and the task entry count', async () => {
 	const list = timeEntryKeys.list('task_id = 1', 'UTC', 1)
+	const otherPage = timeEntryKeys.list('task_id = 1', 'UTC', 2)
 	const detail = taskKeys.detail(1)
 	client.setQueryData(list, page([
 		running,
@@ -158,7 +159,15 @@ it('drops the deleted entry from a loaded list and decrements the task entry cou
 			id: 6,
 		},
 	], {
-		total: 60,
+		total: 51,
+		total_pages: 2,
+	}))
+	client.setQueryData(otherPage, page([{
+		...running,
+		id: 7,
+	}], {
+		page: 2,
+		total: 51,
 		total_pages: 2,
 	}))
 	client.setQueryData(detail, normalizeTask({
@@ -174,8 +183,13 @@ it('drops the deleted entry from a loaded list and decrements the task entry cou
 	})
 	expect(client.getQueryData<TimeEntryPage>(list)).toMatchObject({
 		items: [{id: 6}],
-		total: 59,
-		total_pages: 2,
+		total: 50,
+		total_pages: 1,
+	})
+	expect(client.getQueryData<TimeEntryPage>(otherPage)).toMatchObject({
+		items: [{id: 7}],
+		total: 50,
+		total_pages: 1,
 	})
 	expect(client.getQueryData<TaskResponse>(detail)?.time_entries_count).toBe(1)
 })
