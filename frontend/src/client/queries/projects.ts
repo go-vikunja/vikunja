@@ -233,6 +233,10 @@ export function isSavedFilterProject(project: Pick<Project, 'id'> | null | undef
 	return getSavedFilterIdFromProjectId(project?.id ?? 0) > 0
 }
 
+export function hasWritePermission(project: Pick<Project, 'max_permission'> | null | undefined): boolean {
+	return (project?.max_permission ?? PERMISSIONS.READ) > PERMISSIONS.READ
+}
+
 function projectBody(project: ProjectWritable): ProjectWritable {
 	return {
 		title: project.title,

@@ -91,7 +91,7 @@
 									icon="trash-alt"
 									danger
 									:aria-label="$t('task.label.delete.header')"
-									@click="showDeleteDialoge(labelEditLabel)"
+									@click="showDeleteModal = true"
 								/>
 							</div>
 						</div>
@@ -102,7 +102,7 @@
 			<Modal
 				:enabled="showDeleteModal"
 				@close="showDeleteModal = false"
-				@submit="deleteLabel(labelToDelete)"
+				@submit="deleteLabel()"
 			>
 				<template #header>
 					<span>{{ $t('task.label.delete.header') }}</span>
@@ -146,7 +146,6 @@ const {t} = useI18n({useScope: 'global'})
 const labelEditLabel = ref<Required<UpdateLabelInput>>({id: 0, title: '', description: '', hex_color: ''})
 const isLabelEdit = ref(false)
 const showDeleteModal = ref(false)
-const labelToDelete = ref<Label | undefined>(undefined)
 
 useTitle(() => t('label.title'))
 
@@ -160,14 +159,10 @@ const loading = computed(() => isPending.value || updateLabelMutation.isPending.
 const showLoading = useDelayedLoading(loading)
 const {getLabelStyles} = useLabelStyles()
 
-function deleteLabel(label?: Label) {
-	if (!label) {
-		return
-	}
-
+function deleteLabel() {
 	showDeleteModal.value = false
 	isLabelEdit.value = false
-	return deleteLabelMutation.mutateAsync(label)
+	return deleteLabelMutation.mutateAsync(labelEditLabel.value)
 }
 
 function editLabelSubmit() {
@@ -185,11 +180,6 @@ function editLabel(label: Label) {
 		hex_color: label.hex_color ?? '',
 	}
 	isLabelEdit.value = true
-}
-
-function showDeleteDialoge(label: Label) {
-	labelToDelete.value = label
-	showDeleteModal.value = true
 }
 </script>
 

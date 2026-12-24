@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
-import {useIntervalFn, useNow} from '@vueuse/core'
 import {useI18n} from 'vue-i18n'
 import {useQuery} from '@tanstack/vue-query'
 import {allApiTokensQuery, mcpInfoQuery, useDeleteApiTokenMutation} from '@/client/queries/apiTokens'
@@ -13,6 +12,7 @@ import FormField from '@/components/input/FormField.vue'
 import Message from '@/components/misc/Message.vue'
 import ErrorMessage from '@/components/misc/Error.vue'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
+import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useTitle} from '@/composables/useTitle'
 import {formatDateSince, formatDisplayDate} from '@/helpers/time/formatDate'
 import {MCP_HELP} from '@/urls'
@@ -37,7 +37,7 @@ const newToken = ref('')
 const tokenToDelete = ref<IApiToken>()
 const showDeleteModal = ref(false)
 const copy = useCopyToClipboard()
-const now = useNow({scheduler: cb => useIntervalFn(cb, 60_000)})
+const {now} = useGlobalNow()
 
 function presetGroups(groups: Record<string, string | string[] | null> = {}): ApiTokenPresetGroups {
 	return Object.fromEntries(Object.entries(groups).map(([group, permissions]) => [

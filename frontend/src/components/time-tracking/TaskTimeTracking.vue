@@ -57,11 +57,10 @@
 		/>
 		<TimeEntryList
 			class="mbs-4"
+			compact
 			:entries="entries"
-			:card="false"
 			:empty-text="$t('timeTracking.list.emptyTask')"
 			:paged="totalPages > 1"
-			hide-label-column
 			@edit="editingEntry = $event"
 			@delete="onDelete"
 		/>
@@ -117,19 +116,13 @@ function stop() {
 	}
 }
 
-async function onDelete(entry: ITimeEntry) {
-	if (deleteMutation.isPending.value) {
-		return
-	}
-	try {
-		await deleteMutation.mutateAsync({
+function onDelete(entry: ITimeEntry) {
+	if (!deleteMutation.isPending.value) {
+		deleteMutation.mutate({
 			id: entry.id,
 			taskId: entry.task_id,
 		})
-	} catch {
-		return
 	}
-	currentPage.value = Math.min(currentPage.value, Math.max(1, totalPages.value))
 }
 </script>
 

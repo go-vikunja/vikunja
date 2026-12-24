@@ -7,6 +7,7 @@ import {defineComponent, h, nextTick, ref, type Ref} from 'vue'
 import {mount} from '@vue/test-utils'
 
 import {useDaytimeSalutation} from './useDaytimeSalutation'
+import {useGlobalNow} from './useGlobalNow'
 import {useAuthStore} from '@/stores/auth'
 import {AUTH_TYPES} from '@/constants/auth'
 import en from '@/i18n/lang/en.json'
@@ -120,5 +121,25 @@ describe('useDaytimeSalutation', () => {
 			results.add(runSalutation(ref(makeDate(iso))) ?? '')
 		}
 		expect(results.size).toBeGreaterThan(1)
+	})
+
+	it('changes with the time of day while the page stays open', async () => {
+		await setUser()
+		const {now} = useGlobalNow()
+		now.value = makeDate('2026-04-06T09:00:00')
+		const wrapper = mount(defineComponent({
+			setup() {
+				const salutation = useDaytimeSalutation()
+				return () => h('div', salutation.value)
+			},
+		}), {global: {plugins: [makeI18n()]}})
+		const morning = wrapper.text()
+		expect(morning).toContain('Ada')
+
+		now.value = makeDate('2026-04-06T20:00:00')
+		await nextTick()
+
+		expect(wrapper.text()).toContain('Ada')
+		expect(wrapper.text()).not.toBe(morning)
 	})
 })

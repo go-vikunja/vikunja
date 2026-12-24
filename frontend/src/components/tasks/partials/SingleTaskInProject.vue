@@ -112,7 +112,7 @@
 								class="is-italic"
 								:aria-expanded="isOpen ? 'true' : 'false'"
 							>
-								{{ $t('task.detail.due', {at: dueDateFormatted}) }}
+								{{ $t('task.detail.due', {at: formatDisplayDate(task.due_date)}) }}
 							</time>
 						</BaseButton>
 					</template>
@@ -209,9 +209,9 @@
 </template>
 
 <script setup lang="ts">
-import {ref, watch, onMounted, computed} from 'vue'
+import {ref, computed} from 'vue'
 
-import {getHexColor, isRecurringTask} from '@/helpers/task'
+import {getHexColor, isRecurringTask, isTaskOverdue} from '@/helpers/task'
 import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
@@ -235,11 +235,9 @@ import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useFavoriteTaskMutation, useUpdateTaskMutation} from '@/client/queries/taskMutations'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
-import {useIntervalFn} from '@vueuse/core'
 import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
-import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import type {ListViewTaskNode} from '@/helpers/listViewTaskTree'
 import type {TaskSelection} from '@/composables/useTaskSelection'
@@ -282,33 +280,9 @@ const {currentProject} = useCurrentProject()
 const taskDetailRoute = computed(() => ({
 	name: 'task.detail',
 	params: {id: task.value.id},
-	// TODO: re-enable opening task detail in modal
-	// state: { backdropView: router.currentRoute.value.fullPath },
 }))
 
-function updateDueDate() {
-	if (!task.value.due_date) {
-		return
-	}
-
-	dueDateFormatted.value = formatDisplayDate(task.value.due_date)
-}
-
-const dueDateFormatted = ref('')
-useIntervalFn(updateDueDate, 60_000, {
-	immediateCallback: true,
-})
-onMounted(updateDueDate)
-
-watch(() => task.value.due_date, updateDueDate)
-
-const {now} = useGlobalNow()
-const isOverdue = computed(() => (
-	!task.value.done &&
-	task.value.due_date !== null &&
-	new Date(task.value.due_date ?? 0).getTime() > 0 &&
-	new Date(task.value.due_date ?? 0).getTime() <= now.value.getTime()
-))
+const isOverdue = computed(() => isTaskOverdue(task.value))
 
 async function markAsDone(done: boolean) {
 	// Start the save immediately and let the checkbox animation finish before refreshing the list.

@@ -27,7 +27,9 @@ vi.mock('@/composables/useTaskDragToProject', () => ({
 
 vi.mock('@/composables/useCurrentProject', () => ({
 	useCurrentProject: () => ({
-		currentProject: {value: {id: 1, max_permission: 2}},
+		currentProject: {value: {id: 1}},
+		canWrite: {value: true},
+		canEditTasks: {value: true},
 		isPending: {value: false},
 	}),
 }))

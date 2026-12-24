@@ -340,7 +340,7 @@ import {useConfigStore} from '@/stores/config'
 import {taskRemindersFromSettings, type UserSettings} from '@/helpers/userSettings'
 import {isSavedFilterProject} from '@/client/queries/projects'
 import {DEFAULT_PROJECT_VIEW_SETTINGS} from '@/constants/projectView'
-import {PRIORITIES} from '@/constants/priorities'
+import {PRIORITIES, PRIORITY_LABELS} from '@/constants/priorities'
 import {DATE_DISPLAY} from '@/constants/dateDisplay'
 import {TIME_FORMAT} from '@/constants/timeFormat'
 import {PRO_FEATURE} from '@/constants/proFeatures'
@@ -378,13 +378,11 @@ const defaultViewOptions = computed(() =>
 	})),
 )
 
-const minimumPriorityOptions = computed(() => [
-	{value: PRIORITIES.LOW, label: t('task.priority.low')},
-	{value: PRIORITIES.MEDIUM, label: t('task.priority.medium')},
-	{value: PRIORITIES.HIGH, label: t('task.priority.high')},
-	{value: PRIORITIES.URGENT, label: t('task.priority.urgent')},
-	{value: PRIORITIES.DO_NOW, label: t('task.priority.doNow')},
-])
+const minimumPriorityOptions = computed(() =>
+	Object.values(PRIORITIES)
+		.filter(value => value !== PRIORITIES.UNSET)
+		.map(value => ({value, label: t(PRIORITY_LABELS[value])})),
+)
 
 const weekStartOptions = computed(() => [
 	{value: 0, label: t('user.settings.general.weekStartSunday')},

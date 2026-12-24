@@ -22,7 +22,7 @@
 			class="project-title-wrapper"
 		>
 			<ProjectSettingsDropdown
-				v-if="canWriteCurrentProject && currentProject.id !== -1"
+				v-if="hasWritePermission(currentProject) && currentProject.id !== -1"
 				class="project-title-dropdown"
 				:project="currentProject"
 			>
@@ -121,7 +121,6 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
-import { PERMISSIONS as Permissions } from '@/constants/permissions'
 import { PRO_FEATURE } from '@/constants/proFeatures'
 
 import ProjectSettingsDropdown from '@/components/project/ProjectSettingsDropdown.vue'
@@ -135,6 +134,7 @@ import MenuButton from '@/components/home/MenuButton.vue'
 import OpenQuickActions from '@/components/misc/OpenQuickActions.vue'
 import UserAvatar from '@/components/misc/UserAvatar.vue'
 
+import {hasWritePermission} from '@/client/queries/projects'
 import { getProjectTitle } from '@/helpers/getProjectTitle'
 import { isEditorContentEmpty } from '@/helpers/editorContentEmpty'
 
@@ -152,11 +152,6 @@ const projectTitle = computed(() => currentProject.value?.title
 	? getProjectTitle(currentProject.value)
 	: t('misc.loading'))
 const {background} = useProjectBackground(currentProject)
-const canWriteCurrentProject = computed(() =>
-	currentProject.value?.max_permission !== null &&
-	currentProject.value?.max_permission !== undefined &&
-	currentProject.value.max_permission > Permissions.READ,
-)
 const menuActive = computed(() => baseStore.menuActive)
 
 // Standalone pages (no project) surface their route's title in the header.

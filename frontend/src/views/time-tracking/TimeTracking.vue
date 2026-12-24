@@ -141,7 +141,6 @@ import {useUserSearch} from '@/composables/useUserSearch'
 import {useTitle} from '@/composables/useTitle'
 import {useTimeEntries} from '@/composables/useTimeTracking'
 import {useDeleteTimeEntryMutation} from '@/client/queries/timeEntries'
-import {useBaseStore} from '@/stores/base'
 import {useProjects} from '@/composables/useProjects'
 
 import type {ProjectResponse} from '@/client/queries/projects'
@@ -153,7 +152,6 @@ const {t} = useI18n()
 const route = useRoute()
 const router = useRouter()
 const deleteMutation = useDeleteTimeEntryMutation()
-const baseStore = useBaseStore()
 const projectList = useProjects()
 
 useTitle(() => t('timeTracking.title'))
@@ -167,19 +165,13 @@ function onSaved() {
 	showForm.value = false
 }
 
-async function onDelete(entry: ITimeEntry) {
-	if (deleteMutation.isPending.value) {
-		return
-	}
-	try {
-		await deleteMutation.mutateAsync({
+function onDelete(entry: ITimeEntry) {
+	if (!deleteMutation.isPending.value) {
+		deleteMutation.mutate({
 			id: entry.id,
 			taskId: entry.task_id,
 		})
-	} catch {
-		return
 	}
-	currentPage.value = Math.min(currentPage.value, Math.max(1, totalPages.value))
 }
 
 // --- Filter ---------------------------------------------------------------
@@ -313,9 +305,6 @@ async function restoreFromQuery() {
 }
 
 onMounted(async () => {
-	// Standalone page: drop any stale project so the app header shows this
-	// page's title instead of the last visited project.
-	baseStore.setCurrentProject(null)
 	await restoreFromQuery()
 	ready.value = true
 })

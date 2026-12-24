@@ -182,6 +182,19 @@ test.describe('Project View Kanban', () => {
 			.toContain('New Bucket Title')
 	})
 
+	test('Should not offer to change the board of an archived project', async ({authenticatedPage: page}) => {
+		await ProjectFactory.create(1, {
+			is_archived: true,
+		})
+		const [task] = await createTaskWithBuckets(buckets)
+		await page.goto('/projects/1/4')
+
+		const board = page.locator('.kanban')
+		await expect(board.locator('.task')).toContainText(task.title)
+		await expect(board.getByRole('button')).toHaveCount(0)
+		await expect(board.locator('.tasks').first()).toHaveClass(/dragging-disabled/)
+	})
+
 	test('Can delete a bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await page.goto('/projects/1/4')
 

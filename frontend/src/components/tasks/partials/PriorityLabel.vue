@@ -18,20 +18,14 @@
 				icon="exclamation"
 			/>
 		</span>
-		<span>
-			<template v-if="priority === priorities.UNSET">{{ $t('task.priority.unset') }}</template>
-			<template v-if="priority === priorities.LOW">{{ $t('task.priority.low') }}</template>
-			<template v-if="priority === priorities.MEDIUM">{{ $t('task.priority.medium') }}</template>
-			<template v-if="priority === priorities.HIGH">{{ $t('task.priority.high') }}</template>
-			<template v-if="priority === priorities.URGENT">{{ $t('task.priority.urgent') }}</template>
-			<template v-if="priority === priorities.DO_NOW">{{ $t('task.priority.doNow') }}</template>
-		</span>
+		<!-- The API allows any number -->
+		<span>{{ priority in PRIORITY_LABELS ? $t(PRIORITY_LABELS[priority as Priority]) : '' }}</span>
 	</span>
 </template>
 
 <script setup lang="ts">
 import {computed} from 'vue'
-import {PRIORITIES as priorities} from '@/constants/priorities'
+import {PRIORITIES as priorities, PRIORITY_LABELS, type Priority} from '@/constants/priorities'
 import {useAuthStore} from '@/stores/auth'
 	
 withDefaults(defineProps<{

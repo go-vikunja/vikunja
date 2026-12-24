@@ -48,8 +48,7 @@ function mountList(
 	return shallowMount(TimeEntryList, {
 		props: {
 			entries: entries.map(normalizeTimeEntry),
-			hideLabelColumn: true,
-			card: false,
+			compact: true,
 			paged,
 		},
 		global: {

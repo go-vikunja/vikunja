@@ -1,7 +1,8 @@
-import {computed, onActivated, ref, type Ref} from 'vue'
+import {computed, type Ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import {useAuthStore} from '@/stores/auth'
+import {useGlobalNow} from '@/composables/useGlobalNow'
 import {hourToDaytime} from '@/helpers/hourToDaytime'
 import {stringHash} from '@/helpers/stringHash'
 
@@ -68,27 +69,22 @@ function dateKey(now: Date): string {
 	return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
 }
 
-export function useDaytimeSalutation(now?: Ref<Date>) {
+export function useDaytimeSalutation(now: Ref<Date> = useGlobalNow().now) {
 	const {t} = useI18n({useScope: 'global'})
-	const internalNow = ref(new Date())
-	const currentDate = now ?? internalNow
-	onActivated(() => {
-		internalNow.value = new Date()
-	})
 	const authStore = useAuthStore()
 
 	const name = computed(() => authStore.userDisplayName)
 	// Use the user's created timestamp as the per-user hash component.
 	// It's stable, unique per user, and doesn't leak the sequential user id.
 	const userKey = computed(() => authStore.info?.created ? new Date(authStore.info.created).getTime() : 0)
-	const bucket = computed(() => hourToDaytime(currentDate.value))
+	const bucket = computed(() => hourToDaytime(now.value))
 
 	return computed(() => {
 		if (!name.value) {
 			return undefined
 		}
-		const pool = poolFor(bucket.value, currentDate.value)
-		const key = `${dateKey(currentDate.value)}_${bucket.value}_${userKey.value}`
+		const pool = poolFor(bucket.value, now.value)
+		const key = `${dateKey(now.value)}_${bucket.value}_${userKey.value}`
 		const index = stringHash(key) % pool.length
 		return t(pool[index], {username: name.value})
 	})

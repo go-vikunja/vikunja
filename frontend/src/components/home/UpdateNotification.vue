@@ -40,7 +40,6 @@ navigator?.serviceWorker?.addEventListener(
 )
 
 function showRefreshUI(e: Event) {
-	console.log('recieved refresh event', e)
 	const customEvent = e as CustomEvent<ServiceWorkerRegistration>
 	registration.value = customEvent.detail
 	updateAvailable.value = true

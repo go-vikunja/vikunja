@@ -77,7 +77,7 @@
 				<Icon :icon="project.is_favorite ? 'star' : ['far', 'star']" />
 			</BaseButton>
 			<ProjectSettingsDropdown
-				v-if="typeof project.max_permission === 'number' && project.max_permission > PERMISSIONS.READ"
+				v-if="hasWritePermission(project)"
 				class="menu-list-dropdown"
 				:project="project"
 			>
@@ -123,6 +123,7 @@ import ProjectsNavigation from '@/components/home/ProjectsNavigation.vue'
 import {PERMISSIONS} from '@/constants/permissions'
 import {
 	getSavedFilterIdFromProjectId,
+	hasWritePermission,
 	isFavoritesPseudoProject,
 	isSavedFilterProject,
 	usePatchProjectFavoriteMutation,
@@ -187,9 +188,7 @@ const isDropTarget = computed(() => {
 	}
 	// Highlight any valid project (not a pseudo project, has write permission)
 	// The actual drop logic will handle the case when it's the same project (no-op)
-	return props.project.id > 0
-		&& typeof props.project.max_permission === 'number'
-		&& props.project.max_permission > PERMISSIONS.READ
+	return props.project.id > 0 && hasWritePermission(props.project)
 })
 
 const projectList = useProjects()
@@ -221,8 +220,7 @@ const canToggleFavorite = computed(() => {
 	// 2. Saved filters (id < -1) - user owns their own filters
 	if (isFavoritesPseudoProject(props.project)) return false
 	if (props.project.id > 0) {
-		return typeof props.project.max_permission === 'number' &&
-			props.project.max_permission > PERMISSIONS.READ
+		return hasWritePermission(props.project)
 	}
 	// Saved filters (negative IDs except -1)
 	return isSavedFilterProject(props.project)

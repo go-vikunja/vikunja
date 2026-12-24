@@ -95,7 +95,7 @@ export function adminProjectsQuery(query: AdminProjectsQuery) {
 export function adminInvitesQuery(page: number) {
 	return queryOptions({
 		queryKey: adminKeys.invitesPage(page),
-		queryFn: async ({signal}) => (await adminInviteLinksList({query: {page}, signal})).data,
+		queryFn: async ({signal}) => toPaginated((await adminInviteLinksList({query: {page}, signal})).data, page),
 	})
 }
 

@@ -12,7 +12,7 @@
 				{{ getDisplayName(task.created_by) }}
 			</i18n-t>
 		</time>
-		<template v-if="+new Date(task.created ?? 0) !== +new Date(task.updated ?? 0)">
+		<template v-if="wasTaskUpdated(task)">
 			<br>
 			<time
 				v-tooltip="updatedFormatted"
@@ -48,6 +48,7 @@ import {computed} from 'vue'
 import type {Task as ITask} from '@/client/generated'
 import {formatISO, formatDateLong, formatDisplayDate} from '@/helpers/time/formatDate'
 import {getDisplayName} from '@/helpers/user'
+import {wasTaskUpdated} from '@/helpers/task'
 
 const props = defineProps<{
 	task: ITask,

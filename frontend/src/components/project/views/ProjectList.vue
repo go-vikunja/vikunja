@@ -30,7 +30,7 @@
 					class="has-overflow"
 				>
 					<AddTask
-						v-if="!project?.is_archived && canWrite"
+						v-if="canWrite"
 						ref="addTaskRef"
 						class="list-view__add-task d-print-none"
 					/>
@@ -38,7 +38,7 @@
 					<Nothing v-if="ctaVisible && tasks.length === 0 && !loading">
 						{{ $t('project.list.empty') }}
 						<ButtonLink
-							v-if="(project?.id ?? 0) > 0 && canWrite"
+							v-if="canWrite"
 							@click="focusNewTaskInput()"
 						>
 							{{ $t('project.list.newTaskCta') }}
@@ -69,7 +69,7 @@
 						<template #item="{element: t, index}">
 							<SingleTaskInProject
 								:ref="(el) => setTaskRef(el as InstanceType<typeof SingleTaskInProject> | null, index)"
-								:can-mark-as-done="canWrite || isPseudoProject"
+								:can-mark-as-done="canEditTasks"
 								:the-task="t"
 								:subtasks="taskTree[index].subtasks"
 								:selection="selection"
@@ -123,7 +123,6 @@ import {useCurrentProject} from '@/composables/useCurrentProject'
 import {shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
 import {useTaskSelection} from '@/composables/useTaskSelection'
 import {useMatchingTasks} from '@/composables/useTasks'
-import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
 import {buildListViewTaskTree, listViewTasks} from '@/helpers/listViewTaskTree'
@@ -153,7 +152,7 @@ defineOptions({name: 'List'})
 
 const {setDraggedTask} = useTaskDragState()
 const {handleTaskDropToProject} = useTaskDragToProject()
-const {currentProject: project} = useCurrentProject()
+const {currentProject: project, canWrite, canEditTasks} = useCurrentProject()
 
 const ctaVisible = ref(false)
 
@@ -190,17 +189,8 @@ const taskTree = computed(() => buildListViewTaskTree(tasks.value, allTasks.valu
 
 const isPositionSorting = computed(() => 'position' in sortByParam.value)
 
-const canWrite = computed(() => {
-	return typeof project.value?.max_permission === 'number' &&
-		project.value.max_permission > Permissions.READ &&
-		project.value.id > 0
-})
-
-const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
-const matching = useMatchingTasks(selector, () => canBulkEdit.value && totalPages.value > 1)
-const selection = useTaskSelection(computed(() => canBulkEdit.value ? listViewTasks(taskTree.value) : []), matching)
-
-const isPseudoProject = computed(() => isSavedFilterProject(project.value) || project.value?.id === -1)
+const matching = useMatchingTasks(selector, () => canWrite.value && totalPages.value > 1)
+const selection = useTaskSelection(computed(() => canWrite.value ? listViewTasks(taskTree.value) : []), matching)
 
 onMounted(async () => {
 	await nextTick()

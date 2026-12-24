@@ -72,8 +72,15 @@
 				>
 					<td>{{ row.token.id }}</td>
 					<td>{{ row.kind === 'api' ? row.token.title : '—' }}</td>
-					<td>{{ formatDateShort(row.token.created) }}</td>
-					<td>{{ row.kind === 'api' ? formatDateShort(row.token.expires_at) : '—' }}</td>
+					<td>
+						<TimeDisplay :date="row.token.created" />
+					</td>
+					<td>
+						<TimeDisplay
+							:date="row.kind === 'api' ? row.token.expires_at : undefined"
+							fallback="—"
+						/>
+					</td>
 					<td class="has-text-end">
 						<XButton
 							variant="secondary"
@@ -154,6 +161,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import Message from '@/components/misc/Message.vue'
 import FormField from '@/components/input/FormField.vue'
 import Pagination from '@/components/misc/Pagination.vue'
+import TimeDisplay from '@/components/misc/TimeDisplay.vue'
 import {useQuery} from '@tanstack/vue-query'
 import {
 	caldavTokensQuery,
@@ -164,7 +172,6 @@ import {
 } from '@/client/queries/caldavTokens'
 import {allApiTokensQuery, useCreateApiTokenMutation} from '@/client/queries/apiTokens'
 import {normalizePageNumber} from '@/client/queries/pagination'
-import { formatDateShort } from '@/helpers/time/formatDate'
 import type {ApiToken, Token} from '@/client/generated'
 import {useConfigStore} from '@/stores/config'
 import {useAuthStore} from '@/stores/auth'

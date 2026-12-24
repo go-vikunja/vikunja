@@ -93,7 +93,7 @@
 					<SingleTaskInProject
 						:show-project="true"
 						:the-task="task"
-						:can-mark-as-done="(projectList.projects[task.project_id]?.max_permission ?? 0) > PERMISSIONS.READ"
+						:can-mark-as-done="hasWritePermission(projectList.projects[task.project_id])"
 						@taskUpdated="updateTasks"
 					/>
 				</li>
@@ -127,11 +127,11 @@ import LlamaCool from '@/assets/llama-cool.svg?component'
 import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
 import {useLabels} from '@/composables/useLabels'
+import {hasWritePermission} from '@/client/queries/projects'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useTasks} from '@/composables/useTasks'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import type {TaskScope} from '@/client/queries/tasks'
-import {PERMISSIONS} from '@/constants/permissions'
 
 const props = withDefaults(defineProps<{
 	dateFrom?: Date | string,

@@ -42,7 +42,6 @@ type ProjectSettingsViewsVm = {
 	showCreateForm: boolean
 	newView: ProjectView & {project_id?: number}
 	viewIdToDelete: number | null
-	showDeleteModal: boolean
 	viewToEdit: ProjectView | null
 	views: ProjectView[]
 	isSaving: boolean
@@ -132,7 +131,6 @@ describe('ProjectSettingsViews', () => {
 		vm.newView.title = 'Stale draft'
 		vm.viewToEdit = staleView
 		vm.viewIdToDelete = staleView.id ?? null
-		vm.showDeleteModal = true
 
 		await wrapper.setProps({projectId: 2})
 
@@ -141,7 +139,6 @@ describe('ProjectSettingsViews', () => {
 		expect(vm.newView).toMatchObject({project_id: 2, title: ''})
 		expect(vm.viewToEdit).toBeNull()
 		expect(vm.viewIdToDelete).toBeNull()
-		expect(vm.showDeleteModal).toBe(false)
 	})
 
 	it('does not reset the new project draft when an old create finishes', async () => {
@@ -175,19 +172,16 @@ describe('ProjectSettingsViews', () => {
 		const wrapper = mountView()
 		const vm = wrapper.vm as unknown as ProjectSettingsViewsVm
 
-		vm.showDeleteModal = true
 		vm.viewIdToDelete = 10
 		const pendingDelete = vm.deleteView(10)
 		await vi.waitFor(() => expect(deleteProjectView).toHaveBeenCalledOnce())
 
 		await wrapper.setProps({projectId: 2})
-		vm.showDeleteModal = true
 		vm.viewIdToDelete = 20
 
 		remove.resolve()
 		await pendingDelete
 
-		expect(vm.showDeleteModal).toBe(true)
 		expect(vm.viewIdToDelete).toBe(20)
 	})
 

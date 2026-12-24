@@ -60,7 +60,7 @@
 <script setup lang="ts">
 import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
 import {useCreateTaskRelationMutation} from '@/client/queries/taskMutations'
-import {computed, ref} from 'vue'
+import {ref, useId} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useElementHover} from '@vueuse/core'
 import {useRouter} from 'vue-router'
@@ -90,7 +90,7 @@ const emit = defineEmits<{
 	tasksAdded: [tasks: ITask[]],
 }>()
 
-const textareaId = computed(() => `task-add-textarea-${Math.random().toString(36).substr(2, 9)}`)
+const textareaId = useId()
 
 const newTaskTitle = ref('')
 const {textarea: newTaskInput} = useAutoHeightTextarea(newTaskTitle)
@@ -102,14 +102,6 @@ const {createNewTasksBulk, findProjectId, ensureLabelsExist, isLoading: loading}
 const showLoading = useDelayedLoading(loading)
 const createRelationMutation = useCreateTaskRelationMutation()
 const router = useRouter()
-
-// enable only if we don't have a modal
-// onStartTyping(() => {
-// 	if (newTaskInput.value === null || document.activeElement === newTaskInput.value) {
-// 		return
-// 	}
-// 	newTaskInput.value.focus()
-// })
 
 const taskAdd = ref<HTMLElement | null>(null)
 const taskAddHovered = useElementHover(taskAdd)
@@ -203,7 +195,7 @@ async function addTask() {
 			}
 
 			const createdParentTask = createdTasks.get(t.parent ?? '')
-			if (typeof createdTask === 'undefined' || typeof createdParentTask === 'undefined') {
+			if (typeof createdParentTask === 'undefined') {
 				return
 			}
 

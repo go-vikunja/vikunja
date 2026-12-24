@@ -30,13 +30,7 @@ useClampedPage(page, sessionQuery)
 const reloading = useDelayedLoading(sessionQuery.isPlaceholderData)
 const deleteMutation = useDeleteSessionMutation()
 
-const showDeleteModal = ref(false)
 const sessionToDelete = ref<Session | null>(null)
-
-function confirmDelete(session: Session) {
-	sessionToDelete.value = session
-	showDeleteModal.value = true
-}
 
 async function deleteSession() {
 	if (deleteMutation.isPending.value) return
@@ -45,7 +39,6 @@ async function deleteSession() {
 	try {
 		await deleteMutation.mutateAsync(sessionToDelete.value.id)
 	} catch { return }
-	showDeleteModal.value = false
 	sessionToDelete.value = null
 }
 </script>
@@ -97,7 +90,7 @@ async function deleteSession() {
 							<XButton
 								v-if="session.id !== authStore.session?.sid"
 								variant="secondary"
-								@click="confirmDelete(session)"
+								@click="sessionToDelete = session"
 							>
 								{{ $t('misc.delete') }}
 							</XButton>
@@ -117,8 +110,8 @@ async function deleteSession() {
 		/>
 
 		<Modal
-			:enabled="showDeleteModal"
-			@close="showDeleteModal = false"
+			:enabled="sessionToDelete !== null"
+			@close="sessionToDelete = null"
 			@submit="deleteSession()"
 		>
 			<template #header>

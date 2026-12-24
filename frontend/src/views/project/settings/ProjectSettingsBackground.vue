@@ -126,11 +126,9 @@ import {
 	useSetUnsplashProjectBackgroundMutation,
 	useUploadProjectBackgroundMutation,
 } from '@/client/queries/projectBackgrounds'
-import {projectQuery} from '@/client/queries/projects'
+import {hasWritePermission, projectQuery} from '@/client/queries/projects'
 import BaseButton from '@/components/base/BaseButton.vue'
 import UnsplashBackgroundThumbnail from '@/components/project/partials/UnsplashBackgroundThumbnail.vue'
-
-import {PERMISSIONS} from '@/constants/permissions'
 
 import {useConfigStore} from '@/stores/config'
 
@@ -156,7 +154,7 @@ const unsplashBackgroundEnabled = computed(() => configStore.enabled_background_
 const uploadBackgroundEnabled = computed(() => configStore.enabled_background_providers.includes('upload'))
 const projectId = computed(() => Number(route.params.projectId))
 const project = useQuery(computed(() => projectQuery(projectId.value)))
-const canWrite = computed(() => project.data.value !== undefined && (project.data.value.max_permission ?? 0) >= PERMISSIONS.READ_WRITE)
+const canWrite = computed(() => hasWritePermission(project.data.value))
 const backgroundSearchTerm = ref('')
 const backgroundSearchInput = ref('')
 const backgroundSearchQuery = useInfiniteQuery(computed(() => ({
