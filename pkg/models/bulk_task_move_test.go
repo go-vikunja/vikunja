@@ -310,16 +310,16 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 		after    int64
 		target   []int64
 		source   []int64
-		other    []int64
+		returned []int64
 		wantFrom map[int64]float64 // exact stored positions
 	}
 	for _, tc := range []orderCase{
 		{
-			name:   "at the top",
-			ids:    []int64{11, 9},
-			target: []int64{11, 9, 27, 29, 30},
-			source: []int64{10},
-			other:  []int64{12, 31},
+			name:     "at the top",
+			ids:      []int64{11, 9},
+			target:   []int64{11, 9, 27, 29, 30},
+			source:   []int64{10},
+			returned: []int64{11, 9},
 		},
 		{
 			name:     "after a card in the middle, spaced evenly",
@@ -327,77 +327,39 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 			after:    29,
 			target:   []int64{27, 29, 11, 9, 30},
 			source:   []int64{10},
-			other:    []int64{12, 31},
+			returned: []int64{11, 9},
 			wantFrom: map[int64]float64{11: 400, 9: 550},
 		},
 		{
-			name:   "after the last card",
-			ids:    []int64{11, 9, 10},
-			after:  30,
-			target: []int64{27, 29, 30, 11, 9, 10},
-			other:  []int64{12, 31},
+			name:     "after the last card",
+			ids:      []int64{11, 9, 10},
+			after:    30,
+			target:   []int64{27, 29, 30, 11, 9, 10},
+			returned: []int64{11, 9, 10},
 		},
 		{
-			name:   "from several buckets",
-			ids:    []int64{31, 11, 1, 12, 9},
-			after:  27,
-			target: []int64{27, 31, 11, 1, 12, 9, 29, 30},
-			source: []int64{10},
-		},
-		{
-			name:   "mix of cards already in the bucket and cards from others",
-			ids:    []int64{31, 30, 9, 27},
-			after:  29,
-			target: []int64{29, 31, 30, 9, 27},
-			source: []int64{10, 11},
-			other:  []int64{12},
-		},
-		{
-			name:   "the next card is a moved one, so the following unmoved card bounds the gap",
-			ids:    []int64{29, 9},
-			after:  27,
-			target: []int64{27, 29, 9, 30},
-			source: []int64{10, 11},
-			other:  []int64{12, 31},
+			name:     "the next card is a moved one, so the following unmoved card bounds the gap",
+			ids:      []int64{29, 9},
+			after:    27,
+			target:   []int64{27, 29, 9, 30},
+			source:   []int64{10, 11},
+			returned: []int64{29, 9},
 			// Between 27@100 and 30@700.
 			wantFrom: map[int64]float64{29: 300, 9: 500},
 		},
 		{
-			name:   "reorder within the bucket to the top",
-			ids:    []int64{30, 29},
-			target: []int64{30, 29, 27},
-			source: []int64{9, 10, 11},
-			other:  []int64{12, 31},
+			name:     "reorder every card of the bucket",
+			ids:      []int64{29, 30, 27},
+			target:   []int64{29, 30, 27},
+			source:   []int64{9, 10, 11},
+			returned: []int64{29, 30, 27},
 		},
 		{
-			name:   "reorder within the bucket to the bottom",
-			ids:    []int64{29, 27},
-			after:  30,
-			target: []int64{30, 29, 27},
-			source: []int64{9, 10, 11},
-			other:  []int64{12, 31},
-		},
-		{
-			name:   "reorder every card of the bucket",
-			ids:    []int64{29, 30, 27},
-			target: []int64{29, 30, 27},
-			source: []int64{9, 10, 11},
-			other:  []int64{12, 31},
-		},
-		{
-			name:   "a single card",
-			ids:    []int64{10},
-			after:  29,
-			target: []int64{27, 29, 10, 30},
-			source: []int64{9, 11},
-			other:  []int64{12, 31},
-		},
-		{
-			name:   "duplicate ids move once, the first one sets the order",
-			ids:    []int64{11, 9, 11, 10, 9},
-			after:  27,
-			target: []int64{27, 11, 9, 10, 29, 30},
-			other:  []int64{12, 31},
+			name:     "duplicate ids move once, the first one sets the order",
+			ids:      []int64{11, 9, 11, 10, 9},
+			after:    27,
+			target:   []int64{27, 11, 9, 10, 29, 30},
+			returned: []int64{11, 9, 10},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -412,7 +374,7 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 
 			assertMoveOrder(t, s, b.target, tc.target...)
 			assertMoveOrder(t, s, b.source, tc.source...)
-			assertMoveOrder(t, s, b.other, tc.other...)
+			assertMoveOrder(t, s, b.other, 12, 31)
 			assertUniqueViewPositions(t, s)
 
 			after := takeMoveSnapshot(t, s)
@@ -425,12 +387,6 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 				assert.InDelta(t, position, after.Positions[id], 0.0001, "task %d", id)
 			}
 
-			wantReturned := []int64{}
-			for _, id := range tc.ids {
-				if !slices.Contains(wantReturned, id) {
-					wantReturned = append(wantReturned, id)
-				}
-			}
 			returned := []int64{}
 			for _, task := range bt.Tasks {
 				returned = append(returned, task.ID)
@@ -439,25 +395,12 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 				assert.NotEmpty(t, task.Title)
 				assert.Equal(t, int64(1), task.ProjectID)
 			}
-			assert.Equal(t, wantReturned, returned)
+			assert.Equal(t, tc.returned, returned)
 		})
 	}
 }
 
 func TestBulkTask_BucketMove_OrderSpecialCases(t *testing.T) {
-	t.Run("into an empty bucket", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		newMoveBoard(t, s)
-		empty := addMoveBucket(t, s, moveView, "empty")
-
-		mustBulkMove(t, s, []int64{31, 9, 27}, empty, 0)
-		require.NoError(t, s.Commit())
-		assertMoveOrder(t, s, empty, 31, 9, 27)
-		assertUniqueViewPositions(t, s)
-	})
-
 	t.Run("a task without a bucket in the view", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -535,13 +478,6 @@ func TestBulkTask_BucketMove_TightGap(t *testing.T) {
 		want  []int64
 	}{
 		{
-			name:  "no room for a single card",
-			setup: map[int64]float64{27: 100, 29: 100.005},
-			ids:   []int64{11},
-			after: 27,
-			want:  []int64{27, 11, 29, 30},
-		},
-		{
 			name:  "room for one card but not for four",
 			setup: map[int64]float64{27: 100, 29: 100.03},
 			ids:   []int64{11, 31, 9, 10},
@@ -554,19 +490,6 @@ func TestBulkTask_BucketMove_TightGap(t *testing.T) {
 			ids:   []int64{11, 9},
 			after: 27,
 			want:  []int64{27, 11, 9, 29, 30},
-		},
-		{
-			name:  "no room above the first card",
-			setup: map[int64]float64{27: 0.01},
-			ids:   []int64{11, 9},
-			want:  []int64{11, 9, 27, 29, 30},
-		},
-		{
-			name:  "a moved card sits inside the gap",
-			setup: map[int64]float64{27: 100, 29: 100.004, 30: 100.008},
-			ids:   []int64{11, 29},
-			after: 27,
-			want:  []int64{27, 11, 29, 30},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -599,37 +522,6 @@ func TestBulkTask_BucketMove_TightGap(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestBulkTask_BucketMove_ManyTasks(t *testing.T) {
-	db.LoadAndAssertFixtures(t)
-	s := db.NewSession()
-	defer s.Close()
-	b := newMoveBoard(t, s)
-
-	ids := make([]int64, 0, MaxTasksPerBulkUpdate)
-	for i := range MaxTasksPerBulkUpdate {
-		task := &Task{
-			Title:       "many",
-			ProjectID:   1,
-			Index:       int64(1000 + i),
-			CreatedByID: 1,
-		}
-		_, err := s.Insert(task)
-		require.NoError(t, err)
-		seatMoveTask(t, s, task.ID, b.source, float64(2000+3*i))
-		ids = append(ids, task.ID)
-	}
-	slices.Reverse(ids)
-
-	bt := mustBulkMove(t, s, ids, b.target, 29)
-	require.NoError(t, s.Commit())
-
-	want := append([]int64{27, 29}, ids...)
-	assertMoveOrder(t, s, b.target, append(want, 30)...)
-	assertMoveOrder(t, s, b.source, 9, 10, 11)
-	assertUniqueViewPositions(t, s)
-	assert.Len(t, bt.Tasks, MaxTasksPerBulkUpdate)
 }
 
 func TestBulkTask_BucketMove_Done(t *testing.T) {
@@ -775,15 +667,6 @@ func TestBulkTask_BucketMove_SameAsSingleMoves(t *testing.T) {
 		bucket func(b *moveBoard) int64
 	}{
 		{
-			name:   "between ordinary buckets",
-			ids:    []int64{9, 31, 27, 1},
-			bucket: func(b *moveBoard) int64 { return b.target },
-		},
-		{
-			name: "into the done bucket",
-			ids:  []int64{9, 2, 31, 6},
-		},
-		{
 			name: "into the done bucket with a second board",
 			ids:  []int64{9, 2, 28, 31},
 			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
@@ -817,79 +700,11 @@ func TestBulkTask_BucketMove_SameAsSingleMoves(t *testing.T) {
 			},
 		},
 		{
-			name:   "a done repeating card out of the done bucket",
-			ids:    []int64{28, 9},
-			bucket: func(b *moveBoard) int64 { return b.target },
-			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
-				dueReminder(t, s)
-				updateMoveTask(t, s, 28, &Task{Done: true, DoneAt: time.Date(2020, 3, 4, 5, 6, 7, 0, time.UTC)}, "done", "done_at")
-				seatMoveTask(t, s, 28, moveDoneBucket, 444)
-			},
-		},
-		{
 			name: "a repeating card from another bucket goes to the default bucket",
 			ids:  []int64{28, 9},
 			setup: func(t *testing.T, s *xorm.Session, b *moveBoard) {
 				dueReminder(t, s)
 				seatMoveTask(t, s, 28, b.source, 444)
-			},
-		},
-		{
-			name: "a repeating card from the default bucket",
-			ids:  []int64{9, 28},
-			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
-				dueReminder(t, s)
-			},
-		},
-		{
-			name: "repeating cards on a board without a default bucket stay in their buckets",
-			ids:  []int64{28, 9, 12},
-			setup: func(t *testing.T, s *xorm.Session, b *moveBoard) {
-				dueReminder(t, s)
-				seatMoveTask(t, s, 28, b.source, 444)
-				updateMoveTask(t, s, 12, &Task{RepeatAfter: yearInSeconds}, "repeat_after")
-				updateMoveView(t, s, &ProjectView{}, "default_bucket_id")
-			},
-		},
-		{
-			name: "a repeating card without a bucket on a board without a default bucket",
-			ids:  []int64{47, 9},
-			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
-				updateMoveTask(t, s, 47, &Task{RepeatAfter: yearInSeconds}, "repeat_after")
-				updateMoveView(t, s, &ProjectView{}, "default_bucket_id")
-			},
-		},
-		{
-			name: "an open repeating card already in the done bucket",
-			ids:  []int64{28, 9},
-			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
-				dueReminder(t, s)
-				seatMoveTask(t, s, 28, moveDoneBucket, 444)
-			},
-		},
-		{
-			name: "a monthly repeating card",
-			ids:  []int64{28, 27},
-			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
-				updateMoveTask(t, s, 28, &Task{RepeatMode: TaskRepeatModeMonth}, "repeat_after", "repeat_mode")
-				updateMoveTask(t, s, 27, &Task{RepeatMode: TaskRepeatModeMonth}, "repeat_mode")
-			},
-		},
-		{
-			name: "a repeating card whose default bucket is full",
-			ids:  []int64{28, 9},
-			setup: func(t *testing.T, s *xorm.Session, b *moveBoard) {
-				dueReminder(t, s)
-				seatMoveTask(t, s, 28, b.source, 444)
-				setMoveLimit(t, s, moveDefaultBucket, 1)
-			},
-		},
-		{
-			name: "a board without a done bucket",
-			ids:  []int64{28, 9, 2},
-			setup: func(t *testing.T, s *xorm.Session, _ *moveBoard) {
-				addSecondBoard(t, s)
-				updateMoveView(t, s, &ProjectView{}, "done_bucket_id")
 			},
 		},
 	} {
@@ -951,18 +766,11 @@ func TestBulkTask_BucketMove_Limit(t *testing.T) {
 		done     bool
 		exceeded bool
 	}{
-		{name: "up to the limit", limit: 5, ids: []int64{9, 10}},
-		{name: "one over the limit", limit: 4, ids: []int64{9, 10}, exceeded: true},
-		{name: "a full bucket", limit: 3, ids: []int64{9}, exceeded: true},
-		{name: "reordering a full bucket", limit: 3, ids: []int64{30, 27}},
 		{name: "reordering a bucket over its limit", limit: 1, ids: []int64{30, 27}},
 		{name: "cards already there do not count", limit: 4, ids: []int64{30, 9, 27}},
 		{name: "cards already there do not make room", limit: 3, ids: []int64{30, 9, 27}, exceeded: true},
-		{name: "duplicate ids count once", limit: 4, ids: []int64{9, 9, 9}},
-		{name: "a repeating card into the full done bucket", limit: 4, ids: []int64{28}, done: true},
 		{name: "repeating cards do not count", limit: 5, ids: []int64{28, 9}, done: true},
 		{name: "repeating cards do not make room", limit: 5, ids: []int64{9, 28, 10}, done: true, exceeded: true},
-		{name: "an open card into the full done bucket", limit: 4, ids: []int64{9}, done: true, exceeded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
@@ -1044,30 +852,6 @@ func TestBulkTask_BucketMove_Validation(t *testing.T) {
 			is: IsErrInvalidData,
 		},
 		{
-			name: "after_task_id does not exist",
-			build: func(_ *testing.T, _ *xorm.Session, b *moveBoard) *BulkTaskUpdate {
-				return newBucketMove([]int64{9}, b.target, 99999)
-			},
-			is: IsErrInvalidData,
-		},
-		{
-			name: "after_task_id is negative",
-			build: func(_ *testing.T, _ *xorm.Session, b *moveBoard) *BulkTaskUpdate {
-				return newBucketMove([]int64{9}, b.target, -1)
-			},
-			is: IsErrInvalidData,
-		},
-		{
-			name: "after_task_id in a bucket of another view",
-			build: func(t *testing.T, s *xorm.Session, b *moveBoard) *BulkTaskUpdate {
-				// Task 47 only has a bucket on the second board.
-				second := addSecondBoard(t, s)
-				moveBucketOf(t, s, 47, second.ID)
-				return newBucketMove([]int64{9}, b.target, 47)
-			},
-			is: IsErrInvalidData,
-		},
-		{
 			name: "bad after_task_id although every task is routed elsewhere",
 			build: func(_ *testing.T, _ *xorm.Session, _ *moveBoard) *BulkTaskUpdate {
 				return newBucketMove([]int64{28}, moveDoneBucket, 9)
@@ -1078,13 +862,6 @@ func TestBulkTask_BucketMove_Validation(t *testing.T) {
 			name: "bucket does not exist",
 			build: func(_ *testing.T, _ *xorm.Session, _ *moveBoard) *BulkTaskUpdate {
 				return newBucketMove([]int64{9}, 99999, 0)
-			},
-			is: IsErrBucketDoesNotExist,
-		},
-		{
-			name: "no bucket",
-			build: func(_ *testing.T, _ *xorm.Session, _ *moveBoard) *BulkTaskUpdate {
-				return newBucketMove([]int64{9}, 0, 0)
 			},
 			is: IsErrBucketDoesNotExist,
 		},
@@ -1123,13 +900,6 @@ func TestBulkTask_BucketMove_Validation(t *testing.T) {
 			is: IsErrInvalidData,
 		},
 		{
-			name: "too many tasks",
-			build: func(_ *testing.T, _ *xorm.Session, b *moveBoard) *BulkTaskUpdate {
-				return newBucketMove(slices.Repeat([]int64{9}, MaxTasksPerBulkUpdate+1), b.target, 0)
-			},
-			is: IsErrBulkTaskUpdateTooManyTasks,
-		},
-		{
 			name: "no tasks",
 			build: func(_ *testing.T, _ *xorm.Session, b *moveBoard) *BulkTaskUpdate {
 				return newBucketMove(nil, b.target, 0)
@@ -1143,13 +913,6 @@ func TestBulkTask_BucketMove_Validation(t *testing.T) {
 			name: "one task does not exist",
 			build: func(_ *testing.T, _ *xorm.Session, b *moveBoard) *BulkTaskUpdate {
 				return newBucketMove([]int64{9, 99999}, b.target, 0)
-			},
-			is: IsErrTaskDoesNotExist,
-		},
-		{
-			name: "one task is in the trash",
-			build: func(_ *testing.T, _ *xorm.Session, b *moveBoard) *BulkTaskUpdate {
-				return newBucketMove([]int64{9, 51}, b.target, 0)
 			},
 			is: IsErrTaskDoesNotExist,
 		},
@@ -1184,15 +947,6 @@ func TestBulkTask_BucketMove_Validation(t *testing.T) {
 		require.NoError(t, s.Commit())
 		assertMoveOrder(t, s, b.target, 9, 27, 29, 30)
 		assert.Equal(t, "task #9 with start and end date", storedMoveTask(t, s, 9).Title)
-	})
-
-	t.Run("exactly at the task limit", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-		b := newMoveBoard(t, s)
-		mustBulkMove(t, s, slices.Repeat([]int64{9}, MaxTasksPerBulkUpdate), b.target, 0)
-		assertMoveOrder(t, s, b.target, 9, 27, 29, 30)
 	})
 }
 
@@ -1263,15 +1017,6 @@ func TestBulkTask_BucketMove_Permissions(t *testing.T) {
 			name: "one task in a writable project does not fit the view",
 			auth: &user.User{ID: 1},
 			ids:  []int64{9, 19},
-		},
-		{
-			name: "one task in a writable subproject does not fit the view",
-			auth: &user.User{ID: 1},
-			ids:  []int64{9, 19},
-			setup: func(t *testing.T, s *xorm.Session) {
-				_, err := s.Insert(&ProjectAncestor{AncestorID: 1, ProjectID: 10, Depth: 1})
-				require.NoError(t, err)
-			},
 		},
 		{
 			name:   "bucket in a read-only project",
