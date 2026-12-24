@@ -5,13 +5,9 @@ import {
 	it,
 	vi,
 } from 'vitest'
-import {
-	QueryClient,
-	QueryObserver,
-} from '@tanstack/vue-query'
+import {QueryClient} from '@tanstack/vue-query'
 import {
 	commentKeys,
-	commentsQuery,
 	createCommentMutationOptions,
 	deleteCommentMutationOptions,
 	insertComment,
@@ -22,7 +18,6 @@ import {
 	type CommentOrder,
 	type CommentPage,
 } from './comments'
-import {serverCacheEventMutationOptions} from './serverEvents'
 import {
 	normalizeTask,
 	taskKeys,
@@ -30,7 +25,6 @@ import {
 } from './tasks'
 
 const sdk = vi.hoisted(() => ({
-	taskCommentsList: vi.fn(),
 	taskCommentsCreate: vi.fn(),
 	taskCommentsDelete: vi.fn(),
 }))
@@ -405,19 +399,7 @@ describe('setCommentCount', () => {
 	})
 })
 
-it('keeps a stale page stale when patching it', async () => {
-	const key = seedPage('asc', 1, [1], 1)
-	await client.invalidateQueries({queryKey: key})
-	insertComment(client, TASK, normalizeComment({id: 2}), 2)
-	expect(client.getQueryState(key)?.isInvalidated).toBe(true)
-	updateComment(client, TASK, {
-		id: 2,
-		comment: 'edited',
-	})
-	expect(client.getQueryState(key)?.isInvalidated).toBe(true)
-})
-
-describe('the socket is faster than the HTTP response', () => {
+describe('a refetch is faster than the mutation response', () => {
 	const createLocally = (id: number, beforeResponse: () => void) => {
 		sdk.taskCommentsCreate.mockImplementation(async () => {
 			beforeResponse()
@@ -432,54 +414,7 @@ describe('the socket is faster than the HTTP response', () => {
 		})
 	}
 
-	it.each<{
-		name: string,
-		order: CommentOrder,
-		ids: number[],
-		total: number,
-		after: number[],
-	}>([
-		{
-			name: 'on the last asc page',
-			order: 'asc',
-			ids: [1],
-			total: 1,
-			after: [1, 6],
-		},
-		{
-			name: 'on the first desc page',
-			order: 'desc',
-			ids: [5, 4],
-			total: 5,
-			after: [6, 5],
-		},
-		{
-			name: 'on a page that is not loaded',
-			order: 'asc',
-			ids: [1, 2],
-			total: 5,
-			after: [1, 2],
-		},
-	])('counts a created comment once $name', async ({order, ids, total, after}) => {
-		seedTask(total)
-		seedPage(order, 1, ids, total)
-		await createLocally(6, () => insertComment(client, TASK, normalizeComment({id: 6}), total + 1))
-		expect(pageState(order, 1)).toMatchObject({
-			ids: after,
-			total: total + 1,
-		})
-		expect(taskCount()).toBe(total + 1)
-	})
-
-	it('counts a created comment when only an older one arrived', async () => {
-		seedTask(5)
-		seedPage('asc', 1, [1, 2], 5)
-		await createLocally(7, () => insertComment(client, TASK, normalizeComment({id: 6}), 6))
-		expect(pageState('asc', 1)?.total).toBe(7)
-		expect(taskCount()).toBe(7)
-	})
-
-	it('takes the count of a page refetched during the request', async () => {
+	it('counts a created comment once', async () => {
 		seedTask(1)
 		seedPage('asc', 1, [1], 1)
 		seedPage('desc', 1, [1], 1)
@@ -499,7 +434,7 @@ describe('the socket is faster than the HTTP response', () => {
 		seedTask(2)
 		seedPage('asc', 1, [1, 2], 2)
 		sdk.taskCommentsDelete.mockImplementation(async () => {
-			removeComment(client, TASK, 2, 1)
+			seedPage('asc', 1, [1], 1)
 			return {data: undefined}
 		})
 		await client.getMutationCache().build(client, deleteCommentMutationOptions()).execute({
@@ -510,42 +445,5 @@ describe('the socket is faster than the HTTP response', () => {
 			ids: [1],
 			total: 1,
 		})
-		expect(taskCount()).toBe(1)
 	})
-})
-
-it.each(['before', 'after'])('shows a comment once when its notification arrives %s it', async order => {
-	const insert = () => insertComment(client, TASK, normalizeComment({id: 2}), 2)
-	const notify = () => client.getMutationCache().build(client, serverCacheEventMutationOptions()).execute({
-		kind: 'notifications',
-		taskId: TASK,
-	})
-	seedPage('desc', 1, [1], 1)
-	seedTask(1)
-	sdk.taskCommentsList.mockResolvedValue({data: {
-		items: [{id: 2}, {id: 1}],
-		page: 1,
-		per_page: PER_PAGE,
-		total: 2,
-		total_pages: 1,
-	}})
-	const {queryKey, queryFn} = commentsQuery(TASK, 'desc', 1)
-	const unsubscribe = new QueryObserver(client, {
-		queryKey,
-		queryFn,
-		staleTime: Infinity,
-	}).subscribe(() => {})
-
-	if (order === 'after') insert()
-	await notify()
-	if (order === 'before') insert()
-
-	expect(sdk.taskCommentsList).toHaveBeenCalledTimes(1)
-	expect(pageState('desc', 1)).toEqual({
-		ids: [2, 1],
-		total: 2,
-		total_pages: 1,
-	})
-	expect(taskCount()).toBe(2)
-	unsubscribe()
 })

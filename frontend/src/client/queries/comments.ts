@@ -38,8 +38,6 @@ export const commentKeys = {
 	all: ['comments'] as const,
 	task: (taskId: number) => ['comments', taskId] as const,
 	page: (taskId: number, order: CommentOrder, page: number) => ['comments', taskId, order, page] as const,
-	// Highest comment ID the cached counts are known to include, for comments on pages that are not cached.
-	counted: (taskId: number) => ['comment-counted', taskId] as const,
 	orderOf: (key: QueryKey): CommentOrder | undefined => key[0] === 'comments'
 		? key[2] as CommentOrder
 		: undefined,
@@ -96,17 +94,6 @@ function cachedPages(client: QueryClient, taskId: number) {
 	})
 }
 
-function writePage(client: QueryClient, key: QueryKey, page: CommentPage) {
-	const wasStale = client.getQueryState(key)?.isInvalidated
-	client.setQueryData(key, page)
-	// setQueryData also clears the invalidation of a page that still needs a refetch.
-	if (wasStale) void client.invalidateQueries({
-		queryKey: key,
-		exact: true,
-		refetchType: 'none',
-	})
-}
-
 export function mapCommentEverywhere(
 	client: QueryClient,
 	taskId: number,
@@ -115,7 +102,7 @@ export function mapCommentEverywhere(
 ) {
 	for (const {key, page} of cachedPages(client, taskId)) {
 		if (!page.items.some(comment => comment.id === id)) continue
-		writePage(client, key, {
+		client.setQueryData<CommentPage>(key, {
 			...page,
 			items: page.items.map(comment => comment.id === id ? update(comment) : comment),
 		})
@@ -151,7 +138,7 @@ function patchComments(
 		}
 		const {items, complete} = patch(resized, order)
 		if (total !== page.total || items !== page.items) {
-			writePage(client, key, {
+			client.setQueryData<CommentPage>(key, {
 				...resized,
 				items,
 			})
@@ -206,9 +193,6 @@ function withoutComment({items, page}: CommentPage, order: CommentOrder, id: num
 
 // These return the keys of pages only a refetch can complete, such as those whose items shifted.
 export function insertComment(client: QueryClient, taskId: number, comment: CommentResponse, count: CommentCount) {
-	if (typeof count === 'number') {
-		client.setQueryData<number>(commentKeys.counted(taskId), (previous = 0) => Math.max(previous, comment.id))
-	}
 	return patchComments(client, taskId, count, (page, order) => withComment(page, order, comment))
 }
 
@@ -232,11 +216,10 @@ export function setCommentCount(client: QueryClient, taskId: number, count: numb
 	}))
 }
 
-// A message or a refetch can deliver the comment before the response does.
+// A refetch can deliver the comment before the response does.
 function insertCreatedComment(client: QueryClient, taskId: number, comment: CommentResponse) {
 	const holding = cachedPages(client, taskId).find(({page}) => page.items.some(({id}) => id === comment.id))
-	const alreadyCounted = (client.getQueryData<number>(commentKeys.counted(taskId)) ?? 0) >= comment.id
-	insertComment(client, taskId, comment, holding?.page.total ?? (total => alreadyCounted ? total : total + 1))
+	insertComment(client, taskId, comment, holding?.page.total ?? (total => total + 1))
 }
 
 function removeDeletedComment(client: QueryClient, taskId: number, id: number) {
