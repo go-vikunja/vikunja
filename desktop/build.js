@@ -21,30 +21,6 @@ const {execSync} = require('child_process')
 const API_URL_SCRIPT_RE = /<script>(?:(?!<\/script>)[\s\S])*window\.API_URL(?:(?!<\/script>)[\s\S])*<\/script>/
 const INLINE_SCRIPT_RE = /<script\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi
 
-// Helper function to copy directory recursively
-async function copyDir(src, dest) {
-	// Create destination directory if it doesn't exist
-	if (!fs.existsSync(dest)) {
-		await fs.promises.mkdir(dest, { recursive: true })
-	}
-
-	// Get all files in source directory
-	const entries = await fs.promises.readdir(src, { withFileTypes: true })
-
-	for (const entry of entries) {
-		const srcPath = path.join(src, entry.name)
-		const destPath = path.join(dest, entry.name)
-
-		if (entry.isDirectory()) {
-			// Recursively copy subdirectories
-			await copyDir(srcPath, destPath)
-		} else {
-			// Copy files
-			await fs.promises.copyFile(srcPath, destPath)
-		}
-	}
-}
-
 // Helper function to replace text in a file
 async function replaceTextInFile(filePath, searchValue, replaceValue) {
 	const data = await fs.promises.readFile(filePath, 'utf8')
@@ -72,12 +48,12 @@ async function main() {
 	const args = process.argv.slice(2)
 	if (args.length === 0) {
 		console.error('Error: Version placeholder argument is required.')
-		console.error('Usage: node build-script.js <version-placeholder> [rename-version]')
+		console.error('Usage: node build.js <version-placeholder> [keep-version-in-filenames]')
 		process.exit(1)
 	}
 
 	const versionPlaceholder = args[0]
-	const renameDistFiles = args[1] === 'true' || false
+	const keepVersionInFileNames = args[1] === 'true'
 	const frontendSourceDir = path.resolve(__dirname, '../frontend/dist')
 	const frontendDir = path.resolve(__dirname, 'frontend')
 	const indexFilePath = path.join(frontendDir, 'index.html')
@@ -87,13 +63,8 @@ async function main() {
 
 	try {
 		console.log('Step 1: Copying frontend files...')
-		if (fs.existsSync(frontendDir)) {
-			console.log('Removing existing frontend directory...')
-			await fs.promises.rm(frontendDir, { recursive: true, force: true })
-		}
-		await fs.promises.mkdir(frontendDir, { recursive: true })
-		
-		await copyDir(frontendSourceDir, frontendDir)
+		await fs.promises.rm(frontendDir, { recursive: true, force: true })
+		await fs.promises.cp(frontendSourceDir, frontendDir, { recursive: true })
 
 		console.log('Step 2: Externalising the API_URL script in index.html...')
 		// Kept out of index.html so the CSP can stay on script-src 'self' without a hash.
@@ -118,10 +89,10 @@ async function main() {
 			`"version": "${versionPlaceholder}"`,
 		)
 
-		console.log('Step 4: Installing dependencies and building...')
+		console.log('Step 4: Building...')
 		execSync('pnpm dist', {stdio: 'inherit'})
 
-		if (!renameDistFiles) {
+		if (!keepVersionInFileNames) {
 			console.log('Step 5: Renaming release files...')
 			await renameDistFilesToUnstable(versionPlaceholder)
 		}
