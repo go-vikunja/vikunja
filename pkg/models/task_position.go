@@ -311,10 +311,7 @@ func updateTaskPosition(s *xorm.Session, a web.Auth, tp *TaskPosition) (err erro
 	}
 
 	if len(conflicts) > 1 {
-		err = resolveTaskPositionConflicts(s, tp.ProjectViewID, conflicts)
-		if IsErrNeedsFullRecalculation(err) {
-			err = recalculateTaskPositionsForRepair(s, &ProjectView{ID: tp.ProjectViewID})
-		}
+		_, err = resolveOrRecalculate(s, tp.ProjectViewID, conflicts)
 		if err != nil {
 			return err
 		}
@@ -436,44 +433,43 @@ func RecalculateTaskPositions(s *xorm.Session, view *ProjectView, a web.Auth) (e
 	if err != nil {
 		return
 	}
-	if len(allTasks) == 0 {
-		return
+
+	taskIDs := make([]int64, 0, len(allTasks))
+	for _, task := range allTasks {
+		taskIDs = append(taskIDs, task.ID)
+	}
+	return rewriteViewPositions(s, view.ID, taskIDs)
+}
+
+// rewriteViewPositions spaces the tasks evenly in the given order. All other tasks lose their position.
+func rewriteViewPositions(s *xorm.Session, viewID int64, taskIDs []int64) error {
+	if len(taskIDs) == 0 {
+		return nil
 	}
 
 	maxPosition := math.Pow(2, 32)
-	newPositions := make([]*TaskPosition, 0, len(allTasks))
-	seenTasks := make(map[int64]bool, len(allTasks))
-
-	for i, task := range allTasks {
-		// The search can return a task more than once, but the unique index
-		// on (task_id, project_view_id) allows only one row per task and view.
-		if seenTasks[task.ID] {
-			continue
-		}
-		seenTasks[task.ID] = true
-
-		currentPosition := maxPosition / float64(len(allTasks)) * (float64(i + 1))
-
+	newPositions := make([]*TaskPosition, 0, len(taskIDs))
+	for i, taskID := range taskIDs {
 		newPositions = append(newPositions, &TaskPosition{
-			TaskID:        task.ID,
-			ProjectViewID: view.ID,
-			Position:      currentPosition,
+			TaskID:        taskID,
+			ProjectViewID: viewID,
+			Position:      maxPosition / float64(len(taskIDs)) * float64(i+1),
 		})
 	}
 
-	_, err = s.
-		Where("project_view_id = ?", view.ID).
+	_, err := s.
+		Where("project_view_id = ?", viewID).
 		Delete(&TaskPosition{})
 	if err != nil {
-		return
+		return err
 	}
 
 	err = bulkInsertTaskPositions(s, newPositions, true)
 	if err != nil {
-		return
+		return err
 	}
 
-	log.Debugf("Inserted %d new positions for %d total tasks in view %d", len(newPositions), len(allTasks), view.ID)
+	log.Debugf("Inserted %d new positions in view %d", len(newPositions), viewID)
 
 	events.DispatchOnCommit(s, &TaskPositionsRecalculatedEvent{
 		NewTaskPositions: newPositions,
@@ -527,67 +523,45 @@ func AddPositionsToTasks(s *xorm.Session, tasks []*Task) error {
 // without requiring auth. Used when localized repair fails.
 // Unlike RecalculateTaskPositions, this only operates on tasks that already have
 // positions in the view (doesn't discover new tasks).
-func recalculateTaskPositionsForRepair(s *xorm.Session, view *ProjectView) error {
-	log.Debugf("Recalculating task positions for view %d (repair mode)", view.ID)
+func recalculateTaskPositionsForRepair(s *xorm.Session, viewID int64) error {
+	log.Debugf("Recalculating task positions for view %d (repair mode)", viewID)
 
-	err := lockPositionsForViewUpdate(s, view.ID)
+	err := lockPositionsForViewUpdate(s, viewID)
 	if err != nil {
 		return err
 	}
 
-	// Get all existing positions for this view, ordered by current position then task ID
-	var existingPositions []*TaskPosition
-	err = s.Where("project_view_id = ?", view.ID).
+	taskIDs := []int64{}
+	err = s.
+		Table(&TaskPosition{}).
+		Where("project_view_id = ?", viewID).
 		OrderBy("position ASC, task_id ASC").
-		Find(&existingPositions)
+		Cols("task_id").
+		Find(&taskIDs)
 	if err != nil {
 		return err
 	}
 
-	if len(existingPositions) == 0 {
-		return nil
+	return rewriteViewPositions(s, viewID, taskIDs)
+}
+
+func resolveOrRecalculate(s *xorm.Session, viewID int64, conflicts []*TaskPosition) (recalculated bool, err error) {
+	err = resolveTaskPositionConflicts(s, viewID, conflicts)
+	if !IsErrNeedsFullRecalculation(err) {
+		return false, err
 	}
 
-	// Delete all existing positions
-	_, err = s.Where("project_view_id = ?", view.ID).Delete(&TaskPosition{})
+	err = recalculateTaskPositionsForRepair(s, viewID)
 	if err != nil {
-		return err
+		return false, fmt.Errorf("recalculation failed: %w", err)
 	}
-
-	// Reassign evenly spaced positions
-	maxPosition := math.Pow(2, 32)
-	newPositions := make([]*TaskPosition, 0, len(existingPositions))
-
-	for i, pos := range existingPositions {
-		currentPosition := maxPosition / float64(len(existingPositions)) * float64(i+1)
-		newPositions = append(newPositions, &TaskPosition{
-			TaskID:        pos.TaskID,
-			ProjectViewID: view.ID,
-			Position:      currentPosition,
-		})
-	}
-
-	err = bulkInsertTaskPositions(s, newPositions, true)
-	if err != nil {
-		return err
-	}
-
-	log.Debugf("Repair: inserted %d new positions for view %d", len(newPositions), view.ID)
-
-	events.DispatchOnCommit(s, &TaskPositionsRecalculatedEvent{
-		NewTaskPositions: newPositions,
-	})
-	return nil
+	return true, nil
 }
 
 func calculateNewPositionForTask(s *xorm.Session, a web.Auth, t *Task, view *ProjectView) (*TaskPosition, error) {
 	positions, err := calculateNewPositionsForTasks(s, a, []*Task{t}, view)
 	if err != nil {
 		return nil, err
-	}
-	if len(positions) == 0 {
-		// Unreachable: the batch returns one position per task.
-		return nil, fmt.Errorf("no position calculated for task %d in view %d", t.ID, view.ID)
 	}
 
 	return positions[0], nil
@@ -621,6 +595,15 @@ func defaultPositionsForEmptyView(tasks []*Task, viewID int64) []*TaskPosition {
 	return positions
 }
 
+func stepBelowLowestPosition(s *xorm.Session, viewID int64, count int) (step float64, hasPositions bool, err error) {
+	lowest := &TaskPosition{}
+	hasPositions, err = s.
+		Where("project_view_id = ?", viewID).
+		OrderBy("position asc").
+		Get(lowest)
+	return lowest.Position / float64(count+1), hasPositions, err
+}
+
 // calculateNewPositionsForTasks places a batch on top of one view, keeping explicit positions the migration importer seeds to preserve export order (#3297).
 func calculateNewPositionsForTasks(s *xorm.Session, a web.Auth, tasks []*Task, view *ProjectView) ([]*TaskPosition, error) {
 	positions := make([]*TaskPosition, 0, len(tasks))
@@ -630,7 +613,7 @@ func calculateNewPositionsForTasks(s *xorm.Session, a web.Auth, tasks []*Task, v
 			positions = append(positions, &TaskPosition{
 				TaskID:        t.ID,
 				ProjectViewID: view.ID,
-				Position:      calculateDefaultPosition(t.Index, t.Position),
+				Position:      t.Position,
 			})
 			continue
 		}
@@ -641,20 +624,12 @@ func calculateNewPositionsForTasks(s *xorm.Session, a web.Auth, tasks []*Task, v
 		return positions, nil
 	}
 
-	lowestPosition := &TaskPosition{}
-	exists, err := s.Where("project_view_id = ?", view.ID).
-		OrderBy("position asc").
-		Get(lowestPosition)
+	step, hasPositions, err := stepBelowLowestPosition(s, view.ID, len(needDefault))
 	if err != nil {
 		return nil, err
 	}
 
-	if !exists {
-		return append(positions, defaultPositionsForEmptyView(needDefault, view.ID)...), nil
-	}
-
-	step := lowestPosition.Position / float64(len(needDefault)+1)
-	if step < MinPositionSpacing {
+	if hasPositions && step < MinPositionSpacing {
 		// The recalculation persists positions for the batch's own rows too; drop only the ones it did not have before, so rows written earlier in this creation (moveTaskToDoneBuckets) survive.
 		batchIDs := make([]int64, 0, len(tasks))
 		for _, t := range tasks {
@@ -689,18 +664,14 @@ func calculateNewPositionsForTasks(s *xorm.Session, a web.Auth, tasks []*Task, v
 			}
 		}
 
-		lowestPosition = &TaskPosition{}
-		exists, err = s.Where("project_view_id = ?", view.ID).
-			OrderBy("position asc").
-			Get(lowestPosition)
+		step, hasPositions, err = stepBelowLowestPosition(s, view.ID, len(needDefault))
 		if err != nil {
 			return nil, err
 		}
-		if !exists {
-			return append(positions, defaultPositionsForEmptyView(needDefault, view.ID)...), nil
-		}
+	}
 
-		step = lowestPosition.Position / float64(len(needDefault)+1)
+	if !hasPositions {
+		return append(positions, defaultPositionsForEmptyView(needDefault, view.ID)...), nil
 	}
 
 	for i, t := range needDefault {
@@ -865,8 +836,7 @@ func RepairTaskPositions(s *xorm.Session, dryRun bool) (*RepairResult, error) {
 			continue
 		}
 
-		view, has := viewsByID[viewID]
-		if !has {
+		if _, has := viewsByID[viewID]; !has {
 			continue
 		}
 
@@ -880,23 +850,17 @@ func RepairTaskPositions(s *xorm.Session, dryRun bool) (*RepairResult, error) {
 		for _, conflicts := range duplicates {
 			result.TasksAffected += len(conflicts)
 
-			err = resolveTaskPositionConflicts(s, viewID, conflicts)
-			if IsErrNeedsFullRecalculation(err) {
-				// Fall back to full recalculation for this view
-				err = recalculateTaskPositionsForRepair(s, view)
-				if err != nil {
-					result.Errors = append(result.Errors, fmt.Sprintf("view %d: recalculation failed: %v", viewID, err))
-					continue
-				}
-				result.FullRecalcViews++
-				viewRepaired = true
-				// After full recalculation, no need to process more duplicates in this view
-				break
-			} else if err != nil {
+			recalculated, err := resolveOrRecalculate(s, viewID, conflicts)
+			if err != nil {
 				result.Errors = append(result.Errors, fmt.Sprintf("view %d: %v", viewID, err))
 				continue
 			}
 			viewRepaired = true
+			if recalculated {
+				result.FullRecalcViews++
+				// After full recalculation, no need to process more duplicates in this view
+				break
+			}
 		}
 
 		if viewRepaired {
@@ -1002,47 +966,14 @@ func resolveTaskPositionConflicts(s *xorm.Session, projectViewID int64, conflict
 // resolvePositionConflictsAfterInsert checks a batch of newly inserted task positions
 // for conflicts (duplicate position values within the same view) and resolves them.
 // This is called after bulk-inserting positions during task creation.
-// If resolveTaskPositionConflicts returns ErrNeedsFullRecalculation for a view,
-// it falls back to a full recalculation of all positions in that view.
 func resolvePositionConflictsAfterInsert(s *xorm.Session, positions []*TaskPosition) error {
-	// Track which (viewID, position) pairs we've already checked to avoid
-	// resolving the same conflict group twice.
-	checked := make(map[int64]map[float64]bool)
-	// Track views that have already been fully recalculated so we skip
-	// further conflict checks for them.
-	recalculated := make(map[int64]bool)
-
 	for _, pos := range positions {
-		if recalculated[pos.ProjectViewID] {
-			continue
-		}
-		if checked[pos.ProjectViewID] != nil && checked[pos.ProjectViewID][pos.Position] {
-			continue
-		}
-		if checked[pos.ProjectViewID] == nil {
-			checked[pos.ProjectViewID] = make(map[float64]bool)
-		}
-		checked[pos.ProjectViewID][pos.Position] = true
-
 		conflicts, err := findPositionConflicts(s, pos.ProjectViewID, pos.Position)
 		if err != nil {
 			return err
 		}
 
-		if len(conflicts) <= 1 {
-			continue
-		}
-
-		err = resolveTaskPositionConflicts(s, pos.ProjectViewID, conflicts)
-		if IsErrNeedsFullRecalculation(err) {
-			view := &ProjectView{ID: pos.ProjectViewID}
-			err = recalculateTaskPositionsForRepair(s, view)
-			if err != nil {
-				return err
-			}
-			recalculated[pos.ProjectViewID] = true
-			continue
-		}
+		_, err = resolveOrRecalculate(s, pos.ProjectViewID, conflicts)
 		if err != nil {
 			return err
 		}
