@@ -17,7 +17,6 @@
 package cmd
 
 import (
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/initialize"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
@@ -48,25 +47,7 @@ Use --dry-run to preview what would be fixed without making changes.`,
 		initialize.FullInitWithoutAsync()
 	},
 	Run: func(cmd *cobra.Command, _ []string) {
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-
-		s := db.NewSession()
-		defer s.Close()
-
-		if dryRun {
-			log.Infof("Running in dry-run mode - no changes will be made")
-		}
-
-		result, err := models.RepairTaskPositions(s, dryRun)
-		if err != nil {
-			log.Fatalf("Failed to repair task positions: %s", err)
-		}
-
-		if !dryRun {
-			if err := s.Commit(); err != nil {
-				log.Fatalf("Failed to commit changes: %s", err)
-			}
-		}
+		result, _ := runRepair(cmd, "Failed to repair task positions", models.RepairTaskPositions)
 
 		// Print summary
 		log.Infof("Repair complete:")

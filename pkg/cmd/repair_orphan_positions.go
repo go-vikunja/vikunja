@@ -17,7 +17,6 @@
 package cmd
 
 import (
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/initialize"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
@@ -44,25 +43,7 @@ Use --dry-run to preview what would be deleted without making changes.`,
 		initialize.FullInitWithoutAsync()
 	},
 	Run: func(cmd *cobra.Command, _ []string) {
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-
-		s := db.NewSession()
-		defer s.Close()
-
-		if dryRun {
-			log.Infof("Running in dry-run mode - no changes will be made")
-		}
-
-		count, err := models.DeleteOrphanedTaskPositions(s, dryRun)
-		if err != nil {
-			log.Fatalf("Could not delete orphaned task positions: %s", err)
-		}
-
-		if !dryRun {
-			if err := s.Commit(); err != nil {
-				log.Fatalf("Could not commit orphaned task position deletion: %s", err)
-			}
-		}
+		count, dryRun := runRepair(cmd, "Could not delete orphaned task positions", models.DeleteOrphanedTaskPositions)
 
 		if count == 0 {
 			log.Infof("No orphaned task positions found.")
