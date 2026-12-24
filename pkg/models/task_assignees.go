@@ -69,13 +69,8 @@ func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer
 		return err
 	}
 
-	t.Assignees = make([]*user.User, 0, len(currentAssignees))
-	for i := range currentAssignees {
-		t.Assignees = append(t.Assignees, &currentAssignees[i].User)
-	}
-
 	// If we don't have any new assignees, delete everything right away. Saves us some hassle.
-	if len(assignees) == 0 && len(t.Assignees) > 0 {
+	if len(assignees) == 0 && len(currentAssignees) > 0 {
 		_, err = s.Where("task_id = ?", t.ID).
 			Delete(&TaskAssginee{})
 		t.setTaskAssignees(assignees)
@@ -83,37 +78,30 @@ func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer
 	}
 
 	// If we didn't change anything (from 0 to zero) don't do anything.
-	if len(assignees) == 0 && len(t.Assignees) == 0 {
+	if len(assignees) == 0 && len(currentAssignees) == 0 {
+		t.Assignees = []*user.User{}
 		return nil
 	}
 
 	// Make a hashmap of the new assignees for easier comparison
-	newAssignees := make(map[int64]*user.User, len(assignees))
+	newAssignees := make(map[int64]bool, len(assignees))
 	for _, newAssignee := range assignees {
-		newAssignees[newAssignee.ID] = newAssignee
+		newAssignees[newAssignee.ID] = true
 	}
 
-	// Get old assignees to delete
-	var found bool
-	var assigneesToDelete []int64
-	oldAssignees := make(map[int64]*user.User, len(t.Assignees))
-	for _, oldAssignee := range t.Assignees {
-		found = false
-		if newAssignees[oldAssignee.ID] != nil {
-			found = true // If a new assignee is already in the project with old assignees
+	var removed []int64
+	oldAssignees := make(map[int64]bool, len(currentAssignees))
+	for _, oldAssignee := range currentAssignees {
+		if !newAssignees[oldAssignee.ID] {
+			removed = append(removed, oldAssignee.ID)
 		}
 
-		// Put all assignees which are only on the old project to the trash
-		if !found {
-			assigneesToDelete = append(assigneesToDelete, oldAssignee.ID)
-		}
-
-		oldAssignees[oldAssignee.ID] = oldAssignee
+		oldAssignees[oldAssignee.ID] = true
 	}
 
 	// Delete all assignees not passed
-	if len(assigneesToDelete) > 0 {
-		_, err = s.In("user_id", assigneesToDelete).
+	if len(removed) > 0 {
+		_, err = s.In("user_id", removed).
 			And("task_id = ?", t.ID).
 			Delete(&TaskAssginee{})
 		if err != nil {
@@ -130,8 +118,7 @@ func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer
 	// Loop through our users and add them
 	for _, u := range assignees {
 		// Check if the user is already assigned and assign him only if not
-		if oldAssignees[u.ID] != nil {
-			// continue outer loop
+		if oldAssignees[u.ID] {
 			continue
 		}
 
@@ -386,14 +373,6 @@ func (ba *BulkAssignees) Create(s *xorm.Session, a web.Auth) (err error) {
 	if err != nil {
 		return
 	}
-	assignees, err := getRawTaskAssigneesForTasks(s, []int64{task.ID})
-	if err != nil {
-		return err
-	}
-	for i := range assignees {
-		task.Assignees = append(task.Assignees, &assignees[i].User)
-	}
 
-	err = task.updateTaskAssignees(s, ba.Assignees, a)
-	return
+	return task.updateTaskAssignees(s, ba.Assignees, a)
 }
