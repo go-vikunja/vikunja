@@ -10,7 +10,7 @@
 	>
 		<div
 			class="control"
-			:class="{'is-loading': showLoading || localLoading}"
+			:class="{'is-loading': showLoading}"
 		>
 			<div
 				ref="inputWrapper"
@@ -21,7 +21,6 @@
 					v-if="multiple"
 					name="items"
 					:items="selectedItems"
-					:remove="remove"
 				>
 					<template v-for="(item, key) in selectedItems">
 						<slot
@@ -32,7 +31,7 @@
 								:key="`item${key}`"
 								class="tag mis-2 mbs-2"
 							>
-								{{ label !== '' ? item[label] : item }}
+								{{ item[label] }}
 								<BaseButton
 									v-if="!disabled"
 									class="delete is-small"
@@ -52,7 +51,6 @@
 					type="text"
 					class="input"
 					role="combobox"
-					:name="name"
 					:placeholder="placeholder"
 					:aria-label="accessibleName"
 					:aria-expanded="searchResultsVisible"
@@ -87,8 +85,8 @@
 				:id="listboxId"
 				ref="resultsEl"
 				class="search-results"
-				:class="{'search-results-inline': inline, 'has-pinned-create': createPinned && creatableAvailable}"
-				:style="inline ? undefined : resultsStyle"
+				:class="{'has-pinned-create': createPinned && creatableAvailable}"
+				:style="resultsStyle"
 				role="listbox"
 				:aria-label="accessibleName"
 				tabindex="-1"
@@ -110,7 +108,7 @@
 							name="searchResult"
 							:option="data"
 						>
-							<span class="search-result">{{ label !== '' ? data[label] : data }}</span>
+							<span class="search-result">{{ data[label] }}</span>
 						</slot>
 					</span>
 					<span
@@ -180,7 +178,6 @@ import {
 	computed,
 	nextTick,
 	onBeforeUnmount,
-	onMounted,
 	ref,
 	toRefs,
 	useId,
@@ -189,9 +186,9 @@ import {
 	type Ref,
 } from 'vue'
 import {autoUpdate, computePosition, flip, size} from '@floating-ui/dom'
+import {onClickOutside} from '@vueuse/core'
 import {useI18n} from 'vue-i18n'
 
-import {closeWhenClickedOutside} from '@/helpers/closeWhenClickedOutside'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -207,12 +204,10 @@ const props = withDefaults(defineProps<{
 	placeholder?: string
 	/** The search results where the @search listener needs to put the results into */
 	searchResults?: T[]
-	/** The name of the property of the searched object to show the user. If empty the component will show all raw data of an entry */
-	label?: string
+	/** The name of the property of the searched object to show the user */
+	label: string
 	/** The id attribute of the input element */
 	id?: string
-	/** The name attribute of the input element */
-	name?: string
 	/** If true, will provide an 'add this as a new value' entry which  fires an @create event when clicking on it. */
 	creatable?: boolean
 	/** If true (and `creatable` is true), the create option stays visible at the bottom of the list, is reachable with ArrowUp from the input and is offered even if a result matches the query exactly. Useful where duplicate names are legitimate (e.g. tasks). */
@@ -230,8 +225,6 @@ const props = withDefaults(defineProps<{
 	selectPlaceholder?: string
 	/** If true, allows for selecting multiple items. v-model will be an array with all selected values in that case. */
 	multiple?: boolean
-	/** If true, displays the search results inline instead of using a dropdown. */
-	inline?: boolean
 	/** The side of the input the results dropdown opens on. Flips when there is no room. */
 	resultsPlacement?: 'bottom' | 'top'
 	/** If true, shows search results when no query is specified. */
@@ -252,7 +245,6 @@ const props = withDefaults(defineProps<{
 	loading: false,
 	placeholder: '',
 	searchResults: () => [] as T[],
-	label: '',
 	creatable: false,
 	createPinned: false,
 	confirmCreateOnEnter: false,
@@ -260,7 +252,6 @@ const props = withDefaults(defineProps<{
 	createPlaceholder: () => useI18n().t('input.multiselect.createPlaceholder'),
 	selectPlaceholder: () => useI18n().t('input.multiselect.selectPlaceholder'),
 	multiple: false,
-	inline: false,
 	resultsPlacement: 'bottom',
 	showEmpty: false,
 	searchDelay: 200,
@@ -268,7 +259,6 @@ const props = withDefaults(defineProps<{
 	autocompleteEnabled: true,
 	disabled: false,
 	id: undefined,
-	name: undefined,
 	ariaLabel: undefined,
 	totalResults: undefined,
 })
@@ -287,14 +277,10 @@ const emit = defineEmits<{
 	 * If nothing or no exact match was found (or `createPinned` is set) and `creatable` is true, this event is triggered with the current value of the search query.
 	 */
 	'create': [query: string],
-	/**
-	 * If `multiple` is enabled, this will be fired every time an item is removed from the array of selected items.
-	 */
-	'remove': [value: T],
 }>()
 
 defineSlots<{
-	items?(props: {items: T[], remove: (item: T) => void}): unknown
+	items?(props: {items: T[]}): unknown
 	tag?(props: {item: T}): unknown
 	searchResult?(props: {option: T}): unknown
 	createOption?(props: {query: string}): unknown
@@ -304,27 +290,14 @@ const listboxId = useId()
 
 const accessibleName = computed(() => props.ariaLabel || props.placeholder || undefined)
 
-function elementInResults(elem: string | T, label: string, query: string): boolean {
-	// Don't make create available if we have an exact match in our search results.
-	if (label !== '') {
-		return (elem as Record<string, unknown>)[label] === query
-	}
-
-	return elem === query
-}
-
 const query = ref('')
 const searchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
-const localLoading = ref(false)
 const showLoading = useDelayedLoading(() => props.loading)
 const showSearchResults = ref(false)
 
 // Split by `multiple` so the multiple value can never hold a single item or the query text.
 const selectedItems = ref([]) as Ref<T[]>
 const selectedItem = ref(null) as Ref<T | null>
-
-onMounted(() => document.addEventListener('click', hideSearchResultsHandler))
-onBeforeUnmount(() => document.removeEventListener('click', hideSearchResultsHandler))
 
 const {modelValue, searchResults} = toRefs(props)
 
@@ -396,7 +369,7 @@ let stopAutoUpdate: (() => void) | null = null
 watch([searchResultsVisible, resultsEl], ([visible, el]) => {
 	stopAutoUpdate?.()
 	stopAutoUpdate = null
-	if (!visible || !el || !inputWrapper.value || props.inline) {
+	if (!visible || !el || !inputWrapper.value) {
 		resultsAbove.value = false
 		return
 	}
@@ -404,9 +377,13 @@ watch([searchResultsVisible, resultsEl], ([visible, el]) => {
 }, {flush: 'post'})
 onBeforeUnmount(() => stopAutoUpdate?.())
 
+function matchesQuery(elem: T) {
+	return elem[props.label] === query.value
+}
+
 const queryHasExactMatch = computed(() => {
-	const hasResult = filteredSearchResults.value.some((elem: T) => elementInResults(elem, props.label, query.value))
-	const hasQueryAlreadyAdded = props.multiple && selectedItems.value.some((elem: T) => elementInResults(elem, props.label, query.value))
+	const hasResult = filteredSearchResults.value.some(matchesQuery)
+	const hasQueryAlreadyAdded = props.multiple && selectedItems.value.some(matchesQuery)
 
 	return hasResult || hasQueryAlreadyAdded
 })
@@ -432,7 +409,7 @@ const hasMultiple = computed(() => {
 	return props.multiple && selectedItems.value.length > 0
 })
 
-const removalAvailable = computed(() => !props.multiple && selectedItem.value !== null && query.value !== '' && !(props.loading || localLoading.value))
+const removalAvailable = computed(() => !props.multiple && selectedItem.value !== null && query.value !== '' && !props.loading)
 function resetSelectedValue() {
 	select(null)
 }
@@ -459,24 +436,14 @@ function search(e?: KeyboardEvent) {
 		searchTimeout.value = null
 	}
 
-	localLoading.value = true
-
 	searchTimeout.value = setTimeout(() => {
 		emit('search', query.value)
-		setTimeout(() => {
-			localLoading.value = false
-		}, 100) // The duration of the loading timeout of the services
 		showSearchResults.value = true
 	}, props.searchDelay)
 }
 
 const multiselectRoot = ref<HTMLElement | null>(null)
-
-function hideSearchResultsHandler(e: MouseEvent) {
-	if (multiselectRoot.value) {
-		closeWhenClickedOutside(e, multiselectRoot.value, closeSearchResults)
-	}
-}
+onClickOutside(multiselectRoot, closeSearchResults)
 
 function closeSearchResults() {
 	showSearchResults.value = false
@@ -533,14 +500,9 @@ function closeAndRefocus(e: KeyboardEvent) {
 }
 
 function handleFocus() {
-	if (suppressFocusOpen) {
-		return
-	}
-	// We need the timeout to avoid the hideSearchResultsHandler hiding the search results right after the input
-	// is focused. That would lead to flickering pre-loaded search results and hiding them right after showing.
-	setTimeout(() => {
+	if (!suppressFocusOpen) {
 		showSearchResults.value = true
-	}, 10)
+	}
 }
 
 function select(object: T | null) {
@@ -557,7 +519,7 @@ function select(object: T | null) {
 	}
 
 	if (props.multiple) {
-		selectedItems.value.push(object)
+		selectedItems.value = [...selectedItems.value, object]
 		emit('update:modelValue', selectedItems.value)
 		query.value = ''
 	} else {
@@ -580,7 +542,7 @@ function setSelectedObject(object: T | null | undefined) {
 		return
 	}
 
-	query.value = props.label !== '' ? object[props.label] as string : String(object)
+	query.value = object[props.label] as string
 }
 
 const results = ref<(Element | ComponentPublicInstance)[]>([])
@@ -601,13 +563,6 @@ function preSelect(index: number) {
 
 	const elems = results.value[index]
 	if (typeof elems === 'undefined') {
-		return
-	}
-
-	if (Array.isArray(elems)) {
-		if (elems.length > 0 && 'focus' in elems[0]) {
-			(elems[0] as HTMLElement).focus()
-		}
 		return
 	}
 
@@ -651,7 +606,6 @@ async function createOrSelectOnEnter() {
 
 		// Flush the debounced search; synchronous listeners update the result prop on the next render.
 		emit('search', query.value)
-		localLoading.value = false
 		showSearchResults.value = true
 		await nextTick()
 	}
@@ -663,7 +617,7 @@ async function createOrSelectOnEnter() {
 
 	if (!creatableAvailable.value) {
 		// Check if there's an exact match for our search term
-		const exactMatch = filteredSearchResults.value.find((elem: T) => elementInResults(elem, props.label, query.value))
+		const exactMatch = filteredSearchResults.value.find(matchesQuery)
 		if (exactMatch) {
 			select(exactMatch)
 		}
@@ -684,13 +638,8 @@ async function createOrSelectOnEnter() {
 }
 
 function remove(item: T) {
-	const index = selectedItems.value.findIndex((e: T) => e === item)
-	if (index !== -1) {
-		selectedItems.value.splice(index, 1)
-	}
-
+	selectedItems.value = selectedItems.value.filter((e: T) => e !== item)
 	emit('update:modelValue', selectedItems.value)
-	emit('remove', item)
 }
 
 function focus() {
@@ -759,11 +708,6 @@ function focus() {
 		border-color: var(--primary) !important;
 		background: var(--white) !important;
 	}
-
-	// doesn't seem to be used. maybe inside the slot?
-	.loader {
-		margin: 0 .5rem;
-	}
 }
 
 .has-search-results .input-wrapper {
@@ -808,10 +752,6 @@ function focus() {
 	&.has-pinned-create {
 		scroll-padding-block-end: 3.5rem;
 	}
-}
-
-.search-results-inline {
-	position: static;
 }
 
 .search-result-button {

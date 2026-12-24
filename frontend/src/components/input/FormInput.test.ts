@@ -106,21 +106,6 @@ describe('FormInput', () => {
 		expect(onKeyup).toHaveBeenCalledTimes(1)
 	})
 
-	it('renders error message when error prop is set', () => {
-		const wrapper = mount(FormInput, {props: {error: 'Required'}})
-		const help = wrapper.find('p.help.is-danger')
-		expect(help.exists()).toBe(true)
-		expect(help.text()).toBe('Required')
-	})
-
-	it('does not render error message when error is null or empty', () => {
-		const nullErr = mount(FormInput, {props: {error: null}})
-		expect(nullErr.find('p.help.is-danger').exists()).toBe(false)
-
-		const emptyErr = mount(FormInput, {props: {error: ''}})
-		expect(emptyErr.find('p.help.is-danger').exists()).toBe(false)
-	})
-
 	it('exposes value and focus()', async () => {
 		const wrapper = mount(FormInput)
 		await wrapper.find('input').setValue('test value')

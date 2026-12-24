@@ -46,8 +46,7 @@
 			@delete="onDelete"
 		/>
 
-		<PaginationEmit
-			v-if="totalPages > 1"
+		<Pagination
 			:total-pages="totalPages"
 			:current-page="currentPage"
 			@pageChanged="currentPage = $event"
@@ -130,7 +129,7 @@ import Card from '@/components/misc/Card.vue'
 import DatepickerWithRange from '@/components/date/DatepickerWithRange.vue'
 import {DATE_RANGES} from '@/components/date/dateRanges'
 import Multiselect from '@/components/input/Multiselect.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 import TimeEntryForm from '@/components/time-tracking/TimeEntryForm.vue'
 import TimeEntryList from '@/components/time-tracking/TimeEntryList.vue'

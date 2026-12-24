@@ -71,7 +71,7 @@ async function mountFor(taskId: number) {
 			stubs: {
 				TimeEntryForm: true,
 				TimeEntryList: true,
-				PaginationEmit: true,
+				Pagination: true,
 				XButton: {
 					emits: ['click'],
 					template: '<button @click="$emit(\'click\')"><slot /></button>',

@@ -136,8 +136,7 @@
 						</tbody>
 					</table>
 				</div>
-				<PaginationEmit
-					v-if="totalPages > 1"
+				<Pagination
 					:total-pages="totalPages"
 					:current-page="currentPage"
 					@pageChanged="goToPage"
@@ -203,7 +202,7 @@ import type {AdminUser, Project} from '@/client/generated'
 import {adminProjectsQuery, adminUserSearchQuery, useReassignAdminProjectMutation} from '@/client/queries/admin'
 import Card from '@/components/misc/Card.vue'
 import Modal from '@/components/misc/Modal.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import XButton from '@/components/input/Button.vue'
 import FormField from '@/components/input/FormField.vue'
 import Multiselect from '@/components/input/Multiselect.vue'

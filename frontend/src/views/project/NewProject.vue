@@ -1,9 +1,9 @@
 <template>
 	<CreateEdit
-		v-model:loading="isSubmitting"
+		:loading="isSubmitting"
 		:title="$t('project.create.header')"
 		:primary-disabled="project.title === ''"
-		@create="createProject()"
+		@primary="createProject()"
 	>
 		<FormField
 			v-model="project.title"

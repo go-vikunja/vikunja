@@ -1,7 +1,6 @@
-import {describe, it, expect, vi} from 'vitest'
+import {describe, it, expect} from 'vitest'
 import {mount} from '@vue/test-utils'
 import FormSelect from './FormSelect.vue'
-import {LOADING_TIMEOUT} from '@/composables/useDelayedLoading'
 
 describe('FormSelect', () => {
 	it('renders the Bulma select wrapper and a native select', () => {
@@ -66,17 +65,6 @@ describe('FormSelect', () => {
 		expect(typeof wrapper.props('modelValue')).toBe('number')
 	})
 
-	it('applies is-loading on the wrapper once loading outlasts the delay', async () => {
-		vi.useFakeTimers()
-		const wrapper = mount(FormSelect, {props: {loading: true}})
-		expect(wrapper.find('div.select').classes()).not.toContain('is-loading')
-
-		await vi.advanceTimersByTimeAsync(LOADING_TIMEOUT)
-
-		expect(wrapper.find('div.select').classes()).toContain('is-loading')
-		vi.useRealTimers()
-	})
-
 	it('applies disabled to the native select', () => {
 		const wrapper = mount(FormSelect, {props: {disabled: true}})
 		expect(wrapper.find('select').attributes('disabled')).toBe('')
@@ -88,19 +76,6 @@ describe('FormSelect', () => {
 
 		const standalone = mount(FormSelect)
 		expect(standalone.find('select').attributes('id')).toBeTruthy()
-	})
-
-	it('renders error message when error prop is set', () => {
-		const wrapper = mount(FormSelect, {props: {error: 'Pick one'}})
-		expect(wrapper.find('p.help.is-danger').text()).toBe('Pick one')
-	})
-
-	it('does not render error message when error is null or empty', () => {
-		const nullErr = mount(FormSelect, {props: {error: null}})
-		expect(nullErr.find('p.help.is-danger').exists()).toBe(false)
-
-		const emptyErr = mount(FormSelect, {props: {error: ''}})
-		expect(emptyErr.find('p.help.is-danger').exists()).toBe(false)
 	})
 
 	it('renders options from the options prop with object entries', () => {

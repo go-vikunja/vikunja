@@ -15,10 +15,9 @@ import {useClampedPage} from '@/composables/useClampedPage'
 import BaseButton from '@/components/base/BaseButton.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import FormField from '@/components/input/FormField.vue'
-import FormInput from '@/components/input/FormInput.vue'
 import Expandable from '@/components/base/Expandable.vue'
 import User from '@/components/misc/User.vue'
-import PaginationEmit from '@/components/misc/PaginationEmit.vue'
+import Pagination from '@/components/misc/Pagination.vue'
 import {formatDateShort} from '@/helpers/time/formatDate'
 import {isValidHttpUrl} from '@/helpers/isValidHttpUrl'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
@@ -193,14 +192,10 @@ function doDelete() {
 				:error="webhookTargetUrlValid ? null : $t('project.webhooks.targetUrlInvalid')"
 				@focusout="validateTargetUrl"
 			/>
-			<FormField :label="$t('project.webhooks.secret')">
-				<template #default="{id}">
-					<FormInput
-						:id="id"
-						v-model="newWebhook.secret"
-					/>
-				</template>
-			</FormField>
+			<FormField
+				v-model="newWebhook.secret"
+				:label="$t('project.webhooks.secret')"
+			/>
 			<p class="help">
 				{{ $t('project.webhooks.secretHint') }}
 				<BaseButton href="https://vikunja.io/docs/webhooks/">
@@ -217,22 +212,14 @@ function doDelete() {
 				:open="showBasicAuth"
 				class="content"
 			>
-				<FormField :label="$t('project.webhooks.basicauthuser')">
-					<template #default="{id}">
-						<FormInput
-							:id="id"
-							v-model="newWebhook.basic_auth_user"
-						/>
-					</template>
-				</FormField>
-				<FormField :label="$t('project.webhooks.basicauthpassword')">
-					<template #default="{id}">
-						<FormInput
-							:id="id"
-							v-model="newWebhook.basic_auth_password"
-						/>
-					</template>
-				</FormField>
+				<FormField
+					v-model="newWebhook.basic_auth_user"
+					:label="$t('project.webhooks.basicauthuser')"
+				/>
+				<FormField
+					v-model="newWebhook.basic_auth_password"
+					:label="$t('project.webhooks.basicauthpassword')"
+				/>
 			</Expandable>
 			<div class="field">
 				<label
@@ -348,7 +335,7 @@ function doDelete() {
 				</tr>
 			</tbody>
 		</table>
-		<PaginationEmit
+		<Pagination
 			:total-pages="totalPages"
 			:current-page="currentPage"
 			@pageChanged="currentPage = $event"

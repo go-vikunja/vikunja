@@ -1,9 +1,12 @@
 <template>
-	<div class="notifications">
+	<div
+		ref="root"
+		class="notifications"
+	>
 		<BaseButton
 			class="trigger-button"
 			:aria-expanded="showNotifications"
-			@click.stop="showNotifications = !showNotifications"
+			@click="showNotifications = !showNotifications"
 		>
 			<span class="is-sr-only">{{ $t('notification.title') }}</span>
 			<span
@@ -16,7 +19,6 @@
 		<CustomTransition name="fade">
 			<div
 				v-if="showNotifications"
-				ref="popup"
 				class="notifications-list"
 			>
 				<div class="head">
@@ -111,7 +113,8 @@
 </template>
 
 <script lang="ts" setup>
-import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {computed, ref} from 'vue'
+import {onClickOutside} from '@vueuse/core'
 import {useRouter, isNavigationFailure, NavigationFailureType} from 'vue-router'
 import {useInfiniteQuery} from '@tanstack/vue-query'
 import {
@@ -125,7 +128,6 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import BaseButton from '@/components/base/BaseButton.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 import User from '@/components/misc/User.vue'
-import {closeWhenClickedOutside} from '@/helpers/closeWhenClickedOutside'
 import {formatDateLong, formatDisplayDate} from '@/helpers/time/formatDate'
 import {getDisplayName} from '@/helpers/user'
 import {useAuthStore} from '@/stores/auth'
@@ -164,16 +166,9 @@ const notifications = computed(() => loadedNotifications.value.flatMap(n => {
 type NotificationRow = typeof notifications.value[number]
 const unreadNotifications = computed(() => notifications.value.filter(n => !n.read).length)
 const showNotifications = ref(false)
-const popup = ref<HTMLElement | null>(null)
+const root = ref<HTMLElement | null>(null)
 
-onMounted(() => document.addEventListener('click', hidePopup))
-onUnmounted(() => document.removeEventListener('click', hidePopup))
-
-function hidePopup(e: MouseEvent) {
-	if (showNotifications.value && popup.value !== null) {
-		closeWhenClickedOutside(e, popup.value, () => showNotifications.value = false)
-	}
-}
+onClickOutside(root, () => showNotifications.value = false)
 
 async function to(n: NotificationRow) {
 	if (!n.route) return

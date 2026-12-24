@@ -78,7 +78,6 @@ const emit = defineEmits<{
 		align-items: center;
 		gap: .25rem;
 
-		// Not :slotted(*), which skips FormSelect's fragment root.
 		> :deep(*) {
 			min-inline-size: 0;
 		}

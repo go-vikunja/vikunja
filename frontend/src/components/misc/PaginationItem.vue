@@ -30,11 +30,6 @@ const emit = defineEmits<{
 </script>
 
 <style lang="scss" scoped>
-// Rules ported from bulma-css-variables/sass/components/pagination.sass.
-// PaginationItem owns the .pagination-previous / .pagination-next /
-// .pagination-link markup, so scoped attributes attach directly to these
-// classes — no :deep() necessary.
-
 .pagination-previous,
 .pagination-next,
 .pagination-link {
@@ -127,8 +122,7 @@ const emit = defineEmits<{
 		margin-block: 0;
 	}
 
-	// BasePagination hardcodes `.is-centered`, so prev and next are flex-ordered
-	// around the centered page list (prev left, list middle, next right).
+	// The page list between them has order 2.
 	.pagination-previous {
 		order: 1;
 	}
@@ -142,7 +136,6 @@ const emit = defineEmits<{
 <style lang="scss">
 // Unscoped: this rule relies on ancestors (.app-container.has-background /
 // .link-share-container.has-background) that live outside PaginationItem.
-// Previously lived in styles/theme/background.scss, then BasePagination.vue.
 .app-container.has-background .pagination-link:not(.is-current),
 .link-share-container.has-background .pagination-link:not(.is-current) {
 	background: var(--grey-100);

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
-import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
 export type SelectOption =
 	| string
@@ -12,8 +11,6 @@ interface Props {
 	modelModifiers?: {number?: boolean}
 	id?: string
 	disabled?: boolean
-	loading?: boolean
-	error?: string | null
 	options?: SelectOption[]
 	flat?: boolean
 }
@@ -24,18 +21,15 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
 	'update:modelValue': [value: string | number]
 }>()
-const showLoading = useDelayedLoading(() => props.loading)
 
 defineOptions({inheritAttrs: false})
 
 const fallbackId = useId()
 const selectId = computed(() => props.id ?? fallbackId)
-const errorId = computed(() => props.error ? `${selectId.value}-error` : undefined)
 
 const wrapperClasses = computed(() => [
 	'select',
 	{
-		'is-loading': showLoading.value,
 		'is-flat': props.flat,
 	},
 ])
@@ -77,8 +71,6 @@ function handleChange(event: Event) {
 			:id="selectId"
 			v-bind="{ ...$attrs, ...selectBindings }"
 			:disabled="disabled || undefined"
-			:aria-invalid="error ? true : undefined"
-			:aria-describedby="errorId"
 			@change="handleChange"
 		>
 			<template v-if="normalizedOptions">
@@ -94,14 +86,6 @@ function handleChange(event: Event) {
 			<slot v-else />
 		</select>
 	</div>
-	<p
-		v-if="error"
-		:id="errorId"
-		class="help is-danger"
-		role="alert"
-	>
-		{{ error }}
-	</p>
 </template>
 
 <style lang="scss" scoped>

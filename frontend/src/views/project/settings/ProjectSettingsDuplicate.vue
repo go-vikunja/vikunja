@@ -1,6 +1,6 @@
 <template>
 	<CreateEdit
-		v-model:loading="loadingModel"
+		:loading="isDuplicating || isFetching"
 		:title="$t('project.duplicate.title')"
 		primary-icon="paste"
 		:primary-label="$t('project.duplicate.label')"
@@ -51,12 +51,6 @@ const parentProject = ref<ProjectResponse | null>(null)
 const duplicateShares = ref(true)
 const isDuplicating = ref(false)
 
-const loadingModel = computed({
-	get: () => isDuplicating.value || isFetching.value,
-	set(value: boolean) {
-		isDuplicating.value = value
-	},
-})
 watch(
 	() => projectList.projects[project.value?.parent_project_id ?? 0],
 	parent => parentProject.value = parent ?? null,

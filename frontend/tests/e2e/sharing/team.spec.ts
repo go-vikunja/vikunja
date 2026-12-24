@@ -54,7 +54,7 @@ test.describe('Team', () => {
 		await expect(rows).toHaveCount(pageSize)
 		const firstPage = await rows.allTextContents()
 
-		await page.getByRole('link', {name: 'Goto page 2'}).click()
+		await page.getByRole('link', {name: 'Go to page 2'}).click()
 		await expect(page).toHaveURL(/[?&]page=2/)
 		await expect(rows).toHaveCount(5)
 		const secondPage = await rows.allTextContents()

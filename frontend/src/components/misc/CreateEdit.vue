@@ -10,7 +10,7 @@
 			:shadow="false"
 			:padding="false"
 			class="has-text-start"
-			:loading="currentLoading"
+			:loading="loading"
 			:show-close="true"
 			@close="goBack()"
 		>
@@ -40,7 +40,7 @@
 						:icon="primaryIcon || undefined"
 						:disabled="primaryDisabled"
 						class="mis-2"
-						:loading="currentLoading"
+						:loading="loading"
 						@click.prevent.stop="primary"
 					>
 						{{ primaryLabel || $t('misc.create') }}
@@ -54,7 +54,7 @@
 <script setup lang="ts">
 import type {IconProp} from '@fortawesome/fontawesome-svg-core'
 
-import {computed, ref, toRef, watch, type PropType} from 'vue'
+import type {PropType} from 'vue'
 
 import {useGoBack} from '@/composables/useGoBack'
 
@@ -66,45 +66,19 @@ const props = defineProps({
 	hasPrimaryAction: {type: Boolean, default: true},
 	tertiary: {type: String, default: ''},
 	wide: {type: Boolean, default: false},
-	loading: {type: Boolean, default: undefined},
+	loading: {type: Boolean, default: false},
 })
 
 const emit = defineEmits<{
-	'create': [event: MouseEvent],
 	'primary': [event: MouseEvent],
 	'tertiary': [event: MouseEvent],
-	'update:loading': [value: boolean],
 }>()
 
 const goBack = useGoBack()
 
-const loadingProp = toRef(props, 'loading')
-const currentLoading = ref(false)
-
-watch(
-	loadingProp,
-	(value) => {
-		if (value !== undefined) {
-			currentLoading.value = value
-		}
-	},
-	{immediate: true},
-)
-
-const isBusy = computed(() => props.primaryDisabled || currentLoading.value)
-
-function setLoading(value: boolean) {
-	currentLoading.value = value
-	emit('update:loading', value)
-}
-
 function primary(event: MouseEvent) {
-	if (isBusy.value) {
-		return
+	if (!props.loading) {
+		emit('primary', event)
 	}
-
-	emit('create', event)
-	emit('primary', event)
-	setLoading(true)
 }
 </script>

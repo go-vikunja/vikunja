@@ -329,7 +329,6 @@
 							/>
 						</TaskPropertyRow>
 
-						<!-- On the row because FormSelect's fragment root leaves PrioritySelect without an $el. -->
 						<TaskPropertyRow
 							:ref="e => setFieldRef('priority', e)"
 							name="priority"

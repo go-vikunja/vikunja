@@ -27,7 +27,7 @@ function mountMultiselect(props: Record<string, unknown> = {}) {
 	})
 }
 
-// Types into the input and advances past the search debounce + focus timeouts so the result list renders.
+// Types into the input and advances past the search debounce so the result list renders.
 async function openResults(wrapper: VueWrapper) {
 	const input = wrapper.find('input[role="combobox"]')
 	await input.setValue('a')
@@ -68,8 +68,7 @@ describe('Multiselect.vue — combobox Escape semantics', () => {
 		expect(preventDefault).toHaveBeenCalled()
 		expect(stopPropagation).toHaveBeenCalled()
 
-		// The keyup of the same Escape must not re-trigger a search, and the focus
-		// timeout must not reopen the list.
+		// The keyup of the same Escape must not re-trigger a search.
 		await input.trigger('keyup', {key: 'Escape'})
 		vi.advanceTimersByTime(300)
 		await nextTick()
@@ -92,8 +91,8 @@ describe('Multiselect.vue — combobox Escape semantics', () => {
 		expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
 		expect(document.activeElement).toBe(input.element)
 
-		// Regression: refocusing the input fires @focus, whose 10ms timeout would
-		// otherwise reopen the just-closed list. suppressFocusOpen must prevent it.
+		// Regression: refocusing the input fires @focus, which would otherwise reopen the
+		// just-closed list. suppressFocusOpen must prevent it.
 		vi.advanceTimersByTime(300)
 		await nextTick()
 		expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
@@ -254,6 +253,22 @@ describe('Multiselect.vue — multiple value stays an array', () => {
 
 		expect(wrapper.emitted('select')).toHaveLength(2)
 		expect(lastModelValue(wrapper)).toEqual([{title: 'Alpha'}, {title: 'Beta'}])
+
+		wrapper.unmount()
+	})
+
+	it('emits new arrays and leaves the one of the parent alone', async () => {
+		const modelValue = [{title: 'Gamma'}]
+		const wrapper = mountMultiselect({modelValue})
+		await openResults(wrapper)
+
+		await wrapper.find('[role="option"]').trigger('click')
+		expect(lastModelValue(wrapper)).toEqual([{title: 'Gamma'}, {title: 'Alpha'}])
+
+		await wrapper.find('.tag .delete').trigger('click')
+		expect(lastModelValue(wrapper)).toEqual([{title: 'Alpha'}])
+
+		expect(modelValue).toEqual([{title: 'Gamma'}])
 
 		wrapper.unmount()
 	})
