@@ -101,7 +101,10 @@ func (l *recordListener) Handle(msg *message.Message) error {
 	// Before opening the session, whose snapshot could otherwise predate what the previous holder sent.
 	defer lockTask(change.taskID)()
 
-	if err := l.deliver(hub, &change); err != nil {
+	err = withSession(func(s *xorm.Session) error {
+		return l.deliver(s, hub, &change)
+	})
+	if err != nil {
 		log.Errorf("WebSocket: could not deliver the change of task %d: %v", change.taskID, err)
 		hub.resyncFollowers(change.taskChange)
 	}
@@ -109,7 +112,7 @@ func (l *recordListener) Handle(msg *message.Message) error {
 }
 
 // deliver updates change to the current state, so that a failure reaches the current followers.
-func (l *recordListener) deliver(hub *Hub, change *recordChange) (err error) {
+func withSession(deliver func(s *xorm.Session) error) (err error) {
 	defer func() {
 		// Opening a session panics when the database is unreachable.
 		if r := recover(); r != nil {
@@ -119,7 +122,10 @@ func (l *recordListener) deliver(hub *Hub, change *recordChange) (err error) {
 
 	s := openSession()
 	defer s.Close()
+	return deliver(s)
+}
 
+func (l *recordListener) deliver(s *xorm.Session, hub *Hub, change *recordChange) error {
 	current, err := l.load(s, *change)
 	if err != nil {
 		return err
@@ -181,7 +187,11 @@ func loadProjectAccess(s *xorm.Session, conns []*Connection, projectIDs []int64)
 
 // resyncFollowers makes everyone following the change refresh, because they missed a message.
 func (h *Hub) resyncFollowers(change taskChange) {
-	for _, conn := range h.connectionsForScopes(change.scopes()...) {
+	resync(h.connectionsForScopes(change.scopes()...))
+}
+
+func resync(conns []*Connection) {
+	for _, conn := range conns {
 		conn.close(websocket.StatusTryAgainLater, "missed a change")
 	}
 }
