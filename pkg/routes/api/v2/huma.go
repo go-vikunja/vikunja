@@ -113,7 +113,8 @@ func NewAPI(e *echo.Echo, g *echo.Group) huma.API {
 // DELETE → 204. Anything else (including an explicit op.DefaultStatus) is untouched.
 //
 // It also runs govalidator before the handler — i.e. before handler.Do*'s
-// permission check — so v2 validates-then-authorizes like v1.
+// permission check — so v2 validates-then-authorizes like v1. Domain errors
+// the handler returns get their HTTP status here.
 func Register[I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
 	if op.DefaultStatus == 0 {
 		switch op.Method {
@@ -127,7 +128,8 @@ func Register[I, O any](api huma.API, op huma.Operation, handler func(context.Co
 		if err := validateInputBody(in); err != nil {
 			return nil, translateDomainError(err)
 		}
-		return handler(ctx, in)
+		out, err := handler(ctx, in)
+		return out, translateDomainError(err)
 	}
 	huma.Register(api, op, wrapped)
 }
