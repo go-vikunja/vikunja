@@ -1275,7 +1275,7 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 
 		// Update the assignees
 		if updateAssignees {
-			if err := t.updateTaskAssignees(s, t.Assignees, a); err != nil {
+			if _, _, err := t.updateTaskAssignees(s, t.Assignees, a); err != nil {
 				return err
 			}
 		}
@@ -1563,7 +1563,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	}
 
 	if len(fields) == 0 || fieldSet["assignees"] {
-		if err := ot.updateTaskAssignees(s, t.Assignees, a); err != nil {
+		if _, _, err := ot.updateTaskAssignees(s, t.Assignees, a); err != nil {
 			return err
 		}
 	}
