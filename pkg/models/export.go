@@ -320,18 +320,6 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, rawProjects []*Projec
 		projectIDs = append(projectIDs, p.ID)
 	}
 
-	views := map[int64]*ProjectView{}
-	err = s.In("project_id", projectIDs).Find(&views)
-	if err != nil {
-		return
-	}
-
-	viewIDs := []int64{}
-	for _, v := range views {
-		projectsMap[v.ProjectID].Views = append(projectsMap[v.ProjectID].Views, v)
-		viewIDs = append(viewIDs, v.ID)
-	}
-
 	tasks, err := getRawTasksForExport(s, projectIDs, u)
 	if err != nil {
 		return taskIDs, err
@@ -368,44 +356,9 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, rawProjects []*Projec
 		taskMap[c.TaskID].Comments = append(taskMap[c.TaskID].Comments, c)
 	}
 
-	buckets := []*Bucket{}
-	err = s.In("project_view_id", viewIDs).Find(&buckets)
+	err = addProjectViewsForExport(s, projectsMap, projectIDs)
 	if err != nil {
 		return
-	}
-
-	bucketIDs := []int64{}
-	for _, b := range buckets {
-		p := projectsMap[views[b.ProjectViewID].ProjectID]
-		p.Buckets = append(p.Buckets, b)
-		bucketIDs = append(bucketIDs, b.ID)
-	}
-
-	taskBuckets := []*TaskBucket{}
-	err = s.In("bucket_id", bucketIDs).Find(&taskBuckets)
-	if err != nil {
-		return
-	}
-
-	for _, tb := range taskBuckets {
-		view, exists := views[tb.ProjectViewID]
-		if !exists {
-			log.Debugf("[User Data Export] Project view %d does not exist, omitting", tb.ProjectViewID)
-			continue
-		}
-		p := projectsMap[view.ProjectID]
-		p.TaskBuckets = append(p.TaskBuckets, tb)
-	}
-
-	taskPositions := []*TaskPosition{}
-	err = s.In("project_view_id", viewIDs).Find(&taskPositions)
-	if err != nil {
-		return
-	}
-
-	for _, tp := range taskPositions {
-		p := projectsMap[views[tp.ProjectViewID].ProjectID]
-		p.Positions = append(p.Positions, tp)
 	}
 
 	data, err := marshalExportProjects(s, projects, taskIDs)
@@ -414,6 +367,62 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, rawProjects []*Projec
 	}
 
 	return taskIDs, utils.WriteBytesToZip("data.json", data, wr)
+}
+
+func addProjectViewsForExport(s *xorm.Session, projects map[int64]*ProjectWithTasksAndBuckets, projectIDs []int64) error {
+	views := map[int64]*ProjectView{}
+	err := s.In("project_id", projectIDs).Find(&views)
+	if err != nil {
+		return err
+	}
+
+	viewIDs := []int64{}
+	for _, v := range views {
+		projects[v.ProjectID].Views = append(projects[v.ProjectID].Views, v)
+		viewIDs = append(viewIDs, v.ID)
+	}
+
+	buckets := []*Bucket{}
+	err = s.In("project_view_id", viewIDs).Find(&buckets)
+	if err != nil {
+		return err
+	}
+
+	bucketIDs := []int64{}
+	for _, b := range buckets {
+		p := projects[views[b.ProjectViewID].ProjectID]
+		p.Buckets = append(p.Buckets, b)
+		bucketIDs = append(bucketIDs, b.ID)
+	}
+
+	taskBuckets := []*TaskBucket{}
+	err = s.In("bucket_id", bucketIDs).Find(&taskBuckets)
+	if err != nil {
+		return err
+	}
+
+	for _, tb := range taskBuckets {
+		view, exists := views[tb.ProjectViewID]
+		if !exists {
+			log.Debugf("[User Data Export] Project view %d does not exist, omitting", tb.ProjectViewID)
+			continue
+		}
+		p := projects[view.ProjectID]
+		p.TaskBuckets = append(p.TaskBuckets, tb)
+	}
+
+	taskPositions := []*TaskPosition{}
+	err = s.In("project_view_id", viewIDs).Find(&taskPositions)
+	if err != nil {
+		return err
+	}
+
+	for _, tp := range taskPositions {
+		p := projects[views[tp.ProjectViewID].ProjectID]
+		p.Positions = append(p.Positions, tp)
+	}
+
+	return nil
 }
 
 func exportTaskAttachments(s *xorm.Session, wr *zip.Writer, taskIDs []int64) (err error) {
