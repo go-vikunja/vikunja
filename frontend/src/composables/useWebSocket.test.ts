@@ -4,7 +4,18 @@ import {
 	it,
 	vi,
 } from 'vitest'
+import {defineComponent} from 'vue'
+import {
+	flushPromises,
+	mount,
+} from '@vue/test-utils'
+import {
+	QueryClient,
+	VueQueryPlugin,
+} from '@tanstack/vue-query'
+import {useServerCacheEvents} from './useServerCacheEvents'
 import {useWebSocket} from './useWebSocket'
+import {commentKeys} from '@/client/queries/comments'
 import {AUTH_TYPES} from '@/constants/auth'
 // expired: null defers to the real expiry check against the token's exp claim.
 const auth = vi.hoisted(() => ({tokenType: 1, token: 'token', expired: false as boolean | null}))
@@ -25,8 +36,17 @@ vi.mock('@/helpers/auth', async importOriginal => {
 		onTokenRefreshed: (listener: () => void) => refreshListeners.push(listener),
 	}
 })
+vi.mock('@/stores/auth', () => ({
+	useAuthStore: () => ({info: {id: 7}}),
+}))
+vi.mock('@/message', () => ({
+	error: vi.fn(),
+	success: vi.fn(),
+}))
 const session = vi.hoisted(() => ({current: true}))
-vi.mock('@/client/requestContext', () => ({
+vi.mock('@/client/requestContext', async importOriginal => ({
+	...await importOriginal<typeof import('@/client/requestContext')>(),
+	assertClientRequestContext: () => {},
 	captureClientRequestContext: () => ({}),
 	isClientRequestContextCurrent: () => session.current,
 }))
@@ -37,7 +57,7 @@ class FakeSocket {
 	readyState = 1
 	onopen: (() => void) | null = null
 	onmessage: ((event: MessageEvent) => void) | null = null
-	onclose: (() => void) | null = null
+	onclose: ((event?: CloseEvent) => void) | null = null
 	onerror: (() => void) | null = null
 	send = vi.fn()
 	close = vi.fn(() => {
@@ -515,6 +535,42 @@ it('backs off further on each connection that closes before authenticating, and 
 	socket.onclose?.()
 	vi.advanceTimersByTime(1000)
 	expect(FakeSocket.instances).toHaveLength(count + 1)
+})
+
+it('reconnects and sweeps the cache after the server closes a connection that fell behind', async () => {
+	vi.useFakeTimers()
+	const client = new QueryClient()
+	const wrapper = mount(defineComponent({
+		setup() {
+			useServerCacheEvents()
+			return () => null
+		},
+	}), {global: {plugins: [[VueQueryPlugin, {queryClient: client}]]}})
+	const {socket} = authenticatedSocket()
+	await flushPromises()
+	const commentKey = commentKeys.page(1, 'asc', 1)
+	client.setQueryData(commentKey, {items: []}, {updatedAt: Date.now() + 60_000})
+
+	socket.onclose?.(new CloseEvent('close', {
+		code: 1013,
+		reason: 'send buffer full',
+	}))
+	await vi.advanceTimersByTimeAsync(1250)
+	expect(FakeSocket.instances).toHaveLength(2)
+	expect(client.getQueryState(commentKey)?.isInvalidated).toBe(false)
+
+	const reconnected = FakeSocket.instances[1]
+	reconnected.onopen?.()
+	reconnected.onmessage?.(authSuccessFrame())
+	await flushPromises()
+	expect(reconnected.send).toHaveBeenCalledWith(JSON.stringify({
+		action: 'subscribe',
+		event: 'timer.created',
+	}))
+	expect(client.getQueryState(commentKey)?.isInvalidated).toBe(true)
+
+	wrapper.unmount()
+	client.clear()
 })
 
 it('restarts the backoff after a terminal auth failure', () => {
