@@ -151,7 +151,7 @@ func localUserFromAuth(s *xorm.Session, a web.Auth) (*user.User, error) {
 }
 
 func totpGet(_ context.Context, a web.Auth, _ *struct{}) (*totpStatusBody, error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := localUserFromAuth(s, a)
@@ -161,10 +161,6 @@ func totpGet(_ context.Context, a web.Auth, _ *struct{}) (*totpStatusBody, error
 
 	t, err := user.GetTOTPForUser(s, u)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 	return &totpStatusBody{Body: t.APICopy()}, nil
@@ -235,7 +231,7 @@ func totpDisable(ctx context.Context, a web.Auth, in *totpDisableBody) (*totpMes
 }
 
 func totpQrCode(_ context.Context, a web.Auth, _ *struct{}) (*totpQrCodeResponse, error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := localUserFromAuth(s, a)
@@ -245,10 +241,6 @@ func totpQrCode(_ context.Context, a web.Auth, _ *struct{}) (*totpQrCodeResponse
 
 	qrcode, err := user.GetTOTPQrCodeAsJpegForUser(s, u)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 	return &totpQrCodeResponse{ContentType: "image/jpeg", Body: qrcode}, nil

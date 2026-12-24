@@ -48,7 +48,7 @@ func RegisterPublicInviteLinkRoutes(api huma.API) {
 func inviteLinksCheck(_ context.Context, in *struct {
 	Body inviteLinkCheckBody
 }) (*singleBody[publicInviteLink], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 	link, err := models.GetInviteLinkByToken(s, in.Body.Token)
 	if err != nil {

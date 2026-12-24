@@ -135,21 +135,16 @@ func userExportDownload(ctx context.Context, a web.Auth, in *userExportPasswordB
 }
 
 func userExportStatus(_ context.Context, a web.Auth, _ *struct{}) (*userExportStatusBody, error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := fullUserFromAuth(s, a)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	status, err := models.GetUserDataExportStatus(s, u)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 

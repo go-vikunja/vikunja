@@ -78,7 +78,7 @@ func RegisterUserIdentityRoutes(api huma.API) {
 }
 
 func userIdentitiesList(_ context.Context, a web.Auth, _ *struct{}) (*listBody[*openid.LinkedIdentity], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := localUserFromAuth(s, a)
@@ -125,9 +125,10 @@ func userIdentitiesPreview(ctx context.Context, a web.Auth, in *struct {
 		RedirectURL string `json:"redirect_url" doc:"The redirect URL the authorization request was started with."`
 	}
 }) (*singleBody[openid.IdentityPreview], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
+	defer s.Close()
+
 	u, err := localUserFromAuth(s, a)
-	s.Close()
 	if err != nil {
 		return nil, err
 	}

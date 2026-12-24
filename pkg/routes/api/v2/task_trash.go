@@ -85,7 +85,7 @@ func tasksTrashList(ctx context.Context, a web.Auth, in *struct {
 	PageParams
 	RichTextParams
 }) (*listBody[*models.TrashedTask], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	tasks, total, err := models.GetTrashedTasks(s, a, in.Page, in.PerPage)

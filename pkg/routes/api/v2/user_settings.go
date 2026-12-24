@@ -243,15 +243,11 @@ func userGetSettings(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[mo
 		return nil, err
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 
@@ -264,15 +260,11 @@ func userGetAvatarProvider(_ context.Context, a web.Auth, _ *struct{}) (*singleB
 		return nil, err
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 

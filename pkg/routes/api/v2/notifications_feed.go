@@ -66,7 +66,7 @@ func notificationsAtomFeed(ctx context.Context, _ *struct{}) (*huma.StreamRespon
 		return nil, basicAuthChallenge(c)
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u := feeds.AuthenticateFeedToken(s, username, password)

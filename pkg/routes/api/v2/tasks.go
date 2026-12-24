@@ -192,7 +192,7 @@ func tasksReadByIndex(ctx context.Context, a web.Auth, in *struct {
 		return nil, err
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	// Otherwise 307/403 vs 404 lets callers probe retired indexes of projects they cannot read.
@@ -252,7 +252,7 @@ func tasksCreate(ctx context.Context, a web.Auth, in *struct {
 }
 
 func addPositionsToTasks(tasks ...*models.Task) error {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 	return models.AddPositionsToTasks(s, tasks)
 }
@@ -289,7 +289,7 @@ func resolveProjectIdentifier(a web.Auth, raw string) (int64, error) {
 	if id, err := strconv.ParseInt(raw, 10, 64); err == nil {
 		return id, nil
 	}
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 	project, err := models.GetProjectSimpleByIdentifier(s, a, raw)
 	if err != nil {

@@ -36,7 +36,7 @@ func RegisterAdminInviteLinkRoutes(api huma.API) {
 }
 
 func adminInviteLinksList(_ context.Context, in *ListParams) (*listBody[*models.UserInviteLink], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 	links, total, err := models.ListInviteLinksAsAdmin(s, in.Page, in.PerPage)
 	if err != nil {

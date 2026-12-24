@@ -32,7 +32,7 @@ func RegisterAdminTeamRoutes(api huma.API) {
 }
 
 func adminTeamsList(_ context.Context, in *ListParams) (*listBody[models.InviteLinkTeam], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 	teams, total, err := models.ListTeamsAsAdmin(s, in.Q, in.Page, in.PerPage)
 	if err != nil {

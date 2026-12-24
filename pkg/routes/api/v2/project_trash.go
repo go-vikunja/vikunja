@@ -91,7 +91,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 }
 
 func projectsTrashList(_ context.Context, a web.Auth, in *ListParams) (*listBody[*models.TrashedProject], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	projects, total, err := models.GetTrashedProjects(s, a, in.Page, in.PerPage)
