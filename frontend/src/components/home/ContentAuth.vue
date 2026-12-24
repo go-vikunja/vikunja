@@ -41,14 +41,7 @@
 
 				<QuickActions />
 
-				<RouterView
-					v-slot="{ Component }"
-					:route="routeWithModal"
-				>
-					<keep-alive :include="['project.view']">
-						<component :is="Component" />
-					</keep-alive>
-				</RouterView>
+				<RouterView :route="routeWithModal" />
 
 				<Modal
 					:enabled="typeof currentModal !== 'undefined'"
