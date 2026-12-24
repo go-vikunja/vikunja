@@ -58,7 +58,7 @@
 				<Icon :icon="project.is_favorite ? 'star' : ['far', 'star']" />
 			</BaseButton>
 			<ProjectSettingsDropdown
-				v-if="typeof project.max_permission === 'number' && project.max_permission > PERMISSIONS.READ"
+				v-if="hasWritePermission(project)"
 				class="settings-dropdown"
 				:project="project"
 			/>
@@ -69,11 +69,10 @@
 <script lang="ts" setup>
 import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {usePatchProjectFavoriteMutation, type ProjectResponse} from '@/client/queries/projects'
+import {hasWritePermission, usePatchProjectFavoriteMutation, type ProjectResponse} from '@/client/queries/projects'
 
 import BaseButton from '@/components/base/BaseButton.vue'
 import ProjectSettingsDropdown from '@/components/project/ProjectSettingsDropdown.vue'
-import {PERMISSIONS} from '@/constants/permissions'
 
 import {useProjectBackground} from '@/composables/useProjectBackground'
 import {getProjectTitle} from '@/helpers/getProjectTitle'
