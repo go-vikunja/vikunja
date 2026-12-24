@@ -1,5 +1,4 @@
 import {getFullBaseUrl} from '@/helpers/getFullBaseUrl'
-import {createRandomID} from '@/helpers/randomId'
 import type {IProvider} from '@/types/IProvider'
 import {parseURL} from 'ufo'
 
@@ -36,7 +35,7 @@ export function endOpenIdFlow(state: unknown) {
 // Linking reuses the login redirect URI so admins don't have to register a second one at the provider.
 export const redirectToProvider = (provider: IProvider, {linking = false}: {linking?: boolean} = {}) => {
 	const redirectUrl = getRedirectUrlFromCurrentFrontendPath(provider)
-	const state = createRandomID(24)
+	const state = crypto.getRandomValues(new Uint32Array(4)).join('')
 	localStorage.setItem('state', state)
 	if (linking) {
 		localStorage.setItem(LINKING_KEY, state)
