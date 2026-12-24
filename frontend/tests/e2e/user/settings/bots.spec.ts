@@ -35,6 +35,7 @@ test('manages a bot and its scoped token across reloads', async ({authenticatedP
 	await expect(card.locator('tbody')).toContainText('Bot token')
 	await expect(card.locator('code')).toHaveCount(0)
 	await card.locator('tbody').getByRole('button', {name: 'Delete', exact: true}).click()
+	await page.locator('[data-cy="modalPrimary"]').click()
 	await expect(card.locator('tbody tr')).toHaveCount(0)
 	await card.locator('.bot-actions').getByRole('button', {name: 'Delete', exact: true}).click()
 	await page.locator('[data-cy="modalPrimary"]').click()

@@ -35,6 +35,7 @@ const {data: tokens, isPlaceholderData} = useQuery(computed(() => botApiTokensQu
 useClampedPage(tokenPage, {data: tokens, isPlaceholderData})
 const newToken = ref('')
 const showTokenForm = ref(false)
+const tokenToDelete = ref<ApiToken>()
 const editingName = ref(false)
 const nameDraft = ref('')
 
@@ -68,9 +69,11 @@ function onTokenCreated(token: ApiToken) {
 	showTokenForm.value = false
 }
 
-async function deleteToken(token: ApiToken) {
-	if (!token.id) return
-	try { await deleteTokenMutation.mutateAsync(token.id) } catch { /* Mutation reports the error. */ }
+async function deleteToken() {
+	const id = tokenToDelete.value?.id
+	tokenToDelete.value = undefined
+	if (!id) return
+	try { await deleteTokenMutation.mutateAsync(id) } catch { /* Mutation reports the error. */ }
 }
 </script>
 
@@ -169,7 +172,7 @@ async function deleteToken(token: ApiToken) {
 							<td class="has-text-end">
 								<XButton
 									variant="secondary"
-									@click="deleteToken(token)"
+									@click="tokenToDelete = token"
 								>
 									{{ $t('misc.delete') }}
 								</XButton>
@@ -204,6 +207,23 @@ async function deleteToken(token: ApiToken) {
 				{{ $t('user.settings.apiTokens.createToken') }}
 			</XButton>
 		</div>
+
+		<Modal
+			:enabled="tokenToDelete !== undefined"
+			@close="tokenToDelete = undefined"
+			@submit="deleteToken()"
+		>
+			<template #header>
+				{{ $t('user.settings.apiTokens.delete.header') }}
+			</template>
+
+			<template #text>
+				<p v-if="tokenToDelete">
+					{{ $t('user.settings.apiTokens.delete.text1', {token: tokenToDelete.title}) }}<br>
+					{{ $t('user.settings.apiTokens.delete.text2') }}
+				</p>
+			</template>
+		</Modal>
 	</div>
 </template>
 
