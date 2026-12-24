@@ -67,6 +67,11 @@ export function isRecurringTask(task: Task): boolean {
 	return (task.repeat_after ?? 0) > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 }
 
+// The server sets updated to created on creation, so equal values mean the task was never changed.
+export function wasTaskUpdated(task: Pick<Task, 'created' | 'updated'>): boolean {
+	return +new Date(task.created ?? 0) !== +new Date(task.updated ?? 0)
+}
+
 export function isTaskOverdue(task: Pick<Task, 'done' | 'due_date'>): boolean {
 	const dueDate = parseDateOrNull(task.due_date)
 	return !task.done && dueDate !== null && dueDate <= useGlobalNow().now.value

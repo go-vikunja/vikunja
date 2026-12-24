@@ -146,7 +146,7 @@ import Labels from '@/components/tasks/partials/Labels.vue'
 import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
 
-import {getHexColor, getTaskIdentifier, isRecurringTask, isTaskOverdue} from '@/helpers/task'
+import {getHexColor, getTaskIdentifier, isRecurringTask, isTaskOverdue, wasTaskUpdated} from '@/helpers/task'
 import {getDisplayName} from '@/helpers/user'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskResponse} from '@/client/queries/tasks'
@@ -198,8 +198,7 @@ const isOverdue = computed(() => isTaskOverdue(props.task))
 
 const showUpdated = computed(() => authStore.settings.frontend_settings.show_kanban_card_updated)
 
-// The server sets updated to created on creation, so equal values mean the task was never changed.
-const wasUpdated = computed(() => +new Date(props.task.created ?? 0) !== +new Date(props.task.updated ?? 0))
+const wasUpdated = computed(() => wasTaskUpdated(props.task))
 
 const updatedLabel = computed(() => t(wasUpdated.value ? 'task.attributes.updated' : 'task.attributes.created'))
 
