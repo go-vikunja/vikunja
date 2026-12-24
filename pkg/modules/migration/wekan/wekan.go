@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
@@ -104,7 +103,6 @@ type wekanAttachment struct {
 	CardID string `json:"cardId"`
 	File   string `json:"file"` // base64-encoded file contents
 	Name   string `json:"name"`
-	Type   string `json:"type"` // MIME type
 }
 
 // wekanColorMap maps WeKan label color names to hex values.
@@ -137,7 +135,7 @@ var wekanColorMap = map[string]string{
 	"indigo":        "4b0082",
 }
 
-func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBuckets {
+func convertWekanToVikunja(board *wekanBoard, spool *migration.SpooledFiles) ([]*models.ProjectWithTasksAndBuckets, error) {
 	// Build lookup maps
 	labelsByID := make(map[string]wekanLabel, len(board.Labels))
 	for _, l := range board.Labels {
@@ -283,22 +281,16 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 		}
 
 		// Attachments
-		if attachments, ok := attachmentsByCardID[card.ID]; ok {
-			for _, a := range attachments {
-				decoded, err := base64.StdEncoding.DecodeString(a.File)
-				if err != nil {
-					log.Errorf("[WeKan migration] Error decoding attachment %s on card %s: %s", a.ID, card.ID, err.Error())
-					continue
+		for _, a := range attachmentsByCardID[card.ID] {
+			attachment, err := spool.Spool(base64.NewDecoder(base64.StdEncoding, strings.NewReader(a.File)), a.Name)
+			if err != nil {
+				if migration.MustAbort(err) {
+					return nil, err
 				}
-				task.Attachments = append(task.Attachments, &models.TaskAttachment{
-					File: &files.File{
-						Name:        a.Name,
-						Mime:        a.Type,
-						Size:        uint64(len(decoded)),
-						FileContent: decoded,
-					},
-				})
+				log.Errorf("[WeKan migration] Could not import attachment %s of card %s, skipping: %s", a.ID, card.ID, err)
+				continue
 			}
+			task.Attachments = append(task.Attachments, attachment)
 		}
 
 		tasks = append(tasks, task)
@@ -317,7 +309,7 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 		Buckets: buckets,
 	}
 
-	return []*models.ProjectWithTasksAndBuckets{project}
+	return []*models.ProjectWithTasksAndBuckets{project}, nil
 }
 
 func parseWekanJSON(r io.Reader) (*wekanBoard, error) {
@@ -437,7 +429,16 @@ func (m *Migrator) Migrate(user *user.User, file io.ReaderAt, size int64) error 
 		return &migration.ErrFileIsEmpty{}
 	}
 
-	vikunjaData := convertWekanToVikunja(board)
+	spool, err := migration.NewSpooledFiles(user)
+	if err != nil {
+		return err
+	}
+	defer spool.Close()
 
-	return migration.InsertFromStructure(vikunjaData, user)
+	vikunjaData, err := convertWekanToVikunja(board, spool)
+	if err != nil {
+		return err
+	}
+
+	return migration.InsertFromStructureWithFileProvider(vikunjaData, user, spool)
 }
