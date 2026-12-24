@@ -225,4 +225,6 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 		clearTimeout(releaseTimer)
 		release([...held.keys()])
 	})
+
+	return {isCovered}
 }
