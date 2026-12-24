@@ -350,7 +350,6 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 								{
 									File: &files.File{
 										Name: "Testimage.jpg",
-										Mime: "image/jpg",
 										Size: uint64(len(exampleFile)),
 									},
 								},
@@ -427,7 +426,6 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 								{
 									File: &files.File{
 										Name: "empty.jpg",
-										Mime: "image/jpg",
 									},
 								},
 							},
@@ -448,7 +446,6 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 									ID: 43,
 									File: &files.File{
 										Name: "largecover.jpg",
-										Mime: "image/jpg",
 										Size: uint64(len(exampleFile)),
 									},
 								},
@@ -625,7 +622,7 @@ func TestDownloadAttachmentDropsTokenOnRedirect(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = spool.Close() })
 
-	attachment, err := downloadAttachment(spool, origin.URL, "secret-token", "file.txt", "text/plain")
+	attachment, err := downloadAttachment(spool, origin.URL, "secret-token", "file.txt")
 	require.NoError(t, err)
 	assert.Equal(t, "file", string(readSpooledAttachment(t, spool, attachment)))
 	assert.Contains(t, originAuth, "secret-token")

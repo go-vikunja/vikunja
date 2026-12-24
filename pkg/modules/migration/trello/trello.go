@@ -124,7 +124,7 @@ func (m *Migration) AuthURL(state string) string {
 }
 
 // downloadAttachment hands the oauth token only to the url trello returned, not to wherever it redirects.
-func downloadAttachment(spool *migration.SpooledFiles, url, token, name, mime string) (*models.TaskAttachment, error) {
+func downloadAttachment(spool *migration.SpooledFiles, url, token, name string) (*models.TaskAttachment, error) {
 	hc := utils.NewSSRFSafeHTTPClient()
 	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		req.Header.Del("Authorization")
@@ -133,7 +133,7 @@ func downloadAttachment(spool *migration.SpooledFiles, url, token, name, mime st
 	headers := http.Header{
 		"Authorization": {`OAuth oauth_consumer_key="` + config.MigrationTrelloKey.GetString() + `", oauth_token="` + token + `"`},
 	}
-	return spool.DownloadAttachment(hc, url, headers, name, mime)
+	return spool.DownloadAttachment(hc, url, headers, name)
 }
 
 // The SDK hides response headers and drops errors from GetAttachments.
@@ -402,7 +402,7 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 						// Download file and add it as attachment
 						log.Debugf("[Trello Migration] Downloading card attachment %s", attachment.ID)
 
-						vikunjaAttachment, err := downloadAttachment(spool, attachment.URL, client.Token, attachment.Name, attachment.MimeType)
+						vikunjaAttachment, err := downloadAttachment(spool, attachment.URL, client.Token, attachment.Name)
 						if files.IsErrFileIsTooLarge(err) {
 							log.Warningf("[Trello Migration] Card attachment %s is too large, skipping it", attachment.ID)
 							continue
@@ -432,7 +432,7 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 					cover := card.Cover.Scaled[len(card.Cover.Scaled)-1]
 
 					// Seems to always return jpg
-					coverAttachment, err := spool.DownloadAttachment(coverClient, cover.URL, nil, cover.ID+".jpg", "image/jpg")
+					coverAttachment, err := spool.DownloadAttachment(coverClient, cover.URL, nil, cover.ID+".jpg")
 					switch {
 					case files.IsErrFileIsTooLarge(err):
 						log.Warningf("[Trello Migration] Cover of card %s is too large, skipping it", card.ID)

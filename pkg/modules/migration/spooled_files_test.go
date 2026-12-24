@@ -65,7 +65,7 @@ func TestSpooledFiles(t *testing.T) {
 		t.Cleanup(func() { _ = spool.Close() })
 
 		big := serveFile(t, bytes.Repeat([]byte("x"), 2*1024*1024))
-		_, err = spool.DownloadAttachment(hc, big, nil, "big", "")
+		_, err = spool.DownloadAttachment(hc, big, nil, "big")
 		assert.True(t, files.IsErrFileIsTooLarge(err), "got %v", err)
 		assert.Equal(t, 0, spooledFileCount(t, spool))
 
@@ -79,7 +79,7 @@ func TestSpooledFiles(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
-		empty, err := spool.DownloadAttachment(hc, serveFile(t, nil), nil, "empty", "")
+		empty, err := spool.DownloadAttachment(hc, serveFile(t, nil), nil, "empty")
 		require.NoError(t, err)
 		assert.Equal(t, 0, spooledFileCount(t, spool))
 		file, _, err := spool.OpenAttachment(empty)
@@ -97,7 +97,7 @@ func TestSpooledFiles(t *testing.T) {
 		}))
 		t.Cleanup(srv.Close)
 
-		_, err = spool.DownloadAttachment(hc, srv.URL, nil, "file.txt", "text/plain")
+		_, err = spool.DownloadAttachment(hc, srv.URL, nil, "file.txt")
 		require.Error(t, err)
 		assert.False(t, IsErrSpoolFailed(err), "got %v", err)
 		assert.Equal(t, 0, spooledFileCount(t, spool))
@@ -117,7 +117,7 @@ func TestSpooledFiles(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, spool.Close())
 
-		_, err = spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt", "text/plain")
+		_, err = spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt")
 		require.EqualError(t, err, "could not store a downloaded attachment on disk: no such file or directory")
 		assert.ErrorIs(t, err, fs.ErrNotExist)
 	})
@@ -127,7 +127,7 @@ func TestSpooledFiles(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
-		attachment, err := spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt", "text/plain")
+		attachment, err := spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt")
 		require.NoError(t, err)
 		entries, err := os.ReadDir(spool.dir)
 		require.NoError(t, err)
@@ -146,7 +146,7 @@ func TestSpooledFiles(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
-		attachment, err := spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt", "text/plain")
+		attachment, err := spool.DownloadAttachment(hc, serveFile(t, []byte("content")), nil, "file.txt")
 		require.NoError(t, err)
 		attachment.ID = 42
 		task := &models.TaskWithComments{Task: models.Task{
@@ -215,17 +215,17 @@ func TestSpoolStorageBudget(t *testing.T) {
 	spool, err := newSpooledFiles(4)
 	require.NoError(t, err)
 	defer spool.Close()
-	_, err = spool.Spool(io.MultiReader(bytes.NewBufferString("abc"), bytes.NewBufferString("de")), "chunked", "")
+	_, err = spool.Spool(io.MultiReader(bytes.NewBufferString("abc"), bytes.NewBufferString("de")), "chunked")
 	var budget *ErrImportBudgetExceeded
 	require.ErrorAs(t, err, &budget)
 	require.Equal(t, 0, spooledFileCount(t, spool))
-	_, err = spool.Spool(bytes.NewBufferString("abc"), "one", "")
+	_, err = spool.Spool(bytes.NewBufferString("abc"), "one")
 	require.NoError(t, err)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("de")) }))
 	defer server.Close()
-	_, err = spool.DownloadAttachment(server.Client(), server.URL, nil, "two", "")
+	_, err = spool.DownloadAttachment(server.Client(), server.URL, nil, "two")
 	require.ErrorAs(t, err, &budget)
 	require.Equal(t, 1, spooledFileCount(t, spool))
-	_, err = spool.Spool(bytes.NewBufferString("x"), "three", "")
+	_, err = spool.Spool(bytes.NewBufferString("x"), "three")
 	require.NoError(t, err)
 }

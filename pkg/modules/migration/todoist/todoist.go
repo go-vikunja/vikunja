@@ -568,7 +568,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 				continue
 			}
 
-			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName, n.FileAttachment.FileType)
+			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName)
 			if migration.MustAbort(err) {
 				return nil, err
 			}

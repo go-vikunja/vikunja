@@ -579,7 +579,6 @@ func TestConvertTodoistToVikunja(t *testing.T) {
 							{
 								File: &files.File{
 									Name: "file.md",
-									Mime: "text/plain",
 									// Size from content, not API metadata (GHSA-qh78-rvg3-cv54 defense-in-depth).
 									Size: uint64(len(exampleFile)),
 								},
