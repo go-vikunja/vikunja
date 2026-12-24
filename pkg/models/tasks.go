@@ -19,6 +19,7 @@ package models
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -1451,6 +1452,24 @@ func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) er
 	return nil
 }
 
+// copyTaskColumn has every column an update can write.
+var copyTaskColumn = map[string]func(dst, src *Task){
+	"title":                     func(dst, src *Task) { dst.Title = src.Title },
+	"description":               func(dst, src *Task) { dst.Description = src.Description },
+	"done":                      func(dst, src *Task) { dst.Done, dst.DoneAt = src.Done, src.DoneAt },
+	"due_date":                  func(dst, src *Task) { dst.DueDate = src.DueDate },
+	"repeat_after":              func(dst, src *Task) { dst.RepeatAfter = src.RepeatAfter },
+	"priority":                  func(dst, src *Task) { dst.Priority = src.Priority },
+	"start_date":                func(dst, src *Task) { dst.StartDate = src.StartDate },
+	"end_date":                  func(dst, src *Task) { dst.EndDate = src.EndDate },
+	"hex_color":                 func(dst, src *Task) { dst.HexColor = src.HexColor },
+	"percent_done":              func(dst, src *Task) { dst.PercentDone = src.PercentDone },
+	"project_id":                func(dst, src *Task) { dst.ProjectID = src.ProjectID },
+	"bucket_id":                 func(dst, src *Task) { dst.BucketID = src.BucketID },
+	"repeat_mode":               func(dst, src *Task) { dst.RepeatMode = src.RepeatMode },
+	"cover_image_attachment_id": func(dst, src *Task) { dst.CoverImageAttachmentID = src.CoverImageAttachmentID },
+}
+
 //nolint:gocyclo,gocognit,funlen // over the thresholds; not split yet
 func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView, landing *Bucket) (err error) {
 
@@ -1468,30 +1487,11 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	ot.Reminders = reminders
 
 	// All columns to update in a separate variable to be able to add to them
-	colsToUpdate := []string{
-		"title",
-		"description",
-		"done",
-		"due_date",
-		"repeat_after",
-		"priority",
-		"start_date",
-		"end_date",
-		"hex_color",
-		"percent_done",
-		"project_id",
-		"bucket_id",
-		"repeat_mode",
-		"cover_image_attachment_id",
-	}
+	colsToUpdate := slices.Collect(maps.Keys(copyTaskColumn))
 
 	// Validate fields if provided
 	fieldSet := map[string]bool{}
 	if len(fields) > 0 {
-		allowed := map[string]bool{}
-		for _, c := range colsToUpdate {
-			allowed[c] = true
-		}
 		// Not task columns; written separately below.
 		relationFields := map[string]bool{
 			"assignees":   true,
@@ -1500,7 +1500,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 		cols := []string{}
 		for _, f := range fields {
-			if !allowed[f] && !relationFields[f] {
+			if copyTaskColumn[f] == nil && !relationFields[f] {
 				return ErrInvalidTaskColumn{Column: f}
 			}
 			if !relationFields[f] {
@@ -1510,48 +1510,10 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 		colsToUpdate = cols
 
-		if !fieldSet["title"] {
-			t.Title = ot.Title
-		}
-		if !fieldSet["description"] {
-			t.Description = ot.Description
-		}
-		if !fieldSet["done"] {
-			t.Done = ot.Done
-			t.DoneAt = ot.DoneAt
-		}
-		if !fieldSet["due_date"] {
-			t.DueDate = ot.DueDate
-		}
-		if !fieldSet["repeat_after"] {
-			t.RepeatAfter = ot.RepeatAfter
-		}
-		if !fieldSet["priority"] {
-			t.Priority = ot.Priority
-		}
-		if !fieldSet["start_date"] {
-			t.StartDate = ot.StartDate
-		}
-		if !fieldSet["end_date"] {
-			t.EndDate = ot.EndDate
-		}
-		if !fieldSet["hex_color"] {
-			t.HexColor = ot.HexColor
-		}
-		if !fieldSet["percent_done"] {
-			t.PercentDone = ot.PercentDone
-		}
-		if !fieldSet["project_id"] {
-			t.ProjectID = ot.ProjectID
-		}
-		if !fieldSet["bucket_id"] {
-			t.BucketID = ot.BucketID
-		}
-		if !fieldSet["repeat_mode"] {
-			t.RepeatMode = ot.RepeatMode
-		}
-		if !fieldSet["cover_image_attachment_id"] {
-			t.CoverImageAttachmentID = ot.CoverImageAttachmentID
+		for column, copyColumn := range copyTaskColumn {
+			if !fieldSet[column] {
+				copyColumn(t, &ot)
+			}
 		}
 		if !fieldSet["reminders"] {
 			t.Reminders = ot.Reminders
@@ -1714,85 +1676,21 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 	}
 
-	// Update the labels
-	//
-	// Maybe FIXME:
-	// I've disabled this for now, because it requires significant changes in the way we do updates (using the
-	// Update() function. We need a user object in updateTaskLabels to check if the user has the permission to see
-	// the label it is currently adding. To do this, we'll need to update the webhandler to let it pass the current
-	// user object (like it's already the case with the create method). However when we change it, that'll break
-	// a lot of existing code which we'll then need to refactor.
-	// This is why.
-	//
-	// if err := ot.updateTaskLabels(t.Labels); err != nil {
-	// 	return err
-	// }
-	// set the labels to ot.Labels because our updateTaskLabels function puts the full label objects in it pretty nicely
-	// We also set this here to prevent it being overwritten later on.
-	// t.Labels = ot.Labels
-
-	// For whatever reason, xorm dont detect if done is updated, so we need to update this every time by hand
-	// Which is why we merge the actual task struct with the one we got from the db
-	// The user struct overrides values in the actual one.
 	// Must happen before the merge, ot is what gets saved.
 	t.HexColor = utils.NormalizeHex(t.HexColor)
+	if t.Title == "" {
+		t.Title = ot.Title
+	}
 
+	// Labels, relations and attachments of the request are not saved, but part of the response.
 	if err := mergo.Merge(&ot, t, mergo.WithOverride); err != nil {
 		return err
 	}
-
-	//////
-	// Mergo does ignore nil values. Because of that, we need to check all parameters and set the updated to
-	// nil/their nil value in the struct which is inserted.
-	////
-	// Done
-	if !t.Done {
-		ot.Done = false
+	// The merge skips zero values.
+	for _, copyColumn := range copyTaskColumn {
+		copyColumn(&ot, t)
 	}
-	// Priority
-	if t.Priority == 0 {
-		ot.Priority = 0
-	}
-	// Description
-	if t.Description == "" {
-		ot.Description = ""
-	}
-	// Due date
-	if t.DueDate.IsZero() {
-		ot.DueDate = time.Time{}
-	}
-	// Repeat after
-	if t.RepeatAfter == 0 {
-		ot.RepeatAfter = 0
-	}
-	// Start date
-	if t.StartDate.IsZero() {
-		ot.StartDate = time.Time{}
-	}
-	// End date
-	if t.EndDate.IsZero() {
-		ot.EndDate = time.Time{}
-	}
-	// Color
-	if t.HexColor == "" {
-		ot.HexColor = ""
-	}
-	// Percent Done
-	if t.PercentDone == 0 {
-		ot.PercentDone = 0
-	}
-	// Repeat from current date
-	if t.RepeatMode == TaskRepeatModeDefault {
-		ot.RepeatMode = TaskRepeatModeDefault
-	}
-	// Is Favorite
-	if !t.IsFavorite {
-		ot.IsFavorite = false
-	}
-	// Attachment cover image
-	if t.CoverImageAttachmentID == 0 {
-		ot.CoverImageAttachmentID = 0
-	}
+	ot.IsFavorite = t.IsFavorite
 
 	_, err = s.ID(t.ID).
 		Cols(colsToUpdate...).
