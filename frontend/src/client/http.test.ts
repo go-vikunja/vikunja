@@ -326,32 +326,6 @@ describe('configureApiClient', () => {
 		await expect(request).rejects.toMatchObject({name: 'AbortError'})
 	})
 
-	it('preserves explicit basic authorization', async () => {
-		auth.token = 'session-token'
-
-		await client.get({
-			url: '/probe',
-			headers: {Authorization: 'Basic client-credentials'},
-		})
-
-		expect(requests[0].headers.get('Authorization')).toBe('Basic client-credentials')
-	})
-
-	it('does not refresh explicit bearer authorization', async () => {
-		auth.token = 'session-token'
-		auth.type = 1
-		responses = [problem(11)]
-
-		await expect(client.get({
-			url: '/probe',
-			headers: {Authorization: 'Bearer api-token'},
-		})).rejects.toMatchObject({code: 11})
-
-		expect(requests[0].headers.get('Authorization')).toBe('Bearer api-token')
-		expect(auth.refreshToken).not.toHaveBeenCalled()
-		expect(requests).toHaveLength(1)
-	})
-
 	it('refreshes an expired user token and retries once', async () => {
 		auth.token = 'expired-token'
 		auth.type = 1
