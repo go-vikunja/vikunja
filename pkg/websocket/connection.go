@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"code.vikunja.io/api/pkg/log"
@@ -50,7 +51,8 @@ type Connection struct {
 	subscriptions map[string]bool
 	expiryTimer   *time.Timer
 
-	send chan OutgoingMessage
+	send    chan OutgoingMessage
+	closing atomic.Bool
 }
 
 // NewConnection creates a new unauthenticated Connection.
@@ -105,10 +107,27 @@ func (c *Connection) SessionID() string {
 	return c.sessionID
 }
 
-func (c *Connection) close(reason string) {
+func (c *Connection) close(code websocket.StatusCode, reason string) {
+	if c.closing.Swap(true) {
+		return
+	}
+	// Close can block for 10s on an unresponsive client.
 	go func() {
-		_ = c.ws.Close(websocket.StatusPolicyViolation, reason)
+		_ = c.ws.Close(code, reason)
 	}()
+}
+
+// enqueue closes the connection on overflow: a client can't notice a dropped message, but refreshes on reconnect.
+func (c *Connection) enqueue(msg OutgoingMessage) {
+	if c.closing.Load() {
+		return
+	}
+	select {
+	case c.send <- msg:
+	default:
+		log.Warningf("WebSocket: send buffer full for user %d, closing connection", c.UserID())
+		c.close(websocket.StatusTryAgainLater, "send buffer full")
+	}
 }
 
 // ReadLoop reads messages from the WebSocket and handles auth/subscribe/unsubscribe.
@@ -246,16 +265,15 @@ func (c *Connection) reauth(ctx context.Context, claims *auth.UserTokenClaims) b
 // Revocation events may not reach this node.
 func (c *Connection) expireAt(exp time.Time) *time.Timer {
 	return time.AfterFunc(time.Until(exp), func() {
-		c.close("token expired")
+		c.close(websocket.StatusPolicyViolation, "token expired")
 	})
 }
 
 func (c *Connection) sendAuthSuccess() {
-	select {
-	case c.send <- OutgoingMessage{Action: ActionAuthSuccess, Success: true}:
-	default:
-		log.Warningf("WebSocket: send buffer full for user %d", c.UserID())
-	}
+	c.enqueue(OutgoingMessage{
+		Action:  ActionAuthSuccess,
+		Success: true,
+	})
 }
 
 // failAuth sends invalid_token only when retrying cannot help; the client stops reconnecting on it.
@@ -286,11 +304,10 @@ func (c *Connection) writeMessageDirect(ctx context.Context, msg OutgoingMessage
 }
 
 func (c *Connection) sendError(errMsg, event string) {
-	select {
-	case c.send <- OutgoingMessage{Error: errMsg, Event: event}:
-	default:
-		log.Warningf("WebSocket: send buffer full, dropping error")
-	}
+	c.enqueue(OutgoingMessage{
+		Error: errMsg,
+		Event: event,
+	})
 }
 
 // WriteLoop drains the send channel and writes messages to the WebSocket.

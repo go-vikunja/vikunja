@@ -20,6 +20,8 @@ import (
 	"sync"
 
 	"code.vikunja.io/api/pkg/log"
+
+	"github.com/coder/websocket"
 )
 
 // Hub maintains the set of active connections and delivers messages to them.
@@ -66,7 +68,7 @@ func (h *Hub) DisconnectSession(userID int64, sessionID string) {
 	defer h.mu.RUnlock()
 	for _, conn := range h.connections[userID] {
 		if conn.SessionID() == sessionID {
-			conn.close("session revoked")
+			conn.close(websocket.StatusPolicyViolation, "session revoked")
 		}
 	}
 }
@@ -75,7 +77,7 @@ func (h *Hub) DisconnectUser(userID int64) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for _, conn := range h.connections[userID] {
-		conn.close("session revoked")
+		conn.close(websocket.StatusPolicyViolation, "session revoked")
 	}
 }
 
@@ -94,10 +96,6 @@ func (h *Hub) PublishForUser(userID int64, event string, data any) {
 		if !conn.IsSubscribed(event) {
 			continue
 		}
-		select {
-		case conn.send <- msg:
-		default:
-			log.Warningf("WebSocket: send buffer full for user %d, dropping message", userID)
-		}
+		conn.enqueue(msg)
 	}
 }
