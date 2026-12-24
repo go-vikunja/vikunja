@@ -80,7 +80,7 @@ func (n *ReminderDueNotification) ToMail(lang string) *notifications.Mail {
 		To(n.User.Email).
 		Greeting(i18n.T(lang, "notifications.greeting", n.User.GetName())).
 		Line(i18n.T(lang, "notifications.task.reminder.message", notifications.EscapeMarkdown(n.Task.Title), notifications.EscapeMarkdown(n.Project.Title))).
-		Action(i18n.T(lang, "notifications.common.actions.open_task"), config.ServicePublicURL.GetString()+"tasks/"+strconv.FormatInt(n.Task.ID, 10)).
+		Action(i18n.T(lang, "notifications.common.actions.open_task"), n.Task.GetFrontendURL()).
 		Line(i18n.T(lang, "notifications.common.have_nice_day"))
 }
 
@@ -182,31 +182,21 @@ func (n *TaskAssignedNotification) ToTitle(lang string) string {
 }
 
 func (n *TaskAssignedNotification) ToMail(lang string) *notifications.Mail {
-	if n.Target.ID == n.Assignee.ID {
-		// Notification to the assignee
-		return notifications.NewMail().
-			From(n.Doer.GetNameAndFromEmail()).
-			Greeting(i18n.T(lang, "notifications.greeting", n.Target.GetName())).
-			Line(i18n.T(lang, "notifications.task.assigned.message_to_assignee", notifications.EscapeMarkdown(n.Doer.GetName()), notifications.EscapeMarkdown(n.Task.Title))).
-			Action(i18n.T(lang, "notifications.common.actions.open_task"), n.Task.GetFrontendURL()).
-			IncludeLinkToSettings(lang)
+	doer := notifications.EscapeMarkdown(n.Doer.GetName())
+	var message string
+	switch n.Assignee.ID {
+	case n.Target.ID:
+		message = i18n.T(lang, "notifications.task.assigned.message_to_assignee", doer, notifications.EscapeMarkdown(n.Task.Title))
+	case n.Doer.ID:
+		message = i18n.T(lang, "notifications.task.assigned.message_to_others_self", doer)
+	default:
+		message = i18n.T(lang, "notifications.task.assigned.message_to_others", doer, notifications.EscapeMarkdown(n.Assignee.GetName()))
 	}
 
-	// Check if the doer assigned the task to themselves
-	if n.Doer.ID == n.Assignee.ID {
-		return notifications.NewMail().
-			From(n.Doer.GetNameAndFromEmail()).
-			Greeting(i18n.T(lang, "notifications.greeting", n.Target.GetName())).
-			Line(i18n.T(lang, "notifications.task.assigned.message_to_others_self", notifications.EscapeMarkdown(n.Doer.GetName()))).
-			Action(i18n.T(lang, "notifications.common.actions.open_task"), n.Task.GetFrontendURL()).
-			IncludeLinkToSettings(lang)
-	}
-
-	// Notification to others about assignment
 	return notifications.NewMail().
 		From(n.Doer.GetNameAndFromEmail()).
 		Greeting(i18n.T(lang, "notifications.greeting", n.Target.GetName())).
-		Line(i18n.T(lang, "notifications.task.assigned.message_to_others", notifications.EscapeMarkdown(n.Doer.GetName()), notifications.EscapeMarkdown(n.Assignee.GetName()))).
+		Line(message).
 		Action(i18n.T(lang, "notifications.common.actions.open_task"), n.Task.GetFrontendURL()).
 		IncludeLinkToSettings(lang)
 }
@@ -349,7 +339,7 @@ func (n *UndoneTaskOverdueNotification) ToMail(lang string) *notifications.Mail 
 		Subject(i18n.T(lang, "notifications.task.overdue.subject", n.Task.Title, n.Project.Title)).
 		Greeting(i18n.T(lang, "notifications.greeting", n.User.GetName())).
 		Line(i18n.T(lang, "notifications.task.overdue.message", notifications.EscapeMarkdown(n.Task.Title), notifications.EscapeMarkdown(n.Project.Title), getOverdueSinceString(until, n.User.Language))).
-		Action(i18n.T(lang, "notifications.common.actions.open_task"), config.ServicePublicURL.GetString()+"tasks/"+strconv.FormatInt(n.Task.ID, 10)).
+		Action(i18n.T(lang, "notifications.common.actions.open_task"), n.Task.GetFrontendURL()).
 		Line(i18n.T(lang, "notifications.common.have_nice_day"))
 }
 
@@ -389,7 +379,7 @@ func (n *UndoneTasksOverdueNotification) overdueSection(lang, heading string, ta
 	section := "**" + i18n.T(lang, heading) + "**\n"
 	for _, task := range sortedTasks {
 		until := time.Until(task.DueDate).Round(1*time.Hour) * -1
-		section += `* [` + notifications.EscapeMarkdown(task.Title) + `](` + config.ServicePublicURL.GetString() + "tasks/" + strconv.FormatInt(task.ID, 10) + `) (` + notifications.EscapeMarkdown(n.Projects[task.ProjectID].Title) + `), ` + i18n.T(lang, "notifications.task.overdue.overdue", getOverdueSinceString(until, n.User.Language)) + "\n"
+		section += `* [` + notifications.EscapeMarkdown(task.Title) + `](` + task.GetFrontendURL() + `) (` + notifications.EscapeMarkdown(n.Projects[task.ProjectID].Title) + `), ` + i18n.T(lang, "notifications.task.overdue.overdue", getOverdueSinceString(until, n.User.Language)) + "\n"
 	}
 
 	return section
