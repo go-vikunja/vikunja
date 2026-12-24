@@ -47,10 +47,6 @@ func ConfirmEmail(s *xorm.Session, c *EmailConfirm) (err error) {
 	if token == nil {
 		return ErrInvalidEmailConfirmToken{Token: c.Token}
 	}
-
-	if token.UserID < 1 {
-		return ErrInvalidEmailConfirmToken{Token: c.Token}
-	}
 	token.ClearTextToken = c.Token
 
 	user, err := GetUserWithEmail(s, &User{ID: token.UserID})
