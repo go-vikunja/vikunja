@@ -61,8 +61,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import {useGlobalNow} from '@/composables/useGlobalNow'
-import {useWeekDayFromDate} from '@/helpers/time/formatDate'
-import dayjs from 'dayjs'
+import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 
 const props = defineProps<{
     timelineData: Date[]
@@ -90,7 +89,7 @@ const monthGroups = computed(() => {
 			} else {
 				groups.push({
 					key,
-					label: dayjs(date).format('MMMM YYYY'),
+					label: formatDate(date, 'MMMM YYYY'),
 					width: props.dayWidthPixels,
 				})
 			}

@@ -13,7 +13,7 @@ import type {GanttFilters} from '@/views/project/helpers/useGanttFilters'
 
 const i18n = createI18n({legacy: false, locale: 'en', messages: {en}})
 
-// the dayjs locale sync reads the app-wide i18n instance, not the one installed on the wrapper
+// formatDate reads the app-wide i18n instance, not the one installed on the wrapper
 globalI18n.global.locale.value = 'en'
 const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div/>'}}]})
 

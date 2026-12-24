@@ -1,6 +1,6 @@
 <template>
 	<Loading
-		v-if="(isLoading && !ganttBars.length) || dayjsLanguageLoading"
+		v-if="isLoading && !ganttBars.length"
 		class="gantt-container"
 	/>
 	<div
@@ -93,7 +93,6 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {computed, ref, watch, toRefs, nextTick, onMounted, onBeforeUnmount, onUnmounted} from 'vue'
 import {useRouter} from 'vue-router'
 import dayjs from 'dayjs'
-import {useDayjsLanguageSync} from '@/i18n/useDayjsLanguageSync'
 
 import {getHexColor} from '@/helpers/task'
 import {buildGanttTaskTree, type GanttTaskTreeNode} from '@/helpers/ganttTaskTree'
@@ -139,7 +138,6 @@ let resizeObserver: ResizeObserver | undefined
 const {tasks, filters} = toRefs(props)
 const projectList = useProjects()
 
-const dayjsLanguageLoading = useDayjsLanguageSync(dayjs)
 const ganttContainer = ref<HTMLElement | null>(null)
 const ganttChartBodyRef = ref<InstanceType<typeof GanttChartBody> | null>(null)
 const router = useRouter()
