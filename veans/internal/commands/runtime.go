@@ -111,6 +111,37 @@ func (r *runtime) backfillFrontendURL(ctx context.Context) {
 	_ = r.cfg.Save()
 }
 
+// taskCommand makes cmd resolve one task, call run with its id and print the
+// task that run returns.
+func taskCommand(cmd *cobra.Command, run func(ctx context.Context, rt *runtime, id int64) (*client.Task, error)) *cobra.Command {
+	var (
+		fieldsRaw string
+		taskIDArg int64
+	)
+	cmd.Args = addTaskIDFlag(cmd, &taskIDArg)
+	addFieldsFlag(cmd, &fieldsRaw)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		fields, err := parseFields(fieldsRaw)
+		if err != nil {
+			return err
+		}
+		rt, err := loadRuntime(cmd.Context())
+		if err != nil {
+			return err
+		}
+		id, err := rt.taskID(cmd.Context(), args, taskIDArg)
+		if err != nil {
+			return err
+		}
+		task, err := run(cmd.Context(), rt, id)
+		if err != nil {
+			return err
+		}
+		return rt.printTask(cmd.OutOrStdout(), fields, task)
+	}
+	return cmd
+}
+
 // addTaskIDFlag registers --id and returns the Args validator that requires
 // exactly one of the positional ref and --id.
 func addTaskIDFlag(cmd *cobra.Command, id *int64) cobra.PositionalArgs {

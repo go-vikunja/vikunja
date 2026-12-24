@@ -53,36 +53,10 @@ type updateFlags struct {
 
 func newUpdateCmd() *cobra.Command {
 	f := &updateFlags{}
-	var (
-		fieldsRaw string
-		taskIDArg int64
-	)
 	cmd := &cobra.Command{
 		Use:     "update <PROJ-NN|#NN|NN> | update --id <task id>",
 		Aliases: []string{"u"},
 		Short:   "Update a task by PROJ-NN, #NN, NN (project index), or --id <task id>",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := parseFields(fieldsRaw)
-			if err != nil {
-				return err
-			}
-			rt, err := loadRuntime(cmd.Context())
-			if err != nil {
-				return err
-			}
-			f.descriptionIsSet = cmd.Flags().Changed("description")
-			f.priorityIsSet = cmd.Flags().Changed("priority")
-
-			id, err := rt.taskID(cmd.Context(), args, taskIDArg)
-			if err != nil {
-				return err
-			}
-			task, err := runUpdate(cmd.Context(), rt, id, f)
-			if err != nil {
-				return err
-			}
-			return rt.printTask(cmd.OutOrStdout(), fields, task)
-		},
 	}
 	cmd.Flags().StringVarP(&f.statusName, "status", "s", "", "transition to a status")
 	cmd.Flags().StringVarP(&f.title, "title", "t", "", "new title")
@@ -102,9 +76,11 @@ func newUpdateCmd() *cobra.Command {
 	cmd.Flags().StringSliceVar(&f.addBlockedBy, "blocked-by-add", nil, "task IDs that block this one (repeatable)")
 	cmd.Flags().StringSliceVar(&f.removeBlockedBy, "blocked-by-remove", nil, "task IDs that no longer block this one (repeatable)")
 	addAttachFlag(cmd, &f.attach)
-	cmd.Args = addTaskIDFlag(cmd, &taskIDArg)
-	addFieldsFlag(cmd, &fieldsRaw)
-	return cmd
+	return taskCommand(cmd, func(ctx context.Context, rt *runtime, id int64) (*client.Task, error) {
+		f.descriptionIsSet = cmd.Flags().Changed("description")
+		f.priorityIsSet = cmd.Flags().Changed("priority")
+		return runUpdate(ctx, rt, id, f)
+	})
 }
 
 // runUpdate is intentionally a single linear flow — the steps it performs
