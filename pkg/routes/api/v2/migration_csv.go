@@ -24,7 +24,6 @@ import (
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/modules/migration/csv"
 	migrationHandler "code.vikunja.io/api/pkg/modules/migration/handler"
-	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -107,16 +106,7 @@ func RegisterMigrationCSVRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterMigrationCSVRoutes) }
 
 func csvStatus(_ context.Context, a web.Auth, _ *struct{}) (*migrationStatusBody, error) {
-	u, err := user.GetFromAuth(a)
-	if err != nil {
-		return nil, err
-	}
-
-	status, err := migration.GetMigrationStatus(&csv.Migrator{}, u)
-	if err != nil {
-		return nil, err
-	}
-	return &migrationStatusBody{Body: status}, nil
+	return migrationStatus(a, &csv.Migrator{})
 }
 
 func csvDetect(_ context.Context, _ web.Auth, in *csvDetectInput) (*csvDetectBody, error) {
@@ -147,21 +137,8 @@ func csvPreview(_ context.Context, _ web.Auth, in *csvImportInput) (*csvPreviewB
 }
 
 func csvMigrate(_ context.Context, a web.Auth, in *csvImportInput) (*migrationStartedBody, error) {
-	u, err := user.GetFromAuth(a)
-	if err != nil {
-		return nil, err
-	}
-
-	src := in.RawBody.Data().Import
-	defer func() { _ = src.Close() }()
-
-	if err := migrationHandler.StartFileMigration(&csv.Migrator{}, u, src, src.Size, []byte(in.RawBody.Data().Config)); err != nil {
-		return nil, err
-	}
-
-	out := &migrationStartedBody{}
-	out.Body.Message = "Migration was started successfully."
-	return out, nil
+	data := in.RawBody.Data()
+	return startFileMigration(a, &csv.Migrator{}, data.Import, []byte(data.Config))
 }
 
 // parseCSVImportConfig unmarshals the JSON config form value, mirroring v1's
