@@ -1,4 +1,4 @@
-import {notifyManager, useMutation, type QueryClient} from '@tanstack/vue-query'
+import {mutationOptions, notifyManager, useMutation, type QueryClient} from '@tanstack/vue-query'
 import {contextMutationOptions} from './contextMutation'
 import {projectRecordHandler, type ProjectRecordMessage} from './projectRecords'
 import {isObject, type RecordHandler, type RecordOperation} from './recordHandler'
@@ -48,7 +48,7 @@ export const applyRecordsKey = ['apply-records'] as const
 
 // Takes the messages when it writes, not when it is called: a local mutation may start in between.
 export function applyRecordMessagesMutationOptions() {
-	return {
+	return mutationOptions({
 		...contextMutationOptions({
 			mutationFn: async (take: () => RecordMessage[]) => take,
 			onSuccess: (take, _input, client) => notifyManager.batch(() =>
@@ -57,7 +57,7 @@ export function applyRecordMessagesMutationOptions() {
 		}),
 		mutationKey: applyRecordsKey,
 		gcTime: 0,
-	}
+	})
 }
 
 export function useApplyRecordMessagesMutation() {
