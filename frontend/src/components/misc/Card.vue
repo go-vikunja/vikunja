@@ -102,10 +102,6 @@ const showLoading = useDelayedLoading(() => props.loading)
 	flex-grow: 1;
 	font-weight: 700;
 	padding: 0.75rem 1rem;
-
-	&.is-centered {
-		justify-content: center;
-	}
 }
 
 .card-header-icon {

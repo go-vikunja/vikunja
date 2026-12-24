@@ -67,14 +67,6 @@ function close() {
 	text-align: start;
 }
 
-.message:not(:last-child) {
-	margin-block-end: 1rem;
-}
-
-.message-body {
-	padding: .75rem;
-}
-
 .shortcut-list {
 	display: grid;
 	grid-template-columns: 2fr 1fr;
