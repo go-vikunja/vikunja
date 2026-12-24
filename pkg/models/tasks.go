@@ -441,20 +441,8 @@ func lockingSession(s *xorm.Session) *xorm.Session {
 
 // Serialize with task movers because Can* checks read the task without a lock.
 func lockTaskForWrite(s *xorm.Session, a web.Auth, taskID int64) (task Task, err error) {
-	task, err = GetTaskSimple(lockingSession(s), &Task{ID: taskID})
-	if err != nil {
-		return Task{}, err
-	}
-	db.Forget(s, taskMemoKey(taskID))
-
-	can, err := (&Project{ID: task.ProjectID}).CanWrite(s, a)
-	if err != nil {
-		return Task{}, err
-	}
-	if !can {
-		return Task{}, ErrGenericForbidden{}
-	}
-	return task, nil
+	tasks, err := lockTasksForWrite(s, a, []int64{taskID})
+	return tasks[taskID], err
 }
 
 func lockViewsAndTasksForWrite(s *xorm.Session, a web.Auth, taskIDs []int64, projectIDs ...int64) (tasks map[int64]Task, views []*ProjectView, err error) {
