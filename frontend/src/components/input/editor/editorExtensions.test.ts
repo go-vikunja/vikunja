@@ -2,9 +2,10 @@
 // happy-dom doesn't parse svg tr/td as foreign elements.
 import {describe, it, expect, afterEach, beforeEach, vi} from 'vitest'
 import {createPinia, setActivePinia} from 'pinia'
-import {nextTick, ref} from 'vue'
+import {nextTick} from 'vue'
 import {Editor} from '@tiptap/core'
-import {createEditorExtensions, parseEditorHTML, type EditorExtensionDeps} from './editorExtensions'
+import {parseEditorHTML} from './editorExtensions'
+import {createTestEditor} from './createTestEditor'
 import {queryClient} from '@/client/queryClient'
 import {attachmentKeys} from '@/client/queries/attachments'
 
@@ -16,36 +17,6 @@ const API_URL = 'http://localhost:3456'
 window.API_URL = API_URL
 
 const ATTACHMENT_URL = `${API_URL}/api/v2/tasks/5/attachments/9`
-
-// Undestroyed views flush their DOM observer on a timer after the environment is gone.
-const editors: Editor[] = []
-
-function createEditor(content: string) {
-	const holder = document.createElement('div')
-	document.body.appendChild(holder)
-
-	let editor: Editor
-	const deps: EditorExtensionDeps = {
-		t: key => key,
-		isEditing: ref(true),
-		isEditEnabled: () => true,
-		placeholder: '',
-		contentHasChanged: ref(false),
-		bubbleSave: () => {},
-		getEditor: () => editor,
-		uploadCallback: undefined,
-		uploadAndInsertFiles: () => {},
-	}
-
-	editor = new Editor({
-		element: holder,
-		extensions: createEditorExtensions(deps),
-		content,
-	})
-	editors.push(editor)
-
-	return {editor, holder}
-}
 
 async function settle() {
 	await nextTick()
@@ -62,21 +33,20 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-	editors.splice(0).forEach(editor => editor.destroy())
 	document.body.innerHTML = ''
 })
 
 describe('CustomImage attachment id', () => {
 	it('keeps the placeholder for a non-image attachment', async () => {
 		getBlobUrl.mockResolvedValueOnce({data: new Blob(['content'], {type: 'text/html'})})
-		const {editor} = createEditor(`<p><img src="${ATTACHMENT_URL}"></p>`)
+		const editor = createTestEditor(`<p><img src="${ATTACHMENT_URL}"></p>`)
 		await settle()
 		expect(editor.view.dom.querySelector('img')!.getAttribute('src')).toBe('#')
 		expect(URL.createObjectURL).not.toHaveBeenCalled()
 	})
 
 	it('resolves the blob url for a freshly inserted image', async () => {
-		const {editor} = createEditor('<p>hi</p>')
+		const editor = createTestEditor('<p>hi</p>')
 
 		editor.chain().setImage({src: ATTACHMENT_URL}).run()
 		await settle()
@@ -89,7 +59,7 @@ describe('CustomImage attachment id', () => {
 
 	it('resolves the blob url for a reloaded stored description', async () => {
 		const stored = `<p><img src="#" data-src="${ATTACHMENT_URL}" id="tiptap-image-5-9"></p>`
-		const {editor} = createEditor(stored)
+		const editor = createTestEditor(stored)
 		await settle()
 
 		const img = editor.view.dom.querySelector('img')!
@@ -98,7 +68,7 @@ describe('CustomImage attachment id', () => {
 	})
 
 	it('resolves the blob url for a legacy stored description without data-src', async () => {
-		const {editor} = createEditor(`<p><img src="${ATTACHMENT_URL}"></p>`)
+		const editor = createTestEditor(`<p><img src="${ATTACHMENT_URL}"></p>`)
 		await settle()
 
 		const img = editor.view.dom.querySelector('img')!
@@ -110,7 +80,7 @@ describe('CustomImage attachment id', () => {
 		`${API_URL}/api/v1/tasks/5/attachments/9`,
 		`${API_URL}/tasks/5/attachments/9`,
 	])('resolves the older stored src %s', async src => {
-		const {editor} = createEditor(`<p><img src="${src}"></p>`)
+		const editor = createTestEditor(`<p><img src="${src}"></p>`)
 		await settle()
 
 		const img = editor.view.dom.querySelector('img')!
@@ -119,7 +89,7 @@ describe('CustomImage attachment id', () => {
 	})
 
 	it('leaves an image on another host alone', async () => {
-		const {editor} = createEditor('<p><img src="https://attacker.example/tasks/5/attachments/9"></p>')
+		const editor = createTestEditor('<p><img src="https://attacker.example/tasks/5/attachments/9"></p>')
 		await settle()
 
 		const img = editor.view.dom.querySelector('img')!
@@ -130,7 +100,7 @@ describe('CustomImage attachment id', () => {
 	it('does not let a planted id hijack another image\'s blob url', async () => {
 		const stored = '<p><img src="https://attacker.example/x.png" id="tiptap-image-5-9">' +
 			`<img src="#" data-src="${ATTACHMENT_URL}" id="tiptap-image-5-9"></p>`
-		const {editor} = createEditor(stored)
+		const editor = createTestEditor(stored)
 		await settle()
 
 		const [planted, real] = Array.from(editor.view.dom.querySelectorAll('img'))
@@ -141,26 +111,26 @@ describe('CustomImage attachment id', () => {
 
 	it('fetches the attachment once for two editors showing the same image', async () => {
 		const stored = `<p><img src="#" data-src="${ATTACHMENT_URL}" id="tiptap-image-5-9"></p>`
-		const first = createEditor(stored)
-		const second = createEditor(stored)
+		const first = createTestEditor(stored)
+		const second = createTestEditor(stored)
 		await settle()
 
-		expect(first.editor.view.dom.querySelector('img')!.src).toBe('blob:real-attachment')
-		expect(second.editor.view.dom.querySelector('img')!.src).toBe('blob:real-attachment')
+		expect(first.view.dom.querySelector('img')!.src).toBe('blob:real-attachment')
+		expect(second.view.dom.querySelector('img')!.src).toBe('blob:real-attachment')
 		expect(getBlobUrl).toHaveBeenCalledTimes(1)
 	})
 
 	it('round trips the rendered html', async () => {
-		const {editor} = createEditor(`<p><img src="${ATTACHMENT_URL}"></p>`)
+		const editor = createTestEditor(`<p><img src="${ATTACHMENT_URL}"></p>`)
 		await settle()
 
 		const html = editor.getHTML()
 		expect(html).toContain(`data-src="${ATTACHMENT_URL}"`)
 		expect(html).toContain('id="tiptap-image-5-9"')
 
-		const reloaded = createEditor(html)
+		const reloaded = createTestEditor(html)
 		await settle()
-		expect(reloaded.editor.view.dom.querySelector('img')!.src).toBe('blob:real-attachment')
+		expect(reloaded.view.dom.querySelector('img')!.src).toBe('blob:real-attachment')
 	})
 })
 
@@ -175,7 +145,7 @@ describe('CustomTableCell backgroundColor', () => {
 		'rgba(1, 2, 3, 0.5)',
 		'red',
 	])('keeps %s', color => {
-		const {editor} = createEditor(cell(color))
+		const editor = createTestEditor(cell(color))
 
 		const td = editor.view.dom.querySelector('td')!
 		expect(td.getAttribute('data-background-color')).toBe(color)
@@ -189,7 +159,7 @@ describe('CustomTableCell backgroundColor', () => {
 		'red !important',
 		'expression(alert(1))',
 	])('drops %s', color => {
-		const {editor} = createEditor(cell(color))
+		const editor = createTestEditor(cell(color))
 
 		const td = editor.view.dom.querySelector('td')!
 		expect(td.hasAttribute('data-background-color')).toBe(false)
@@ -198,7 +168,7 @@ describe('CustomTableCell backgroundColor', () => {
 	})
 
 	it('drops an unsafe value set programmatically', () => {
-		const {editor} = createEditor(cell('red'))
+		const editor = createTestEditor(cell('red'))
 
 		editor.chain().setTextSelection(3).setCellAttribute('backgroundColor', 'red;position:fixed').run()
 
@@ -209,7 +179,7 @@ describe('CustomTableCell backgroundColor', () => {
 
 describe('table cell spans', () => {
 	function spans(html: string) {
-		const {editor} = createEditor(html)
+		const editor = createTestEditor(html)
 		const attrs: {colspan: number, rowspan: number}[] = []
 		editor.state.doc.descendants(node => {
 			if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') {
@@ -237,7 +207,7 @@ describe('table cell spans', () => {
 	it('keeps tables within the cell budget and drops the grid of later ones', () => {
 		// 6000 implied cells each, the second overruns the remaining budget
 		const table = `<table><tr>${'<td colspan="100">x</td>'.repeat(30)}</tr></table>`
-		const {editor} = createEditor('')
+		const editor = createTestEditor('')
 		editor.commands.setContent(parseEditorHTML(editor, table + table))
 
 		expect(firstColspanPerTable(editor)).toEqual([100])
@@ -247,7 +217,7 @@ describe('table cell spans', () => {
 		['a rowspan', '<table><tr><td rowspan="100000000">x</td></tr></table>'],
 		['svg table parts', '<svg><tr><td colspan="20000">x</td></tr></svg>'],
 	])('drops the grid implied by %s', (_name, html) => {
-		const {editor} = createEditor('')
+		const editor = createTestEditor('')
 		editor.commands.setContent(parseEditorHTML(editor, html))
 
 		expect(firstColspanPerTable(editor)).toEqual([])
@@ -267,7 +237,7 @@ describe('markdown link input rule', () => {
 	}
 
 	it('turns typed [text](url) into a link', () => {
-		const {editor} = createEditor('')
+		const editor = createTestEditor('')
 		editor.commands.focus()
 		type(editor, 'see [example link](https://example.org)')
 
@@ -277,7 +247,7 @@ describe('markdown link input rule', () => {
 	})
 
 	it('leaves a disallowed protocol as text', () => {
-		const {editor} = createEditor('')
+		const editor = createTestEditor('')
 		editor.commands.focus()
 		type(editor, '[x](javascript:alert(1))')
 
@@ -294,7 +264,8 @@ describe('bare web links in preview', () => {
 			'<pre><code>https://example.org/code-block</code></pre>',
 			'<p>ftp://example.org/file www.example.org user@example.org</p>',
 		].join('')
-		const {editor, holder} = createEditor('')
+		const editor = createTestEditor('')
+		const holder = editor.options.element as HTMLElement
 		editor.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor, source)).run()
 		const stored = editor.getHTML()
 		const hrefs = () => [...holder.querySelectorAll('a')].map(link => link.getAttribute('href'))

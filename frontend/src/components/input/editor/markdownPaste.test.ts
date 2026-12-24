@@ -1,38 +1,12 @@
 import {describe, it, expect, afterEach, beforeEach} from 'vitest'
 import {createPinia, setActivePinia} from 'pinia'
-import {ref} from 'vue'
 import {Editor} from '@tiptap/core'
 import {Slice} from '@tiptap/pm/model'
 import {TextSelection} from '@tiptap/pm/state'
 
-import {createEditorExtensions, type EditorExtensionDeps} from './editorExtensions'
+import {createTestEditor} from './createTestEditor'
 
 window.API_URL = 'http://localhost:3456'
-
-const editors: Editor[] = []
-
-function createEditor(content: string) {
-	const holder = document.createElement('div')
-	document.body.appendChild(holder)
-
-	let editor: Editor
-	const deps: EditorExtensionDeps = {
-		t: key => key,
-		isEditing: ref(true),
-		isEditEnabled: () => true,
-		placeholder: '',
-		contentHasChanged: ref(false),
-		bubbleSave: () => {},
-		getEditor: () => editor,
-		uploadCallback: undefined,
-		uploadAndInsertFiles: () => {},
-	}
-
-	editor = new Editor({element: holder, extensions: createEditorExtensions(deps), content})
-	editors.push(editor)
-
-	return editor
-}
 
 function paste(editor: Editor, text: string, html = '') {
 	const event = {
@@ -55,7 +29,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-	editors.splice(0).forEach(editor => editor.destroy())
 	document.body.innerHTML = ''
 })
 
@@ -67,7 +40,7 @@ describe('pasting markdown', () => {
 		['a list item starting with a nested list', '- \n  - x', '<ul><li><p></p><ul><li><p>x</p></li></ul></li></ul>'],
 		['a list item starting with a heading', '- foo\n  - \n', '<ul><li><p></p><h2>foo</h2></li></ul>'],
 	])('inserts %s', (_name, text, expected) => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		expect(() => paste(editor, text)).not.toThrow()
 		expect(() => editor.state.doc.check()).not.toThrow()
@@ -75,7 +48,7 @@ describe('pasting markdown', () => {
 	})
 
 	it('converts markdown to nodes', () => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		paste(editor, '# Heading\n\ntext with *em*\n\n- a\n- b\n')
 
@@ -83,7 +56,7 @@ describe('pasting markdown', () => {
 	})
 
 	it('inserts markdown at the cursor', () => {
-		const editor = createEditor('<p>hello world</p>')
+		const editor = createTestEditor('<p>hello world</p>')
 		editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 7)))
 
 		paste(editor, '- a\n- b\n')
@@ -100,7 +73,7 @@ describe('pasting html alongside markdown characters', () => {
 		['bold text', '<b>bold</b> text - here'],
 		['a list', '<ul><li>a - b</li></ul>'],
 	])('leaves %s to the clipboard parser', (_name, html) => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		expect(paste(editor, 'text - with markdown chars', html)).toBeFalsy()
 	})
@@ -109,7 +82,7 @@ describe('pasting html alongside markdown characters', () => {
 		['plain span soup from a code editor', '<div style="color: #d4d4d4"><span># Heading</span></div>'],
 		['no html at all', ''],
 	])('still converts markdown when the clipboard holds %s', (_name, html) => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		paste(editor, '# Heading\n', html)
 
@@ -119,7 +92,7 @@ describe('pasting html alongside markdown characters', () => {
 
 describe('pasting markdown with tables', () => {
 	it('drops the grid of a table whose spans imply too many cells', () => {
-		const editor = createEditor('<p></p>')
+		const editor = createTestEditor('<p></p>')
 
 		paste(editor, '# Heading\n\n<table><tr><td colspan="100000000">x</td></tr></table>\n')
 

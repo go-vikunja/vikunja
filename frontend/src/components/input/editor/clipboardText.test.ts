@@ -1,40 +1,13 @@
 import {describe, it, expect, afterEach, beforeEach} from 'vitest'
 import {createPinia, setActivePinia} from 'pinia'
-import {ref} from 'vue'
-import {Editor} from '@tiptap/core'
 import {TextSelection} from '@tiptap/pm/state'
 
-import {createEditorExtensions, type EditorExtensionDeps} from './editorExtensions'
+import {createTestEditor} from './createTestEditor'
 
 window.API_URL = 'http://localhost:3456'
 
-const editors: Editor[] = []
-
-function createEditor(content: string) {
-	const holder = document.createElement('div')
-	document.body.appendChild(holder)
-
-	let editor: Editor
-	const deps: EditorExtensionDeps = {
-		t: key => key,
-		isEditing: ref(true),
-		isEditEnabled: () => true,
-		placeholder: '',
-		contentHasChanged: ref(false),
-		bubbleSave: () => {},
-		getEditor: () => editor,
-		uploadCallback: undefined,
-		uploadAndInsertFiles: () => {},
-	}
-
-	editor = new Editor({element: holder, extensions: createEditorExtensions(deps), content})
-	editors.push(editor)
-
-	return editor
-}
-
 function copyText(content: string, from?: number, to?: number) {
-	const editor = createEditor(content)
+	const editor = createTestEditor(content)
 	const {doc} = editor.state
 	const selection = TextSelection.create(doc, from ?? 0, to ?? doc.content.size)
 	return editor.view.serializeForClipboard(selection.content()).text
@@ -45,7 +18,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-	editors.splice(0).forEach(editor => editor.destroy())
 	document.body.innerHTML = ''
 })
 
