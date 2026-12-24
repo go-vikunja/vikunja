@@ -17,7 +17,6 @@
 package commands
 
 import (
-	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -85,58 +84,16 @@ Examples:
 				body = []byte(dataFlag)
 			}
 
-			status, respBody, retryAfter, err := rt.client.DoRaw(cmd.Context(), method, path, query, body)
+			respBody, err := rt.client.DoRaw(cmd.Context(), method, path, query, body, "application/json")
 			if err != nil {
 				return err
 			}
-			// On non-2xx, do NOT write the body to stdout — the agent
-			// contract is "stdout is the success payload". Fold a short
-			// snippet of the upstream error into the envelope message so
-			// the agent gets actionable context without a separate channel
-			// to parse.
-			if status >= 400 {
-				snippet := strings.TrimSpace(string(respBody))
-				if len(snippet) > maxAPIErrorSnippet {
-					snippet = snippet[:maxAPIErrorSnippet] + "…(truncated)"
-				}
-				msg := fmt.Sprintf("HTTP %d %s %s", status, method, path)
-				if snippet != "" {
-					msg = fmt.Sprintf("%s: %s", msg, snippet)
-				}
-				if retryAfter > 0 {
-					msg = fmt.Sprintf("%s (retry-after %s)", msg, retryAfter)
-				}
-				return output.New(mapStatusToCode(status), "%s", msg)
-			}
-			if _, werr := cmd.OutOrStdout().Write(respBody); werr != nil {
-				return werr
-			}
-			return nil
+			_, err = cmd.OutOrStdout().Write(respBody)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&dataFlag, "data", "", "request body (raw)")
 	cmd.Flags().StringVar(&dataFile, "data-file", "", "read request body from file (`-` = stdin)")
 	cmd.Flags().StringSliceVar(&queryFlag, "query", nil, "query parameter, key=value (repeatable)")
 	return cmd
-}
-
-// maxAPIErrorSnippet caps how much upstream-error body we fold into the
-// `error` envelope field. Anything longer is almost always an HTML page.
-const maxAPIErrorSnippet = 512
-
-func mapStatusToCode(status int) output.Code {
-	switch {
-	case status == 401, status == 403:
-		return output.CodeAuth
-	case status == 404:
-		return output.CodeNotFound
-	case status == 409:
-		return output.CodeConflict
-	case status == 429:
-		return output.CodeRateLimited
-	case status >= 400 && status < 500:
-		return output.CodeValidation
-	default:
-		return output.CodeUnknown
-	}
 }

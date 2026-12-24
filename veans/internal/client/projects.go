@@ -19,19 +19,11 @@ package client
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"strconv"
 )
 
-// ListProjects pages through GET /projects, accumulating until the list
-// envelope's total_pages says we're done.
+// ListProjects returns every project the authenticated user can see.
 func (c *Client) ListProjects(ctx context.Context) ([]*Project, error) {
-	return pageAll(func(page int) ([]*Project, int, error) {
-		q := url.Values{}
-		q.Set("page", strconv.Itoa(page))
-		q.Set("per_page", "50")
-		return doList[*Project](ctx, c, "/projects", q)
-	})
+	return doListAll[*Project](ctx, c, "/projects", nil)
 }
 
 // GetProject fetches a single project by ID.

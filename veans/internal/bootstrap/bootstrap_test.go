@@ -21,7 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -373,7 +373,7 @@ func TestBootstrapBuckets_PromptDeclined(t *testing.T) {
 	}
 }
 
-func TestBootstrapBuckets_PromptAborted(t *testing.T) {
+func TestBootstrapBuckets_SkipWinsOverAutoApprove(t *testing.T) {
 	srv := newBucketServer([]*client.Bucket{
 		{ID: 10, Title: status.Todo.BucketTitle()},
 	})
@@ -381,56 +381,19 @@ func TestBootstrapBuckets_PromptAborted(t *testing.T) {
 	defer ts.Close()
 
 	c := client.New(ts.URL, "token")
-	// Five garbage answers (each within the unknown limit), then "a" → abort.
-	p := &queuePrompter{answers: []string{"huh", "what", "?", "??", "???", "a"}}
-	var buf bytes.Buffer
-	opts := &Options{Out: &buf}
+	p := &queuePrompter{}
+	opts := &Options{Out: io.Discard, SkipBucketBootstrap: true, AutoApproveBuckets: true}
 
 	_, err := bootstrapBuckets(context.Background(), c, 1, 2, opts, p)
-	if err == nil {
-		t.Fatal("expected abort error, got nil")
-	}
 	var oe *output.Error
-	if !errors.As(err, &oe) {
-		t.Fatalf("want *output.Error, got %T", err)
+	if !errors.As(err, &oe) || oe.Code != output.CodeValidation {
+		t.Fatalf("got %v, want %s", err, output.CodeValidation)
 	}
-	if oe.Code != output.CodeValidation {
-		t.Errorf("code = %q, want %q", oe.Code, output.CodeValidation)
+	if !strings.Contains(oe.Message, "(In Progress, In Review, Done, Scrapped)") {
+		t.Errorf("message %q should name the missing buckets", oe.Message)
 	}
-	if !strings.Contains(oe.Message, "abort") {
-		t.Errorf("message %q should mention user abort", oe.Message)
-	}
-	if len(srv.creates) != 0 {
-		t.Errorf("no buckets should be created on abort; got %d", len(srv.creates))
-	}
-}
-
-func TestBootstrapBuckets_PromptUnknownCap(t *testing.T) {
-	srv := newBucketServer([]*client.Bucket{
-		{ID: 10, Title: status.Todo.BucketTitle()},
-	})
-	ts := httptest.NewServer(srv.handler())
-	defer ts.Close()
-
-	c := client.New(ts.URL, "token")
-	// Six garbage answers — exceeds maxUnknownAnswers (5).
-	p := &queuePrompter{answers: []string{"huh", "what", "?", "??", "???", "still no"}}
-	var buf bytes.Buffer
-	opts := &Options{Out: &buf}
-
-	_, err := bootstrapBuckets(context.Background(), c, 1, 2, opts, p)
-	if err == nil {
-		t.Fatal("expected cap error, got nil")
-	}
-	var oe *output.Error
-	if !errors.As(err, &oe) {
-		t.Fatalf("want *output.Error, got %T", err)
-	}
-	if oe.Code != output.CodeValidation {
-		t.Errorf("code = %q, want %q", oe.Code, output.CodeValidation)
-	}
-	if !strings.Contains(oe.Message, fmt.Sprintf("%d attempts", 5)) {
-		t.Errorf("message %q should mention 5 attempts", oe.Message)
+	if p.calls != 0 || len(srv.creates) != 0 {
+		t.Errorf("got %d prompts and %d buckets created, want none", p.calls, len(srv.creates))
 	}
 }
 

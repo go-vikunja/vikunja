@@ -102,8 +102,7 @@ oddly, suspect one of these:
   `GET /user/bots`.
 - **`APIToken.expires_at` is required.** The struct field has
   `valid:"required"` upstream; sending it omitted or zero fails
-  validation. Use `client.FarFuture` (year 9999) when you mean "no
-  expiry" — the frontend does the same.
+  validation. `MintBotToken` sends year 9999 for "no expiry".
 - **Task descriptions and comments are HTML, not markdown.** The
   Vikunja web UI uses TipTap, which calls `getHTML()` on save. The
   stored field is therefore HTML. The agent prompt template
