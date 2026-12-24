@@ -1324,13 +1324,7 @@ func placeTasksInViews(s *xorm.Session, a web.Auth, views []*ProjectView, tasks 
 	}
 
 	if len(positions) > 0 {
-		positions, err = filterNewTaskPositions(s, positions)
-		if err != nil {
-			return err
-		}
-	}
-
-	if len(positions) > 0 {
+		// Keeps positions moveTaskToDoneBuckets has already stored.
 		err = bulkInsertTaskPositions(s, positions, false)
 		if err != nil {
 			return err

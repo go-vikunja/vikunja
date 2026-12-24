@@ -745,57 +745,6 @@ func calculateNewPositionsForTasks(s *xorm.Session, a web.Auth, tasks []*Task, v
 	return positions, nil
 }
 
-type taskPositionKey struct {
-	taskID int64
-	viewID int64
-}
-
-// filterNewTaskPositions returns the positions whose (task_id, project_view_id)
-// row does not exist yet, also deduplicating within the slice. Position creation
-// during task creation can trigger a full recalculation (calculateNewPositionsForTasks
-// or moveTaskToDoneBuckets) that already persists rows for the new task, so inserting
-// the queued positions unconditionally would violate the unique index on
-// (task_id, project_view_id).
-func filterNewTaskPositions(s *xorm.Session, positions []*TaskPosition) ([]*TaskPosition, error) {
-	if len(positions) == 0 {
-		return positions, nil
-	}
-
-	taskIDs := make([]int64, 0, len(positions))
-	seenTask := make(map[int64]bool, len(positions))
-	for _, p := range positions {
-		if seenTask[p.TaskID] {
-			continue
-		}
-		seenTask[p.TaskID] = true
-		taskIDs = append(taskIDs, p.TaskID)
-	}
-
-	// Fetch all existing rows for the involved tasks in one query so this stays
-	// cheap when createTask runs in a loop (bulk import, project duplication).
-	existing := []*TaskPosition{}
-	err := s.In("task_id", taskIDs).Find(&existing)
-	if err != nil {
-		return nil, err
-	}
-
-	seen := make(map[taskPositionKey]bool, len(positions)+len(existing))
-	for _, e := range existing {
-		seen[taskPositionKey{taskID: e.TaskID, viewID: e.ProjectViewID}] = true
-	}
-
-	filtered := make([]*TaskPosition, 0, len(positions))
-	for _, p := range positions {
-		key := taskPositionKey{taskID: p.TaskID, viewID: p.ProjectViewID}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		filtered = append(filtered, p)
-	}
-	return filtered, nil
-}
-
 // DeleteOrphanedTaskPositions removes task position records that reference
 // tasks or project views that no longer exist.
 // If dryRun is true, it counts the orphaned records without deleting them.
