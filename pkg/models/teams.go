@@ -296,7 +296,7 @@ func (t *Team) ReadAll(s *xorm.Session, a web.Auth, search string, page int, per
 	if limit > 0 {
 		query = query.Limit(limit, start)
 	}
-	err = query.Find(&all)
+	numberOfTotalItems, err = query.FindAndCount(&all)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -306,13 +306,7 @@ func (t *Team) ReadAll(s *xorm.Session, a web.Auth, search string, page int, per
 		return nil, 0, 0, err
 	}
 
-	numberOfTotalItems, err = s.
-		Table("teams").
-		Join("INNER", "team_members", "team_members.team_id = teams.id").
-		Where("team_members.user_id = ?", a.GetID()).
-		Where("teams.name LIKE ?", "%"+search+"%").
-		Count(&Team{})
-	return all, len(all), numberOfTotalItems, err
+	return all, len(all), numberOfTotalItems, nil
 }
 
 // Create is the handler to create a team

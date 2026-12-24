@@ -218,6 +218,11 @@ func TestTeam_ReadAll(t *testing.T) {
 		assert.Equal(t, reflect.Slice, reflect.TypeOf(teams).Kind())
 		ts = teams.([]*Team)
 		assert.Len(t, ts, 7)
+
+		_, count, total, err := team.ReadAll(s, doer, "", 1, 2)
+		require.NoError(t, err)
+		assert.Equal(t, 2, count)
+		assert.Equal(t, int64(7), total)
 	})
 	t.Run("pages are ordered by id", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
