@@ -602,13 +602,14 @@ function setTaskContainerRef(id: number, el: HTMLElement) {
 	taskContainerRefs.value[id] = el
 }
 
-function handleTaskContainerScroll(id: number, el: HTMLElement) {
-	if (!el) {
-		return
-	}
+function isScrolledToEnd(el: HTMLElement) {
 	const scrollTopMax = el.scrollHeight - el.clientHeight
 	const threshold = el.scrollTop + el.scrollTop * MIN_SCROLL_HEIGHT_PERCENT
-	if (scrollTopMax > threshold) {
+	return scrollTopMax <= threshold
+}
+
+function handleTaskContainerScroll(id: number, el: HTMLElement) {
+	if (!el || !isScrolledToEnd(el)) {
 		return
 	}
 	loadNextBucketPage(id)?.then(fillUnderfilledBuckets).catch(() => { /* Mutation reports the error. */ })
@@ -632,6 +633,7 @@ function loadNextBucketPage(id: number) {
 const loadedTaskCount = (id: number) => board.data.value?.buckets.find(bucket => bucket.id === id)?.tasks.length ?? 0
 
 // A bucket without a scrollbar, e.g. after moving its tasks out, never fires the scroll that loads more.
+// One whose end was reached while a move was being saved doesn't fire it again.
 let fillingBuckets = false
 async function fillUnderfilledBuckets() {
 	if (fillingBuckets) return
@@ -647,7 +649,7 @@ async function fillUnderfilledBuckets() {
 					&& !exhausted.has(item.id)
 					&& !collapsedBuckets.value[item.id]
 					&& bucketHasMore(item)
-					&& el.scrollHeight <= el.clientHeight
+					&& isScrolledToEnd(el)
 			})
 			if (!bucket) return
 			const before = loadedTaskCount(bucket.id)
