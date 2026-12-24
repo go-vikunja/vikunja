@@ -23,7 +23,6 @@ import (
 	"io/fs"
 	"path"
 	"strings"
-	"sync"
 
 	"code.vikunja.io/api/pkg/log"
 )
@@ -38,7 +37,6 @@ type TranslationStore map[string]string
 type Translator struct {
 	translations map[string]TranslationStore // language code -> flattened key-value pairs
 	fallbackLang string
-	mu           sync.RWMutex
 }
 
 var translator = &Translator{
@@ -121,7 +119,6 @@ func (t *Translator) loadFile(fs embed.FS, langCode, filePath string) error {
 		return fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
-	t.mu.Lock()
 	// Create or get the flattened map for this language
 	if _, exists := t.translations[langCode]; !exists {
 		t.translations[langCode] = make(TranslationStore)
@@ -129,7 +126,6 @@ func (t *Translator) loadFile(fs embed.FS, langCode, filePath string) error {
 
 	// Flatten the nested structure
 	t.flattenTranslations(langCode, nestedData, "")
-	t.mu.Unlock()
 
 	return nil
 }
@@ -154,9 +150,6 @@ func (t *Translator) flattenTranslations(langCode string, data map[string]interf
 }
 
 func (t *Translator) lookup(lang, key string) (translation string, found bool) {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-
 	translation, found = t.translations[lang][key]
 	if !found {
 		translation, found = t.translations[t.fallbackLang][key]
