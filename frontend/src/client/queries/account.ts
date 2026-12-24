@@ -242,8 +242,8 @@ async function saveSettingsEdits(
 	return sendSettingsMergePatch(edits, patchUserSettingsRead)
 }
 
-export function updateSettingsMutationOptions() {
-	return mutationOptions({
+export function useUpdateSettingsMutation() {
+	return useMutation(mutationOptions({
 		...contextMutationOptions({
 			mutationFn: (input: AccountIdentity & {
 				edits: UserSettingsEdits
@@ -256,15 +256,11 @@ export function updateSettingsMutationOptions() {
 				: i18n.global.t('user.settings.general.savedSuccess'),
 		}),
 		scope: ACCOUNT_SETTINGS_SCOPE,
-	})
+	}))
 }
 
-export function useUpdateSettingsMutation() {
-	return useMutation(updateSettingsMutationOptions())
-}
-
-export function updateFrontendSettingsMutationOptions() {
-	return mutationOptions({
+export function useUpdateFrontendSettingsMutation() {
+	return useMutation(mutationOptions({
 		...contextMutationOptions({
 			mutationFn: ({id, type, frontendSettings}: AccountIdentity & {
 				frontendSettings: Partial<FrontendSettings>
@@ -285,9 +281,5 @@ export function updateFrontendSettingsMutationOptions() {
 			onSettled: reconcileAccount,
 		}),
 		scope: ACCOUNT_SETTINGS_SCOPE,
-	})
-}
-
-export function useUpdateFrontendSettingsMutation() {
-	return useMutation(updateFrontendSettingsMutationOptions())
+	}))
 }

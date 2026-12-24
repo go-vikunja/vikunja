@@ -1,14 +1,15 @@
 import {it, expect, vi} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
 import {
+	useCreateBotMutation,
+	useUpdateBotMutation,
+	useDeleteBotMutation,
 	botKeys,
 	botsQuery,
-	createBotMutationOptions,
-	updateBotMutationOptions,
-	deleteBotMutationOptions,
 } from './bots'
 import {apiTokenKeys} from './apiTokens'
 import type {BotUser} from '@/client/generated'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	botsList: vi.fn(),
 	botsCreate: vi.fn(),
@@ -56,7 +57,7 @@ it('creating a bot stales every cached page', async () => {
 	client.setQueryData(botKeys.list(1), page(1, [{id: 1}, {id: 2}]))
 	client.setQueryData(botKeys.list(2), page(2, [{id: 3}]))
 	sdk.botsCreate.mockResolvedValue({data: {id: 4}})
-	await client.getMutationCache().build(client, createBotMutationOptions()).execute({username: 'bot-new'})
+	await runMutation(client, useCreateBotMutation, {username: 'bot-new'})
 	expect(client.getQueryState(botKeys.list(1))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(botKeys.list(2))?.isInvalidated).toBe(true)
 })
@@ -69,7 +70,7 @@ it('reconciles updated bot records on whichever page holds them and stales the l
 		name: 'New',
 		status: 2,
 	}})
-	await client.getMutationCache().build(client, updateBotMutationOptions()).execute({
+	await runMutation(client, useUpdateBotMutation, {
 		id: 3,
 		body: {
 			name: 'New',
@@ -90,7 +91,7 @@ it('deleting a bot rewrites the totals of every cached page', async () => {
 	client.setQueryData(botKeys.list(1), page(1, [{id: 1}, {id: 2}]))
 	client.setQueryData(botKeys.list(2), page(2, [{id: 3}]))
 	sdk.botsDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteBotMutationOptions()).execute(3)
+	await runMutation(client, useDeleteBotMutation, 3)
 	expect(client.getQueryData(botKeys.list(1))).toEqual({
 		...page(1, [{id: 1}, {id: 2}]),
 		total: 2,
@@ -109,7 +110,7 @@ it('deleting a bot evicts its token cache and leaves other owners intact', async
 	client.setQueryData(apiTokenKeys.list(1), [{id: 9}])
 	client.setQueryData(apiTokenKeys.list(2), [{id: 10}])
 	sdk.botsDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteBotMutationOptions()).execute(1)
+	await runMutation(client, useDeleteBotMutation, 1)
 	expect(client.getQueryData(botKeys.list(1))).toEqual(page(1, [{id: 2}], 1))
 	expect(client.getQueryData(apiTokenKeys.list(1))).toBeUndefined()
 	expect(client.getQueryData(apiTokenKeys.list(2))).toEqual([{id: 10}])

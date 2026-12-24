@@ -3,10 +3,11 @@ import {QueryClient} from '@tanstack/vue-query'
 import {success} from '@/message'
 import {accountKeys, normalizeUserInfo} from './account'
 import {
-	cancelEmailUpdateMutationOptions,
-	resendEmailConfirmationMutationOptions,
-	updateEmailMutationOptions,
+	useUpdateEmailMutation,
+	useCancelEmailUpdateMutation,
+	useResendEmailConfirmationMutation,
 } from './email'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	userUpdateEmail: vi.fn(),
 	userCancelEmailUpdate: vi.fn(),
@@ -27,7 +28,7 @@ it('replaces cached account facts with the server-confirmed email state', async 
 	sdk.userUpdateEmail.mockResolvedValue({data: {}})
 	const account = {id: 1, email: 'old@example.test', pending_email: 'next@example.test'}
 	sdk.userShow.mockResolvedValue({data: account})
-	await client.getMutationCache().build(client, updateEmailMutationOptions()).execute({
+	await runMutation(client, useUpdateEmailMutation, {
 		id: 1,
 		type: 1,
 		body: {
@@ -46,7 +47,7 @@ it('reports an immediate change when the server confirms without a pending email
 	sdk.userUpdateEmail.mockResolvedValue({data: {}})
 	const account = {id: 1, email: 'next@example.test', pending_email: ''}
 	sdk.userShow.mockResolvedValue({data: account})
-	await client.getMutationCache().build(client, updateEmailMutationOptions()).execute({
+	await runMutation(client, useUpdateEmailMutation, {
 		id: 1,
 		type: 1,
 		body: {
@@ -64,7 +65,7 @@ it('clears the cached pending email when the change is cancelled', async () => {
 	sdk.userCancelEmailUpdate.mockResolvedValue({data: {}})
 	const account = {id: 1, email: 'old@example.test', pending_email: ''}
 	sdk.userShow.mockResolvedValue({data: account})
-	await client.getMutationCache().build(client, cancelEmailUpdateMutationOptions()).execute({
+	await runMutation(client, useCancelEmailUpdateMutation, {
 		id: 1,
 		type: 1,
 	})
@@ -76,7 +77,7 @@ it('clears the cached pending email when the change is cancelled', async () => {
 it('reports a resent confirmation link', async () => {
 	const client = new QueryClient()
 	sdk.userResendEmailConfirmation.mockResolvedValue({data: {}})
-	await client.getMutationCache().build(client, resendEmailConfirmationMutationOptions()).execute({
+	await runMutation(client, useResendEmailConfirmationMutation, {
 		id: 1,
 		type: 1,
 	})
@@ -87,36 +88,30 @@ it('reports a resent confirmation link', async () => {
 it.each([
 	{
 		name: 'update',
-		run: (client: QueryClient) => client.getMutationCache()
-			.build(client, updateEmailMutationOptions())
-			.execute({
-				id: 1,
-				type: 1,
-				body: {
-					new_email: 'next@example.test',
-					password: 'secret',
-				},
-			}),
+		run: (client: QueryClient) => runMutation(client, useUpdateEmailMutation, {
+			id: 1,
+			type: 1,
+			body: {
+				new_email: 'next@example.test',
+				password: 'secret',
+			},
+		}),
 		confirmed: true,
 	},
 	{
 		name: 'cancel',
-		run: (client: QueryClient) => client.getMutationCache()
-			.build(client, cancelEmailUpdateMutationOptions())
-			.execute({
-				id: 1,
-				type: 1,
-			}),
+		run: (client: QueryClient) => runMutation(client, useCancelEmailUpdateMutation, {
+			id: 1,
+			type: 1,
+		}),
 		confirmed: true,
 	},
 	{
 		name: 'resend',
-		run: (client: QueryClient) => client.getMutationCache()
-			.build(client, resendEmailConfirmationMutationOptions())
-			.execute({
-				id: 1,
-				type: 1,
-			}),
+		run: (client: QueryClient) => runMutation(client, useResendEmailConfirmationMutation, {
+			id: 1,
+			type: 1,
+		}),
 		confirmed: false,
 	},
 ])('keeps a landed $name when the reconcile re-read fails', async ({run, confirmed}) => {

@@ -34,18 +34,14 @@ export function usePreviewIdentityMutation() {
 	}))
 }
 
-export function linkIdentityMutationOptions() {
-	return contextMutationOptions({
+export function useLinkIdentityMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (body: LinkIdentityRequestWritable) => (await userIdentitiesLink({body})).data,
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: identityKeys.list}),
 		successMessage: () => i18n.global.t('user.settings.linkedAccounts.linkSuccess'),
 		// The callback page shows the error next to the form instead.
 		toastError: () => false,
-	})
-}
-
-export function useLinkIdentityMutation() {
-	return useSecretMutation(linkIdentityMutationOptions())
+	}))
 }
 
 type UnlinkIdentityInput = {
@@ -54,8 +50,8 @@ type UnlinkIdentityInput = {
 	totp_passcode?: string,
 }
 
-function unlinkIdentityMutationOptions() {
-	return contextMutationOptions({
+export function useUnlinkIdentityMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async ({id, ...body}: UnlinkIdentityInput) => {
 			await userIdentitiesUnlink({
 				path: {identity: id},
@@ -67,9 +63,5 @@ function unlinkIdentityMutationOptions() {
 		},
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: identityKeys.list}),
 		successMessage: () => i18n.global.t('user.settings.linkedAccounts.unlinkSuccess'),
-	})
-}
-
-export function useUnlinkIdentityMutation() {
-	return useSecretMutation(unlinkIdentityMutationOptions())
+	}))
 }

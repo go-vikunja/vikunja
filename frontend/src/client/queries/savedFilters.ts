@@ -117,14 +117,14 @@ function savedFilterQueryKeys(id: number) {
 	return [savedFilterKeys.detail(id), projectKeys.list(), projectKeys.detail(getProjectIdFromSavedFilterId(id))]
 }
 
-export function createSavedFilterMutationOptions() {
-	return contextMutationOptions({
+export function useCreateSavedFilterMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (filter: SavedFilterWritable) => {
 			const {data} = await filtersCreate({body: filter})
 			return normalizeSavedFilter(data)
 		},
 		onSettled: (_filter, client) => invalidateSavedFilter(client),
-	})
+	}))
 }
 
 export function updateSavedFilterMutationOptions() {
@@ -204,10 +204,6 @@ export function deleteSavedFilterMutationOptions() {
 		onSettled: (id, client) => invalidateSavedFilter(client, id),
 		successMessage: () => i18n.global.t('filters.delete.success'),
 	})
-}
-
-export function useCreateSavedFilterMutation() {
-	return useMutation(createSavedFilterMutationOptions())
 }
 
 export function useUpdateSavedFilterMutation() {

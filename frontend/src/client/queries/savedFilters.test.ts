@@ -1,4 +1,4 @@
-import {QueryClient, type MutationOptions} from '@tanstack/vue-query'
+import {QueryClient} from '@tanstack/vue-query'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
 import type {ProjectListResult} from './projects'
@@ -32,30 +32,23 @@ vi.mock('@/helpers/apiUrl', () => ({
 }))
 
 import {
-	createSavedFilterMutationOptions,
-	deleteSavedFilterMutationOptions,
+	useDeleteSavedFilterMutation,
+	usePatchSavedFilterFavoriteMutation,
 	newSavedFilterDraft,
-	patchSavedFilterFavoriteMutationOptions,
 	savedFilterKeys,
 	savedFilterQuery,
-	updateSavedFilterMutationOptions,
+	useCreateSavedFilterMutation,
+	useUpdateSavedFilterMutation,
 } from './savedFilters'
+import {runMutation} from '@/test-run-mutation'
 
-function execute<TData, TVariables, TContext>(
-	options: MutationOptions<TData, Error, TVariables, TContext>,
-	variables: TVariables,
-	client = queryClient,
-) {
-	return client.getMutationCache().build(client, options).execute(variables)
-}
-
-const createSavedFilter = (input: Parameters<NonNullable<ReturnType<typeof createSavedFilterMutationOptions>['mutationFn']>>[0]) =>
-	execute(createSavedFilterMutationOptions(), input)
-const updateSavedFilter = (input: Parameters<NonNullable<ReturnType<typeof updateSavedFilterMutationOptions>['mutationFn']>>[0]) =>
-	execute(updateSavedFilterMutationOptions(), input)
-const deleteSavedFilter = (id: number) => execute(deleteSavedFilterMutationOptions(), id)
+const createSavedFilter = (input: Parameters<ReturnType<typeof useCreateSavedFilterMutation>['mutateAsync']>[0]) =>
+	runMutation(queryClient, useCreateSavedFilterMutation, input)
+const updateSavedFilter = (input: Parameters<ReturnType<typeof useUpdateSavedFilterMutation>['mutateAsync']>[0]) =>
+	runMutation(queryClient, useUpdateSavedFilterMutation, input)
+const deleteSavedFilter = (id: number) => runMutation(queryClient, useDeleteSavedFilterMutation, id)
 const patchSavedFilterFavorite = (id: number, isFavorite: boolean) =>
-	execute(patchSavedFilterFavoriteMutationOptions(), {id, isFavorite})
+	runMutation(queryClient, usePatchSavedFilterFavoriteMutation, {id, isFavorite})
 
 function serverSavedFilter(overrides: Partial<SavedFilterResponse> = {}): SavedFilterResponse {
 	return {
@@ -99,7 +92,7 @@ describe('saved filter queries', () => {
 			savedFilterProjects: [normalizeProject({id: -9, title: 'Before'})],
 		})
 		sdk.patchFiltersRead.mockResolvedValue({data: serverSavedFilter({id: 8, is_favorite: true})})
-		await execute(patchSavedFilterFavoriteMutationOptions(), {id: 8, isFavorite: true}, client)
+		await runMutation(client, usePatchSavedFilterFavoriteMutation, {id: 8, isFavorite: true})
 		expect(client.getQueryData<ProjectListResult>(projectKeys.list())?.savedFilterProjects[0].is_favorite).toBe(true)
 		expect(queryClient.getQueryData(projectKeys.list())).toBeUndefined()
 		client.clear()

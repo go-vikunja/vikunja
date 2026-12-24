@@ -60,27 +60,23 @@ export function projectUserSharesQuery(projectId: number) {
 	})
 }
 
-export function createProjectUserShareMutationOptions() {
-	return contextMutationOptions({
+export function useCreateProjectUserShareMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({projectId, username}: UserShareInput) => (await projectUsersCreate({path: {project: projectId}, body: {username}})).data,
 		onSettled: ({projectId}, client) => invalidateShares(client, projectId, 'users'),
 		successMessage: () => shareSuccess('users', 'addedSuccess'),
-	})
+	}))
 }
-export const useCreateProjectUserShareMutation = () => useMutation(createProjectUserShareMutationOptions())
-
-export function updateProjectUserShareMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateProjectUserShareMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({projectId, username, permission}: UserShareInput & {permission: Permission}) => (await projectUsersUpdate({path: {project: projectId, user: username}, body: {username, permission}})).data,
 		onSuccess: (updated, {projectId, username}, client) => {
 			client.setQueryData<UserWithPermission[]>(projectShareKeys.users(projectId), current => current?.map(item => item.username === username ? {...item, permission: updated.permission} : item))
 		},
 		onSettled: ({projectId}, client) => invalidateShares(client, projectId, 'users'),
 		successMessage: () => shareSuccess('users', 'updatedSuccess'),
-	})
+	}))
 }
-export const useUpdateProjectUserShareMutation = () => useMutation(updateProjectUserShareMutationOptions())
-
 export function deleteProjectUserShareMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({projectId, username, cleanup}: UserShareDeleteInput) => {
@@ -113,27 +109,23 @@ export function projectTeamSharesQuery(projectId: number) {
 	})
 }
 
-export function createProjectTeamShareMutationOptions() {
-	return contextMutationOptions({
+export function useCreateProjectTeamShareMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({projectId, teamId}: TeamShareInput) => (await projectTeamsCreate({path: {project: projectId}, body: {team_id: teamId}})).data,
 		onSettled: ({projectId}, client) => invalidateShares(client, projectId, 'teams'),
 		successMessage: () => shareSuccess('teams', 'addedSuccess'),
-	})
+	}))
 }
-export const useCreateProjectTeamShareMutation = () => useMutation(createProjectTeamShareMutationOptions())
-
-export function updateProjectTeamShareMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateProjectTeamShareMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({projectId, teamId, permission}: TeamShareInput & {permission: Permission}) => (await projectTeamsUpdate({path: {project: projectId, team: teamId}, body: {team_id: teamId, permission}})).data,
 		onSuccess: (updated, {projectId, teamId}, client) => {
 			client.setQueryData<TeamWithPermission[]>(projectShareKeys.teams(projectId), current => current?.map(item => item.id === teamId ? {...item, permission: updated.permission} : item))
 		},
 		onSettled: ({projectId}, client) => invalidateShares(client, projectId, 'teams'),
 		successMessage: () => shareSuccess('teams', 'updatedSuccess'),
-	})
+	}))
 }
-export const useUpdateProjectTeamShareMutation = () => useMutation(updateProjectTeamShareMutationOptions())
-
 export function deleteProjectTeamShareMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({projectId, teamId, cleanup}: TeamShareDeleteInput) => {

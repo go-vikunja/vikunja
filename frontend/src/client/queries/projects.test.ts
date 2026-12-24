@@ -1,4 +1,3 @@
-import type {MutationOptions} from '@tanstack/vue-query'
 import {QueryClient, QueryObserver} from '@tanstack/vue-query'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
@@ -37,9 +36,9 @@ vi.mock('@/helpers/apiUrl', () => ({
 }))
 
 import {
-	createProjectMutationOptions,
+	usePatchProjectFavoriteMutation,
+	useSetProjectSubscriptionMutation,
 	createProjectDraft,
-	duplicateProjectMutationOptions,
 	findProjectByExactTitle,
 	getCachedProject,
 	getProjectIdFromSavedFilterId,
@@ -49,33 +48,26 @@ import {
 	projectCountQuery,
 	projectKeys,
 	projectQuery,
-	patchProjectFavoriteMutationOptions,
 	projectsQuery,
-	setProjectSubscriptionMutationOptions,
-	updateProjectMutationOptions,
+	useCreateProjectMutation,
+	useUpdateProjectMutation,
+	useDuplicateProjectMutation,
 } from './projects'
 import {taskKeys} from './tasks'
-import {deleteProjectMutationOptions} from './trash'
+import {useDeleteProjectMutation} from './trash'
 import {ApiError} from '@/client/problem'
 import {error} from '@/message'
+import {runMutation} from '@/test-run-mutation'
 
-function execute<TData, TVariables, TContext>(
-	options: MutationOptions<TData, Error, TVariables, TContext>,
-	variables: TVariables,
-	client = queryClient,
-) {
-	return client.getMutationCache().build(client, options).execute(variables)
-}
-
-const createProject = (input: Parameters<NonNullable<ReturnType<typeof createProjectMutationOptions>['mutationFn']>>[0]) =>
-	execute(createProjectMutationOptions(), input)
-const updateProject = (input: Parameters<NonNullable<ReturnType<typeof updateProjectMutationOptions>['mutationFn']>>[0]) =>
-	execute(updateProjectMutationOptions(), input)
+const createProject = (input: Parameters<ReturnType<typeof useCreateProjectMutation>['mutateAsync']>[0]) =>
+	runMutation(queryClient, useCreateProjectMutation, input)
+const updateProject = (input: Parameters<ReturnType<typeof useUpdateProjectMutation>['mutateAsync']>[0]) =>
+	runMutation(queryClient, useUpdateProjectMutation, input)
 const patchProjectFavorite = (id: number, isFavorite: boolean) =>
-	execute(patchProjectFavoriteMutationOptions(), {id, isFavorite})
-const deleteProject = (id: number) => execute(deleteProjectMutationOptions(), id)
-const duplicateProject = (input: Parameters<NonNullable<ReturnType<typeof duplicateProjectMutationOptions>['mutationFn']>>[0]) =>
-	execute(duplicateProjectMutationOptions(), input)
+	runMutation(queryClient, usePatchProjectFavoriteMutation, {id, isFavorite})
+const deleteProject = (id: number) => runMutation(queryClient, useDeleteProjectMutation, id)
+const duplicateProject = (input: Parameters<ReturnType<typeof useDuplicateProjectMutation>['mutateAsync']>[0]) =>
+	runMutation(queryClient, useDuplicateProjectMutation, input)
 
 function serverProject(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
 	return {
@@ -262,7 +254,7 @@ describe('project drafts and cache mutations', () => {
 		{
 			name: 'subscribe',
 			mock: sdk.subscriptionsCreate,
-			run: () => execute(setProjectSubscriptionMutationOptions(), {projectId: 1, subscribed: true}),
+			run: () => runMutation(queryClient, useSetProjectSubscriptionMutation, {projectId: 1, subscribed: true}),
 			response: {data: {id: 7, entity: 'project', entity_id: 1}},
 		},
 		{
@@ -517,7 +509,7 @@ describe('project drafts and cache mutations', () => {
 		const client = new QueryClient()
 		client.setQueryData(listKey, {projects: [], favoriteProject: null, savedFilterProjects: []})
 		sdk.projectsCreate.mockResolvedValue({data: serverProject({id: 5})})
-		await execute(createProjectMutationOptions(), {title: 'New'}, client)
+		await runMutation(client, useCreateProjectMutation, {title: 'New'})
 		expect(client.getQueryData<ProjectListResult>(listKey)?.projects[0].id).toBe(5)
 		expect(queryClient.getQueryData(listKey)).toBeUndefined()
 		client.clear()
@@ -658,7 +650,7 @@ describe('project drafts and cache mutations', () => {
 		const subscription = {id: 7, entity: 'project', entity_id: 1} as const
 		sdk.subscriptionsCreate.mockResolvedValue({data: subscription})
 
-		await execute(setProjectSubscriptionMutationOptions(), {projectId: 1, subscribed: true})
+		await runMutation(queryClient, useSetProjectSubscriptionMutation, {projectId: 1, subscribed: true})
 
 		expect(sdk.subscriptionsCreate).toHaveBeenCalledWith({path: {entity: 'project', entityID: 1}})
 		expect(queryClient.getQueryData<ProjectListResult>(listKey)?.projects[0].subscription).toEqual(subscription)
@@ -670,7 +662,7 @@ describe('project drafts and cache mutations', () => {
 		expect(sdk.projectsList).not.toHaveBeenCalled()
 
 		sdk.subscriptionsDelete.mockResolvedValue({data: undefined})
-		await execute(setProjectSubscriptionMutationOptions(), {projectId: 1, subscribed: false})
+		await runMutation(queryClient, useSetProjectSubscriptionMutation, {projectId: 1, subscribed: false})
 
 		expect(sdk.subscriptionsDelete).toHaveBeenCalledWith({path: {entity: 'project', entityID: 1}})
 		expect(queryClient.getQueryData<ProjectListResult>(listKey)?.projects[0].subscription).toBeUndefined()

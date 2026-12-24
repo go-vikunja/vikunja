@@ -17,28 +17,20 @@ export function dataExportQuery() {
 	})
 }
 
-export function requestExportMutationOptions() {
-	return contextMutationOptions({
+export function useRequestExportMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (password: string) => (await userExportRequest({body: {password}})).data,
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: exportKeys.status}),
 		successMessage: () => i18n.global.t('user.export.success'),
-	})
+	}))
 }
 
-export function useRequestExportMutation() {
-	return useSecretMutation(requestExportMutationOptions())
-}
-
-export function downloadExportMutationOptions() {
-	return contextMutationOptions({
+export function useDownloadExportMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (password: string) => {
 			const {data} = await userExportDownload({body: {password}, parseAs: 'blob'})
 			return expectBlob(data, 'Export')
 		},
 		onSuccess: blob => downloadBlob(URL.createObjectURL(blob), 'vikunja-export.zip'),
-	})
-}
-
-export function useDownloadExportMutation() {
-	return useSecretMutation(downloadExportMutationOptions())
+	}))
 }

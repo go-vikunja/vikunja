@@ -6,16 +6,16 @@ import {
 } from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
 import {
+	useStopTimerMutation,
+	useDeleteTimeEntryMutation,
+	useCreateTimeEntryMutation,
 	activeTimerQuery,
-	createTimeEntryMutationOptions,
 	timeEntriesQuery,
 	timeEntryKeys,
 	normalizeTimeEntry,
-	stopTimerMutationOptions,
-	updateTimeEntryMutationOptions,
-	deleteTimeEntryMutationOptions,
 	type TimeEntryPage,
 	type TimeEntryResponse,
+	useUpdateTimeEntryMutation,
 } from './timeEntries'
 import type {TimeEntry} from '@/client/generated'
 import {
@@ -23,6 +23,7 @@ import {
 	taskKeys,
 	type TaskResponse,
 } from './tasks'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	timeEntriesList: vi.fn(),
 	timeEntriesCreate: vi.fn(),
@@ -121,7 +122,7 @@ it('patches a stop in loaded lists without inserting into unrelated filters', as
 		...running,
 		end_time: '2026-09-19T10:00:00Z',
 	}})
-	await client.getMutationCache().build(client, stopTimerMutationOptions()).execute(undefined)
+	await runMutation(client, useStopTimerMutation, undefined)
 	expect(client.getQueryData(timeEntryKeys.active(7))).toBeNull()
 	expect(client.getQueryData<TimeEntryPage>(list)?.items).toMatchObject([{
 		id: 4,
@@ -140,7 +141,7 @@ it('deletes the matching active timer without affecting another user', async () 
 		user: {id: 8},
 	}))
 	sdk.timeEntriesDelete.mockResolvedValue({data: undefined})
-	await client.getMutationCache().build(client, deleteTimeEntryMutationOptions()).execute({
+	await runMutation(client, useDeleteTimeEntryMutation, {
 		id: 4,
 		taskId: 1,
 	})
@@ -177,7 +178,7 @@ it('drops the deleted entry from a loaded list and decrements the total of every
 		time_entries_count: 2,
 	}))
 	sdk.timeEntriesDelete.mockResolvedValue({data: undefined})
-	await client.getMutationCache().build(client, deleteTimeEntryMutationOptions()).execute({
+	await runMutation(client, useDeleteTimeEntryMutation, {
 		id: 4,
 		taskId: 1,
 	})
@@ -209,7 +210,7 @@ it('leaves a loaded list untouched on create and only bumps the task entry count
 		id: 9,
 		end_time: '2026-09-19T10:00:00Z',
 	}})
-	await client.getMutationCache().build(client, createTimeEntryMutationOptions()).execute({
+	await runMutation(client, useCreateTimeEntryMutation, {
 		task_id: 1,
 		start_time: running.start_time,
 		end_time: '2026-09-19T10:00:00Z',
@@ -251,7 +252,7 @@ const moveToTaskTwo = {
 it('moves the entry count between both tasks using the task id cached for the entry', async () => {
 	client.setQueryData(timeEntryKeys.list('task_id = 1', 'UTC', 1), page([running]))
 	seedTaskMove()
-	await client.getMutationCache().build(client, updateTimeEntryMutationOptions()).execute(moveToTaskTwo)
+	await runMutation(client, useUpdateTimeEntryMutation, moveToTaskTwo)
 	expect(client.getQueryData<TaskResponse>(taskKeys.detail(1))?.time_entries_count).toBe(1)
 	expect(client.getQueryData<TaskResponse>(taskKeys.detail(2))?.time_entries_count).toBe(6)
 	expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
@@ -260,16 +261,15 @@ it('moves the entry count between both tasks using the task id cached for the en
 it('moves nothing when a second update repeats a task move the cache already recorded', async () => {
 	client.setQueryData(timeEntryKeys.list('task_id = 1', 'UTC', 1), page([running]))
 	seedTaskMove()
-	const options = updateTimeEntryMutationOptions()
-	await client.getMutationCache().build(client, options).execute(moveToTaskTwo)
-	await client.getMutationCache().build(client, options).execute(moveToTaskTwo)
+	await runMutation(client, useUpdateTimeEntryMutation, moveToTaskTwo)
+	await runMutation(client, useUpdateTimeEntryMutation, moveToTaskTwo)
 	expect(client.getQueryData<TaskResponse>(taskKeys.detail(1))?.time_entries_count).toBe(1)
 	expect(client.getQueryData<TaskResponse>(taskKeys.detail(2))?.time_entries_count).toBe(6)
 })
 
 it('moves nothing when no cached copy of the updated entry exists', async () => {
 	seedTaskMove()
-	await client.getMutationCache().build(client, updateTimeEntryMutationOptions()).execute(moveToTaskTwo)
+	await runMutation(client, useUpdateTimeEntryMutation, moveToTaskTwo)
 	expect(client.getQueryData<TaskResponse>(taskKeys.detail(1))?.time_entries_count).toBe(2)
 	expect(client.getQueryData<TaskResponse>(taskKeys.detail(2))?.time_entries_count).toBe(5)
 })
@@ -286,7 +286,7 @@ it('leaves the entry count alone when an update keeps the same task', async () =
 		...running,
 		end_time: '2026-09-19T10:00:00Z',
 	}})
-	await client.getMutationCache().build(client, updateTimeEntryMutationOptions()).execute({
+	await runMutation(client, useUpdateTimeEntryMutation, {
 		id: 4,
 		task_id: 1,
 		start_time: running.start_time,
@@ -301,7 +301,7 @@ it('keeps the active timer cached when a still-running entry is updated', async 
 		...running,
 		comment: 'renamed',
 	}})
-	await client.getMutationCache().build(client, updateTimeEntryMutationOptions()).execute({
+	await runMutation(client, useUpdateTimeEntryMutation, {
 		id: 4,
 		task_id: 1,
 		comment: 'renamed',

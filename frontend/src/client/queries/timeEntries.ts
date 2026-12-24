@@ -135,15 +135,15 @@ function settle(client: QueryClient, taskId?: number) {
 	])
 }
 
-export function createTimeEntryMutationOptions() {
-	return contextMutationOptions({
+export function useCreateTimeEntryMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (body: TimeEntryWritable) => (await timeEntriesCreate({body})).data,
 		onSuccess: (entry, _input, client) => {
 			patchTimeEntry(client, entry)
 			bumpTaskEntryCount(client, entry.task_id ?? 0, 1)
 		},
 		onSettled: (input, client) => settle(client, input.task_id),
-	})
+	}))
 }
 
 export type UpdateTimeEntryInput = TimeEntryWritable & Required<Pick<TimeEntry, 'id'>>
@@ -159,8 +159,8 @@ export function cachedTaskIdOf(client: QueryClient, id: number): number | undefi
 	return undefined
 }
 
-export function updateTimeEntryMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateTimeEntryMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({
 			id,
 			...body
@@ -178,16 +178,16 @@ export function updateTimeEntryMutationOptions() {
 			bumpTaskEntryCount(client, taskId, 1)
 		},
 		onSettled: (input, client) => settle(client, input.task_id),
-	})
+	}))
 }
 
-export function stopTimerMutationOptions() {
-	return contextMutationOptions({
+export function useStopTimerMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async () => (await timeEntriesTimerStop()).data,
 		onSuccess: (entry, _input, client) => patchTimeEntry(client, entry),
 		// Stopping changes no task-derived data (the entry was already counted at create); settle() would also mark every task list/board stale.
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: timeEntryKeys.all}),
-	})
+	}))
 }
 
 // task_id is 0 for entries booked straight onto a project; those have no task count to adjust.
@@ -196,29 +196,13 @@ export type DeleteTimeEntryInput = {
 	taskId: number
 }
 
-export function deleteTimeEntryMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteTimeEntryMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id}: DeleteTimeEntryInput) => { await timeEntriesDelete({path: {id}}) },
 		onSuccess: (_data, {id, taskId}, client) => {
 			removeTimeEntry(client, id)
 			bumpTaskEntryCount(client, taskId, -1)
 		},
 		onSettled: ({taskId}, client) => settle(client, taskId),
-	})
-}
-
-export function useCreateTimeEntryMutation() {
-	return useMutation(createTimeEntryMutationOptions())
-}
-
-export function useUpdateTimeEntryMutation() {
-	return useMutation(updateTimeEntryMutationOptions())
-}
-
-export function useStopTimerMutation() {
-	return useMutation(stopTimerMutationOptions())
-}
-
-export function useDeleteTimeEntryMutation() {
-	return useMutation(deleteTimeEntryMutationOptions())
+	}))
 }

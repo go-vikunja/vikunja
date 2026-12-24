@@ -3,11 +3,12 @@ import {QueryClient} from '@tanstack/vue-query'
 import {error, success} from '@/message'
 import {queryClient} from '@/client/queryClient'
 import {
+	useUpdateAvatarProviderMutation,
+	useUploadAvatarMutation,
 	avatarKeys,
 	avatarQuery,
-	updateAvatarProviderMutationOptions,
-	uploadAvatarMutationOptions,
 } from './avatars'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	avatarGet: vi.fn(),
 	userSetAvatarProvider: vi.fn(),
@@ -24,7 +25,7 @@ describe('avatar mutations', () => {
 		client.setQueryData(avatarKeys.image('other', 50), new Blob())
 		client.setQueryData(avatarKeys.provider, {avatar_provider: 'default'})
 		sdk.userSetAvatarProvider.mockResolvedValue({data: {}})
-		await client.getMutationCache().build(client, updateAvatarProviderMutationOptions()).execute({
+		await runMutation(client, useUpdateAvatarProviderMutation, {
 			username: 'sam',
 			provider: 'initials',
 		})
@@ -40,7 +41,7 @@ describe('avatar mutations', () => {
 		client.setQueryData(avatarKeys.image('other', 50), new Blob())
 		client.setQueryData(avatarKeys.provider, {avatar_provider: 'upload'})
 		sdk.userAvatarUpload.mockResolvedValue({data: {}})
-		await client.getMutationCache().build(client, uploadAvatarMutationOptions()).execute({
+		await runMutation(client, useUploadAvatarMutation, {
 			username: 'sam',
 			blob: new Blob(['bytes'], {type: 'image/png'}),
 		})

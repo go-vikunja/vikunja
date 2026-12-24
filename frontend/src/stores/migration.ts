@@ -1,12 +1,12 @@
 import {computed, ref, onScopeDispose, watch} from 'vue'
 import {acceptHMRUpdate, defineStore} from 'pinia'
-import {queryOptions, useMutation, useQuery} from '@tanstack/vue-query'
+import {queryOptions, useQuery} from '@tanstack/vue-query'
 import {queryClient} from '@/client/queryClient'
 import {captureClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
 import {
 	fetchMigrationStatus,
 	migrationStatusQuery,
-	migrationCompletedMutationOptions,
+	invalidateMigratedData,
 	type MigrationProvider,
 } from '@/client/queries/migration'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
@@ -70,7 +70,6 @@ export const useMigrationStore = defineStore('migration', () => {
 		})
 	}), queryClient)
 
-	const completed = useMutation(migrationCompletedMutationOptions(), queryClient)
 	const hasRunResult = computed(() => startedAt.value !== null && status.dataUpdatedAt.value >= startedAt.value)
 	const isFinished = computed(() => hasRunResult.value && parseDateOrNull(status.data.value?.finished_at) !== null)
 	const errorKind = computed(() => isFinished.value ? status.data.value?.error_kind ?? '' : '')
@@ -86,7 +85,7 @@ export const useMigrationStore = defineStore('migration', () => {
 
 	watch(isFinished, finished => {
 		if (finished && !hasFailed.value) {
-			completed.mutate(undefined)
+			invalidateMigratedData(queryClient)
 		}
 	})
 

@@ -2,14 +2,15 @@ import {it, expect, vi} from 'vitest'
 import {toValue, unref} from 'vue'
 import {QueryClient} from '@tanstack/vue-query'
 import {
+	useMarkNotificationReadMutation,
+	useMarkAllNotificationsReadMutation,
+	useClearNotificationsMutation,
 	notificationKeys,
 	notificationsQuery,
-	markNotificationReadMutationOptions,
-	markAllNotificationsReadMutationOptions,
-	clearNotificationsMutationOptions,
 	type NotificationPage,
 	type NotificationPages,
 } from './notifications'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	notificationsList: vi.fn(),
 	notificationsMarkRead: vi.fn(),
@@ -101,7 +102,7 @@ it('patches the read notification on whichever cached page holds it', async () =
 			read_at: '2026-09-21T12:00:00Z',
 		},
 	})
-	await client.getMutationCache().build(client, markNotificationReadMutationOptions()).execute(1)
+	await runMutation(client, useMarkNotificationReadMutation, 1)
 	expect(sdk.notificationsMarkRead).toHaveBeenCalledWith({
 		path: {notificationid: 1},
 		body: {read: true},
@@ -119,7 +120,7 @@ it('marks every unread notification on every cached page read', async () => {
 	const client = new QueryClient()
 	client.setQueryData(notificationKeys.all, twoPages())
 	sdk.notificationsMarkAllRead.mockResolvedValue({data: {}})
-	await client.getMutationCache().build(client, markAllNotificationsReadMutationOptions()).execute(undefined)
+	await runMutation(client, useMarkAllNotificationsReadMutation, undefined)
 	vi.useRealTimers()
 	expect(sdk.notificationsMarkAllRead).toHaveBeenCalledTimes(1)
 	const expected = twoPages()
@@ -138,7 +139,7 @@ it('clears to a single empty page without creating an absent cache', async () =>
 	const client = new QueryClient()
 	sdk.notificationsDeleteAll.mockResolvedValue({})
 	client.setQueryData(notificationKeys.all, twoPages())
-	await client.getMutationCache().build(client, clearNotificationsMutationOptions()).execute(undefined)
+	await runMutation(client, useClearNotificationsMutation, undefined)
 	expect(client.getQueryData(notificationKeys.all)).toEqual({
 		pages: [{
 			items: [],
@@ -151,6 +152,6 @@ it('clears to a single empty page without creating an absent cache', async () =>
 	})
 	expect(client.getQueryState(notificationKeys.all)?.isInvalidated).toBe(true)
 	client.removeQueries({queryKey: notificationKeys.all})
-	await client.getMutationCache().build(client, clearNotificationsMutationOptions()).execute(undefined)
+	await runMutation(client, useClearNotificationsMutation, undefined)
 	expect(client.getQueryCache().getAll()).toHaveLength(0)
 })

@@ -1,4 +1,4 @@
-import {queryOptions, useMutation} from '@tanstack/vue-query'
+import {queryOptions, useMutation, type QueryClient} from '@tanstack/vue-query'
 import {
 	migrationCsvStatus,
 	migrationMicrosoftTodoStatus,
@@ -68,11 +68,11 @@ const authOperations = {
 	'trello': migrationTrelloAuth,
 	'microsoft-todo': migrationMicrosoftTodoAuth,
 } satisfies Record<MigrationProviderOfKind<'oauth'>, unknown>
-export function migrationAuthMutationOptions() {
-	return contextMutationOptions({
+export function useMigrationAuthMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (provider: MigrationProviderOfKind<'oauth'>) => (await authOperations[provider]()).data,
 		toastError: () => false,
-	})
+	}))
 }
 const fileOperations = {
 	'ticktick': migrationTicktickMigrate,
@@ -113,8 +113,8 @@ export type StartMigrationInput =
 		provider: MigrationProviderOfKind<'csv'>,
 		body: MigrationCsvMigrateData['body'],
 	}
-export function startMigrationMutationOptions() {
-	return contextMutationOptions({
+export function useStartMigrationMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (input: StartMigrationInput) => {
 			switch (input.kind) {
 				case 'file': return (await fileOperations[input.provider]({body: {import: input.file}})).data
@@ -130,31 +130,21 @@ export function startMigrationMutationOptions() {
 		},
 		onSettled: ({provider}, client) => client.invalidateQueries({queryKey: migrationKeys.status(provider)}),
 		toastError: () => false,
-	})
+	}))
 }
-export function migrationCompletedMutationOptions() {
-	return contextMutationOptions({
-		mutationFn: async () => undefined,
-		onSettled: (_input, client) => Promise.all([
-			client.invalidateQueries({queryKey: projectKeys.all}),
-			client.invalidateQueries({queryKey: taskKeys.all}),
-		]),
-	})
+export function invalidateMigratedData(client: QueryClient) {
+	void client.invalidateQueries({queryKey: projectKeys.all})
+	void client.invalidateQueries({queryKey: taskKeys.all})
 }
-export function detectCsvMutationOptions() {
-	return contextMutationOptions({
+export function useDetectCsvMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (file: File) => (await migrationCsvDetect({body: {import: file}})).data,
 		toastError: () => false,
-	})
+	}))
 }
-export function previewCsvMutationOptions() {
-	return contextMutationOptions({
+export function usePreviewCsvMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (body: MigrationCsvPreviewData['body']) => (await migrationCsvPreview({body})).data,
 		toastError: () => false,
-	})
+	}))
 }
-
-export const useMigrationAuthMutation = () => useMutation(migrationAuthMutationOptions())
-export const useStartMigrationMutation = () => useSecretMutation(startMigrationMutationOptions())
-export const useDetectCsvMutation = () => useMutation(detectCsvMutationOptions())
-export const usePreviewCsvMutation = () => useMutation(previewCsvMutationOptions())

@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {QueryClient, type MutationOptions} from '@tanstack/vue-query'
+import {QueryClient} from '@tanstack/vue-query'
 
 import {queryClient} from '@/client/queryClient'
 import type {ProjectView} from '@/client/generated'
@@ -30,28 +30,21 @@ vi.mock('@/helpers/apiUrl', () => ({
 }))
 
 import {
-	createProjectViewMutationOptions,
+	useCreateProjectViewMutation,
+	useUpdateProjectViewMutation,
+	useDeleteProjectViewMutation,
 	createProjectViewDraft,
 	createProjectViewUpdate,
-	deleteProjectViewMutationOptions,
 	sortProjectViewsByPosition,
-	updateProjectViewMutationOptions,
 	type CreateProjectViewInput,
 	type UpdateProjectViewInput,
 	type DeleteProjectViewInput,
 } from './projectViews'
+import {runMutation} from '@/test-run-mutation'
 
-function execute<TData, TVariables, TContext>(
-	options: MutationOptions<TData, Error, TVariables, TContext>,
-	variables: TVariables,
-	client = queryClient,
-) {
-	return client.getMutationCache().build(client, options).execute(variables)
-}
-
-const createProjectView = (input: CreateProjectViewInput) => execute(createProjectViewMutationOptions(), input)
-const updateProjectView = (input: UpdateProjectViewInput) => execute(updateProjectViewMutationOptions(), input)
-const deleteProjectView = (input: DeleteProjectViewInput) => execute(deleteProjectViewMutationOptions(), input)
+const createProjectView = (input: CreateProjectViewInput) => runMutation(queryClient, useCreateProjectViewMutation, input)
+const updateProjectView = (input: UpdateProjectViewInput) => runMutation(queryClient, useUpdateProjectViewMutation, input)
+const deleteProjectView = (input: DeleteProjectViewInput) => runMutation(queryClient, useDeleteProjectViewMutation, input)
 
 const views: ProjectView[] = [
 	{id: 3, project_id: 7, title: 'Table', view_kind: 'table', position: 30},
@@ -297,9 +290,9 @@ describe('project view cache reconciliation', () => {
 		const updated = {...views[2], default_bucket_id: 42, done_bucket_id: 43}
 		sdk.projectViewsUpdate.mockResolvedValue({data: updated})
 
-		await execute(updateProjectViewMutationOptions('Bucket updated'), {
+		await runMutation(client, () => useUpdateProjectViewMutation('Bucket updated'), {
 			projectId: 7, viewId: 2, view: createProjectViewUpdate(updated),
-		}, client)
+		})
 
 		expect(embeddedViews(client)?.find(view => view.id === 2)).toEqual(updated)
 		expect(client.getQueryData<ProjectListResult>(projectKeys.list())?.projects[0])

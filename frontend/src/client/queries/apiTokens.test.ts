@@ -1,13 +1,14 @@
 import {it, expect, vi} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
 import {
+	useCreateApiTokenMutation,
+	useDeleteApiTokenMutation,
 	apiTokenKeys,
 	apiTokensQuery,
 	allApiTokensQuery,
 	botApiTokensQuery,
-	createApiTokenMutationOptions,
-	deleteApiTokenMutationOptions,
 } from './apiTokens'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	tokensList: vi.fn(),
 	tokensCreate: vi.fn(),
@@ -61,7 +62,7 @@ it('never stores a newly created plaintext token in a list cache', async () => {
 	client.setQueryData(apiTokenKeys.ownPage(1), page([{id: 1}], 1, 1))
 	client.setQueryData(apiTokenKeys.ownAll, [{id: 1}])
 	sdk.tokensCreate.mockResolvedValue({data: {id: 2, token: 'tk_secret'}})
-	const result = await client.getMutationCache().build(client, createApiTokenMutationOptions()).execute({title: 'New'})
+	const result = await runMutation(client, useCreateApiTokenMutation, {title: 'New'})
 	expect(result.token).toBe('tk_secret')
 	expect(client.getQueryData(apiTokenKeys.ownPage(1))).toEqual(page([{id: 1}], 1, 1))
 	expect(client.getQueryData(apiTokenKeys.ownAll)).toEqual([{id: 1}])
@@ -74,7 +75,7 @@ it('invalidates only the bot list when a token is created for a bot', async () =
 	client.setQueryData(apiTokenKeys.ownAll, [{id: 1}])
 	client.setQueryData(apiTokenKeys.page(5, 1), page([{id: 2}], 1, 1, 50))
 	sdk.tokensCreate.mockResolvedValue({data: {id: 3, token: 'tk_secret'}})
-	await client.getMutationCache().build(client, createApiTokenMutationOptions()).execute({
+	await runMutation(client, useCreateApiTokenMutation, {
 		title: 'New',
 		owner_id: 5,
 	})
@@ -90,7 +91,7 @@ it('removes a revoked token and rewrites the totals of every cached page of its 
 	client.setQueryData(apiTokenKeys.ownAll, [...firstPage, {id: 26}])
 	client.setQueryData(apiTokenKeys.page(5, 1), page([{id: 30}], 1, 1, 50))
 	sdk.tokensDelete.mockResolvedValue({})
-	await client.getMutationCache().build(client, deleteApiTokenMutationOptions()).execute(26)
+	await runMutation(client, useDeleteApiTokenMutation, 26)
 	expect(client.getQueryData(apiTokenKeys.ownPage(1))).toEqual(page(firstPage, 1, 25))
 	expect(client.getQueryData(apiTokenKeys.ownPage(2))).toEqual(page([], 2, 25))
 	expect(client.getQueryData(apiTokenKeys.ownAll)).toEqual(firstPage)

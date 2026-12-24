@@ -98,41 +98,29 @@ function backgroundMutationOptions<TInput extends {projectId: number}>(
 	})
 }
 
-export function setUnsplashProjectBackgroundMutationOptions() {
-	return backgroundMutationOptions(
+export function useSetUnsplashProjectBackgroundMutation() {
+	return useMutation(backgroundMutationOptions(
 		async ({projectId, imageId}: {projectId: number; imageId: string}) => (await projectsBackgroundUnsplashSet({
 			path: {project: projectId},
 			body: {id: imageId},
 		})).data,
 		() => i18n.global.t('project.background.success'),
-	)
+	))
 }
 
-export function uploadProjectBackgroundMutationOptions() {
-	return backgroundMutationOptions(
+export function useUploadProjectBackgroundMutation() {
+	return useMutation(backgroundMutationOptions(
 		async ({projectId, file}: {projectId: number; file: Blob | File}) => (await projectsBackgroundUpload({
 			path: {project: projectId},
 			body: {background: file},
 		})).data,
 		() => i18n.global.t('project.background.success'),
-	)
-}
-
-export function deleteProjectBackgroundMutationOptions() {
-	return backgroundMutationOptions(
-		async ({projectId}: {projectId: number}) => (await projectsBackgroundDelete({path: {project: projectId}})).data,
-		() => i18n.global.t('project.background.removeSuccess'),
-	)
-}
-
-export function useSetUnsplashProjectBackgroundMutation() {
-	return useMutation(setUnsplashProjectBackgroundMutationOptions())
-}
-
-export function useUploadProjectBackgroundMutation() {
-	return useMutation(uploadProjectBackgroundMutationOptions())
+	))
 }
 
 export function useDeleteProjectBackgroundMutation() {
-	return useMutation(deleteProjectBackgroundMutationOptions())
+	return useMutation(backgroundMutationOptions(
+		async ({projectId}: {projectId: number}) => (await projectsBackgroundDelete({path: {project: projectId}})).data,
+		() => i18n.global.t('project.background.removeSuccess'),
+	))
 }

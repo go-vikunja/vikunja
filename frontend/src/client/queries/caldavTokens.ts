@@ -53,23 +53,15 @@ export function caldavApiToken({title, expiresAt}: {title: string, expiresAt: st
 	}
 }
 
-export function deleteCaldavTokenMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteCaldavTokenMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async (id: number) => (await caldavTokensDelete({path: {id}})).data,
 		onSuccess: (_data, id, client) => removeFromPages<Token>(client, caldavTokenKeys.all, token => token.id === id),
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: caldavTokenKeys.all}),
 		successMessage: () => i18n.global.t('user.settings.caldav.deleteSuccess'),
-	})
-}
-
-export function useDeleteCaldavTokenMutation() {
-	return useMutation(deleteCaldavTokenMutationOptions())
-}
-
-export function deleteCaldavApiTokenMutationOptions() {
-	return deleteApiTokenMutationOptions(() => i18n.global.t('user.settings.caldav.deleteSuccess'))
+	}))
 }
 
 export function useDeleteCaldavApiTokenMutation() {
-	return useMutation(deleteCaldavApiTokenMutationOptions())
+	return useMutation(deleteApiTokenMutationOptions(() => i18n.global.t('user.settings.caldav.deleteSuccess')))
 }

@@ -85,8 +85,8 @@ export function mcpInfoQuery() {
 	})
 }
 
-export function createApiTokenMutationOptions() {
-	return contextMutationOptions({
+export function useCreateApiTokenMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (body: ApiTokenWritable) => (await tokensCreate({body})).data,
 		onSettled: (body, client) => body.owner_id === undefined
 			? Promise.all([
@@ -94,17 +94,13 @@ export function createApiTokenMutationOptions() {
 				client.invalidateQueries({queryKey: apiTokenKeys.ownAll}),
 			])
 			: client.invalidateQueries({queryKey: apiTokenKeys.list(body.owner_id)}),
-	})
-}
-
-function rotateApiTokenMutationOptions() {
-	return contextMutationOptions({
-		mutationFn: async (id: number) => (await tokensRotate({path: {id}})).data.token,
-	})
+	}))
 }
 
 export function useRotateApiTokenMutation() {
-	return useSecretMutation(rotateApiTokenMutationOptions())
+	return useSecretMutation(contextMutationOptions({
+		mutationFn: async (id: number) => (await tokensRotate({path: {id}})).data.token,
+	}))
 }
 
 export function deleteApiTokenMutationOptions(successMessage?: () => string) {
@@ -120,10 +116,6 @@ export function deleteApiTokenMutationOptions(successMessage?: () => string) {
 		]),
 		successMessage,
 	})
-}
-
-export function useCreateApiTokenMutation() {
-	return useSecretMutation(createApiTokenMutationOptions())
 }
 
 export function useDeleteApiTokenMutation() {

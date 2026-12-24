@@ -3,11 +3,12 @@ import {QueryClient, QueryObserver} from '@tanstack/vue-query'
 import {bucketHasMore, bucketKeys, kanbanKeys, type BoardData} from './kanban'
 import {projectKeys} from './projects'
 import {
-	createBucketMutationOptions,
-	deleteBucketMutationOptions,
-	loadBucketPageMutationOptions,
-	updateBucketMutationOptions,
+	useLoadBucketPageMutation,
+	useCreateBucketMutation,
+	useDeleteBucketMutation,
+	useUpdateBucketMutation,
 } from './kanbanMutations'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	bucketsCreate: vi.fn(),
@@ -37,9 +38,7 @@ describe('board mutations', () => {
 			],
 		})
 		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 2}], total_pages: 2}})
-		await client.getMutationCache()
-			.build(client, loadBucketPageMutationOptions())
-			.execute({project: -1, view: 2, params: {}, bucket: 3, page: 2})
+		await runMutation(client, useLoadBucketPageMutation, {project: -1, view: 2, params: {}, bucket: 3, page: 2})
 		const board = client.getQueryData<BoardData>(key)!
 		expect(board).toMatchObject({
 			buckets: [{tasks: [{id: 1}, {id: 2}]}, {tasks: []}],
@@ -52,9 +51,7 @@ describe('board mutations', () => {
 		const key = kanbanKeys.board(-1, 2)
 		client.setQueryData(key, {buckets: [{id: 3, count: 3, tasks: [{id: 1}, {id: 2}]}]})
 		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 1}, {id: 2}, {id: 3}]}})
-		await client.getMutationCache()
-			.build(client, loadBucketPageMutationOptions())
-			.execute({project: -1, view: 2, params: {}, bucket: 3, page: 1})
+		await runMutation(client, useLoadBucketPageMutation, {project: -1, view: 2, params: {}, bucket: 3, page: 1})
 		expect(client.getQueryData<BoardData>(key)!.buckets[0].tasks.map(task => task.id)).toEqual([1, 2, 3])
 	})
 
@@ -64,9 +61,7 @@ describe('board mutations', () => {
 		const board = {buckets: [{id: 3, count: 5, tasks: [{id: 1}]}]}
 		client.setQueryData(key, board)
 		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 1}]}})
-		await client.getMutationCache()
-			.build(client, loadBucketPageMutationOptions())
-			.execute({project: -1, view: 2, params: {}, bucket: 3, page: 1})
+		await runMutation(client, useLoadBucketPageMutation, {project: -1, view: 2, params: {}, bucket: 3, page: 1})
 		expect(client.getQueryData<BoardData>(key)).toBe(board)
 	})
 
@@ -74,9 +69,7 @@ describe('board mutations', () => {
 		const client = new QueryClient()
 		client.setQueryData(bucketKeys.list(1, 2), [{id: 3}])
 		sdk.bucketsCreate.mockResolvedValue({data: {id: 5, title: 'new'}})
-		await client.getMutationCache()
-			.build(client, createBucketMutationOptions())
-			.execute({project: 1, view: 2, bucket: {title: 'new'}})
+		await runMutation(client, useCreateBucketMutation, {project: 1, view: 2, bucket: {title: 'new'}})
 		expect(client.getQueryState(bucketKeys.list(1, 2))?.isInvalidated).toBe(true)
 	})
 
@@ -90,9 +83,7 @@ describe('board mutations', () => {
 		}).subscribe(() => {})
 		await vi.waitFor(() => expect(readProject).toHaveBeenCalledTimes(1))
 		sdk.bucketsDelete.mockResolvedValue({})
-		await client.getMutationCache()
-			.build(client, deleteBucketMutationOptions())
-			.execute({project: 1, view: 2, bucket: 3})
+		await runMutation(client, useDeleteBucketMutation, {project: 1, view: 2, bucket: 3})
 		unsubscribe()
 		expect(readProject).toHaveBeenCalledTimes(2)
 	})
@@ -103,9 +94,7 @@ describe('board mutations', () => {
 			buckets: [{id: 3, title: 'old', count: 1, tasks: [{id: 1}]}],
 		})
 		sdk.bucketsUpdate.mockResolvedValue({data: {id: 3, title: 'new', count: 0, tasks: null}})
-		await client.getMutationCache()
-			.build(client, updateBucketMutationOptions())
-			.execute({project: 1, view: 2, bucket: {id: 3, title: 'new', limit: 5, position: 100}})
+		await runMutation(client, useUpdateBucketMutation, {project: 1, view: 2, bucket: {id: 3, title: 'new', limit: 5, position: 100}})
 		expect(sdk.bucketsUpdate).toHaveBeenCalledWith({
 			path: {project: 1, view: 2, bucket: 3},
 			body: {title: 'new', limit: 5, position: 100},

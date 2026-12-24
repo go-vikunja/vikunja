@@ -190,8 +190,8 @@ function resetAdminUserPasswordMutationOptions() {
 	})
 }
 
-export function deleteAdminUserMutationOptions() {
-	return contextMutationOptions({
+export function useDeleteAdminUserMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, mode}: {id: number, mode: DeleteUserMode, username?: string}) => (await adminUsersDelete({
 			path: {id},
 			query: {mode},
@@ -204,11 +204,11 @@ export function deleteAdminUserMutationOptions() {
 			mode === 'now' ? 'admin.users.deletedSuccess' : 'admin.users.deleteScheduledSuccess',
 			{username},
 		),
-	})
+	}))
 }
 
-function reassignAdminProjectMutationOptions() {
-	return contextMutationOptions({
+export function useReassignAdminProjectMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({id, ownerId}: {id: number, ownerId: number}) => (await adminProjectsPatchOwner({
 			path: {id},
 			body: {owner_id: ownerId},
@@ -218,14 +218,14 @@ function reassignAdminProjectMutationOptions() {
 			client.invalidateQueries({queryKey: projectKeys.all}),
 		]),
 		successMessage: () => i18n.global.t('admin.projects.reassignedSuccess'),
-	})
+	}))
 }
 
-function createAdminInviteMutationOptions() {
-	return contextMutationOptions({
+export function useCreateAdminInviteMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async (body: CreateInviteLinkBodyWritable) => (await adminInviteLinksCreate({body})).data,
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: adminKeys.invites}),
-	})
+	}))
 }
 
 function deleteAdminInviteMutationOptions() {
@@ -241,7 +241,4 @@ export function useUpdateAdminUserMutation() { return useMutation(updateAdminUse
 export function useSetAdminUserPasswordMutation() { return useSecretMutation(setAdminUserPasswordMutationOptions()) }
 export function useUpdateAdminUserSettingsMutation() { return useMutation(updateAdminUserSettingsMutationOptions()) }
 export function useResetAdminUserPasswordMutation() { return useMutation(resetAdminUserPasswordMutationOptions()) }
-export function useDeleteAdminUserMutation() { return useMutation(deleteAdminUserMutationOptions()) }
-export function useReassignAdminProjectMutation() { return useMutation(reassignAdminProjectMutationOptions()) }
-export function useCreateAdminInviteMutation() { return useSecretMutation(createAdminInviteMutationOptions()) }
 export function useDeleteAdminInviteMutation() { return useMutation(deleteAdminInviteMutationOptions()) }

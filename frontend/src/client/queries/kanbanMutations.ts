@@ -10,8 +10,8 @@ type BucketDraft = Required<Pick<Bucket, 'title'>>
 // The update is a PUT, so a partial body would reset limit and position.
 type BucketUpdate = Required<Pick<Bucket, 'id' | 'title' | 'limit' | 'position'>>
 
-export function createBucketMutationOptions() {
-	return contextMutationOptions({
+export function useCreateBucketMutation() {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({project, view, bucket}: {project: number, view: number, bucket: BucketDraft}) =>
 			(await bucketsCreate({path: {project, view}, body: {title: bucket.title}})).data,
 		onSuccess: (bucket, {project, view}, client) => {
@@ -25,11 +25,11 @@ export function createBucketMutationOptions() {
 			invalidateTaskMembership(client),
 			client.invalidateQueries({queryKey: bucketKeys.list(project, view)}),
 		]),
-	})
+	}))
 }
 
-export function updateBucketMutationOptions(successMessage?: string) {
-	return contextMutationOptions({
+export function useUpdateBucketMutation(successMessage?: string) {
+	return useMutation(contextMutationOptions({
 		mutationFn: async ({project, view, bucket}: {project: number, view: number, bucket: BucketUpdate}) =>
 			(await bucketsUpdate({
 				path: {project, view, bucket: bucket.id},
@@ -61,7 +61,7 @@ export function updateBucketMutationOptions(successMessage?: string) {
 			client.invalidateQueries({queryKey: bucketKeys.list(project, view)}),
 		]),
 		successMessage: () => successMessage,
-	})
+	}))
 }
 
 export function deleteBucketMutationOptions(successMessage?: string) {
@@ -126,12 +126,6 @@ export function loadBucketPageMutationOptions() {
 	})
 }
 
-export function useCreateBucketMutation() {
-	return useMutation(createBucketMutationOptions())
-}
-export function useUpdateBucketMutation(successMessage?: string) {
-	return useMutation(updateBucketMutationOptions(successMessage))
-}
 export function useDeleteBucketMutation(successMessage?: string) {
 	return useMutation(deleteBucketMutationOptions(successMessage))
 }

@@ -11,7 +11,8 @@ vi.mock('@/message', () => ({success: vi.fn(), error: vi.fn()}))
 vi.mock('@/helpers/apiUrl', () => ({getApiBaseUrl: () => '/api/v2/'}))
 vi.mock('@/helpers/auth', () => ({getAuthSessionEpoch: () => 1, getToken: () => null, getTokenIdentity: () => null}))
 
-import {projectShareKeys, projectUserSharesQuery, projectTeamSharesQuery, normalizeSharePermission, createProjectUserShareMutationOptions, updateProjectUserShareMutationOptions, deleteProjectUserShareMutationOptions, createProjectTeamShareMutationOptions, updateProjectTeamShareMutationOptions, deleteProjectTeamShareMutationOptions} from './projectShares'
+import {useCreateProjectUserShareMutation, useCreateProjectTeamShareMutation, useUpdateProjectUserShareMutation, useUpdateProjectTeamShareMutation, useDeleteProjectUserShareMutation, useDeleteProjectTeamShareMutation, projectShareKeys, projectUserSharesQuery, projectTeamSharesQuery, normalizeSharePermission} from './projectShares'
+import {runMutation} from '@/test-run-mutation'
 
 let client: QueryClient
 beforeEach(() => {
@@ -41,14 +42,14 @@ describe('project shares', () => {
 		client.setQueryData(projectShareKeys.teams(7), [])
 		client.setQueryData(projectKeys.detail(7), {id: 7, max_permission: 2})
 		sdk.projectUsersCreate.mockResolvedValue({data: {id: 90, username: 'sam', permission: 0}})
-		await client.getMutationCache().build(client, createProjectUserShareMutationOptions()).execute({projectId: 7, username: 'sam'})
+		await runMutation(client, useCreateProjectUserShareMutation, {projectId: 7, username: 'sam'})
 		expect(sdk.projectUsersCreate.mock.calls).toStrictEqual([[{path: {project: 7}, body: {username: 'sam'}}]])
 		expect(client.getQueryState(projectShareKeys.users(7))?.isInvalidated).toBe(true)
 		expect(client.getQueryState(projectKeys.detail(7))?.isInvalidated).toBe(true)
 
 		client.setQueryData(projectKeys.detail(7), {id: 7, max_permission: 2})
 		sdk.projectTeamsCreate.mockResolvedValue({data: {id: 91, team_id: 3, permission: 1}})
-		await client.getMutationCache().build(client, createProjectTeamShareMutationOptions()).execute({projectId: 7, teamId: 3})
+		await runMutation(client, useCreateProjectTeamShareMutation, {projectId: 7, teamId: 3})
 		expect(sdk.projectTeamsCreate.mock.calls).toStrictEqual([[{path: {project: 7}, body: {team_id: 3}}]])
 		expect(client.getQueryState(projectShareKeys.teams(7))?.isInvalidated).toBe(true)
 		expect(client.getQueryState(projectKeys.detail(7))?.isInvalidated).toBe(true)
@@ -58,7 +59,7 @@ describe('project shares', () => {
 		client.setQueryData(projectShareKeys.users(1), [{id: 7, username: 'sam', permission: 0}])
 		client.setQueryData(projectShareKeys.users(2), [{id: 7, username: 'sam', permission: 0}])
 		sdk.projectUsersUpdate.mockResolvedValue({data: {id: 99, username: 'sam', permission: 2}})
-		await client.getMutationCache().build(client, updateProjectUserShareMutationOptions()).execute({projectId: 1, username: 'sam', permission: 2})
+		await runMutation(client, useUpdateProjectUserShareMutation, {projectId: 1, username: 'sam', permission: 2})
 		expect(client.getQueryData(projectShareKeys.users(1))).toEqual([{id: 7, username: 'sam', permission: 2}])
 		expect(client.getQueryData(projectShareKeys.users(2))).toEqual([{id: 7, username: 'sam', permission: 0}])
 	})
@@ -66,7 +67,7 @@ describe('project shares', () => {
 	it('updates team permissions without substituting a relation id', async () => {
 		client.setQueryData(projectShareKeys.teams(1), [{id: 7, name: 'ops', permission: 0}])
 		sdk.projectTeamsUpdate.mockResolvedValue({data: {id: 99, team_id: 7, permission: 1}})
-		await client.getMutationCache().build(client, updateProjectTeamShareMutationOptions()).execute({projectId: 1, teamId: 7, permission: 1})
+		await runMutation(client, useUpdateProjectTeamShareMutation, {projectId: 1, teamId: 7, permission: 1})
 		expect(client.getQueryData(projectShareKeys.teams(1))).toEqual([{id: 7, name: 'ops', permission: 1}])
 	})
 
@@ -75,13 +76,13 @@ describe('project shares', () => {
 		client.setQueryData(projectShareKeys.teams(1), [{id: 7}, {id: 8}])
 		sdk.projectUsersDelete.mockResolvedValue({})
 		sdk.projectTeamsDelete.mockResolvedValue({})
-		await client.getMutationCache().build(client, deleteProjectUserShareMutationOptions()).execute({
+		await runMutation(client, useDeleteProjectUserShareMutation, {
 			projectId: 1,
 			username: 'sam',
 			cleanup: defaultAccessLossCleanup(),
 			isOwnShare: false,
 		})
-		await client.getMutationCache().build(client, deleteProjectTeamShareMutationOptions()).execute({
+		await runMutation(client, useDeleteProjectTeamShareMutation, {
 			projectId: 1,
 			teamId: 7,
 			cleanup: defaultAccessLossCleanup(),
@@ -101,7 +102,7 @@ describe('project shares', () => {
 			delete_webhooks: false,
 			revoke_link_shares: true,
 		}
-		await client.getMutationCache().build(client, deleteProjectUserShareMutationOptions()).execute({
+		await runMutation(client, useDeleteProjectUserShareMutation, {
 			projectId: 1,
 			username: 'sam',
 			cleanup,

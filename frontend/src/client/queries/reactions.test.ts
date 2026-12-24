@@ -10,9 +10,10 @@ import {
 	taskKeys,
 	type TaskResponse,
 } from './tasks'
-import {setReactionMutationOptions} from './reactions'
+import {useSetReactionMutation} from './reactions'
 import {commentKeys} from './comments'
 import {error} from '@/message'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	reactionsCreate: vi.fn(),
@@ -52,7 +53,7 @@ it('adds only the current user and preserves other reactions', async () => {
 			name: 'Server Authored',
 		},
 	}})
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'tasks',
 		id: 1,
 		value: '👍',
@@ -87,7 +88,7 @@ it('removes only the caller and leaves unmounted details absent', async () => {
 		reactions: {'👍': [{id: 1}, {id: 2}]},
 	}))
 	sdk.reactionsDelete.mockResolvedValue({data: undefined})
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'tasks',
 		id: 1,
 		value: '👍',
@@ -103,7 +104,7 @@ it('removes only the caller and leaves unmounted details absent', async () => {
 	})
 	expect(client.getQueryData(expandedDetail(1))).toMatchObject({reactions: {'👍': [{id: 2}]}})
 	const count = client.getQueryCache().getAll().length
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'tasks',
 		id: 99,
 		value: '👍',
@@ -124,7 +125,7 @@ it('keeps the emoji order stable when toggling an existing reaction', async () =
 	}))
 	sdk.reactionsDelete.mockResolvedValue({data: undefined})
 	sdk.reactionsCreate.mockResolvedValue({data: {value: '👍'}})
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'tasks',
 		id: 1,
 		value: '👍',
@@ -133,7 +134,7 @@ it('keeps the emoji order stable when toggling an existing reaction', async () =
 	})
 	expect(Object.keys(cachedReactions(1))).toEqual(['🎉', '👍', '❤️'])
 	expect(cachedReactions(1)['👍']).toEqual([{id: 2}])
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'tasks',
 		id: 1,
 		value: '👍',
@@ -156,7 +157,7 @@ it('patches only the copies that expanded reactions', async () => {
 		value: '👍',
 		user: {id: 1},
 	}})
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'tasks',
 		id: 1,
 		value: '👍',
@@ -182,7 +183,7 @@ it('leaves task caches untouched for a comment reaction', async () => {
 		value: '👍',
 		user: {id: 1},
 	}})
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'comments',
 		taskId: 1,
 		id: 1,
@@ -209,7 +210,7 @@ it('keeps the cache and toasts once when the request fails', async () => {
 	})
 	client.setQueryData(expandedDetail(1), task)
 	sdk.reactionsCreate.mockRejectedValue(new Error('nope'))
-	await expect(client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await expect(runMutation(client, useSetReactionMutation, {
 		kind: 'tasks',
 		id: 1,
 		value: '👍',
@@ -245,7 +246,7 @@ it('patches every cached comment page without staling the task lists', async () 
 		value: '👍',
 		user: {id: 1},
 	}})
-	await client.getMutationCache().build(client, setReactionMutationOptions()).execute({
+	await runMutation(client, useSetReactionMutation, {
 		kind: 'comments',
 		taskId: 1,
 		id: 2,

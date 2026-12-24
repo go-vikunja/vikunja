@@ -12,11 +12,12 @@ import {
 	taskKeys,
 } from './tasks'
 import {
+	useDeleteAttachmentMutation,
 	attachmentKeys,
-	deleteAttachmentMutationOptions,
-	uploadAttachmentsMutationOptions,
+	useUploadAttachmentsMutation,
 } from './attachments'
 import {error, success} from '@/message'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	taskAttachmentsUpload: vi.fn(),
@@ -49,11 +50,10 @@ describe('attachments', () => {
 			success: [attachment],
 			errors: [{message: 'full'}],
 		}})
-		const result = await client.getMutationCache().build(client, uploadAttachmentsMutationOptions())
-			.execute({
-				taskId: 1,
-				files: [file],
-			})
+		const result = await runMutation(client, useUploadAttachmentsMutation, {
+			taskId: 1,
+			files: [file],
+		})
 		expect(result.errors).toEqual([{message: 'full'}])
 		expect(sdk.taskAttachmentsUpload).toHaveBeenCalledWith({
 			path: {task: 1},
@@ -70,11 +70,10 @@ describe('attachments', () => {
 		}
 		sdk.taskAttachmentsUpload.mockResolvedValue({data: {success: [attachment]}})
 
-		await client.getMutationCache().build(client, uploadAttachmentsMutationOptions())
-			.execute({
-				taskId: 1,
-				files: [new File(['hello'], 'hello.txt')],
-			})
+		await runMutation(client, useUploadAttachmentsMutation, {
+			taskId: 1,
+			files: [new File(['hello'], 'hello.txt')],
+		})
 
 		expect(client.getQueryData(taskKeys.detail(1))).toBeUndefined()
 	})
@@ -83,9 +82,7 @@ describe('attachments', () => {
 		const failed = new Error('failed to save file: no space left on device')
 		sdk.taskAttachmentsUpload.mockRejectedValue(failed)
 
-		const mutation = client.getMutationCache().build(client, uploadAttachmentsMutationOptions())
-
-		await expect(mutation.execute({
+		await expect(runMutation(client, useUploadAttachmentsMutation, {
 			taskId: 1,
 			files: [new File([''], 'a.png')],
 		})).rejects.toThrow(failed)
@@ -95,9 +92,7 @@ describe('attachments', () => {
 	it('leaves the toast to the editor when notifications are suppressed', async () => {
 		sdk.taskAttachmentsUpload.mockRejectedValue(new Error('failed to save file: no space left on device'))
 
-		const mutation = client.getMutationCache().build(client, uploadAttachmentsMutationOptions(() => false))
-
-		await expect(mutation.execute({
+		await expect(runMutation(client, () => useUploadAttachmentsMutation(() => false), {
 			taskId: 1,
 			files: [new File([''], 'a.png')],
 		})).rejects.toThrow('failed to save file: no space left on device')
@@ -117,11 +112,10 @@ describe('attachments', () => {
 		client.setQueryData(attachmentKeys.blob(1, 3, 'md'), 'blob:md')
 		client.setQueryData(attachmentKeys.blob(1, 4), 'blob:other')
 		const before = client.getQueryCache().getAll().length
-		await client.getMutationCache().build(client, deleteAttachmentMutationOptions())
-			.execute({
-				taskId: 1,
-				id: 3,
-			})
+		await runMutation(client, useDeleteAttachmentMutation, {
+			taskId: 1,
+			id: 3,
+		})
 		expect(client.getQueryData(taskKeys.detail(1))).toMatchObject({
 			attachments: [],
 			cover_image_attachment_id: 0,

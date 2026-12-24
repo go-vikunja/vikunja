@@ -1,7 +1,8 @@
 import {beforeEach, it, expect, vi} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
 import {accountKeys, normalizeUserInfo} from './account'
-import {cancelDeletionMutationOptions, confirmDeletionMutationOptions} from './accountDeletion'
+import {useCancelDeletionMutation, useConfirmDeletionMutation} from './accountDeletion'
+import {runMutation} from '@/test-run-mutation'
 const sdk = vi.hoisted(() => ({
 	userDeletionCancel: vi.fn(),
 	userDeletionConfirm: vi.fn(),
@@ -26,7 +27,7 @@ it('stores the scheduled deletion date a confirmed token produced', async () => 
 		deletion_scheduled_at: '2030-01-01T00:00:00Z',
 	}
 	sdk.userShow.mockResolvedValue({data: account})
-	await client.getMutationCache().build(client, confirmDeletionMutationOptions()).execute({
+	await runMutation(client, useConfirmDeletionMutation, {
 		id: 1,
 		type: 1,
 		token: 'token',
@@ -47,7 +48,7 @@ it('replaces the scheduled deletion with refreshed account facts', async () => {
 		deletion_scheduled_at: '0001-01-01T00:00:00Z',
 	}
 	sdk.userShow.mockResolvedValue({data: account})
-	await client.getMutationCache().build(client, cancelDeletionMutationOptions()).execute({
+	await runMutation(client, useCancelDeletionMutation, {
 		id: 1,
 		type: 1,
 		password: 'password',
@@ -60,12 +61,10 @@ it('keeps a confirmed deletion successful when the account re-read fails', async
 	const client = new QueryClient()
 	sdk.userDeletionConfirm.mockResolvedValue({})
 	sdk.userShow.mockRejectedValue(new Error('offline'))
-	const mutation = client.getMutationCache().build(client, confirmDeletionMutationOptions())
-	await mutation.execute({
+	await expect(runMutation(client, useConfirmDeletionMutation, {
 		id: 1,
 		type: 1,
 		token: 'token',
-	})
-	expect(mutation.state.status).toBe('success')
+	})).resolves.toBeUndefined()
 	expect(sdk.userShow).toHaveBeenCalledTimes(1)
 })

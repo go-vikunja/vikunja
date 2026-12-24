@@ -1,6 +1,7 @@
 import {beforeEach, it, expect, vi} from 'vitest'
 import {QueryClient} from '@tanstack/vue-query'
-import {linkIdentityMutationOptions} from './identities'
+import {useLinkIdentityMutation} from './identities'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	userIdentitiesLink: vi.fn(),
@@ -23,7 +24,7 @@ it('does not toast a failed link', async () => {
 		code: 1011,
 	})
 
-	await expect(client.getMutationCache().build(client, linkIdentityMutationOptions()).execute({
+	await expect(runMutation(client, useLinkIdentityMutation, {
 		provider: 'dex',
 		code: 'code',
 		redirect_url: 'url',

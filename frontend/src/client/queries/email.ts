@@ -21,8 +21,8 @@ function writeAccount(account: UserInfoResponse, {id, type}: AccountIdentity, cl
 	client.setQueryData<UserInfoResponse>(accountKeys.user(id, type), current => current ? account : current)
 }
 
-export function updateEmailMutationOptions() {
-	return contextMutationOptions({
+export function useUpdateEmailMutation() {
+	return useSecretMutation(contextMutationOptions({
 		mutationFn: async ({body}: AccountIdentity & {body: UserUpdateEmailRequestWritable}) => {
 			await userUpdateEmail({body})
 			return normalizeUserInfo((await userShow()).data)
@@ -35,15 +35,11 @@ export function updateEmailMutationOptions() {
 				: 'user.settings.updateEmailSuccess'
 			return i18n.global.t(key)
 		},
-	})
+	}))
 }
 
-export function useUpdateEmailMutation() {
-	return useSecretMutation(updateEmailMutationOptions())
-}
-
-export function cancelEmailUpdateMutationOptions() {
-	return contextMutationOptions<UserInfoResponse, AccountIdentity>({
+export function useCancelEmailUpdateMutation() {
+	return useMutation(contextMutationOptions<UserInfoResponse, AccountIdentity>({
 		mutationFn: async () => {
 			await userCancelEmailUpdate()
 			return normalizeUserInfo((await userShow()).data)
@@ -51,24 +47,16 @@ export function cancelEmailUpdateMutationOptions() {
 		onSuccess: writeAccount,
 		onSettled: reconcileAccount,
 		successMessage: () => i18n.global.t('user.settings.updateEmailCancelSuccess'),
-	})
+	}))
 }
 
-export function useCancelEmailUpdateMutation() {
-	return useMutation(cancelEmailUpdateMutationOptions())
-}
-
-export function resendEmailConfirmationMutationOptions() {
-	return contextMutationOptions<void, AccountIdentity>({
+export function useResendEmailConfirmationMutation() {
+	return useMutation(contextMutationOptions<void, AccountIdentity>({
 		mutationFn: async () => {
 			await userResendEmailConfirmation()
 		},
 		// A cooldown rejection means another device already moved the pending state on.
 		onSettled: reconcileAccount,
 		successMessage: () => i18n.global.t('user.settings.updateEmailResendSuccess'),
-	})
-}
-
-export function useResendEmailConfirmationMutation() {
-	return useMutation(resendEmailConfirmationMutationOptions())
+	}))
 }

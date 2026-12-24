@@ -9,11 +9,11 @@ import {
 	QueryObserver,
 } from '@tanstack/vue-query'
 import {
+	useDeleteCommentMutation,
+	useUpdateCommentMutation,
+	useCreateCommentMutation,
 	commentsQuery,
 	commentKeys,
-	createCommentMutationOptions,
-	deleteCommentMutationOptions,
-	updateCommentMutationOptions,
 	type CommentPage,
 } from './comments'
 import {
@@ -21,6 +21,7 @@ import {
 	taskKeys,
 	type TaskResponse,
 } from './tasks'
+import {runMutation} from '@/test-run-mutation'
 
 const sdk = vi.hoisted(() => ({
 	taskCommentsList: vi.fn(),
@@ -106,7 +107,7 @@ it('decrements every cached page total and only expanded task counts', async () 
 	}))
 	client.setQueryData(taskKeys.detail(1, ['reactions']), normalizeTask({id: 1}))
 	sdk.taskCommentsDelete.mockResolvedValue({data: undefined})
-	await client.getMutationCache().build(client, deleteCommentMutationOptions()).execute({
+	await runMutation(client, useDeleteCommentMutation, {
 		taskId: 1,
 		id: 2,
 	})
@@ -151,7 +152,7 @@ it('keeps author, dates and reactions the update response drops', async () => {
 		created: '0001-01-01T00:00:00Z',
 		updated: '0001-01-01T00:00:00Z',
 	}})
-	await client.getMutationCache().build(client, updateCommentMutationOptions()).execute({
+	await runMutation(client, useUpdateCommentMutation, {
 		taskId: 1,
 		id: 2,
 		comment: 'after',
@@ -192,7 +193,7 @@ it('prepends onto a full first desc page and drops the last item', async () => {
 		id: 3,
 		comment: 'newest',
 	}})
-	await client.getMutationCache().build(client, createCommentMutationOptions()).execute({
+	await runMutation(client, useCreateCommentMutation, {
 		taskId: 1,
 		comment: 'newest',
 	})
@@ -232,7 +233,7 @@ it('appends onto the last asc page', async () => {
 		id: 100,
 		comment: 'newest',
 	}})
-	await client.getMutationCache().build(client, createCommentMutationOptions()).execute({
+	await runMutation(client, useCreateCommentMutation, {
 		taskId: 1,
 		comment: 'newest',
 	})
@@ -274,7 +275,7 @@ it('stales a mounted page after create without refetching over the insert', asyn
 		id: 3,
 		comment: 'newest',
 	}})
-	await client.getMutationCache().build(client, createCommentMutationOptions()).execute({
+	await runMutation(client, useCreateCommentMutation, {
 		taskId: 1,
 		comment: 'newest',
 	})
@@ -304,7 +305,7 @@ it('bumps totals without touching items on a non-last asc page', async () => {
 		id: 52,
 		comment: 'newest',
 	}})
-	await client.getMutationCache().build(client, createCommentMutationOptions()).execute({
+	await runMutation(client, useCreateCommentMutation, {
 		taskId: 1,
 		comment: 'newest',
 	})
