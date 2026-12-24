@@ -22,13 +22,11 @@ import (
 	"net/url"
 )
 
-// ListLabels returns every matching label visible to the authenticated user
-// (labels are global per user, not scoped to a project).
+// Labels are global per user, not scoped to a project.
 func (c *Client) ListLabels(ctx context.Context, search string) ([]*Label, error) {
 	return doListAll[*Label](ctx, c, "/labels", url.Values{"q": {search}})
 }
 
-// CreateLabel creates a new label owned by the authenticated user.
 func (c *Client) CreateLabel(ctx context.Context, l *Label) (*Label, error) {
 	var out Label
 	if err := c.Do(ctx, "POST", "/labels", nil, l, &out); err != nil {
@@ -37,12 +35,10 @@ func (c *Client) CreateLabel(ctx context.Context, l *Label) (*Label, error) {
 	return &out, nil
 }
 
-// AddLabelToTask attaches an existing label to a task.
 func (c *Client) AddLabelToTask(ctx context.Context, taskID, labelID int64) error {
 	return c.Do(ctx, "POST", fmt.Sprintf("/tasks/%d/labels", taskID), nil, &LabelTask{LabelID: labelID}, nil)
 }
 
-// RemoveLabelFromTask detaches a label.
 func (c *Client) RemoveLabelFromTask(ctx context.Context, taskID, labelID int64) error {
 	return c.Do(ctx, "DELETE", fmt.Sprintf("/tasks/%d/labels/%d", taskID, labelID), nil, nil, nil)
 }

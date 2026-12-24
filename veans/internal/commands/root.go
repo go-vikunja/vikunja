@@ -14,9 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package commands wires the cobra command tree. Each subcommand lives in a
-// sibling file. The agent-facing commands (list/show/create/update/claim/reference/api)
-// emit JSON unconditionally; only init and login speak human prose.
+// Package commands wires the cobra command tree.
 package commands
 
 import (
@@ -28,7 +26,6 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// Root builds the cobra command tree.
 func Root(version string) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "veans",
@@ -53,10 +50,6 @@ func Root(version string) *cobra.Command {
 	return root
 }
 
-// Execute runs the cobra tree and converts errors into the structured output
-// envelope. Errors land on stderr as JSON `{code, error}` and the process
-// exits non-zero — both agent-facing and human-facing commands share this
-// shape so callers can branch on `code` regardless of which command they ran.
 func Execute(version string) int {
 	cmd := Root(version)
 	if err := cmd.Execute(); err != nil {

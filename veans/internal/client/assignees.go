@@ -21,7 +21,6 @@ import (
 	"fmt"
 )
 
-// AddAssignee assigns a user (typically the bot) to a task.
 func (c *Client) AddAssignee(ctx context.Context, taskID, userID int64) error {
 	return c.Do(ctx, "POST", fmt.Sprintf("/tasks/%d/assignees", taskID), nil, &TaskAssignee{UserID: userID}, nil)
 }

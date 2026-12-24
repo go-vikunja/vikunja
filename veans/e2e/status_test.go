@@ -24,15 +24,6 @@ import (
 	"code.vikunja.io/veans/internal/client"
 )
 
-func decodeTask(t *testing.T, out string) *client.Task {
-	t.Helper()
-	var task client.Task
-	if err := json.Unmarshal([]byte(out), &task); err != nil {
-		t.Fatalf("decode task: %v\n%s", err, out)
-	}
-	return &task
-}
-
 func hasParent(task *client.Task, parentID int64) bool {
 	for _, rt := range task.RelatedTasks["parenttask"] {
 		if rt != nil && rt.ID == parentID {
@@ -46,10 +37,7 @@ func TestCreate_NonTodoStatus(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 	cfg := loadConfig(t, ws)
 
-	parentOut, errOut, code := h.Run(t, ws, "create", "parent")
-	if code != 0 {
-		t.Fatalf("create parent exit %d\n%s", code, errOut)
-	}
+	parentOut := h.mustRun(t, ws, "create", "parent")
 	parent := decodeTask(t, parentOut)
 
 	for status, want := range map[string]int64{
@@ -57,11 +45,8 @@ func TestCreate_NonTodoStatus(t *testing.T) {
 		"in-review":   cfg.Buckets.InReview,
 	} {
 		t.Run(status, func(t *testing.T) {
-			out, errOut, code := h.Run(t, ws, "create", "probe "+status,
+			out := h.mustRun(t, ws, "create", "probe "+status,
 				"-s", status, "-d", "<p>x</p>", "--parent", strconv.FormatInt(parent.Index, 10))
-			if code != 0 {
-				t.Fatalf("create -s %s exit %d\nstdout: %s\nstderr: %s", status, code, out, errOut)
-			}
 			created := decodeTask(t, out)
 			server := h.GetTask(t, created.ID)
 			if got := server.CurrentBucketID(cfg.ViewID); got != want {
@@ -82,17 +67,11 @@ func TestUpdate_Scrapped(t *testing.T) {
 
 	for _, from := range []string{"todo", "completed"} {
 		t.Run("from "+from, func(t *testing.T) {
-			out, errOut, code := h.Run(t, ws, "create", "to scrap", "-s", from)
-			if code != 0 {
-				t.Fatalf("create exit %d\n%s", code, errOut)
-			}
+			out := h.mustRun(t, ws, "create", "to scrap", "-s", from)
 			created := decodeTask(t, out)
 
-			out, errOut, code = h.Run(t, ws, "update", strconv.FormatInt(created.Index, 10),
+			out = h.mustRun(t, ws, "update", strconv.FormatInt(created.Index, 10),
 				"-s", "scrapped", "--reason", "probe")
-			if code != 0 {
-				t.Fatalf("update exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
-			}
 			printed := decodeTask(t, out)
 			server := h.GetTask(t, created.ID)
 			if got := server.CurrentBucketID(cfg.ViewID); got != cfg.Buckets.Scrapped {
@@ -108,26 +87,15 @@ func TestUpdate_Scrapped(t *testing.T) {
 func TestListReady_ScrappedBlockerDoesNotBlock(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
-	out, errOut, code := h.Run(t, ws, "create", "blocker")
-	if code != 0 {
-		t.Fatalf("create blocker exit %d\n%s", code, errOut)
-	}
+	out := h.mustRun(t, ws, "create", "blocker")
 	blocker := decodeTask(t, out)
-	out, errOut, code = h.Run(t, ws, "create", "dependent", "--blocked-by", strconv.FormatInt(blocker.Index, 10))
-	if code != 0 {
-		t.Fatalf("create dependent exit %d\n%s", code, errOut)
-	}
+	out = h.mustRun(t, ws, "create", "dependent", "--blocked-by", strconv.FormatInt(blocker.Index, 10))
 	dependent := decodeTask(t, out)
 
-	if _, errOut, code = h.Run(t, ws, "update", strconv.FormatInt(blocker.Index, 10),
-		"-s", "scrapped", "--reason", "probe"); code != 0 {
-		t.Fatalf("scrap blocker exit %d\n%s", code, errOut)
-	}
+	h.mustRun(t, ws, "update", strconv.FormatInt(blocker.Index, 10),
+		"-s", "scrapped", "--reason", "probe")
 
-	out, errOut, code = h.Run(t, ws, "list", "--ready")
-	if code != 0 {
-		t.Fatalf("list --ready exit %d\n%s", code, errOut)
-	}
+	out = h.mustRun(t, ws, "list", "--ready")
 	var ready []*client.Task
 	if err := json.Unmarshal([]byte(out), &ready); err != nil {
 		t.Fatal(err)
@@ -143,22 +111,12 @@ func TestListReady_ScrappedBlockerDoesNotBlock(t *testing.T) {
 func TestUpdate_Parent(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
-	mk := func(title string) *client.Task {
-		out, errOut, code := h.Run(t, ws, "create", title)
-		if code != 0 {
-			t.Fatalf("create %q exit %d\n%s", title, code, errOut)
-		}
-		return decodeTask(t, out)
-	}
-	first, second, child := mk("first parent"), mk("second parent"), mk("child")
+	first, second, child := h.createTask(t, ws, "first parent"), h.createTask(t, ws, "second parent"), h.createTask(t, ws, "child")
 	childRef := strconv.FormatInt(child.Index, 10)
 
 	update := func(args ...string) *client.Task {
 		t.Helper()
-		out, errOut, code := h.Run(t, ws, append([]string{"update", childRef}, args...)...)
-		if code != 0 {
-			t.Fatalf("update %v exit %d\nstdout: %s\nstderr: %s", args, code, out, errOut)
-		}
+		out := h.mustRun(t, ws, append([]string{"update", childRef}, args...)...)
 		return decodeTask(t, out)
 	}
 
@@ -184,14 +142,7 @@ func TestUpdate_Parent(t *testing.T) {
 func TestUpdate_BlockedBy(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
-	mk := func(title string) *client.Task {
-		out, errOut, code := h.Run(t, ws, "create", title)
-		if code != 0 {
-			t.Fatalf("create %q exit %d\n%s", title, code, errOut)
-		}
-		return decodeTask(t, out)
-	}
-	a, b, task := mk("blocker a"), mk("blocker b"), mk("blocked")
+	a, b, task := h.createTask(t, ws, "blocker a"), h.createTask(t, ws, "blocker b"), h.createTask(t, ws, "blocked")
 	ref := func(x *client.Task) string { return strconv.FormatInt(x.Index, 10) }
 	blockers := func() map[int64]bool {
 		got := map[int64]bool{}
@@ -202,9 +153,7 @@ func TestUpdate_BlockedBy(t *testing.T) {
 	}
 	update := func(args ...string) {
 		t.Helper()
-		if _, errOut, code := h.Run(t, ws, append([]string{"update", ref(task)}, args...)...); code != 0 {
-			t.Fatalf("update %v exit %d\n%s", args, code, errOut)
-		}
+		h.mustRun(t, ws, append([]string{"update", ref(task)}, args...)...)
 	}
 
 	update("--blocked-by-add", ref(a), "--blocked-by-add", ref(b))

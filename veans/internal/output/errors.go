@@ -14,8 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package output defines stable error codes and the JSON envelope
-// veans uses for non-zero exits.
+// Package output defines the error codes and the JSON error envelope.
 package output
 
 import (
@@ -39,9 +38,6 @@ const (
 	CodeUnknown             Code = "UNKNOWN"
 )
 
-// Error is the structured error type used for both internal flow and the
-// `--json` mutation envelope. Callers wrap underlying errors with codes via
-// Wrap; the cobra runner converts unmapped errors to CodeUnknown.
 type Error struct {
 	Code    Code   `json:"code"`
 	Message string `json:"error"`
@@ -63,8 +59,6 @@ func Wrap(code Code, cause error, format string, args ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...), Cause: cause}
 }
 
-// AsError extracts an *Error from any error chain, returning a CodeUnknown
-// wrapper for plain errors.
 func AsError(err error) *Error {
 	if err == nil {
 		return nil
@@ -76,9 +70,6 @@ func AsError(err error) *Error {
 	return &Error{Code: CodeUnknown, Message: err.Error(), Cause: err}
 }
 
-// EmitError encodes the error as a JSON envelope `{code, error}` to w. All
-// veans commands share this shape so callers can branch on `code` without
-// sniffing the output format.
 func EmitError(err error, w io.Writer) {
 	e := AsError(err)
 	if encErr := json.NewEncoder(w).Encode(e); encErr != nil {

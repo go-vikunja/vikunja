@@ -37,9 +37,6 @@ import (
 	"code.vikunja.io/veans/internal/trust"
 )
 
-// runtime bundles the artifacts every non-init command needs: parsed config
-// and an authed HTTP client. Loaded lazily by loadRuntime
-// at command start.
 type runtime struct {
 	cfg    *config.Config
 	client *client.Client
@@ -183,17 +180,13 @@ func (r *runtime) taskID(ctx context.Context, args []string, id int64) (int64, e
 	return id, nil
 }
 
-// resolveTaskID accepts PROJ-NN, #NN, or a bare integer and returns the
-// numeric task ID. The project identifier from .veans.yml is used to verify
-// the prefix matches; mismatches error out so an agent can't accidentally
-// poke a task in the wrong project.
+// A bare number is the project index, not the task ID.
 func (r *runtime) resolveTaskID(ctx context.Context, raw string) (int64, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return 0, output.New(output.CodeValidation, "empty task ID")
 	}
 
-	// #NN form
 	if strings.HasPrefix(raw, "#") {
 		n, err := strconv.ParseInt(raw[1:], 10, 64)
 		if err != nil {
@@ -202,7 +195,6 @@ func (r *runtime) resolveTaskID(ctx context.Context, raw string) (int64, error) 
 		return r.lookupByIndex(ctx, n)
 	}
 
-	// Bare integer — treat as task index in the configured project.
 	if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
 		id, err := r.lookupByIndex(ctx, n)
 		var oe *output.Error
@@ -214,7 +206,6 @@ func (r *runtime) resolveTaskID(ctx context.Context, raw string) (int64, error) 
 		return id, err
 	}
 
-	// PROJ-NN form
 	idx := strings.LastIndex(raw, "-")
 	if idx > 0 && idx < len(raw)-1 {
 		prefix := raw[:idx]
@@ -234,10 +225,7 @@ func (r *runtime) resolveTaskID(ctx context.Context, raw string) (int64, error) 
 	return 0, output.New(output.CodeValidation, "invalid task ID %q (expected PROJ-NN, #NN, or NN)", raw)
 }
 
-// lookupByIndex resolves a 1-based per-project task index (the NN in
-// PROJ-NN / #NN) to a numeric task ID by listing the project's tasks and
-// matching on Index. Not the by-index endpoint: existing bot tokens lack its
-// scope.
+// Not the by-index endpoint: existing bot tokens lack its scope.
 func (r *runtime) lookupByIndex(ctx context.Context, index int64) (int64, error) {
 	tasks, err := r.client.ListProjectTasks(ctx, r.cfg.ProjectID, client.TaskListOptions{
 		Filter: fmt.Sprintf("index = %d", index),

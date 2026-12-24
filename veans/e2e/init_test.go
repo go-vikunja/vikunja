@@ -27,37 +27,10 @@ import (
 	"code.vikunja.io/veans/internal/credentials"
 )
 
-// TestInit_HappyPath exercises the full bootstrap: pick project + view,
-// create canonical buckets, create the bot user, share the project, mint
-// the bot's token, and write .veans.yml. Verifies side effects via the
-// admin client.
 func TestInit_HappyPath(t *testing.T) {
-	h := New(t)
-
-	// Use a unique title and identifier per run so parallel jobs don't
-	// collide on the bot username.
 	suffix := uniqueSuffix()
-	project := h.CreateProject(t, "veans-e2e-"+suffix, identifier(suffix))
-	view := h.FindKanbanView(t, project.ID)
+	ws, h, project, view := provision(t, suffix, identifier(suffix))
 
-	ws := h.NewWorkspace(t)
-	// Rename the workspace dir so the auto-generated bot username is unique.
-	ws.BotUsername = "bot-veans-e2e-" + suffix
-
-	stdout, stderr, code := h.Run(t, ws,
-		"init",
-		"--server", h.APIURL,
-		"--token", h.AdminToken,
-		"--project", fmt.Sprintf("%d", project.ID),
-		"--view", fmt.Sprintf("%d", view.ID),
-		"--bot-username", ws.BotUsername,
-		"--yes-buckets",
-	)
-	if code != 0 {
-		t.Fatalf("init exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
-	}
-
-	// Config written?
 	cfg, err := config.Load(ws.ConfigPath)
 	if err != nil {
 		t.Fatalf("load .veans.yml: %v", err)
@@ -72,8 +45,6 @@ func TestInit_HappyPath(t *testing.T) {
 		t.Fatalf("buckets not fully populated: %+v", cfg.Buckets)
 	}
 
-	// Bot token persisted in the file backend (since HOME points at a
-	// fresh tmpdir, the file backend takes over from the missing keyring).
 	store := credentials.NewFileBackend(ws.Home + "/.config/veans/credentials.yml")
 	tok, err := store.Get(h.APIURL, ws.BotUsername)
 	if err != nil {
@@ -83,7 +54,6 @@ func TestInit_HappyPath(t *testing.T) {
 		t.Fatalf("bot token doesn't look like a Vikunja API token: %q", tok)
 	}
 
-	// Bot exists on the server with the right username.
 	bots, err := h.AdminClient.ListBotUsers(t.Context())
 	if err != nil {
 		t.Fatalf("list bots: %v", err)
@@ -102,8 +72,6 @@ func TestInit_HappyPath(t *testing.T) {
 		t.Fatalf("bot %q not found on server", ws.BotUsername)
 	}
 
-	// Project shared with the bot at write permission. v2 lists come wrapped
-	// in the standard {items,...} envelope.
 	var shares struct {
 		Items []map[string]any `json:"items"`
 	}
@@ -123,27 +91,7 @@ func TestInit_HappyPath(t *testing.T) {
 }
 
 func TestInit_NoIdentifierFallsBackToHashNN(t *testing.T) {
-	h := New(t)
-
-	suffix := uniqueSuffix()
-	project := h.CreateProject(t, "veans-e2e-noid-"+suffix, "")
-	view := h.FindKanbanView(t, project.ID)
-
-	ws := h.NewWorkspace(t)
-	ws.BotUsername = "bot-veans-noid-" + suffix
-
-	_, stderr, code := h.Run(t, ws,
-		"init",
-		"--server", h.APIURL,
-		"--token", h.AdminToken,
-		"--project", fmt.Sprintf("%d", project.ID),
-		"--view", fmt.Sprintf("%d", view.ID),
-		"--bot-username", ws.BotUsername,
-		"--yes-buckets",
-	)
-	if code != 0 {
-		t.Fatalf("init exit %d\n%s", code, stderr)
-	}
+	ws, _, _, _ := provision(t, uniqueSuffix(), "")
 
 	cfg, err := config.Load(ws.ConfigPath)
 	if err != nil {
@@ -157,18 +105,12 @@ func TestInit_NoIdentifierFallsBackToHashNN(t *testing.T) {
 	}
 }
 
-// uniqueSuffix returns a short slug derived from the current nanosecond
-// timestamp, base-36-encoded so every character is alphanumeric. Tests
-// also use this slug as a project identifier, which Vikunja caps at 10
-// chars, so the encoding has to be compact and free of separators.
+// Base36 keeps the slug short and alphanumeric: identifiers are capped at 10 chars.
 func uniqueSuffix() string {
 	return strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
-// identifier returns a stable 10-char-or-fewer slug for use as a Vikunja
-// project identifier. The base-36 timestamp's most-significant chars
-// barely change across consecutive runs, so we use the trailing chars
-// (which carry the nanosecond entropy) and uppercase them.
+// The trailing chars: the leading ones barely change between runs.
 func identifier(suffix string) string {
 	if len(suffix) > 8 {
 		suffix = suffix[len(suffix)-8:]

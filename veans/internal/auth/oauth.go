@@ -37,26 +37,16 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// oauthClientID is what veans presents to Vikunja's authorization server.
-// Vikunja's OAuth provider doesn't require client registration — the value
-// just needs to be consistent across the authorize and token-exchange steps.
+// Vikunja needs no client registration; the value only has to match between authorize and token exchange.
 const oauthClientID = "veans-cli"
 
-// loopbackTimeout caps how long we wait for the user to complete the
-// browser-side handshake before giving up.
 const loopbackTimeout = 5 * time.Minute
 
-// PKCEPair holds the challenge sent to /oauth/authorize and the verifier
-// kept locally until token exchange.
 type PKCEPair struct {
 	Verifier  string
 	Challenge string
 }
 
-// generatePKCE produces a fresh (verifier, challenge) pair per RFC 7636.
-// The verifier is 64 random bytes, base64url-encoded without padding (~86
-// characters — comfortably inside the 43–128 range Vikunja accepts). The
-// challenge is the SHA-256 of the verifier, also base64url-no-pad.
 func generatePKCE() (PKCEPair, error) {
 	buf := make([]byte, 64)
 	if _, err := rand.Read(buf); err != nil {
@@ -68,7 +58,6 @@ func generatePKCE() (PKCEPair, error) {
 	return PKCEPair{Verifier: verifier, Challenge: challenge}, nil
 }
 
-// generateState returns a random opaque string for CSRF protection.
 func generateState() (string, error) {
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
@@ -77,7 +66,6 @@ func generateState() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// buildAuthorizeURL renders the browser-side redirect target.
 func buildAuthorizeURL(server, redirectURI string, pkce PKCEPair, state string) string {
 	q := url.Values{}
 	q.Set("response_type", "code")
@@ -89,8 +77,6 @@ func buildAuthorizeURL(server, redirectURI string, pkce PKCEPair, state string) 
 	return strings.TrimRight(server, "/") + "/oauth/authorize?" + q.Encode()
 }
 
-// callbackResult carries the parsed query parameters from the loopback
-// callback request, or any error that prevented a clean handshake.
 type callbackResult struct {
 	code  string
 	state string
@@ -119,8 +105,6 @@ func runOAuthFlow(ctx context.Context, c *client.Client, p Prompter, w io.Writer
 
 	server, resultCh := newCallbackServer(listener)
 	go func() { _ = server.Serve(listener) }()
-	// Shutdown uses a detached context derived from ctx so cancellation
-	// at the outer scope still allows the graceful-stop to drain.
 	shutdownParent := context.WithoutCancel(ctx)
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(shutdownParent, 2*time.Second)
@@ -171,9 +155,6 @@ func parsePastedCallback(raw string) callbackResult {
 	return callbackFromQuery(q)
 }
 
-// bindLoopbackListener picks a free port on 127.0.0.1 and returns a
-// listener + the corresponding `http://127.0.0.1:NNN/callback` URI for
-// the OAuth `redirect_uri` parameter.
 func bindLoopbackListener(ctx context.Context) (net.Listener, string, error) {
 	var lc net.ListenConfig
 	listener, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
@@ -185,9 +166,6 @@ func bindLoopbackListener(ctx context.Context) (net.Listener, string, error) {
 	return listener, fmt.Sprintf("http://127.0.0.1:%d/callback", port), nil
 }
 
-// newCallbackServer returns an http.Server bound to `listener` whose
-// /callback handler parses the authorization-server redirect query and
-// pushes the result onto the returned channel.
 func newCallbackServer(listener net.Listener) (*http.Server, <-chan callbackResult) {
 	resultCh := make(chan callbackResult, 1)
 	server := &http.Server{
@@ -200,9 +178,7 @@ func newCallbackServer(listener net.Listener) (*http.Server, <-chan callbackResu
 				http.NotFound(rw, r)
 				return
 			}
-			// Pin to GET so a third-party page can't POST a forged
-			// (code, state) into the loopback handler. State binding
-			// already defends, but cheap belt-and-braces.
+			// GET only, so a third-party page can't POST a forged callback.
 			if r.Method != http.MethodGet {
 				rw.Header().Set("Allow", "GET")
 				http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
@@ -241,8 +217,6 @@ func checkCallback(result callbackResult) (callbackResult, error) {
 	return result, nil
 }
 
-// waitForCallback blocks until the loopback handler fires, the user pastes
-// the redirect URL, ctx cancels, or loopbackTimeout elapses.
 func waitForCallback(ctx context.Context, resultCh <-chan callbackResult, p Prompter, w io.Writer) (callbackResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, loopbackTimeout)
 	defer cancel()
@@ -295,17 +269,11 @@ func announceBrowserStep(w io.Writer, authURL string) {
 	fmt.Fprintln(w)
 }
 
-// renderCallbackPage writes a minimal HTML response to the user's browser
-// after the loopback callback fires. We don't ship any framework — a few
-// lines of inlined HTML are enough to confirm completion.
 func renderCallbackPage(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		// HTML-escape the authorization-server's error_description — it
-		// arrives unsanitized from a remote source and we render it
-		// straight into the loopback page.
 		_, _ = fmt.Fprintf(w, `<!doctype html><html><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">
 <h1>veans: authorization failed</h1>
 <p>%s</p>
@@ -318,5 +286,3 @@ func renderCallbackPage(w http.ResponseWriter, err error) {
 <p>You can close this tab and return to the terminal.</p>
 </body></html>`))
 }
-
-// silence the unused-import linter when errors isn't referenced elsewhere.

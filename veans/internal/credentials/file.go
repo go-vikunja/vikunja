@@ -26,13 +26,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// FileBackend persists credentials to ~/.config/veans/credentials.yml at
-// mode 0600. It's the fallback when no keychain is available (CI, Docker,
-// headless servers) and is the implicit backend e2e tests use.
-//
-// Writes are atomic (tmp file + rename) and serialized by an advisory
-// flock on a sibling .lock file so two concurrent `veans login` runs can
-// each install their token without losing the other's.
 type FileBackend struct {
 	path string
 }
@@ -47,8 +40,7 @@ type fileSchema struct {
 	Credentials []fileEntry `yaml:"credentials"`
 }
 
-// NewFileBackend builds a FileBackend rooted at `path`, or
-// ~/.config/veans/credentials.yml when path is "".
+// An empty path means ~/.config/veans/credentials.yml.
 func NewFileBackend(path string) *FileBackend {
 	if path == "" {
 		path = defaultCredsPath()
@@ -58,11 +50,7 @@ func NewFileBackend(path string) *FileBackend {
 
 func (b *FileBackend) Name() string { return "file" }
 
-// defaultCredsPath returns ~/.config/veans/credentials.yml, falling back to
-// "" (which signals an error to NewFileBackend's caller) when there's no
-// resolvable home directory. We deliberately do not honor XDG_CONFIG_HOME
-// — it gave us a path-traversal seam for no real benefit, since the
-// agent-only audience runs in a known environment.
+// XDG_CONFIG_HOME is ignored on purpose: it was a path-traversal seam.
 func defaultCredsPath() string {
 	h, err := os.UserHomeDir()
 	if err != nil || h == "" {
@@ -110,9 +98,6 @@ func (b *FileBackend) Get(server, account string) (string, error) {
 	return "", ErrNotFound
 }
 
-// Set serializes load → mutate → atomic save under an advisory flock on
-// `<path>.lock` so two concurrent `veans login` runs don't clobber each
-// other's tokens.
 func (b *FileBackend) Set(server, account, token string) error {
 	if b.path == "" {
 		return errors.New("no credentials path: $HOME is unset and no explicit path was given")

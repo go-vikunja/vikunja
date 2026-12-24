@@ -21,12 +21,10 @@ import (
 	"fmt"
 )
 
-// ListProjects returns every project the authenticated user can see.
 func (c *Client) ListProjects(ctx context.Context) ([]*Project, error) {
 	return doListAll[*Project](ctx, c, "/projects", nil)
 }
 
-// GetProject fetches a single project by ID.
 func (c *Client) GetProject(ctx context.Context, id int64) (*Project, error) {
 	var out Project
 	if err := c.Do(ctx, "GET", fmt.Sprintf("/projects/%d", id), nil, nil, &out); err != nil {
@@ -35,8 +33,6 @@ func (c *Client) GetProject(ctx context.Context, id int64) (*Project, error) {
 	return &out, nil
 }
 
-// CreateProject creates a new project owned by the calling user. Vikunja
-// auto-creates the default views (List, Gantt, Table, Kanban) on insert.
 func (c *Client) CreateProject(ctx context.Context, p *Project) (*Project, error) {
 	var out Project
 	if err := c.Do(ctx, "POST", "/projects", nil, p, &out); err != nil {
@@ -45,7 +41,6 @@ func (c *Client) CreateProject(ctx context.Context, p *Project) (*Project, error
 	return &out, nil
 }
 
-// ShareProjectWithUser grants `username` `permission` on project `id`.
 func (c *Client) ShareProjectWithUser(ctx context.Context, projectID int64, share *ProjectUser) (*ProjectUser, error) {
 	var out ProjectUser
 	if err := c.Do(ctx, "POST", fmt.Sprintf("/projects/%d/users", projectID), nil, share, &out); err != nil {
@@ -54,10 +49,7 @@ func (c *Client) ShareProjectWithUser(ctx context.Context, projectID int64, shar
 	return &out, nil
 }
 
-// ListProjectViews returns saved views (Kanban, List, …) on a project.
-// ProjectView.ReadAll ignores page/per_page and returns every view in a single
-// page, so one GET gets them all — paging would re-fetch the same views and
-// duplicate them. Unwrap .items.
+// Not paginated server-side: paging would duplicate the views.
 func (c *Client) ListProjectViews(ctx context.Context, projectID int64) ([]*ProjectView, error) {
 	items, _, err := doList[*ProjectView](ctx, c, fmt.Sprintf("/projects/%d/views", projectID), nil)
 	if err != nil {

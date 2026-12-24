@@ -24,9 +24,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// flockExclusive takes an exclusive advisory lock on the open file. The lock
-// is released when the file is closed (or via flockUnlock). Blocks until the
-// lock is available.
 func flockExclusive(f *os.File) error {
 	return unix.Flock(int(f.Fd()), unix.LOCK_EX)
 }

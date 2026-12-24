@@ -27,17 +27,11 @@ func (c *Client) CanSetTaskReferences(ctx context.Context) bool {
 		slices.Contains(out.Permissions["tasks_references"], "update")
 }
 
-// RouteGroup mirrors models.APITokenRoute on the wire — the per-action
-// detail object is opaque to us.
 type RouteGroup map[string]struct {
 	Path   string `json:"path"`
 	Method string `json:"method"`
 }
 
-// Routes returns the API token route map. Used during bootstrap to
-// negotiate exactly which permission groups+actions exist on this Vikunja
-// instance, so the bot's API token only requests scopes the server knows
-// about — avoiding hard-coding a permission list that could drift.
 func (c *Client) Routes(ctx context.Context) (map[string]RouteGroup, error) {
 	out := map[string]RouteGroup{}
 	if err := c.Do(ctx, "GET", "/routes", nil, nil, &out); err != nil {
@@ -46,22 +40,16 @@ func (c *Client) Routes(ctx context.Context) (map[string]RouteGroup, error) {
 	return out, nil
 }
 
-// PermissionsForBot picks a curated subset of route groups the veans bot
-// needs and projects the available actions of each. Groups not present on
-// the server are silently dropped, so the resulting permission map is
-// always valid for POST /tokens regardless of Vikunja version.
+// Groups and actions the server does not list are dropped.
 //
 // Bucket keys are requested under both current and pre-GHSA-j5v7 names.
 func PermissionsForBot(routes map[string]RouteGroup) map[string][]string {
 	wanted := map[string][]string{
-		// Read + write tasks across the project. The bot creates, updates,
-		// and reads tasks; it doesn't delete (humans/merge hook close).
+		// No delete: humans or the merge hook close tasks.
 		"tasks": {
 			"read_one", "read_all", "create", "update", "position",
 			"read", "update_bulk",
 		},
-		// Project access: read project metadata, manage buckets & move
-		// tasks between them.
 		"projects": {
 			"read_one", "read_all",
 			"views_buckets", "views_buckets_create", "views_buckets_update",

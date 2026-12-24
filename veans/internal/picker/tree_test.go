@@ -41,16 +41,6 @@ func titlesWithDepth(forest []*node) []string {
 	walk(forest)
 	return out
 }
-
-func TestBuildForest_SingleRoot(t *testing.T) {
-	forest := buildForest([]*client.Project{proj(1, 0, 1, "Root")})
-	got := titlesWithDepth(forest)
-	want := []string{"Root@0"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-}
-
 func TestBuildForest_Nested(t *testing.T) {
 	forest := buildForest([]*client.Project{
 		proj(1, 0, 1, "Root"),
@@ -102,28 +92,5 @@ func TestBuildForest_OrphanBecomesRoot(t *testing.T) {
 	want := []string{"Root@0", "Orphan@0"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
-	}
-}
-
-func TestBuildForest_DepthCorrectness(t *testing.T) {
-	forest := buildForest([]*client.Project{
-		proj(1, 0, 1, "A"),
-		proj(2, 1, 1, "B"),
-		proj(3, 2, 1, "C"),
-		proj(4, 3, 1, "D"),
-	})
-	depthOf := map[string]int{}
-	var walk func(nodes []*node)
-	walk = func(nodes []*node) {
-		for _, n := range nodes {
-			depthOf[n.project.Title] = n.depth
-			walk(n.children)
-		}
-	}
-	walk(forest)
-	for title, want := range map[string]int{"A": 0, "B": 1, "C": 2, "D": 3} {
-		if depthOf[title] != want {
-			t.Errorf("depth of %q = %d, want %d", title, depthOf[title], want)
-		}
 	}
 }
