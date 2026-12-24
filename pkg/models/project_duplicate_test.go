@@ -121,6 +121,41 @@ func TestProjectDuplicate(t *testing.T) {
 		assert.Equal(t, oldCount, newCount)
 	})
 
+	t.Run("labels are copied to the right task", func(t *testing.T) {
+		files.InitTestFileFixtures(t)
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.Insert(&LabelTask{
+			TaskID:  2,
+			LabelID: 5,
+		})
+		require.NoError(t, err)
+
+		duplicate := &ProjectDuplicate{ProjectID: 1}
+		u := &user.User{ID: 1}
+		can, err := duplicate.CanCreate(s, u)
+		require.NoError(t, err)
+		require.True(t, can)
+		require.NoError(t, duplicate.Create(s, u))
+
+		for title, want := range map[string][]int64{
+			"task #1":           {4},
+			"task #2 done":      {4, 5},
+			"task #3 high prio": nil,
+		} {
+			var got []int64
+			err = s.Table("label_tasks").
+				Join("INNER", "tasks", "tasks.id = label_tasks.task_id").
+				Where("tasks.project_id = ? AND tasks.title = ?", duplicate.Project.ID, title).
+				Cols("label_tasks.label_id").
+				Find(&got)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, want, got, title)
+		}
+	})
+
 	t.Run("shares are not copied by default", func(t *testing.T) {
 		files.InitTestFileFixtures(t)
 		db.LoadAndAssertFixtures(t)

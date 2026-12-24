@@ -17,6 +17,9 @@
 package models
 
 import (
+	"maps"
+	"slices"
+
 	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
@@ -96,23 +99,11 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 		return err
 	}
 
-	// Duplicate labels
-	labelTasks := []*LabelTask{}
-	err = s.Where("task_id = ?", td.TaskID).Find(&labelTasks)
-	if err != nil {
+	newTaskIDs := map[int64]int64{td.TaskID: newTask.ID}
+	if err := copyTaskLabels(s, newTaskIDs); err != nil {
 		return err
 	}
-	for _, lt := range labelTasks {
-		lt.ID = 0
-		lt.TaskID = newTask.ID
-	}
-	if len(labelTasks) > 0 {
-		if _, err := s.Insert(&labelTasks); err != nil {
-			return err
-		}
-	}
 
-	newTaskIDs := map[int64]int64{td.TaskID: newTask.ID}
 	covers := map[int64]int64{td.TaskID: originalTask.CoverImageAttachmentID}
 	if err := duplicateTaskAttachments(s, newTaskIDs, covers, doer); err != nil {
 		return err
@@ -134,4 +125,20 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 	// Re-read the task to populate all fields for the response
 	td.Task = newTask
 	return td.Task.ReadOne(s, doer)
+}
+
+func copyTaskLabels(s *xorm.Session, newTaskIDs map[int64]int64) error {
+	labelTasks := []*LabelTask{}
+	if err := s.In("task_id", slices.Collect(maps.Keys(newTaskIDs))).Find(&labelTasks); err != nil {
+		return err
+	}
+
+	for _, lt := range labelTasks {
+		lt.ID = 0
+		lt.TaskID = newTaskIDs[lt.TaskID]
+		if _, err := s.Insert(lt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
