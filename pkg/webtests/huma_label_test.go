@@ -207,6 +207,11 @@ func TestHumaLabel(t *testing.T) {
 			require.Error(t, err)
 			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
 		})
+		t.Run("Missing title", func(t *testing.T) {
+			rec := humaRequest(t, testHandler.e, http.MethodPost, "/api/v2/labels", `{"hex_color":"009e73"}`, humaTokenFor(t, &testuser1), "")
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"location":"body.title"`)
+		})
 	})
 
 	t.Run("Update", func(t *testing.T) {
@@ -214,6 +219,21 @@ func TestHumaLabel(t *testing.T) {
 			rec, err := testHandler.testUpdateWithUser(nil, map[string]string{"label": "1"}, `{"title":"TestLoremIpsum"}`)
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
+		})
+		t.Run("Missing title", func(t *testing.T) {
+			token := humaTokenFor(t, &testuser1)
+			rec := humaRequest(t, testHandler.e, http.MethodPut, "/api/v2/labels/2", `{"hex_color":"009e73"}`, token, "")
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"location":"body.title"`)
+
+			rec = humaRequest(t, testHandler.e, http.MethodGet, "/api/v2/labels/2", "", token, "")
+			assert.Contains(t, rec.Body.String(), `"title":"Label #2"`)
+		})
+		t.Run("Patch without title keeps it", func(t *testing.T) {
+			rec := humaRequest(t, testHandler.e, http.MethodPatch, "/api/v2/labels/2", `{"hex_color":"009e73"}`, humaTokenFor(t, &testuser1), "application/merge-patch+json")
+			assert.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"title":"Label #2"`)
+			assert.Contains(t, rec.Body.String(), `"hex_color":"009e73"`)
 		})
 		t.Run("Nonexisting", func(t *testing.T) {
 			// Update/Delete surface 404 here (isLabelOwner → ErrLabelDoesNotExist),
