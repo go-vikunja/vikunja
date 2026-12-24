@@ -18,7 +18,8 @@ const sdk = vi.hoisted(() => ({
 	tokenRenew: vi.fn(),
 }))
 
-vi.mock('@/helpers/auth', () => ({
+vi.mock('@/helpers/auth', async importOriginal => ({
+	decodeToken: (await importOriginal<typeof import('@/helpers/auth')>()).decodeToken,
 	getToken: () => auth.token,
 	refreshToken: vi.fn(),
 	removeToken: vi.fn(() => {

@@ -20,6 +20,7 @@ import type {RegisterUserRequestWritable, UserInfoBody} from '@/client/generated
 import {registerViaInviteLink} from '@/client/inviteLink'
 import {parseValidationErrors} from '@/helpers/parseValidationErrors'
 import {
+	decodeToken,
 	getAuthSessionEpoch,
 	getToken,
 	refreshToken,
@@ -396,11 +397,7 @@ export const useAuthStore = defineStore('auth', () => {
 		let jwtUserType: number | undefined
 		if (jwt) {
 			try {
-				const base64 = jwt
-					.split('.')[1]
-					.replace(/-/g, '+')
-					.replace(/_/g, '/')
-				const payload = JSON.parse(atob(base64)) as JwtClaims
+				const payload = decodeToken(jwt) as JwtClaims
 				jwtUserType = payload.type
 				isAuthenticated = payload.exp >= serverNowSeconds()
 
@@ -425,8 +422,7 @@ export const useAuthStore = defineStore('auth', () => {
 						await refreshUserToken(retryCheckAuth)
 						const freshJwt = getToken()
 						if (freshJwt) {
-							const b64 = freshJwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-							const p = JSON.parse(atob(b64)) as JwtClaims
+							const p = decodeToken(freshJwt) as JwtClaims
 							// The server just issued it, so it's valid even if our clock disagrees.
 							isAuthenticated = true
 							setSession(p)

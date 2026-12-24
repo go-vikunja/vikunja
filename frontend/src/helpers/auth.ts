@@ -33,11 +33,15 @@ export const getToken = (): string | null => {
 	return savedToken
 }
 
+export function decodeToken(token: string): Record<string, unknown> {
+	const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+	return JSON.parse(atob(base64))
+}
+
 function getTokenPayload(token: string | null): Record<string, unknown> | null {
 	if (!token) return null
 	try {
-		const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-		return JSON.parse(atob(base64))
+		return decodeToken(token)
 	} catch {
 		return null
 	}
