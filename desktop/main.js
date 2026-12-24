@@ -161,16 +161,7 @@ app.on('second-instance', (_event, argv) => {
 		return
 	}
 
-	// Reveal the main window. It may be hidden in the tray (not just minimized),
-	// so show() is required — focus() alone won't surface a hidden window, which
-	// made the app look dead when relaunched while running in the tray.
-	if (mainWindow) {
-		if (mainWindow.isMinimized()) mainWindow.restore()
-		mainWindow.show()
-		mainWindow.focus()
-	} else if (serverPort) {
-		createMainWindow()
-	}
+	showMainWindow()
 
 	// Find the deep link URL in argv
 	const deepLinkUrl = argv.find(arg => arg.startsWith(`${PROTOCOL}://`))
@@ -370,6 +361,17 @@ function createMainWindow() {
 	})
 }
 
+function showMainWindow() {
+	if (mainWindow) {
+		if (mainWindow.isMinimized()) mainWindow.restore()
+		// focus() alone won't surface a window that is hidden in the tray
+		mainWindow.show()
+		mainWindow.focus()
+	} else if (serverPort) {
+		createMainWindow()
+	}
+}
+
 // ─── Quick Entry window ──────────────────────────────────────────────
 function getQuickEntryPosition() {
 	const cursorPoint = screen.getCursorScreenPoint()
@@ -485,27 +487,13 @@ function setupTray() {
 		const icon = nativeImage.createFromPath(iconPath).resize({width: 16, height: 16})
 		tray = new Tray(icon)
 		tray.setToolTip('Vikunja')
-		tray.on('click', () => {
-			if (mainWindow) {
-				mainWindow.show()
-				mainWindow.focus()
-			} else {
-				createMainWindow()
-			}
-		})
+		tray.on('click', showMainWindow)
 	}
 
 	const contextMenu = Menu.buildFromTemplate([
 		{
 			label: 'Show Vikunja',
-			click: () => {
-				if (mainWindow) {
-					mainWindow.show()
-					mainWindow.focus()
-				} else {
-					createMainWindow()
-				}
-			},
+			click: showMainWindow,
 		},
 		{
 			label: 'Quick Add Task',
@@ -543,14 +531,7 @@ ipcMain.on('quick-entry:resize', (_event, width, height) => {
 	quickEntryWindow.setSize(w, h)
 })
 
-ipcMain.on('quick-entry:show-main-window', () => {
-	if (mainWindow) {
-		mainWindow.show()
-		mainWindow.focus()
-	} else {
-		createMainWindow()
-	}
-})
+ipcMain.on('quick-entry:show-main-window', showMainWindow)
 
 // ─── Shortcut management ────────────────────────────────────────────
 function registerQuickEntryShortcut(shortcut) {
@@ -603,16 +584,7 @@ app.whenReady().then(() => {
 		}
 	})
 
-	app.on('activate', () => {
-		if (BrowserWindow.getAllWindows().length === 0) {
-			if (serverPort) {
-				createMainWindow()
-			}
-		} else if (mainWindow) {
-			mainWindow.show()
-			mainWindow.focus()
-		}
-	})
+	app.on('activate', showMainWindow)
 })
 
 app.on('before-quit', () => {
