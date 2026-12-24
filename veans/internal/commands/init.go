@@ -31,21 +31,20 @@ import (
 )
 
 type initFlags struct {
-	server          string
-	token           string
-	username        string
-	password        string
-	totp            string
-	usePassword     bool
-	botUsername     string
-	projectID       int64
-	viewID          int64
-	yesBuckets      bool
-	skipBuckets     bool
-	configPath      string
-	installClaude   bool
-	installOpenCode bool
-	noHooks         bool
+	server        string
+	token         string
+	username      string
+	password      string
+	totp          string
+	usePassword   bool
+	botUsername   string
+	projectID     int64
+	viewID        int64
+	yesBuckets    bool
+	skipBuckets   bool
+	configPath    string
+	installClaude bool
+	noHooks       bool
 }
 
 func newInitCmd() *cobra.Command {
@@ -88,9 +87,7 @@ revoke it at any time without affecting your own session.`,
 				AutoApproveBuckets:  f.yesBuckets,
 				SkipBucketBootstrap: f.skipBuckets,
 				InstallClaudeCode:   f.installClaude,
-				InstallOpenCode:     f.installOpenCode,
 				ClaudeCodeFlagSet:   cmd.Flags().Changed("install-claude"),
-				OpenCodeFlagSet:     cmd.Flags().Changed("install-opencode"),
 				NoHooks:             f.noHooks,
 				Out:                 os.Stderr,
 				Prompter:            p,
@@ -117,8 +114,7 @@ revoke it at any time without affecting your own session.`,
 	cmd.Flags().BoolVar(&f.skipBuckets, "skip-buckets", false, "do not prompt or create buckets (assumes they exist)")
 	cmd.Flags().StringVar(&f.configPath, "config", "", "where to write .veans.yml (defaults to the repo root)")
 	cmd.Flags().BoolVar(&f.installClaude, "install-claude", false, "wire `veans prime` into .claude/settings.json (skip prompt)")
-	cmd.Flags().BoolVar(&f.installOpenCode, "install-opencode", false, "wire `veans prime` into .opencode/plugin/veans-prime.ts (skip prompt)")
-	cmd.Flags().BoolVar(&f.noHooks, "no-hooks", false, "don't offer to install agent hooks; just print the snippets")
+	cmd.Flags().BoolVar(&f.noHooks, "no-hooks", false, "don't offer to install the Claude Code hook; just print the snippet")
 
 	return cmd
 }
@@ -128,29 +124,20 @@ func printPostInitSummary(w io.Writer, res *bootstrap.Result) {
 	fmt.Fprintf(w, "Config:    %s\n", res.Config.Path())
 	fmt.Fprintf(w, "Project:   #%d %s\n", res.Config.ProjectID, identOrFallback(res.Config.ProjectIdentifier))
 
-	// Only fall back to printing the snippets when the user declined or
-	// skipped the install offer. When at least one hook was installed, the
-	// install routine already logged what it did to stderr.
-	if res.AgentChoices.ClaudeCode || res.AgentChoices.OpenCode {
+	// Only fall back to printing the snippet when the user declined or
+	// skipped the install offer. Otherwise the install routine already
+	// logged what it did to stderr.
+	if res.AgentChoices.ClaudeCode {
 		return
 	}
-	// Snippets are sourced from the bootstrap package so manual installs
-	// stay byte-for-byte equivalent to what `installAgentHooks` would have
-	// written — if a new hook event is added there, it shows up here too.
 	fmt.Fprintf(w, `
-To wire veans into your coding agent later, paste one of these snippets:
+To wire veans into Claude Code later, paste this snippet into %s:
 
-Claude Code (%s):
 %s
-
-OpenCode (%s):
-%s`, bootstrap.ClaudeCodeSettingsRelPath, indent(bootstrap.ClaudeCodeHookSnippet(), "  "),
-		bootstrap.OpenCodePluginRelPath, indent(bootstrap.OpenCodePluginSnippet, "  "))
+`, bootstrap.ClaudeCodeSettingsRelPath, indent(bootstrap.ClaudeCodeHookSnippet(), "  "))
 }
 
-// indent prefixes every line of s with prefix. Used to inset the embedded
-// snippets under their "Claude Code:" / "OpenCode:" headings without
-// hard-coding the indent inside the bootstrap package's snippet strings.
+// indent prefixes every line of s with prefix.
 func indent(s, prefix string) string {
 	if s == "" {
 		return s

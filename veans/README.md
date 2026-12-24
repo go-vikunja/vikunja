@@ -25,12 +25,6 @@ veans init --server https://vikunja.example.com
     "SessionStart": [{ "hooks": [{ "type": "command", "command": "veans prime" }] }]
   }
 }
-
-# OpenCode (.opencode/plugin/veans-prime.ts):
-export const VeansPrime = {
-  event: ["session.start", "compact.before"],
-  handler: async ({ exec }) => exec("veans prime"),
-}
 ```
 
 `veans prime` exits silently with status 0 when no `.veans.yml` is reachable

@@ -82,13 +82,11 @@ type Options struct {
 	AutoApproveBuckets  bool
 	SkipBucketBootstrap bool
 
-	// Agent hook installation. If neither flag is set, the user is prompted
-	// per-agent at the end of init. NoHooks skips the offering entirely
-	// and falls back to printing the snippets.
+	// Claude Code hook installation. If the flag is not set, the user is
+	// prompted at the end of init. NoHooks skips the offering entirely
+	// and falls back to printing the snippet.
 	InstallClaudeCode bool
-	InstallOpenCode   bool
 	ClaudeCodeFlagSet bool
-	OpenCodeFlagSet   bool
 	NoHooks           bool
 
 	// Out is where progress is written.
@@ -274,18 +272,14 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	// 13. Offer to install agent hooks. Pre-seeded from flags; the rest
 	// is prompted unless --no-hooks. Failures here are non-fatal — the
 	// repo is already configured; the user can install hooks by hand.
-	choices := AgentHookChoice{
-		ClaudeCode: opts.InstallClaudeCode,
-		OpenCode:   opts.InstallOpenCode,
-	}
-	choices, err = offerAgentHooks(prompter, opts.Out, choices,
-		opts.ClaudeCodeFlagSet, opts.OpenCodeFlagSet, opts.NoHooks)
+	choices := AgentHookChoice{ClaudeCode: opts.InstallClaudeCode}
+	choices, err = offerAgentHooks(prompter, opts.Out, choices, opts.ClaudeCodeFlagSet, opts.NoHooks)
 	if err != nil {
 		return nil, err
 	}
 	if err := installAgentHooks(root, choices, opts.Out); err != nil {
 		// Log but don't abort — the repo is configured.
-		fmt.Fprintf(opts.Out, "  ! hook install failed: %v (you can paste the snippets manually)\n", err)
+		fmt.Fprintf(opts.Out, "  ! hook install failed: %v (you can paste the snippet manually)\n", err)
 	}
 
 	return &Result{

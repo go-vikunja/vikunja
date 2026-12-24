@@ -190,66 +190,39 @@ func TestInstallClaudeCodeHook_MergesWithUserSettings(t *testing.T) {
 	}
 }
 
-func TestInstallOpenCodeHook_CreatesAndIdempotent(t *testing.T) {
-	dir := t.TempDir()
-	path, action, err := installOpenCodeHook(openRoot(t, dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if action != "Wrote" {
-		t.Errorf("first install should say Wrote, got %q", action)
-	}
-	buf, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"VeansPrime", "veans prime", "session.start", "compact.before"} {
-		if !strings.Contains(string(buf), want) {
-			t.Errorf("opencode file missing %q:\n%s", want, buf)
-		}
-	}
-
-	// Re-run leaves the file alone — we don't merge TS by hand.
-	_, action2, err := installOpenCodeHook(openRoot(t, dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if action2 != "Already configured" {
-		t.Errorf("rerun should say Already configured, got %q", action2)
-	}
-}
-
 func TestOfferAgentHooks_NoHooks(t *testing.T) {
-	choices, err := offerAgentHooks(nil, nil, AgentHookChoice{}, false, false, true)
+	choices, err := offerAgentHooks(nil, nil, AgentHookChoice{}, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if choices.ClaudeCode || choices.OpenCode {
+	if choices.ClaudeCode {
 		t.Errorf("NoHooks should return empty: %+v", choices)
 	}
 }
 
-func TestOfferAgentHooks_FlagsBypassPrompt(t *testing.T) {
-	// Both flags set explicitly — no prompts.
-	p := &scriptedPrompter{} // would panic with out-of-range on any ReadLine
-	choices, err := offerAgentHooks(p, nopWriter{}, AgentHookChoice{ClaudeCode: true, OpenCode: false}, true, true, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !choices.ClaudeCode || choices.OpenCode {
-		t.Errorf("expected ClaudeCode=true, OpenCode=false; got %+v", choices)
+func TestOfferAgentHooks_FlagBypassesPrompt(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		p := &queuePrompter{}
+		choices, err := offerAgentHooks(p, nopWriter{}, AgentHookChoice{ClaudeCode: want}, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if choices.ClaudeCode != want || p.calls != 0 {
+			t.Errorf("--install-claude=%v: got %+v after %d prompts", want, choices, p.calls)
+		}
 	}
 }
 
-func TestOfferAgentHooks_PromptsWhenFlagsUnset(t *testing.T) {
-	// User accepts Claude default (Y), declines OpenCode.
-	p := &scriptedPrompter{answers: []string{"", "n"}}
-	choices, err := offerAgentHooks(p, nopWriter{}, AgentHookChoice{}, false, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !choices.ClaudeCode || choices.OpenCode {
-		t.Errorf("expected ClaudeCode=true OpenCode=false, got %+v", choices)
+func TestOfferAgentHooks_PromptsWhenFlagUnset(t *testing.T) {
+	for answer, want := range map[string]bool{"": true, "y": true, "n": false} {
+		p := &scriptedPrompter{answers: []string{answer}}
+		choices, err := offerAgentHooks(p, nopWriter{}, AgentHookChoice{}, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if choices.ClaudeCode != want {
+			t.Errorf("answer %q: got %+v, want %v", answer, choices, want)
+		}
 	}
 }
 

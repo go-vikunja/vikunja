@@ -59,8 +59,8 @@ func newPrimeCmd() *cobra.Command {
 		Short: "Emit the agent system prompt for this project",
 		Long: `Renders the embedded prompt template against this repo's .veans.yml and
 prints it to stdout. Designed to be wired into Claude Code's SessionStart
-hook (or the OpenCode equivalent) so coding agents always have an
-up-to-date Vikunja cheat sheet in context.
+hook so coding agents always have an up-to-date Vikunja cheat sheet in
+context.
 
 If no .veans.yml is found upward from the current directory, prime exits
 silently with status 0 — that makes the hook safe to install globally.`,
