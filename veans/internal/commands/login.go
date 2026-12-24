@@ -102,29 +102,12 @@ func runLogin(ctx context.Context, cfg *config.Config, gate *trust.Gate, opts au
 	}
 	human.Token = tok
 
-	routes, err := human.Routes(ctx)
-	if err != nil {
-		return output.Wrap(output.CodeUnknown, err, "fetch /routes: %v", err)
-	}
-	perms := client.PermissionsForBot(routes)
-	if len(perms) == 0 {
-		return output.New(output.CodeUnknown, "no API token permissions available")
-	}
-
-	minted, err := human.CreateToken(ctx, &client.APIToken{
-		Title:       "veans (rotated)",
-		Permissions: perms,
-		ExpiresAt:   client.FarFuture,
-		OwnerID:     cfg.Bot.UserID,
-	})
+	botToken, err := human.MintBotToken(ctx, "veans (rotated)", cfg.Bot.UserID)
 	if err != nil {
 		return err
 	}
-	if minted.Token == "" {
-		return output.New(output.CodeUnknown, "POST /tokens did not return token plaintext")
-	}
 
-	if err := credentials.Default().Set(cfg.Server, cfg.Bot.Username, minted.Token); err != nil {
+	if err := credentials.Default().Set(cfg.Server, cfg.Bot.Username, botToken); err != nil {
 		return err
 	}
 

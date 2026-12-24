@@ -224,30 +224,14 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 		return nil, output.Wrap(output.CodeUnknown, shareErr, "share project with bot: %v", shareErr)
 	}
 
-	// 10. Discover available API permission scopes, mint the bot's token.
-	routes, err := human.Routes(ctx)
-	if err != nil {
-		return nil, output.Wrap(output.CodeUnknown, err, "fetch /routes: %v", err)
-	}
-	perms := client.PermissionsForBot(routes)
-	if len(perms) == 0 {
-		return nil, output.New(output.CodeUnknown, "no API token permissions available — Vikunja /routes returned no matching groups")
-	}
-	mintedToken, err := human.CreateToken(ctx, &client.APIToken{
-		Title:       "veans for " + project.Title,
-		Permissions: perms,
-		ExpiresAt:   client.FarFuture,
-		OwnerID:     bot.ID,
-	})
+	// 10. Mint the bot's token.
+	botToken, err := human.MintBotToken(ctx, "veans for "+project.Title, bot.ID)
 	if err != nil {
 		return nil, err
 	}
-	if mintedToken.Token == "" {
-		return nil, output.New(output.CodeUnknown, "POST /tokens did not return a token plaintext — cannot continue")
-	}
 
 	// 11. Persist credentials. Discard human JWT immediately after.
-	if err := store.Set(opts.Server, bot.Username, mintedToken.Token); err != nil {
+	if err := store.Set(opts.Server, bot.Username, botToken); err != nil {
 		return nil, output.Wrap(output.CodeUnknown, err, "store bot token: %v", err)
 	}
 	human.Token = ""
