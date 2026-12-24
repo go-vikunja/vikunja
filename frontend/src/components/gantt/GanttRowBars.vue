@@ -7,11 +7,17 @@
 		role="img"
 		:aria-label="$t('project.gantt.taskBarsForRow', { rowId })"
 	>
-		<GanttBarPrimitive
-			:model="bar"
-			:timeline-start="dateFromDate"
-			:timeline-end="dateToDate"
-			:on-update="(id, start, end) => emit('updateTask', id, start, end)"
+		<g
+			role="slider"
+			tabindex="0"
+			:aria-valuemin="dateFromDate.valueOf()"
+			:aria-valuemax="dateToDate.valueOf()"
+			:aria-valuenow="bar.start.valueOf()"
+			:aria-valuetext="`${bar.start.toLocaleString()} – ${bar.end.toLocaleString()}`"
+			:aria-label="bar.meta?.label
+				? $t('project.gantt.taskAriaLabel', { task: bar.meta.label })
+				: $t('project.gantt.taskAriaLabelById', { id: bar.id })"
+			@keydown="onKeyDown"
 			@keydown.enter.prevent="emit('openTask', bar)"
 		>
 			<!-- Gradient definitions for partial-date bars -->
@@ -171,7 +177,7 @@
 					dx="6"
 				>{{ bar.meta.projectTitle }}</tspan>
 			</text>
-		</GanttBarPrimitive>
+		</g>
 
 		<!-- Collapse/expand chevron for parent tasks — rendered after bars so it paints on top -->
 		<g
@@ -210,10 +216,26 @@
 <script setup lang="ts">
 import {useI18n} from 'vue-i18n'
 
-import type {GanttBarModel} from '@/composables/useGanttBar'
 import {getTextColor, LIGHT} from '@/helpers/color/getTextColor'
 
-import GanttBarPrimitive from './primitives/GanttBarPrimitive.vue'
+export type GanttBarDateType = 'both' | 'startOnly' | 'endOnly'
+
+export interface GanttBarModel {
+	id: string
+	start: Date
+	end: Date
+	meta?: {
+		label?: string
+		projectTitle?: string
+		color?: string
+		hasActualDates?: boolean
+		dateType?: GanttBarDateType
+		isDone?: boolean
+		isParent?: boolean
+		hasDerivedDates?: boolean
+		indentLevel?: number
+	}
+}
 
 const props = defineProps<{
 	bar: GanttBarModel
@@ -229,7 +251,7 @@ const props = defineProps<{
 const emit = defineEmits<{
 	(e: 'barPointerDown', bar: GanttBarModel, event: PointerEvent): void
 	(e: 'startResize', bar: GanttBarModel, edge: 'start' | 'end', event: PointerEvent): void
-	(e: 'updateTask', id: string, newStart: Date, newEnd: Date): void
+	(e: 'moveBar', bar: GanttBarModel, days: number, edge?: 'start' | 'end'): void
 	(e: 'openTask', bar: GanttBarModel): void
 	(e: 'toggleCollapse'): void
 }>()
@@ -365,6 +387,21 @@ function getBarAriaLabel(bar: GanttBarModel): string {
 	return t('project.gantt.taskBarLabel', {task, startDate, endDate, dateType})
 }
 
+function onKeyDown(event: KeyboardEvent) {
+	if (event.code !== 'ArrowLeft' && event.code !== 'ArrowRight') {
+		return
+	}
+	event.preventDefault()
+
+	const direction = event.code === 'ArrowRight' ? 1 : -1
+	if (event.shiftKey || event.ctrlKey) {
+		// shift grows the bar on the side of the arrow, ctrl shrinks it there
+		emit('moveBar', props.bar, event.shiftKey ? direction : -direction, direction === 1 ? 'end' : 'start')
+	} else {
+		emit('moveBar', props.bar, direction)
+	}
+}
+
 function handleBarPointerDown(bar: GanttBarModel, event: PointerEvent) {
 	emit('barPointerDown', bar, event)
 }
@@ -393,11 +430,6 @@ function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEv
 		&:active {
 			cursor: grabbing;
 		}
-	}
-
-	:deep(text) {
-		pointer-events: none;
-		user-select: none;
 	}
 }
 
@@ -434,7 +466,7 @@ function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEv
 	pointer-events: all;
 }
 
-:deep(.gantt-resize-handle) {
+.gantt-resize-handle {
 	cursor: col-resize !important;
 	opacity: 0;
 	transition: opacity 0.2s ease;
@@ -442,7 +474,7 @@ function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEv
 }
 
 // Show resize handles on bar hover
-:deep(g:hover) .gantt-resize-handle {
+g:hover .gantt-resize-handle {
 	opacity: 0.8;
 
 	&:hover {
@@ -452,7 +484,7 @@ function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEv
 }
 
 // Focus styles for task bars
-:deep(g[role="slider"]:focus) {
+g[role="slider"]:focus {
 	outline: none; // Remove default browser outline
 	
 	.gantt-bar {

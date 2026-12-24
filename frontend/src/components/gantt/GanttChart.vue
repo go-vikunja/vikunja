@@ -62,7 +62,7 @@
 							:is-collapsed="collapsedTaskIds.has(Number(bar.id))"
 							@barPointerDown="handleBarPointerDown"
 							@startResize="startResize"
-							@updateTask="updateGanttTask"
+							@moveBar="moveBar"
 							@openTask="openTask"
 							@toggleCollapse="toggleCollapse(Number(bar.id))"
 						/>
@@ -96,10 +96,9 @@ import type {TaskResponse} from '@/client/queries/tasks'
 type ITaskPartialWithId = ITask & Required<Pick<ITask, 'id'>>
 import type {DateISO} from '@/types/DateISO'
 import type {GanttFilters} from '@/views/project/helpers/useGanttFilters'
-import type {GanttBarModel, GanttBarDateType} from '@/composables/useGanttBar'
 import {useProjects} from '@/composables/useProjects'
 
-import GanttRowBars from '@/components/gantt/GanttRowBars.vue'
+import GanttRowBars, {type GanttBarModel, type GanttBarDateType} from '@/components/gantt/GanttRowBars.vue'
 import GanttVerticalGridLines from '@/components/gantt/GanttVerticalGridLines.vue'
 import GanttTimelineHeader from '@/components/gantt/GanttTimelineHeader.vue'
 import GanttRelationArrows from '@/components/gantt/GanttRelationArrows.vue'
@@ -297,7 +296,6 @@ function transformTaskToGanttBar(node: GanttTaskTreeNode): GanttBarModel {
 		meta: {
 			label: t.title,
 			projectTitle: getTaskProjectTitle(t),
-			task: t,
 			color: taskColor,
 			hasActualDates: Boolean(
 				parseDateOrNull(t.start_date)
@@ -497,6 +495,30 @@ const parentGroupBands = computed(() => {
 
 	return bands
 })
+
+function shiftDates(bar: GanttBarModel, days: number, edge?: 'start' | 'end') {
+	const start = new Date(bar.start)
+	const end = new Date(bar.end)
+	if (edge !== 'end') {
+		start.setDate(start.getDate() + days)
+	}
+	if (edge !== 'start') {
+		end.setDate(end.getDate() + days)
+	}
+	return {start, end}
+}
+
+function moveBar(bar: GanttBarModel, days: number, edge?: 'start' | 'end') {
+	const {start, end} = shiftDates(bar, days, edge)
+	if (edge && start >= end) {
+		return
+	}
+
+	// The next key press has to continue from here, even while this one is being saved.
+	bar.start = start
+	bar.end = end
+	updateGanttTask(bar.id, start, end)
+}
 
 function updateGanttTask(id: string, newStart: Date, newEnd: Date) {
 	const task = tasks.value.get(Number(id))
