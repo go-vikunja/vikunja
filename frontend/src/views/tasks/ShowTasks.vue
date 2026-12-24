@@ -307,6 +307,19 @@ watchEffect(() => setTitle(pageTitle.value))
 	display: block;
 }
 
+.spinner.is-loading {
+	pointer-events: none;
+
+	&::after {
+		@include loader;
+		inline-size: 2rem;
+		block-size: 2rem;
+		margin-inline-start: calc(50% - 1rem);
+		margin-block-start: 1rem;
+		border-width: 0.25rem;
+	}
+}
+
 .label-filter-info {
 	margin-block-end: 1rem;
 	

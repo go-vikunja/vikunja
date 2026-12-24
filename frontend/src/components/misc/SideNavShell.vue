@@ -82,6 +82,11 @@ function isAliasActive(item: SideNavItem) {
 </script>
 
 <style lang="scss" scoped>
+.content-widescreen {
+	margin: 0 auto;
+	max-inline-size: $widescreen;
+}
+
 .side-nav-shell {
 	display: flex;
 

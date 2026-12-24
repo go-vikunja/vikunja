@@ -37,7 +37,7 @@ styles/
 └── components/             Global styling that couldn't (yet) be scoped to a .vue file
     ├── task.scss           Styles for .task-view on the public share page
     ├── tasks.scss          Legacy .tasks tree — flagged for untangling
-    ├── labels.scss         .labels-list styles
+    ├── labels.scss         Label text width inside task rows
     └── tooltip.scss        v-popper tooltip theme
 ```
 
