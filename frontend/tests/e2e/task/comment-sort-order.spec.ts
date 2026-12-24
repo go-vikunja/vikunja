@@ -41,67 +41,6 @@ test.describe('Comment sort order', () => {
 		await TaskFactory.create(1, {id: 1})
 	})
 
-	test('defaults to oldest first', async ({authenticatedPage: page}) => {
-		await createCommentsWithTimestamps(3)
-		await page.goto('/tasks/1')
-
-		const comments = commentLocators(page)
-		// Wait for comments to load
-		await expect(comments.first()).toBeVisible({timeout: 10000})
-
-		// Should show oldest (Comment 1) first
-		await expect(comments.first()).toContainText('Comment 1')
-		await expect(comments.last()).toContainText('Comment 3')
-
-		// Sort button should show "Oldest first" (the current state)
-		await expect(page.locator('.comment-sort-button')).toContainText('Oldest first')
-	})
-
-	test('toggles to newest first', async ({authenticatedPage: page}) => {
-		await createCommentsWithTimestamps(3)
-		await page.goto('/tasks/1')
-
-		const comments = commentLocators(page)
-		await expect(comments.first()).toBeVisible({timeout: 10000})
-
-		// Click the sort button to switch to newest first
-		await page.locator('.comment-sort-button').click()
-
-		// Wait for the comments to reload with new order
-		await expect(page.locator('.comment-sort-button')).toContainText('Newest first')
-
-		// Should now show newest (Comment 3) first
-		await expect(comments.first()).toContainText('Comment 3')
-		await expect(comments.last()).toContainText('Comment 1')
-	})
-
-	test('new comment appears at the top when newest first', async ({authenticatedPage: page}) => {
-		await createCommentsWithTimestamps(3)
-		await page.goto('/tasks/1')
-
-		const comments = commentLocators(page)
-		await expect(comments.first()).toBeVisible({timeout: 10000})
-
-		// Switch to newest first
-		await page.locator('.comment-sort-button').click()
-		await expect(page.locator('.comment-sort-button')).toContainText('Newest first')
-		await expect(comments.first()).toContainText('Comment 3')
-
-		// Add a new comment
-		const newCommentEditor = page.locator('.task-view .comments .media.comment .tiptap__editor .tiptap.ProseMirror[contenteditable="true"]')
-		await expect(newCommentEditor).toBeVisible({timeout: 10000})
-		await newCommentEditor.click()
-		await newCommentEditor.fill('Brand new comment')
-		const commentButton = page.locator('.task-view .comments').getByRole('button', {name: 'Comment', exact: true})
-		await expect(commentButton).not.toHaveAttribute('aria-disabled', 'true')
-		await commentButton.click()
-
-		await expect(page.locator('.global-notification')).toContainText('Success')
-
-		// The new comment should now be at the top (first in the list)
-		await expect(comments.first()).toContainText('Brand new comment')
-	})
-
 	test('scrolls to top when adding a comment in newest first mode', async ({authenticatedPage: page}) => {
 		// Create enough comments to make the page scrollable
 		await createCommentsWithTimestamps(10)
@@ -124,6 +63,7 @@ test.describe('Comment sort order', () => {
 		await commentButton.click()
 
 		await expect(page.locator('.global-notification')).toContainText('Success')
+		await expect(comments.first()).toContainText('Scroll test comment')
 
 		// The comments container should be scrolled into view (near the top of viewport)
 		const commentsContainer = page.locator('.comments-container')
@@ -165,6 +105,7 @@ test.describe('Comment sort order', () => {
 		// Default: oldest first with initial comments
 		await expect(comments.first()).toContainText('Comment 1')
 		await expect(comments.last()).toContainText('Comment 3')
+		await expect(page.locator('.comment-sort-button')).toContainText('Oldest first')
 
 		// Toggle to newest first — should reload from API
 		await page.locator('.comment-sort-button').click()
