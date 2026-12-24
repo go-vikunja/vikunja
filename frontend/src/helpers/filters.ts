@@ -222,9 +222,12 @@ export function transformFilterStringFromApi(
 		return ''
 	}
 
-	// Transform all attributes from snake case
+	// Rewrite field names only where a field actually appears (whole word,
+	// followed by an operator), so values and longer identifiers like
+	// created_by_id are left untouched.
 	AVAILABLE_FILTER_FIELDS.forEach(f => {
-		filter = filter.replaceAll(snakeCase(f), f)
+		const fieldPattern = new RegExp('\\b' + snakeCase(f) + '\\b(?=\\s*' + FILTER_OPERATORS_REGEX + ')', 'gi')
+		filter = filter.replace(fieldPattern, f)
 	})
 
 	// Function to transform fields to their titles
