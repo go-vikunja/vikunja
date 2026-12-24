@@ -189,6 +189,18 @@ describe('TaskDetailView draft', () => {
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 		expect(wrapper.findAllComponents(Datepicker)[0]?.props('modelValue')).toEqual(new Date('2024-03-03T10:00:00Z'))
 	})
+
+	it('patches only the edited field, so a stale draft cannot revert a change made elsewhere', async () => {
+		sdk.patchTasksRead.mockImplementation(async () => ({data: serverTask(1, {percent_done: 0.9})}))
+		const wrapper = await mountDetail()
+
+		wrapper.findComponent(PercentDoneSelect).vm.$emit('update:modelValue', 0.9)
+		await flushPromises()
+
+		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
+		const paths = sdk.patchTasksRead.mock.lastCall![0].body.map((op: {path: string}) => op.path)
+		expect(paths).toEqual(['/percent_done'])
+	})
 })
 
 describe('TaskDetailView mark done and go back', () => {
