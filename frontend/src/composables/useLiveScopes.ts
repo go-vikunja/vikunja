@@ -226,5 +226,5 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 		release([...held.keys()])
 	})
 
-	return {isCovered}
+	return {isCovered: (query: Query) => covered.has(query)}
 }
