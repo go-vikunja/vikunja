@@ -10,7 +10,7 @@ import type {
 	ProjectViewWritable,
 } from '@/client/generated'
 import {contextMutationOptions} from './contextMutation'
-import {mapProjectNavigationItem, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
+import {mapProjectEverywhere, projectKeys} from './projects'
 import {i18n} from '@/i18n'
 
 export type ProjectViewDraft = Required<Omit<ProjectViewWritable, 'bucket_configuration'>> & {
@@ -73,13 +73,7 @@ function replaceView(views: readonly ProjectView[] | null | undefined, view: Pro
 
 // Every project response embeds its views, so they live in the project caches instead of their own.
 function updateProjectViews(client: QueryClient, projectId: number, update: (views: ProjectView[]) => ProjectView[]) {
-	const updateProject = (project: ProjectResponse) => ({...project, views: update(project.views)})
-	client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-		current ? mapProjectNavigationItem(current, projectId, updateProject) : current,
-	)
-	client.setQueryData<ProjectResponse>(projectKeys.detail(projectId), current =>
-		current ? updateProject(current) : current,
-	)
+	mapProjectEverywhere(client, projectId, project => ({...project, views: update(project.views)}))
 }
 
 type ShouldNotify = (input: {projectId: number}) => boolean

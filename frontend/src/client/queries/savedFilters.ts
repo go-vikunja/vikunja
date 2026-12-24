@@ -17,7 +17,7 @@ import {i18n} from '@/i18n'
 import type {EditableTaskCollection} from '@/types/EditableTaskCollection'
 
 import {contextMutationOptions} from './contextMutation'
-import {getProjectIdFromSavedFilterId, mapProjectNavigationItem, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
+import {getProjectIdFromSavedFilterId, mapProjectEverywhere, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
 
 export type SavedFilterResponse = Omit<SavedFilterReadBody,
 	'id' |
@@ -103,13 +103,7 @@ function updateNavigation(
 	id: number,
 	fields: Partial<Pick<ProjectResponse, 'title' | 'is_favorite'>>,
 ) {
-	const projectId = getProjectIdFromSavedFilterId(id)
-	client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
-		current ? mapProjectNavigationItem(current, projectId, project => ({...project, ...fields})) : current,
-	)
-	client.setQueryData<ProjectResponse>(projectKeys.detail(projectId), current =>
-		current ? {...current, ...fields} : current,
-	)
+	mapProjectEverywhere(client, getProjectIdFromSavedFilterId(id), project => ({...project, ...fields}))
 }
 
 function invalidateSavedFilter(client: QueryClient, id?: number) {
