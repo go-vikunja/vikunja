@@ -243,10 +243,11 @@ const modelValue = defineModel<string>({ default: '' })
 
 const {t} = useI18n()
 
-const defaultSetContentOptions: SetContentOptions = {
+const setContentOptions: SetContentOptions = {
 	parseOptions: {
 		preserveWhitespace: true,
 	},
+	emitUpdate: false,
 }
 
 type Mode = 'edit' | 'preview'
@@ -420,11 +421,15 @@ function bubbleSave() {
 	}
 }
 
+function replaceContent(html: string) {
+	editor.value?.chain()
+		.setMeta('preventAutolink', true)
+		.setContent(parseEditorHTML(editor.value, html), setContentOptions)
+		.run()
+}
+
 function exitEditMode() {
-	editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, lastSavedState), {
-		...defaultSetContentOptions,
-		emitUpdate: false,
-	}).run()
+	replaceContent(lastSavedState)
 
 	// Clear draft from localStorage when discarding changes
 	if (props.storageKey) {
@@ -490,10 +495,7 @@ function uploadAndInsertFiles(files: File[] | FileList) {
 
 		const html = liveEditor()?.getHTML().replace(UPLOAD_PLACEHOLDER_ELEMENT, '') ?? ''
 
-		liveEditor()?.commands.setContent(html, {
-			...defaultSetContentOptions,
-			emitUpdate: false,
-		})
+		liveEditor()?.commands.setContent(html, setContentOptions)
 
 		bubbleNow()
 
@@ -617,10 +619,7 @@ onMounted(async () => {
 		if (draft && isEditorContentEmpty(modelValue.value)) {
 			// Only load draft if current content is empty
 			// Set content and force edit mode for immediate editing
-			editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, draft), {
-				...defaultSetContentOptions,
-				emitUpdate: false,
-			}).run()
+			replaceContent(draft)
 			internalMode.value = 'edit'
 			// The normalized HTML, not the raw draft: a mismatch would make the
 			// modelValue watcher reset the editor into preview mode.
@@ -640,20 +639,14 @@ onBeforeUnmount(() => {
 
 function setModeAndValue(value: string) {
 	internalMode.value = isEditorContentEmpty(value) ? 'edit' : 'preview'
-	editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, value), {
-		...defaultSetContentOptions,
-		emitUpdate: false,
-	}).run()
+	replaceContent(value)
 }
 
 // Replace the editor content with a reply draft (prefilled blockquote + empty
 // paragraph) and enter edit mode immediately so the user can start typing.
 async function setReplyContent(value: string) {
 	if (!editor.value) return
-	editor.value.commands.setContent(parseEditorHTML(editor.value, value), {
-		...defaultSetContentOptions,
-		emitUpdate: false,
-	})
+	editor.value.commands.setContent(parseEditorHTML(editor.value, value), setContentOptions)
 	internalMode.value = 'edit'
 	modelValue.value = editor.value.getHTML()
 	contentHasChanged.value = true
