@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -28,13 +27,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-// Element type is *models.LabelWithTaskID because that's what
-// models.Label.ReadAll returns; TaskID is json:"-", so the wire shape
-// matches plain Label.
-type labelListBody struct {
-	Body Paginated[*models.LabelWithTaskID]
-}
 
 // RegisterLabelRoutes wires Label CRUD onto the Huma API.
 func RegisterLabelRoutes(api huma.API) {
@@ -91,19 +83,15 @@ func init() { AddRouteRegistrar(RegisterLabelRoutes) }
 func labelsList(ctx context.Context, a web.Auth, in *struct {
 	ListParams
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-}) (*labelListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.Label{}, a, in.Q, in.Page, in.PerPage)
+}) (*listBody[*models.LabelWithTaskID], error) {
+	out, err := listAll[*models.LabelWithTaskID](ctx, &models.Label{}, a, in.ListParams)
 	if err != nil {
 		return nil, err
 	}
-	items, ok := result.([]*models.LabelWithTaskID)
-	if !ok {
-		return nil, fmt.Errorf("labels.ReadAll returned unexpected type %T (expected []*models.LabelWithTaskID)", result)
-	}
-	for _, l := range items {
+	for _, l := range out.Body.Items {
 		convertToMarkdown(ctx, &l.Description)
 	}
-	return &labelListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+	return out, nil
 }
 
 type labelReadBody struct {
