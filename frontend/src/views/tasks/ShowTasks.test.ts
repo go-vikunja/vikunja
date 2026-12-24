@@ -27,6 +27,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 	useI18n: () => ({t: (key: string) => key}),
 }))
 
+import DatepickerWithRange from '@/components/date/DatepickerWithRange.vue'
 import ShowTasks from './ShowTasks.vue'
 
 enableAutoUnmount(afterEach)
@@ -104,6 +105,17 @@ describe('Upcoming filters', () => {
 		await flushPromises()
 		expect(lastQuery().sort_by).toEqual(['due_date', 'priority', 'id'])
 		expect(lastQuery().order_by).toEqual(['asc', 'desc', 'desc'])
+	})
+
+	it('keeps the range when the picker clears it', async () => {
+		const wrapper = await mountUpcoming()
+
+		wrapper.getComponent(DatepickerWithRange).vm.$emit('update:modelValue', {
+			dateFrom: null,
+			dateTo: null,
+		})
+		await flushPromises()
+		expect(wrapper.vm.$route.fullPath).toBe('/')
 	})
 
 	it('does not reload tasks when sidebar settings change', async () => {

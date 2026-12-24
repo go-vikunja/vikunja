@@ -73,7 +73,7 @@
 								:shadow="false"
 								@click.prevent.stop="toggle()"
 							>
-								{{ buttonText || $t('timeTracking.browse.selectRange') }}
+								{{ buttonText }}
 							</XButton>
 						</template>
 					</DatepickerWithRange>
@@ -127,7 +127,7 @@ import {useI18n} from 'vue-i18n'
 import Modal from '@/components/misc/Modal.vue'
 import Card from '@/components/misc/Card.vue'
 import DatepickerWithRange from '@/components/date/DatepickerWithRange.vue'
-import {DATE_RANGES} from '@/components/date/dateRanges'
+import {findRangePreset} from '@/components/date/dateRanges'
 import Multiselect from '@/components/input/Multiselect.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
@@ -185,7 +185,7 @@ async function onDelete(entry: ITimeEntry) {
 // --- Filter ---------------------------------------------------------------
 
 // DatepickerWithRange emits null for a side when the range is cleared (Custom).
-const dateRange = ref<{dateFrom: Date | string | null, dateTo: Date | string | null}>({
+const dateRange = ref<{dateFrom: string | null, dateTo: string | null}>({
 	dateFrom: 'now/d',
 	dateTo: 'now/d+1d',
 })
@@ -208,13 +208,11 @@ const rangeLabel = computed(() => {
 	if (!dateFrom || !dateTo) {
 		return t('timeTracking.browse.selectRange')
 	}
-	const preset = Object.entries(DATE_RANGES).find(
-		([, range]) => dateFrom === range[0] && dateTo === range[1],
-	)
+	const preset = findRangePreset(dateFrom, dateTo)
 	if (preset) {
-		return t(`input.datepickerRange.ranges.${preset[0]}`)
+		return t(`input.datepickerRange.ranges.${preset}`)
 	}
-	return t('input.datepickerRange.fromto', {from: dateValue(dateFrom), to: dateValue(dateTo)})
+	return t('input.datepickerRange.fromto', {from: dateFrom, to: dateTo})
 })
 
 const taskSearch = ref('')
@@ -229,25 +227,13 @@ function findUsers(query: string) {
 	userSearch.value = query
 }
 
-// Datemath preset strings (now/M) pass through unchanged; a custom Date becomes
-// YYYY-MM-DD — both avoid the ':' the filter grammar tokenises on.
-function dateValue(value: Date | string): string {
-	if (typeof value === 'string') {
-		return value
-	}
-	const year = value.getFullYear()
-	const month = String(value.getMonth() + 1).padStart(2, '0')
-	const day = String(value.getDate()).padStart(2, '0')
-	return `${year}-${month}-${day}`
-}
-
 const filter = computed(() => {
 	const parts: string[] = []
 	if (dateRange.value.dateFrom) {
-		parts.push(`start_time > ${dateValue(dateRange.value.dateFrom)}`)
+		parts.push(`start_time > ${dateRange.value.dateFrom}`)
 	}
 	if (dateRange.value.dateTo) {
-		parts.push(`start_time < ${dateValue(dateRange.value.dateTo)}`)
+		parts.push(`start_time < ${dateRange.value.dateTo}`)
 	}
 	if (selectedUser.value !== null) {
 		parts.push(`user_id = ${selectedUser.value.id}`)
@@ -265,10 +251,10 @@ const filter = computed(() => {
 const filterQuery = computed(() => {
 	const q: Record<string, string> = {}
 	if (dateRange.value.dateFrom && dateRange.value.dateFrom !== 'now/d') {
-		q.from = dateValue(dateRange.value.dateFrom)
+		q.from = dateRange.value.dateFrom
 	}
 	if (dateRange.value.dateTo && dateRange.value.dateTo !== 'now/d+1d') {
-		q.to = dateValue(dateRange.value.dateTo)
+		q.to = dateRange.value.dateTo
 	}
 	if (selectedProject.value !== null) {
 		q.project = String(selectedProject.value.id)

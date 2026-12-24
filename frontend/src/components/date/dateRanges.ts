@@ -21,6 +21,10 @@ export const DATE_RANGES = {
 	'restOfThisYear': ['now', 'now/y+1y'],
 } as const
 
+export function findRangePreset(from: unknown, to: unknown) {
+	return Object.entries(DATE_RANGES).find(([, range]) => from === range[0] && to === range[1])?.[0]
+}
+
 export const DATE_VALUES = {
 	'now': 'now',
 	'startOfToday': 'now/d',

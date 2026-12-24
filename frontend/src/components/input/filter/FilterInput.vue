@@ -19,7 +19,6 @@ import {
 	filterHighlighterKey,
 } from '@/components/input/filter/highlighter.ts'
 import FilterAutocomplete from '@/components/input/filter/FilterAutocomplete'
-import {toISOStringOrNull} from '@/helpers/time/toISOStringOrNull'
 
 const props = defineProps<{
 	projectId?: number,
@@ -233,15 +232,12 @@ function setEditorContentFromModelValue(newValue: string | undefined) {
 	}
 }
 
-function updateDateInQuery(newDate: string | Date | null) {
+function updateDateInQuery(newDate: string | null) {
 	if (!editor.value || !newDate) return
 
-	const dateStr = typeof newDate === 'string' ? newDate : toISOStringOrNull(newDate)?.split('T')[0]
-	if (!dateStr) return
-
 	const currentText = editor.value.getText()
-	const newText = currentText.replace(currentOldDatepickerValue.value, dateStr)
-	currentOldDatepickerValue.value = dateStr
+	const newText = currentText.replace(currentOldDatepickerValue.value, newDate)
+	currentOldDatepickerValue.value = newDate
 
 	setText(newText)
 	const processed = processContent(newText)

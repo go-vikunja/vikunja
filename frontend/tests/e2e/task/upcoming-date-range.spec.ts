@@ -41,4 +41,14 @@ test.describe('Upcoming date range picker', () => {
 		await expect(todayRange).toHaveCount(1)
 		await expect(todayRange).toHaveAttribute('data-date', dateKey(today))
 	})
+
+	test('leaves the page with the back button after picking a range', async ({authenticatedPage: page}) => {
+		await page.goto('/labels')
+		await page.getByRole('link', {name: 'Upcoming', exact: true}).click()
+		await pickPreset(page, 'This Week')
+
+		await page.goBack()
+		await page.goBack()
+		await expect(page).toHaveURL(/\/labels$/)
+	})
 })
