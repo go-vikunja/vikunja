@@ -110,7 +110,7 @@ const defaultPresets: ApiTokenPreset[] = [
 		groups: {
 			tasks: ['read_one', 'read_all', 'create', 'update', 'position', 'read', 'update_bulk'],
 			projects: [
-				'read_one', 'read_all', 'tasks_by_index', 'tasks_by-index',
+				'read_one', 'read_all', 'tasks_by_index',
 				'views_buckets', 'views_buckets_create', 'views_buckets_update', 'views_buckets_delete',
 				'views_buckets_tasks', 'views_buckets_tasks_update',
 				'views_buckets_put', 'views_buckets_post', 'views_buckets_tasks_put',
