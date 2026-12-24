@@ -1,6 +1,7 @@
 import {isAppleDevice} from '@/helpers/isAppleDevice'
 
 export const PRIMARY_MODIFIER_KEY = isAppleDevice() ? '⌘' : 'ctrl'
+export const ALT_MODIFIER_KEY = isAppleDevice() ? '⌥' : 'alt'
 
 export const SHORTCUTS = {
 	toggleMenu: 'Mod+KeyE',
