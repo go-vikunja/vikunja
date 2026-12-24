@@ -63,6 +63,11 @@ func TestServiceSecret(t *testing.T) {
 
 		assert.Equal(t, "new-secret", ServiceSecret.GetString())
 	})
+	t.Run("service.jwtsecret wins over an empty service.secret", func(t *testing.T) {
+		initConfigFromYAML(t, "service:\n  secret: \"\"\n  jwtsecret: legacy-secret\n")
+
+		assert.Equal(t, "legacy-secret", ServiceSecret.GetString())
+	})
 	t.Run("a secret is generated when none is configured", func(t *testing.T) {
 		initConfigFromYAML(t, "")
 

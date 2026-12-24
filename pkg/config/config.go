@@ -556,28 +556,25 @@ func initDefaultConfig() {
 	PluginsLoader.setDefault("native")
 }
 
-// migrateDeprecatedWebhookKeys must run after the config file and env are
-// loaded, before that only defaults are visible.
+// migrateDeprecatedKey must run after the config file and env are loaded,
+// before that only defaults are visible.
+func migrateDeprecatedKey(deprecated, replacement Key) {
+	value := deprecated.GetString()
+	if value == "" {
+		return
+	}
+
+	log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", deprecated, replacement)
+	// The replacement can have a default, so only InConfig tells whether it was set.
+	if !viper.InConfig(string(replacement)) || replacement.GetString() == "" {
+		replacement.Set(value)
+	}
+}
+
 func migrateDeprecatedWebhookKeys() {
 	if WebhooksAllowNonRoutableIPs.GetBool() && !OutgoingRequestsAllowNonRoutableIPs.GetBool() {
 		log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", WebhooksAllowNonRoutableIPs, OutgoingRequestsAllowNonRoutableIPs)
 		OutgoingRequestsAllowNonRoutableIPs.Set("true")
-	}
-	if proxyURL := WebhooksProxyURL.GetString(); proxyURL != "" && OutgoingRequestsProxyURL.GetString() == "" {
-		log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", WebhooksProxyURL, OutgoingRequestsProxyURL)
-		OutgoingRequestsProxyURL.Set(proxyURL)
-	}
-	if proxyPassword := WebhooksProxyPassword.GetString(); proxyPassword != "" && OutgoingRequestsProxyPassword.GetString() == "" {
-		log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", WebhooksProxyPassword, OutgoingRequestsProxyPassword)
-		OutgoingRequestsProxyPassword.Set(proxyPassword)
-	}
-}
-
-func migrateDeprecatedMigrationKeys() {
-	// The new key has a default, so only InConfig tells whether it was set.
-	if maxUserStorage := MigrationVikunjaFileMaxUserStorage.GetString(); maxUserStorage != "" && !viper.InConfig(string(MigrationMaxUserStorage)) {
-		log.Warningf("Config key %q is deprecated and will be removed in a future release. Please use %q instead.", MigrationVikunjaFileMaxUserStorage, MigrationMaxUserStorage)
-		MigrationMaxUserStorage.Set(maxUserStorage)
 	}
 }
 
@@ -646,8 +643,7 @@ func collectLegalLinks(node map[string]any, prefix string, found map[string]Lega
 
 // generateServiceSecretIfEmpty sets a random service.secret when none was configured.
 // service.secret must have no default until this runs, otherwise an empty value is
-// indistinguishable from a configured one and the service.jwtsecret deprecation
-// migration can't tell whether the user set the new key.
+// indistinguishable from a configured one.
 func generateServiceSecretIfEmpty() {
 	if ServiceSecret.GetString() != "" {
 		return
@@ -851,19 +847,11 @@ func InitConfig() {
 		log.Warningf("Failed to set config from environment variables: %s", envErr.Error())
 	}
 
-	// Deprecation: migrate service.JWTSecret → service.secret only when the
-	// user has not explicitly set service.secret (so the new key takes precedence).
-	if ServiceJWTSecret.GetString() != "" {
-		if ServiceSecret.GetString() != "" {
-			log.Warning("config: both service.secret and service.jwtsecret are set. Using service.secret. Please remove service.jwtsecret, it is deprecated and will be removed in a future release.")
-		} else {
-			log.Warning("config: service.jwtsecret is deprecated and will be removed in a future release. Please use service.secret instead.")
-			ServiceSecret.Set(ServiceJWTSecret.GetString())
-		}
-	}
-
+	migrateDeprecatedKey(ServiceJWTSecret, ServiceSecret)
+	migrateDeprecatedKey(WebhooksProxyURL, OutgoingRequestsProxyURL)
+	migrateDeprecatedKey(WebhooksProxyPassword, OutgoingRequestsProxyPassword)
+	migrateDeprecatedKey(MigrationVikunjaFileMaxUserStorage, MigrationMaxUserStorage)
 	migrateDeprecatedWebhookKeys()
-	migrateDeprecatedMigrationKeys()
 	warnDeprecatedLegalKeys()
 
 	generateServiceSecretIfEmpty()
