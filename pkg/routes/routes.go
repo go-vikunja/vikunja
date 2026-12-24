@@ -151,8 +151,8 @@ func corsOriginAllowed(origin string) bool {
 	if !config.CorsEnable.GetBool() {
 		return false
 	}
-	_, ok, err := matchCORSOrigin(origin, config.CorsOrigins.GetStringSlice())
-	return ok && err == nil
+	matched, _ := matchCORSPattern(origin, config.CorsOrigins.GetStringSlice())
+	return matched
 }
 
 // NewEcho registers a new Echo instance
