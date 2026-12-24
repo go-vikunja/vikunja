@@ -21,7 +21,6 @@ import (
 	"errors"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/avatar"
@@ -29,6 +28,7 @@ import (
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 type avatarUploadInput struct {
@@ -76,27 +76,18 @@ func avatarUpload(ctx context.Context, a web.Auth, in *avatarUploadInput) (*avat
 		return nil, err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
+	err = events.Transaction(ctx, func(s *xorm.Session) error {
+		// Re-fetch the full user: the auth user from the JWT claims is partial.
+		u, err := user.GetUserByID(s, authUser.ID)
+		if err != nil {
+			return err
+		}
 
-	// Re-fetch the full user: the auth user from the JWT claims is partial.
-	u, err := user.GetUserByID(s, authUser.ID)
+		return avatar.SaveUploaded(s, u, prepared)
+	})
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
-
-	if err := avatar.SaveUploaded(s, u, prepared); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 
 	return &avatarUploadBody{Body: &models.Message{Message: "Avatar was uploaded successfully."}}, nil
 }

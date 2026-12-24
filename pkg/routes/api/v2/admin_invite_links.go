@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 func init() { AddRouteRegistrar(RegisterAdminInviteLinkRoutes) }
@@ -49,18 +50,14 @@ func adminInviteLinksCreate(ctx context.Context, in *struct{ Body models.CreateI
 	if err != nil {
 		return nil, err
 	}
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-	link, err := models.CreateInviteLinkAsAdmin(s, doer, &in.Body)
+	var link *models.UserInviteLink
+	err = events.Transaction(ctx, func(s *xorm.Session) (err error) {
+		link, err = models.CreateInviteLinkAsAdmin(s, doer, &in.Body)
+		return err
+	})
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	return &singleBody[models.UserInviteLink]{Body: link}, nil
 }
 
@@ -71,16 +68,11 @@ func adminInviteLinksDelete(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-	if err := models.DeleteInviteLinkAsAdmin(s, doer, in.ID); err != nil {
-		_ = s.Rollback()
+	err = events.Transaction(ctx, func(s *xorm.Session) error {
+		return models.DeleteInviteLinkAsAdmin(s, doer, in.ID)
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
 }
