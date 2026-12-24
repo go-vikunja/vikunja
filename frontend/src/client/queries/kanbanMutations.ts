@@ -1,8 +1,15 @@
 import {useMutation} from '@tanstack/vue-query'
-import {bucketsCreate, bucketsUpdate, bucketsDelete, projectViewTasksList, type Bucket} from '@/client/generated'
+import {bucketsCreate, bucketsUpdate, bucketsDelete, type Bucket} from '@/client/generated'
 import {contextMutationOptions} from './contextMutation'
-import {BUCKET_TASK_PARAMS, bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
-import {normalizeTask, type TaskFilterParams} from './tasks'
+import {
+	bucketKeys,
+	fetchBucketPage,
+	kanbanKeys,
+	normalizeBucket,
+	unseenTasks,
+	type BoardData,
+	type BucketPage,
+} from './kanban'
 import {invalidateTaskMembership} from './taskCache'
 import {projectKeys} from './projects'
 
@@ -88,32 +95,13 @@ export function deleteBucketMutationOptions(successMessage?: string) {
 
 export function loadBucketPageMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({project, view, params, bucket, page}: {
-			project: number,
-			view: number,
-			params: TaskFilterParams,
-			bucket: number,
-			page: number,
-		}) => (await projectViewTasksList({
-			path: {project, view},
-			query: {
-				...params,
-				...BUCKET_TASK_PARAMS,
-				page,
-				sort_by: ['position'],
-				order_by: ['asc'],
-				filter: `${params.filter ? `(${params.filter}) && ` : ''}bucket_id = ${bucket}`,
-			},
-		})).data,
-		onSuccess: (data, {project, view, params, bucket}, client) => client.setQueryData<BoardData>(
+		mutationFn: (page: BucketPage) => fetchBucketPage(page),
+		onSuccess: (tasks, {project, view, params, bucket}, client) => client.setQueryData<BoardData>(
 			kanbanKeys.board(project, view, params),
 			current => {
 				const target = current?.buckets.find(item => item.id === bucket)
 				if (!current || !target) return current
-				// Pages overlap with loaded tasks after moves, so only the unseen ones are appended.
-				const added = (data.items ?? [])
-					.map(normalizeTask)
-					.filter(task => !target.tasks.some(old => old.id === task.id))
+				const added = unseenTasks(target.tasks, tasks)
 				if (added.length === 0) return current
 				return {
 					...current,
