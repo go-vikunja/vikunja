@@ -177,23 +177,10 @@
 			</div>
 		</Expandable>
 
-		<!-- Dropzone -->
-		<Teleport :to="dropzoneTeleportTarget">
-			<div
-				v-if="editEnabled"
-				:class="{hidden: !showDropzone}"
-				class="dropzone"
-			>
-				<div class="drop-hint">
-					<div class="icon">
-						<Icon icon="cloud-upload-alt" />
-					</div>
-					<div class="hint">
-						{{ $t('task.attachment.drop') }}
-					</div>
-				</div>
-			</div>
-		</Teleport>
+		<AttachmentDropzone
+			:enabled="editEnabled"
+			@drop="uploadFilesToTask"
+		/>
 
 		<!-- Delete modal -->
 		<Modal
@@ -272,7 +259,7 @@
 
 <script setup lang="ts">
 import {ref, computed, nextTick, watch, type ComponentPublicInstance} from 'vue'
-import {useDropZone, useStorage} from '@vueuse/core'
+import {useStorage} from '@vueuse/core'
 
 import User from '@/components/misc/User.vue'
 import ProgressBar from '@/components/misc/ProgressBar.vue'
@@ -295,6 +282,7 @@ import {error, success} from '@/message'
 import {isRequestContextAbort} from '@/client/requestContext'
 import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 import {useI18n} from 'vue-i18n'
+import AttachmentDropzone from '@/components/tasks/partials/AttachmentDropzone.vue'
 import FilePreview from '@/components/tasks/partials/FilePreview.vue'
 import ImageLightbox from '@/components/misc/ImageLightbox.vue'
 import AudioPreview from '@/components/tasks/partials/AudioPreview.vue'
@@ -307,27 +295,6 @@ const props = withDefaults(defineProps<{
 }>(), {
 	editEnabled: true,
 })
-
-const EDITOR_SELECTOR = '.tiptap, .tiptap__editor, [contenteditable]'
-
-function eventTargetsEditor(event: Event | null | undefined): boolean {
-	if (!event) {
-		return false
-	}
-
-	const target = event.target
-	if (target instanceof HTMLElement && target.closest(EDITOR_SELECTOR)) {
-		return true
-	}
-
-	if (typeof event.composedPath === 'function') {
-		return event.composedPath().some(element =>
-			element instanceof HTMLElement && element.matches(EDITOR_SELECTOR),
-		)
-	}
-
-	return false
-}
 
 const updateTask = useUpdateTaskMutation()
 const {t} = useI18n({useScope: 'global'})
@@ -357,98 +324,6 @@ const loading = computed(() => uploadBatch.value !== null
 	|| uploadMutation.isPending.value
 	|| deleteMutation.isPending.value
 	|| updateTask.isPending.value)
-
-const isDraggingFiles = ref(false)
-const isDragOverEditor = ref(false)
-
-function resetDragState() {
-	isDraggingFiles.value = false
-	isDragOverEditor.value = false
-}
-
-/**
- * Check if a drag event contains actual files (not text being dragged).
- * This prevents the file upload overlay from appearing when dragging text
- * from within the editor to outside it.
- */
-function eventContainsFiles(event: Event | null | undefined): boolean {
-	if (!event || !(event instanceof DragEvent)) {
-		return false
-	}
-	return event.dataTransfer?.types.includes('Files') ?? false
-}
-
-const {isOverDropZone} = useDropZone(document, {
-	onEnter(files, event) {
-		if (!props.editEnabled) {
-			return
-		}
-
-		// Only show dropzone if actual files are being dragged, not text
-		if (!eventContainsFiles(event)) {
-			return
-		}
-
-		syncDropzoneTeleportTarget()
-		isDraggingFiles.value = true
-		isDragOverEditor.value = eventTargetsEditor(event)
-	},
-	onOver(files, event) {
-		if (!props.editEnabled) {
-			return
-		}
-
-		isDragOverEditor.value = eventTargetsEditor(event)
-	},
-	onLeave(files, event) {
-		if (!props.editEnabled) {
-			return
-		}
-
-		if (!isOverDropZone.value) {
-			resetDragState()
-			return
-		}
-
-		isDragOverEditor.value = eventTargetsEditor(event)
-	},
-	onDrop(files, event) {
-		if (!props.editEnabled) {
-			return
-		}
-
-		const dropOverEditor = eventTargetsEditor(event)
-		resetDragState()
-
-		// Ignore drops over editor - let TipTap handle them
-		if (dropOverEditor || !files || files.length === 0) {
-			return
-		}
-
-		uploadFilesToTask(files)
-	},
-})
-
-const showDropzone = computed(() =>
-	props.editEnabled && isDraggingFiles.value && !isDragOverEditor.value,
-)
-
-// A <dialog> opened with showModal() (e.g. the Kanban task detail) renders in
-// the browser's top layer, so the full-screen dropzone overlay teleported to
-// <body> would paint behind it regardless of z-index. Teleport it into the
-// topmost open dialog instead.
-const dropzoneTeleportTarget = ref<string | HTMLElement>('body')
-
-function syncDropzoneTeleportTarget() {
-	const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog.modal-dialog[open]')
-	dropzoneTeleportTarget.value = dialogs.item(dialogs.length - 1) ?? 'body'
-}
-
-watch(() => props.editEnabled, enabled => {
-	if (!enabled) {
-		resetDragState()
-	}
-})
 
 function attachmentMetaTooltip(attachment: IAttachment): string {
 	const createdBy = t('task.attachment.createdBy', [
@@ -928,77 +803,6 @@ defineExpose({openFilePicker})
 		.attachment:not(:hover, :focus-within) .attachment-actions {
 			opacity: 0;
 		}
-	}
-}
-
-.dropzone {
-	position: fixed;
-	background: hsla(var(--grey-100-hsl), 0.8);
-	inset-block-start: 0;
-	inset-inline-start: 0;
-	inset-block-end: 0;
-	inset-inline-end: 0;
-	z-index: 4001; // above app chrome when teleported to body (no modal open)
-	text-align: center;
-
-	&.hidden {
-		display: none;
-	}
-}
-
-.drop-hint {
-	position: absolute;
-	inset-block-end: 0;
-	inset-inline-start: 0;
-	inset-inline-end: 0;
-
-	.icon {
-		inline-size: 100%;
-		font-size: 5rem;
-		block-size: auto;
-		text-shadow: var(--shadow-md);
-		animation: bounce 2s infinite;
-
-		@media (prefers-reduced-motion: reduce) {
-			animation: none;
-		}
-	}
-
-	.hint {
-		margin: .5rem auto 2rem;
-		border-radius: $radius;
-		box-shadow: var(--shadow-md);
-		background: var(--primary);
-		padding: 1rem;
-		color: $white; // Should always be white because of the background, regardless of the theme
-		inline-size: 100%;
-		max-inline-size: 300px;
-	}
-}
-
-@keyframes bounce {
-	0%,
-	20%,
-	53%,
-	80%,
-	100% {
-		animation-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
-		transform: translate3d(0, 0, 0);
-	}
-
-	40%,
-	43% {
-		animation-timing-function: cubic-bezier(0.755, 0.05, 0.855, 0.06);
-		transform: translate3d(0, -30px, 0);
-	}
-
-	70% {
-		animation-timing-function: cubic-bezier(0.755, 0.05, 0.855, 0.06);
-		transform: translate3d(0, -15px, 0);
-	}
-
-	90% {
-		transform: translate3d(0, -4px, 0);
 	}
 }
 
