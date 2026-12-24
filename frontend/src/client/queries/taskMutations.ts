@@ -430,19 +430,6 @@ export function updateTaskPositionMutationOptions() {
 						: items,
 				})
 			}
-			for (const [key, board] of client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})) {
-				if (board && kanbanKeys.viewOf(key) === project_view_id) client.setQueryData(key, {
-					...board,
-					buckets: board.buckets.map(bucket => ({
-						...bucket,
-						tasks: bucket.tasks
-							.map(task => task.id === taskId
-								? {...task, position: data.position ?? task.position}
-								: task)
-							.sort((a, b) => a.position - b.position),
-					})),
-				})
-			}
 		},
 		onSettled: ({taskId}, client) => invalidateTaskMembership(client, taskId),
 	})
@@ -627,5 +614,9 @@ export function useMoveTaskMutation() {
 }
 
 export function useMoveTaskGroupMutation() {
-	return useMutation(moveTaskGroupMutationOptions())
+	return useMutation({
+		...moveTaskGroupMutationOptions(),
+		// One at a time: a move may go after a card the pending one brings into the bucket.
+		scope: {id: 'move-task-group'},
+	})
 }

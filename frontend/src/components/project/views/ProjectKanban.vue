@@ -323,11 +323,7 @@
 import {useKanban} from '@/composables/useKanban'
 import {bucketHasMore, kanbanKeys, nextBucketPage, type BucketResponse} from '@/client/queries/kanban'
 import {removeTaskFromBoard} from '@/client/queries/taskCache'
-import {
-	useMoveTaskGroupMutation,
-	useMoveTaskMutation,
-	useUpdateTaskPositionMutation,
-} from '@/client/queries/taskMutations'
+import {useMoveTaskGroupMutation} from '@/client/queries/taskMutations'
 import {
 	useCreateBucketMutation,
 	useDeleteBucketMutation,
@@ -413,8 +409,6 @@ const authStore = useAuthStore()
 
 const alwaysShowBucketTaskCount = computed(() => authStore.settings.frontend_settings.always_show_bucket_task_count)
 const {handleTaskDropToProject} = useTaskDragToProject()
-const positionMutation = useUpdateTaskPositionMutation()
-const moveMutation = useMoveTaskMutation()
 const moveGroupMutation = useMoveTaskGroupMutation()
 
 const savedFilter = useQuery(computed(() => savedFilterQuery(getSavedFilterIdFromProjectId(projectId.value)))).data
@@ -568,7 +562,7 @@ function updateBucket(patch: BucketPatch, mutation = updateBucketMutation) {
 const initialLoading = board.isLoading
 const projectIdWithFallback = computed<number>(() => project.value?.id || projectId.value)
 
-const taskLoading = computed(() => quickAddLoading.value || positionMutation.isPending.value)
+const taskLoading = computed(() => quickAddLoading.value || moveGroupMutation.isPending.value)
 const showInitialLoading = useDelayedLoading(initialLoading)
 const showTaskLoading = useDelayedLoading(() => initialLoading.value || taskLoading.value)
 
@@ -693,9 +687,7 @@ function handleTaskDrop(e: TaskDropEvent) {
 	dragGroup.value = null
 	drag.value = false
 	dragExpandedBuckets.value.clear()
-	return group && group.taskIds.length > 1
-		? moveTaskGroup(e, group)
-		: updateTaskPosition(e)
+	return group && moveTaskGroup(e, group)
 }
 
 async function moveTaskGroup(e: TaskDropEvent, {cardId, taskIds}: DragGroup) {
@@ -723,43 +715,6 @@ async function moveTaskGroup(e: TaskDropEvent, {cardId, taskIds}: DragGroup) {
 			...target,
 		})
 	} catch { /* Mutation reports the error. */ } finally {
-		board.endDrag(snapshot)
-	}
-}
-
-async function updateTaskPosition(e: TaskDropEvent) {
-	const project = projectId.value
-	const view = props.viewId
-	const snapshot = board.dragBuckets.value
-	try {
-		const {moved} = await dropToProject(e)
-		if (moved) return
-		const bucket = buckets.value[Number(e.to.dataset.bucketIndex)]
-		const index = bucket?.tasks.findIndex(task => task.id === Number(e.item.dataset.taskId)) ?? -1
-		if (!bucket || index < 0) return
-		const task = bucket.tasks[index]
-		const before = bucket.tasks[index - 1]
-		const after = bucket.tasks[index + 1]
-		if (bucket.id !== sourceBucket.value) {
-			const result = await moveMutation.mutateAsync({project, view, bucket: bucket.id, task})
-			if (result.bucket_id !== undefined && result.bucket_id !== bucket.id) return
-		}
-		await positionMutation.mutateAsync({
-			taskId: task.id,
-			project_view_id: view,
-			position: calculateItemPosition(before?.position ?? null, after?.position ?? null),
-		})
-
-		// Dropping at the top gives position 0, which the next task may already have.
-		if (index === 0 && after?.position === 0) {
-			const afterAfter = bucket.tasks[index + 2]
-			await positionMutation.mutateAsync({
-				taskId: after.id,
-				project_view_id: view,
-				position: calculateItemPosition(0, afterAfter?.position ?? null),
-			})
-		}
-	} catch { return } finally {
 		board.endDrag(snapshot)
 	}
 }

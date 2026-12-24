@@ -50,8 +50,9 @@ const START: Layout = {
 const bucket = (page: Page, id: number) => page.locator(`.kanban .bucket[data-bucket-id="${id}"]`)
 const card = (page: Page, id: number) => page.locator(`li.task-item[data-task-id="${id}"]`)
 
-async function seedBoard({limits = {}, hiddenByFilter = [], repeating}: {
+async function seedBoard({limits = {}, positions = {}, hiddenByFilter = [], repeating}: {
 	limits?: Record<number, number>
+	positions?: Record<number, number>
 	hiddenByFilter?: number[]
 	repeating?: {id: number, dueDate: Date}
 } = {}) {
@@ -86,7 +87,7 @@ async function seedBoard({limits = {}, hiddenByFilter = [], repeating}: {
 	await TaskPositionFactory.create(CARDS.length, {
 		task_id: (i: number) => CARDS[i - 1].id,
 		project_view_id: 4,
-		position: (i: number) => CARDS[i - 1].position,
+		position: (i: number) => positions[CARDS[i - 1].id] ?? CARDS[i - 1].position,
 	})
 }
 
@@ -489,10 +490,9 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		await dragTo(page, CHARLIE, {to: REVIEW, after: GOLF})
 		await expect(page.locator('li.task-item.is-drag-mate')).toHaveCount(0)
 		await expect(card(page, CHARLIE)).not.toHaveAttribute('data-drag-count')
-		const position = page.waitForResponse(response =>
-			new URL(response.url()).pathname.endsWith(`/tasks/${CHARLIE}/position`) && response.request().method() === 'PUT')
+		const bulk = waitForBulk(page)
 		await drop(page)
-		expect((await position).ok()).toBe(true)
+		expect((await bulk).ok()).toBe(true)
 
 		const moved = {
 			...START,
@@ -505,10 +505,41 @@ test.describe('Dragging selected cards on the kanban board', () => {
 
 		await page.reload()
 		await expectShown(page, moved)
-		expect(writes.map(({request}) => request)).toEqual([
-			`PUT /projects/1/views/4/buckets/${REVIEW}/tasks`,
-			`PUT /tasks/${CHARLIE}/position`,
-		])
+		expectOneGroupMove(writes, {taskIds: [CHARLIE], to: REVIEW, after: GOLF})
+	})
+
+	test('A card lands where it is dropped after the server renumbered the positions', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		// No room above Golf: a card dropped there makes the server renumber the whole view.
+		await seedBoard({positions: {[GOLF]: 0.012}})
+		await openBoard(page)
+
+		await pickUp(page, CHARLIE)
+		await dragTo(page, CHARLIE, {to: REVIEW})
+		await drop(page)
+		await expect.poll(async () => {
+			const {items} = await getFromApi(apiContext, userToken, '/projects/1/views/4/buckets/tasks')
+			return items[2].tasks.find(({id}: {id: number}) => id === GOLF).position
+		}).toBeGreaterThan(1000)
+		await expectShown(page, {
+			...START,
+			[BACKLOG]: [ALPHA, BRAVO, DELTA],
+			[REVIEW]: [CHARLIE, GOLF, HOTEL, INDIA],
+		})
+
+		await pickUp(page, BRAVO)
+		await dragTo(page, BRAVO, {to: REVIEW, after: INDIA})
+		await drop(page)
+		const moved = {
+			...START,
+			[BACKLOG]: [ALPHA, DELTA],
+			[REVIEW]: [CHARLIE, GOLF, HOTEL, INDIA, BRAVO],
+		}
+		await expect.poll(() => storedLayout(apiContext, userToken)).toEqual(moved)
+		await expectShown(page, moved)
 	})
 
 	test('An unselected card can be reordered within a full bucket', async ({
@@ -521,10 +552,9 @@ test.describe('Dragging selected cards on the kanban board', () => {
 
 		await pickUp(page, ECHO)
 		await dragTo(page, ECHO, {to: DOING, after: FOXTROT})
-		const position = page.waitForResponse(response =>
-			new URL(response.url()).pathname.endsWith(`/tasks/${ECHO}/position`) && response.request().method() === 'PUT')
+		const bulk = waitForBulk(page)
 		await drop(page)
-		expect((await position).ok()).toBe(true)
+		expect((await bulk).ok()).toBe(true)
 
 		const reordered = {...START, [DOING]: [FOXTROT, ECHO]}
 		await expectShown(page, reordered)

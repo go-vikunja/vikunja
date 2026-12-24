@@ -12,7 +12,6 @@ const sdk = vi.hoisted(() => ({
 	bucketsUpdate: vi.fn(),
 	tasksBulkUpdate: vi.fn(),
 	tasksCreate: vi.fn(),
-	tasksPositionUpdate: vi.fn(),
 }))
 const {projectViewBucketsTasksList: loadBoard, projectViewTasksList: loadBucketPage, bucketsUpdate: updateBucket} = sdk
 
@@ -225,11 +224,11 @@ describe('ProjectKanban', () => {
 		}
 	})
 
-	it('keeps the displayed card order when another drag starts before a position save finishes', async () => {
+	it('keeps the displayed card order when another drag starts before a move is saved', async () => {
 		const tasks = [{id: 11, position: 100}, {id: 12, position: 200}]
 		loadBoard.mockResolvedValue({data: {items: [{...buckets[0], count: 2, tasks}, buckets[1]]}})
 		const save = Promise.withResolvers<unknown>()
-		sdk.tasksPositionUpdate.mockReturnValueOnce(save.promise)
+		sdk.tasksBulkUpdate.mockReturnValueOnce(save.promise)
 		const wrapper = await mountKanban({BucketDraggable: false, TaskDraggable: false})
 		const list = taskDraggable(wrapper)
 		const first = taskDragEndEvent(12)
@@ -237,7 +236,10 @@ describe('ProjectKanban', () => {
 		list.vm.$emit('update:modelValue', [tasks[1], tasks[0]])
 		list.vm.$emit('end', first)
 		await flushPromises()
-		expect(sdk.tasksPositionUpdate).toHaveBeenCalledWith(expect.objectContaining({path: {task: 12}}))
+		expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
+			task_ids: [12],
+			bucket_move: {bucket_id: 1, after_task_id: undefined},
+		}})
 
 		list.vm.$emit('start', taskDragEndEvent(11))
 		await nextTick()
@@ -246,7 +248,7 @@ describe('ProjectKanban', () => {
 		// Sortable moves the dragged node before it emits the model update.
 		const card = wrapper.get('[data-task-id="11"]').element
 		wrapper.findAll('ul.tasks')[1].element.append(card)
-		save.resolve({data: {position: 50}})
+		save.resolve({data: {tasks: [{id: 12, bucket_id: 1, position: 50}]}})
 		await flushPromises()
 		expect(order).toEqual(['12', '11'])
 		expect(wrapper.findAll('ul.tasks')[1].element.contains(card)).toBe(true)
@@ -305,6 +307,7 @@ describe('ProjectKanban', () => {
 		drop.result = {moved: true, targetProjectId: 2}
 		loadBoard.mockClear()
 
+		taskDraggable(wrapper).vm.$emit('start', taskDragEndEvent(11))
 		taskDraggable(wrapper).vm.$emit('end', taskDragEndEvent(11))
 		await flushPromises()
 
@@ -315,6 +318,7 @@ describe('ProjectKanban', () => {
 		const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB}, -2)
 		drop.result = {moved: true, targetProjectId: 2}
 
+		taskDraggable(wrapper).vm.$emit('start', taskDragEndEvent(11))
 		taskDraggable(wrapper).vm.$emit('end', taskDragEndEvent(11))
 		await flushPromises()
 
@@ -326,6 +330,7 @@ describe('ProjectKanban', () => {
 		const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
 		drop.result = {moved: true, targetProjectId: 2}
 
+		taskDraggable(wrapper).vm.$emit('start', taskDragEndEvent(11))
 		taskDraggable(wrapper).vm.$emit('end', taskDragEndEvent(11))
 		await flushPromises()
 
@@ -465,8 +470,10 @@ describe('ProjectKanban', () => {
 			expect(layout()).toEqual([[13, 14], [21, 11, 12, 22, 23], []])
 			await (await drag(11, 1, 2, 0))()
 			expect(layout()).toEqual(final)
+			expect(sdk.tasksBulkUpdate).toHaveBeenCalledTimes(1)
 			first.resolve(moved([[11, 2, 150], [12, 2, 200]]))
 			await flushPromises()
+			expect(sdk.tasksBulkUpdate).toHaveBeenCalledTimes(2)
 			expect(layout()).toEqual(final)
 			second.resolve(moved([[11, 3, 100], [12, 3, 200]]))
 			await flushPromises()
