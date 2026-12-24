@@ -413,7 +413,7 @@ it('marks comments stale that no live scope covers', async () => {
 	socket().acknowledgeAll()
 	await tick(ALL_REFRESHES)
 	close()
-	await tick()
+	await tick(ALL_REFRESHES)
 	client.setQueryData(comments.queryKey, page => page && {...page})
 	expect(isStale(comments)).toBe(false)
 
