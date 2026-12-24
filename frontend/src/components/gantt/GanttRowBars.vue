@@ -57,9 +57,9 @@
 			<rect
 				v-if="!bar.meta?.isParent"
 				v-tooltip="getBarTooltip(bar)"
-				:x="getBarX(bar)"
+				:x="x"
 				:y="4"
-				:width="getBarWidth(bar)"
+				:width="width"
 				:height="32"
 				:rx="4"
 				:fill="getBarFillAttr(bar)"
@@ -85,9 +85,9 @@
 				@pointerdown="handleBarPointerDown(bar, $event)"
 			>
 				<rect
-					:x="getBarX(bar)"
+					:x="x"
 					:y="4"
-					:width="getBarWidth(bar)"
+					:width="width"
 					:height="32"
 					:rx="4"
 					:fill="getBarFillAttr(bar)"
@@ -98,7 +98,7 @@
 				/>
 				<!-- Left diamond -->
 				<polygon
-					:points="getLeftDiamondPoints(bar)"
+					:points="getDiamondPoints(x)"
 					:fill="getParentDiamondFill(bar)"
 					:stroke="getBarFillAttr(bar)"
 					stroke-width="1"
@@ -106,7 +106,7 @@
 				/>
 				<!-- Right diamond -->
 				<polygon
-					:points="getRightDiamondPoints(bar)"
+					:points="getDiamondPoints(x + width)"
 					:fill="getParentDiamondFill(bar)"
 					:stroke="getBarFillAttr(bar)"
 					stroke-width="1"
@@ -117,7 +117,7 @@
 			<!-- Left resize handle (hidden for endOnly bars) -->
 			<rect
 				v-if="bar.meta?.dateType !== 'endOnly'"
-				:x="getBarX(bar) - RESIZE_HANDLE_OFFSET"
+				:x="x - RESIZE_HANDLE_OFFSET"
 				:y="4"
 				:width="6"
 				:height="32"
@@ -134,7 +134,7 @@
 			<!-- Right resize handle (hidden for startOnly bars) -->
 			<rect
 				v-if="bar.meta?.dateType !== 'startOnly'"
-				:x="getBarX(bar) + getBarWidth(bar) - RESIZE_HANDLE_OFFSET"
+				:x="x + width - RESIZE_HANDLE_OFFSET"
 				:y="4"
 				:width="6"
 				:height="32"
@@ -152,9 +152,9 @@
 			<defs>
 				<clipPath :id="`clip-${bar.id}`">
 					<rect
-						:x="getBarX(bar) + 2"
+						:x="x + 2"
 						:y="4"
-						:width="getBarWidth(bar) - 4"
+						:width="width - 4"
 						:height="32"
 						:rx="4"
 					/>
@@ -182,7 +182,7 @@
 		<g
 			v-if="isParent && bars[0]"
 			class="gantt-collapse-toggle"
-			:transform="`translate(${Math.max(0, getBarX(bars[0]) - 14)}, 14)`"
+			:transform="`translate(${Math.max(0, x - 14)}, 14)`"
 			role="button"
 			:aria-label="isCollapsed
 				? $t('project.gantt.expandGroup', { task: bars[0]?.meta?.label || '' })
@@ -214,31 +214,20 @@
 
 <script setup lang="ts">
 import {computed} from 'vue'
-import dayjs from 'dayjs'
 import {useI18n} from 'vue-i18n'
 
 import type {GanttBarModel} from '@/composables/useGanttBar'
 import {getTextColor, LIGHT} from '@/helpers/color/getTextColor'
-import {getNaturalDayCount} from '@/helpers/time/roundToNaturalDayBoundary'
 
 import GanttBarPrimitive from './primitives/GanttBarPrimitive.vue'
 
 const props = defineProps<{
 	bars: GanttBarModel[]
+	x: number
+	width: number
 	totalWidth: number
 	dateFromDate: Date
 	dateToDate: Date
-	dayWidthPixels: number
-	isDragging: boolean
-	isResizing: boolean
-	dragState: {
-		barId: string
-		startX: number
-		originalStart: Date
-		originalEnd: Date
-		currentDays: number
-		edge?: 'start' | 'end'
-	} | null
 	focusedRow: string | null
 	focusedCell: number | null
 	rowId: string
@@ -275,90 +264,29 @@ function measureLabel(text: string): number {
 // Tooltip only for bars too narrow to show their full label
 function getBarTooltip(bar: GanttBarModel): string | undefined {
 	const label = bar.meta?.label || bar.id
-	if (measureLabel(label) + LABEL_PADDING * 2 <= getBarWidth.value(bar)) {
+	if (measureLabel(label) + LABEL_PADDING * 2 <= props.width) {
 		return undefined
 	}
 	return label
 }
 
-function addDays(dateOrValue: Date | string | number, days: number): Date {
-	const date = new Date(dateOrValue)
-	const newDate = new Date(date)
-	newDate.setDate(newDate.getDate() + days)
-	return newDate
-}
-
 const isRowFocused = computed(() => props.focusedRow === props.rowId)
 
-function computeBarX(startDate: Date) {
-	const daysDiff = dayjs(startDate).diff(dayjs(props.dateFromDate), 'day')
-	const x = daysDiff * props.dayWidthPixels
-	return x
-}
-
-function computeBarWidth(bar: GanttBarModel) {
-	const diff = getNaturalDayCount(bar.start, bar.end)
-	const width = diff * props.dayWidthPixels
-	return width
-}
-
-const originalEndX = computed(() => props.dragState?.originalEnd 
-	? computeBarX(props.dragState.originalEnd) 
-	: 0)
-const originalStartX = computed(() => props.dragState?.originalStart 
-	? computeBarX(props.dragState.originalStart) 
-	: 0)
-
-const getBarX = computed(() => (bar: GanttBarModel) => {
-	if (props.isDragging && props.dragState?.barId === bar.id) {
-		const offset = props.dragState.currentDays * props.dayWidthPixels
-		return originalStartX.value + offset
-	}
-
-	if (props.isResizing && props.dragState?.barId === bar.id && props.dragState.edge === 'start') {
-		const newStart = addDays(props.dragState.originalStart, props.dragState.currentDays)
-		return computeBarX(newStart)
-	}
-	return computeBarX(bar.start)
-})
-
-const getBarWidth = computed(() => (bar: GanttBarModel) => {
-	if (props.isResizing && props.dragState?.barId === bar.id) {
-		if (props.dragState.edge === 'start') {
-			const newStart = addDays(props.dragState.originalStart, props.dragState.currentDays)
-			const newStartX = computeBarX(newStart)
-			return Math.max(0, originalEndX.value - newStartX)
-		} else {
-			const newEnd = addDays(props.dragState.originalEnd, props.dragState.currentDays)
-			const newEndX = computeBarX(newEnd)
-			return Math.max(0, newEndX - originalStartX.value)
-		}
-	}
-	return computeBarWidth(bar)
-})
-
-const getBarTextX = computed(() => (bar: GanttBarModel) => {
+function getBarTextX(bar: GanttBarModel) {
 	if (bar.meta?.dateType === 'endOnly') {
-		return getBarX.value(bar) + getBarWidth.value(bar) - 8
+		return props.x + props.width - 8
 	}
 	// When the bar starts before the visible range, clamp text to the left edge
 	// so the title remains visible within the visible portion of the bar.
-	return Math.max(getBarX.value(bar) + 8, 8)
-})
+	return Math.max(props.x + 8, 8)
+}
 
 // Diamond endpoint helpers for parent summary bars
 const DIAMOND_SIZE = 5
 
-function getLeftDiamondPoints(bar: GanttBarModel): string {
-	const x = getBarX.value(bar) - DIAMOND_SIZE
+function getDiamondPoints(x: number): string {
 	const cy = 20 // vertical center of the bar
-	return `${x},${cy} ${x + DIAMOND_SIZE},${cy - DIAMOND_SIZE} ${x + DIAMOND_SIZE * 2},${cy} ${x + DIAMOND_SIZE},${cy + DIAMOND_SIZE}`
-}
-
-function getRightDiamondPoints(bar: GanttBarModel): string {
-	const x = getBarX.value(bar) + getBarWidth.value(bar) + DIAMOND_SIZE
-	const cy = 20
-	return `${x - DIAMOND_SIZE * 2},${cy} ${x - DIAMOND_SIZE},${cy - DIAMOND_SIZE} ${x},${cy} ${x - DIAMOND_SIZE},${cy + DIAMOND_SIZE}`
+	return `${x - DIAMOND_SIZE},${cy} ${x},${cy - DIAMOND_SIZE} ${x + DIAMOND_SIZE},${cy} ${x},${cy + DIAMOND_SIZE}`
 }
 
 function getParentDiamondFill(bar: GanttBarModel): string {

@@ -53,13 +53,11 @@
 								<div class="gantt-row-content">
 									<GanttRowBars
 										:bars="ganttBars[index] ?? []"
+										:x="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.x ?? 0"
+										:width="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.width ?? 0"
 										:total-width="totalWidth"
 										:date-from-date="dateFromDate"
 										:date-to-date="dateToDate"
-										:day-width-pixels="dayWidthPixels"
-										:is-dragging="isDragging"
-										:is-resizing="isResizing"
-										:drag-state="dragState"
 										:focused-row="focusedRow ?? null"
 										:focused-cell="focusedCell"
 										:row-id="rowId"
@@ -433,7 +431,6 @@ watch(
 	{deep: true, immediate: true},
 )
 
-// Compute bar positions for arrow rendering
 const ROW_HEIGHT = 40
 
 const barPositions = computed(() => {

@@ -227,14 +227,15 @@ describe('GanttChart.vue bars', () => {
 
 	describe('resizing', () => {
 		it.each([
-			['right', 2, update(10, 17)],
-			['right', -2, update(10, 13)],
-			['left', -2, update(8, 15)],
-			['left', 2, update(12, 15)],
-		])('saves the dates after the %s edge moved by %i days', async (side, days, dates) => {
+			['right', 2, [9, 8], update(10, 17)],
+			['right', -2, [9, 4], update(10, 13)],
+			['left', -2, [7, 8], update(8, 15)],
+			['left', 2, [11, 4], update(12, 15)],
+		])('draws and saves the dates after the %s edge moved by %i days', async (side, days, drawn, dates) => {
 			await mountTasks(task(1))
 
 			await pull(handle(side), days)
+			expect(position()).toEqual(drawn)
 			expect(document.body.style.cursor).toBe('col-resize')
 			await release()
 
