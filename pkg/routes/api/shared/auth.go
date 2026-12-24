@@ -214,17 +214,16 @@ func logoutSession(sid string) (endSessionURL string, err error) {
 		return "", nil
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
+	var session *models.Session
+	err = events.Transaction(context.Background(), func(s *xorm.Session) (err error) {
+		session, err = models.DeleteSessionByID(s, sid)
+		return err
+	})
 	// A missing session just means there is nothing to log out.
-	session, err := models.DeleteSessionByID(s, sid)
 	if models.IsErrSessionNotFound(err) {
 		return "", nil
 	}
 	if err != nil {
-		_ = s.Rollback()
 		return "", err
 	}
 	if session.OIDCProviderKey != "" {
@@ -239,12 +238,6 @@ func logoutSession(sid string) (endSessionURL string, err error) {
 			endSessionURL = url
 		}
 	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
-		return "", err
-	}
-	events.DispatchPending(context.Background(), s)
 
 	return endSessionURL, nil
 }
@@ -278,29 +271,17 @@ func ResetPassword(reset *user.PasswordReset) error {
 // RequestPasswordResetToken issues a password-reset token for the account with
 // the given email and sends it via email. Shared by v1 and v2.
 func RequestPasswordResetToken(req *user.PasswordTokenRequest) error {
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := user.RequestUserPasswordResetTokenByEmail(s, req); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	return s.Commit()
+	return events.Transaction(context.Background(), func(s *xorm.Session) error {
+		return user.RequestUserPasswordResetTokenByEmail(s, req)
+	})
 }
 
 // ConfirmEmail confirms a newly registered user's email from the token sent to
 // them. Shared by v1 and v2.
 func ConfirmEmail(confirm *user.EmailConfirm) error {
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := user.ConfirmEmail(s, confirm); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	return s.Commit()
+	return events.Transaction(context.Background(), func(s *xorm.Session) error {
+		return user.ConfirmEmail(s, confirm)
+	})
 }
 
 // LinkShareToken is the response for the link-share auth endpoint. It embeds the
