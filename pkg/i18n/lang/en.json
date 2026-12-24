@@ -38,9 +38,9 @@
                 "warning": "**If this was not you, someone else knows your password. You should set a new one immediately!**"
             },
             "account_locked": {
-                "subject": "We've disabled your account on Vikunja",
+                "subject": "We've locked your account on Vikunja",
                 "message": "Someone tried to log in with your credentials but failed to provide a valid TOTP passcode.",
-                "disabled": "After 10 failed attempts, we've disabled your account and reset your password. To set a new one, follow the instructions in the reset email we just sent you.",
+                "disabled": "After 10 failed attempts, we've locked your account. To unlock it, set a new password using the link in the reset email we just sent you.",
                 "reset_instructions": "If you did not receive an email with reset instructions, you can always request a new one at [%[1]s](%[2]s)."
             }
         },
