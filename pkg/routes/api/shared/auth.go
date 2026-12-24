@@ -270,16 +270,16 @@ func ResetPassword(reset *user.PasswordReset) error {
 
 // RequestPasswordResetToken issues a password-reset token for the account with
 // the given email and sends it via email. Shared by v1 and v2.
-func RequestPasswordResetToken(req *user.PasswordTokenRequest) error {
-	return events.Transaction(context.Background(), func(s *xorm.Session) error {
+func RequestPasswordResetToken(ctx context.Context, req *user.PasswordTokenRequest) error {
+	return events.Transaction(ctx, func(s *xorm.Session) error {
 		return user.RequestUserPasswordResetTokenByEmail(s, req)
 	})
 }
 
 // ConfirmEmail confirms a newly registered user's email from the token sent to
 // them. Shared by v1 and v2.
-func ConfirmEmail(confirm *user.EmailConfirm) error {
-	return events.Transaction(context.Background(), func(s *xorm.Session) error {
+func ConfirmEmail(ctx context.Context, confirm *user.EmailConfirm) error {
+	return events.Transaction(ctx, func(s *xorm.Session) error {
 		return user.ConfirmEmail(s, confirm)
 	})
 }
