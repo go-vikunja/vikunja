@@ -93,28 +93,13 @@ func deleteUsers() {
 
 func getProjectsToDelete(s *xorm.Session, u *user.User) (projectsToDelete []*Project, err error) {
 	projectsToDelete = []*Project{}
-	projects, _, err := getAllProjectsForUser(s, u.ID, &projectOptions{
-		page:        0,
-		perPage:     -1,
-		getArchived: true,
-	})
+	projects := []*Project{}
+	err = s.Unscoped().Where("owner_id = ?", u.ID).Find(&projects)
 	if err != nil {
 		return nil, err
 	}
-
-	// getAllProjectsForUser skips the trash.
-	trashed := []*Project{}
-	err = s.Unscoped().Where(builder.And(builder.Eq{"owner_id": u.ID}, builder.NotNull{"deleted_at"})).Find(&trashed)
-	if err != nil {
-		return nil, err
-	}
-	projects = append(projects, trashed...)
 
 	for _, l := range projects {
-		if l.ID < 0 || l.OwnerID != u.ID {
-			continue
-		}
-
 		hadUsers, err := ensureProjectAdminUser(s, l)
 		if err != nil {
 			return nil, err
