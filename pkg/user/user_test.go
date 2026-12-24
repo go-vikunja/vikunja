@@ -823,18 +823,6 @@ func TestPasswordResetOnlyNewestTokenWorks(t *testing.T) {
 }
 
 func TestUserPasswordReset(t *testing.T) {
-	t.Run("normal", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		reset := &PasswordReset{
-			Token:       "passwordresettesttoken",
-			NewPassword: "12345",
-		}
-		_, err := ResetPassword(s, reset)
-		require.NoError(t, err)
-	})
 	t.Run("removes password reset token after use", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -1071,6 +1059,12 @@ func TestConfirmDeletion(t *testing.T) {
 		updatedUser, err := GetUserByID(s, 1)
 		require.NoError(t, err)
 		assert.False(t, updatedUser.DeletionScheduledAt.IsZero())
+
+		require.NoError(t, s.Commit())
+		db.AssertMissing(t, "user_tokens", map[string]interface{}{
+			"token": utils.Sha256Hex("deletiontesttoken"),
+			"kind":  TokenAccountDeletion,
+		})
 	})
 	t.Run("invalid token", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
@@ -1099,25 +1093,6 @@ func TestConfirmDeletion(t *testing.T) {
 		assert.Equal(t, int64(1), mismatchErr.TokenUserID)
 		assert.Equal(t, int64(3), mismatchErr.UserID)
 	})
-	t.Run("removes token after successful confirmation", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		token := "deletiontesttoken"
-
-		user := &User{ID: 1}
-		err := ConfirmDeletion(s, user, token)
-		require.NoError(t, err)
-
-		err = s.Commit()
-		require.NoError(t, err)
-
-		db.AssertMissing(t, "user_tokens", map[string]interface{}{
-			"token": utils.Sha256Hex(token),
-			"kind":  TokenAccountDeletion,
-		})
-	})
 }
 
 func TestGetUserByID_DisabledUser(t *testing.T) {
@@ -1132,17 +1107,6 @@ func TestGetUserByID_DisabledUser(t *testing.T) {
 	// User should still be returned alongside the error
 	assert.NotNil(t, u)
 	assert.Equal(t, int64(17), u.ID)
-}
-
-func TestGetUserByID_ActiveUser(t *testing.T) {
-	db.LoadAndAssertFixtures(t)
-	s := db.NewSession()
-	defer s.Close()
-
-	// user1 is active
-	u, err := GetUserByID(s, 1)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), u.ID)
 }
 
 func TestGetUserByID_AfterBatchLoadKeepsStatusCheck(t *testing.T) {
