@@ -17,8 +17,6 @@
 package models
 
 import (
-	"time"
-
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/log"
@@ -29,12 +27,7 @@ import (
 	_ "github.com/mattn/go-sqlite3" // Because.
 )
 
-var (
-	x *xorm.Engine
-
-	testCreatedTime time.Time
-	testUpdatedTime time.Time
-)
+var x *xorm.Engine
 
 func init() {
 	db.RegisterTables(GetTables())
