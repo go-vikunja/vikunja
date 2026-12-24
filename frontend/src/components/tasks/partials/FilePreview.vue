@@ -2,7 +2,7 @@
 	<img
 		v-if="blobUrl"
 		:src="blobUrl"
-		alt="Attachment preview"
+		alt=""
 	>
 	<div
 		v-else

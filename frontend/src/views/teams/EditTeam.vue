@@ -75,7 +75,7 @@
 							</td>
 							<td>
 								<template v-if="m.id === userInfo?.id">
-									<b class="is-success">You</b>
+									<b class="is-success">{{ $t('project.share.userTeam.you') }}</b>
 								</template>
 							</td>
 							<td class="type">
