@@ -33,11 +33,15 @@ export const getToken = (): string | null => {
 	return savedToken
 }
 
+export function decodeToken(token: string): Record<string, unknown> {
+	const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+	return JSON.parse(atob(base64))
+}
+
 function getTokenPayload(token: string | null): Record<string, unknown> | null {
 	if (!token) return null
 	try {
-		const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-		return JSON.parse(atob(base64))
+		return decodeToken(token)
 	} catch {
 		return null
 	}
@@ -250,21 +254,16 @@ async function doRefresh(persist: boolean): Promise<void> {
 			const baseUrl = canonicalApiBaseUrl(getApiBaseUrl())
 			const {data, error, response} = await authRefreshToken({client: publicClient, baseUrl, throwOnError: false})
 			if (error) {
-				const body: unknown = error
+				const cause: unknown = error
 				// fetch and body reads reject with a TypeError when the connection drops.
-				if (body instanceof TypeError) {
-					throw new RefreshTokenError({kind: 'network'}, body)
+				if (cause instanceof TypeError) {
+					throw new RefreshTokenError({kind: 'network'}, cause)
 				}
 				// hey-api sets `response` before reading the body, so body read/parse errors arrive with a 200 status.
-				if (!response || (body instanceof Error && !(body instanceof ApiError))) {
-					throw body
+				if (!response || !(cause instanceof ApiError)) {
+					throw cause
 				}
-				// Proxy error pages aren't JSON, so the status comes from the response.
-				const problem = typeof body === 'object'
-					? {...body, status: response.status}
-					: {status: response.status, detail: String(body)}
-				const failure = httpRefreshFailure(problem, response.headers)
-				const refreshError = new RefreshTokenError(failure, problem)
+				const refreshError = new RefreshTokenError(httpRefreshFailure(cause, response.headers), cause)
 				if (isTimedRateLimit(refreshError)) {
 					rateLimit = {error: refreshError, apiBase: serverAtStart}
 				}

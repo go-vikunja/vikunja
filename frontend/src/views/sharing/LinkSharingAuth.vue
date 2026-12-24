@@ -36,8 +36,8 @@
 </template>
 
 <script lang="ts" setup>
-import type {VikunjaErrorModel} from '@/client/generated'
-import {ref, computed} from 'vue'
+import {ApiError} from '@/client/problem'
+import {ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useTitle} from '@vueuse/core'
@@ -65,8 +65,6 @@ function useAuth() {
 	const authenticateWithPassword = ref(false)
 	const errorMessage = ref('')
 	const password = ref('')
-
-	const authLinkShare = computed(() => authStore.authLinkShare)
 
 	function redirectToProject(projectId: number) {
 		const hash = LINK_SHARE_HASH_PREFIX + route.params.share
@@ -105,7 +103,7 @@ function useAuth() {
 	async function authenticate() {
 		errorMessage.value = ''
 
-		if (authLinkShare.value) {
+		if (authStore.isLinkShareAuth) {
 			// FIXME: push to 'project.list' since authenticated?
 			return
 		}
@@ -126,7 +124,7 @@ function useAuth() {
 
 			return redirectToProject(projectId)
 		} catch (cause) {
-			const e = cause as VikunjaErrorModel
+			const e = cause instanceof ApiError ? cause : undefined
 			if (e?.code === 13001) {
 				authenticateWithPassword.value = true
 				return

@@ -114,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import type {VikunjaErrorModel} from '@/client/generated'
+import {ApiError} from '@/client/problem'
 import {computed, onBeforeMount, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useRoute, useRouter} from 'vue-router'
@@ -209,7 +209,7 @@ const validateUsernameField = useDebounceFn(() => {
 }, 100)
 
 
-const needsTotpPasscode = computed(() => authStore.needsTotpPasscode)
+const needsTotpPasscode = ref(false)
 const totpPasscode = ref<HTMLInputElement | null>(null)
 
 async function submit() {
@@ -236,11 +236,11 @@ async function submit() {
 
 	try {
 		await authStore.login(credentials)
-		authStore.setNeedsTotpPasscode(false)
 
 		redirectIfSaved()
 	} catch (e) {
-		if ((e as VikunjaErrorModel)?.code === ERROR_CODE_TOTP_REQUIRED && !credentials.totpPasscode) {
+		if (e instanceof ApiError && e.code === ERROR_CODE_TOTP_REQUIRED && !credentials.totpPasscode) {
+			needsTotpPasscode.value = true
 			return
 		}
 

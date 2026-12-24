@@ -20,7 +20,7 @@
 				<AppHeader />
 				<ContentAuth />
 			</template>
-			<ContentLinkShare v-else-if="authStore.authLinkShare" />
+			<ContentLinkShare v-else-if="authStore.isLinkShareAuth" />
 			<NoAuthWrapper
 				v-else
 				show-api-config

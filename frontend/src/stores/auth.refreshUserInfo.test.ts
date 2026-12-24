@@ -3,8 +3,8 @@ import {describe, it, expect, beforeEach, vi} from 'vitest'
 import {setActivePinia, createPinia} from 'pinia'
 
 import {useAuthStore} from './auth'
+import {ApiError} from '@/client/problem'
 import {shouldDropEvent} from '@/helpers/sentryFilters'
-import {getErrorText} from '@/message'
 
 const {httpGetMock, routerPushMock, getTokenMock} = vi.hoisted(() => ({
 	httpGetMock: vi.fn(),
@@ -78,19 +78,16 @@ describe('auth store refreshUserInfo failures', () => {
 		expect(shouldDropEvent(await refreshError())).toBe(true)
 	})
 
-	it('throws an error sentry reports and that shows the server message on a 5xx', async () => {
-		httpGetMock.mockRejectedValue({status: 500, detail: 'Internal server error'})
+	it('throws an error sentry reports on a 5xx', async () => {
+		httpGetMock.mockRejectedValue(new ApiError({status: 500, detail: 'Internal server error'}))
 
-		const e = await refreshError()
-
-		expect(shouldDropEvent(e)).toBe(false)
-		expect(getErrorText(e)).toBe('Error while refreshing user info: Internal server error')
+		expect(shouldDropEvent(await refreshError())).toBe(false)
 	})
 
 	it.each([401, 403])('logs out on a %i', async status => {
 		const store = useAuthStore()
 		store.setAuthenticated(true)
-		httpGetMock.mockRejectedValue({status, detail: 'invalid token'})
+		httpGetMock.mockRejectedValue(new ApiError({status, detail: 'invalid token'}))
 
 		await expect(store.refreshUserInfo()).resolves.toBeUndefined()
 
@@ -105,7 +102,7 @@ describe('auth store refreshUserInfo failures', () => {
 	])('logs out on a %i with code %i', async (status, code) => {
 		const store = useAuthStore()
 		store.setAuthenticated(true)
-		httpGetMock.mockRejectedValue({status, code, detail: 'account unavailable'})
+		httpGetMock.mockRejectedValue(new ApiError({status, code, detail: 'account unavailable'}))
 
 		await expect(store.refreshUserInfo()).resolves.toBeUndefined()
 
@@ -118,14 +115,13 @@ describe('auth store refreshUserInfo failures', () => {
 		[412, 1017],
 		[429, undefined],
 		[503, undefined],
-	])('keeps the session and throws on a %i with code %s', async (status, code) => {
+	])('keeps the session and throws the original error on a %i with code %s', async (status, code) => {
 		const store = useAuthStore()
 		store.setAuthenticated(true)
-		httpGetMock.mockRejectedValue({status, code, detail: 'rejected'})
+		const reason = new ApiError({status, code, detail: 'rejected'})
+		httpGetMock.mockRejectedValue(reason)
 
-		const e = await refreshError()
-
-		expect(getErrorText(e)).toBe('Error while refreshing user info: rejected')
+		expect(await refreshError()).toBe(reason)
 		expect(store.authenticated).toBe(true)
 		expect(routerPushMock).not.toHaveBeenCalled()
 	})

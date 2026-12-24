@@ -27,7 +27,7 @@ const {queryClientClearMock, refreshTokenMock, routerPushMock, getTokenMock} = v
 }))
 
 vi.mock('@/helpers/auth', async (importOriginal) => ({
-	RefreshTokenError: (await importOriginal<typeof import('@/helpers/auth')>()).RefreshTokenError,
+	...await importOriginal<typeof import('@/helpers/auth')>(),
 	getAuthSessionEpoch: () => 0,
 	refreshToken: refreshTokenMock,
 	getToken: getTokenMock,

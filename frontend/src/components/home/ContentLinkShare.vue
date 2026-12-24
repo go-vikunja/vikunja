@@ -81,7 +81,7 @@ const projectLoadError = ref(false)
 
 // Ensure project is loaded for link share
 async function ensureProjectLoaded() {
-	if (!authStore.authLinkShare || !route.params.projectId) {
+	if (!authStore.isLinkShareAuth || !route.params.projectId) {
 		return
 	}
 	

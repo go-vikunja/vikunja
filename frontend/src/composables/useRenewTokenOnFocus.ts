@@ -1,5 +1,4 @@
-import {computed, ref, watch} from 'vue'
-import {useRouter} from 'vue-router'
+import {watch} from 'vue'
 import {useEventListener} from '@vueuse/core'
 
 import {useAuthStore} from '@/stores/auth'
@@ -10,50 +9,21 @@ import {serverNowSeconds} from '@/helpers/serverClock'
 const REFRESH_BUFFER_SECONDS = 60
 
 export function useRenewTokenOnFocus() {
-	const router = useRouter()
 	const authStore = useAuthStore()
-
-	const session = computed(() => authStore.session)
-	const authenticated = computed(() => authStore.authenticated)
-	const refreshTimer = ref<ReturnType<typeof setTimeout> | null>(null)
-
-	function clearRefreshTimer() {
-		if (refreshTimer.value !== null) {
-			clearTimeout(refreshTimer.value)
-			refreshTimer.value = null
-		}
-	}
+	let refreshTimer: ReturnType<typeof setTimeout> | undefined
 
 	// Schedule a proactive refresh based on the JWT's exp claim.
-	// Called after every successful auth check or token refresh.
-	function scheduleProactiveRefresh() {
-		clearRefreshTimer()
+	// Logging out clears the session, which cancels it.
+	watch(() => authStore.session?.exp, exp => {
+		clearTimeout(refreshTimer)
 
-		if (!authenticated.value || !session.value) {
+		if (!authStore.authenticated || exp === undefined) {
 			return
 		}
 
-		const expiresIn = session.value.exp - serverNowSeconds()
-		const refreshIn = Math.max(expiresIn - REFRESH_BUFFER_SECONDS, 0)
-
-		refreshTimer.value = setTimeout(() => {
-			authStore.renewToken()
-		}, refreshIn * MILLISECONDS_A_SECOND)
-	}
-
-	// Re-schedule whenever the session (and thus exp) changes.
-	watch(
-		() => session.value?.exp,
-		() => scheduleProactiveRefresh(),
-		{immediate: true},
-	)
-
-	// Also re-schedule when authentication state changes (e.g. logout clears it).
-	watch(authenticated, (isAuth) => {
-		if (!isAuth) {
-			clearRefreshTimer()
-		}
-	})
+		const refreshIn = Math.max(exp - serverNowSeconds() - REFRESH_BUFFER_SECONDS, 0)
+		refreshTimer = setTimeout(() => authStore.renewToken(), refreshIn * MILLISECONDS_A_SECOND)
+	}, {immediate: true})
 
 	// Try renewing the token every time vikunja is loaded initially
 	// (When opening the browser the focus event is not fired)
@@ -61,27 +31,14 @@ export function useRenewTokenOnFocus() {
 
 	// Check if the token is still valid if the window gets focus again to maybe renew it.
 	// This handles the case where the laptop was suspended and the timer didn't fire.
-	useEventListener('focus', async () => {
-		if (!authenticated.value) {
+	useEventListener('focus', () => {
+		if (!authStore.authenticated) {
 			return
 		}
 
-		const expiresIn = session.value
-			? session.value.exp - serverNowSeconds()
+		const expiresIn = authStore.session
+			? authStore.session.exp - serverNowSeconds()
 			: 0
-
-		// If the token is already expired, try to refresh immediately.
-		// The 401 interceptor would also handle this, but refreshing here
-		// avoids a brief error flash on the first API call after focus.
-		if (expiresIn <= 0) {
-			try {
-				await authStore.renewToken()
-			} catch {
-				await authStore.checkAuth()
-				await router.push({name: 'user.login'})
-			}
-			return
-		}
 
 		// If the token expires within the buffer window, refresh now.
 		if (expiresIn < REFRESH_BUFFER_SECONDS) {

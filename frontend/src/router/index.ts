@@ -542,7 +542,7 @@ const router = createRouter({
 
 export async function getAuthForRoute(to: RouteLocation, authStore: {
 	authUser: boolean,
-	authLinkShare: boolean,
+	isLinkShareAuth: boolean,
 	info: {pending_email?: string} | null,
 	verifyEmail: (token: string) => Promise<unknown>,
 	refreshUserInfo: () => Promise<unknown>,
@@ -567,13 +567,12 @@ export async function getAuthForRoute(to: RouteLocation, authStore: {
 				return {name: 'user.settings.email-update', hash: ''}
 			}
 		} catch (e) {
-			// Keep the original API error code for translation.
-			error((e as {cause?: unknown})?.cause ?? e)
+			error(e)
 		}
 		return {name: 'home', hash: ''}
 	}
 
-	if (authStore.authUser || authStore.authLinkShare) {
+	if (authStore.authUser || authStore.isLinkShareAuth) {
 		// An already-signed-in browser that opens a copied /login#redirect=<oauth.authorize> URL
 		// must run the OAuth flow with its existing session instead of short-circuiting to home.
 		// The destination has no redirect hash, so the second guard pass just early-returns (#2654).
@@ -673,7 +672,7 @@ router.beforeEach(async (to, from) => {
 		to.hash = from.hash
 	}
 
-	if (to.hash.startsWith(LINK_SHARE_HASH_PREFIX) && !authStore.authLinkShare) {
+	if (to.hash.startsWith(LINK_SHARE_HASH_PREFIX) && !authStore.isLinkShareAuth) {
 		saveLastVisited(to.name as string, to.params, to.query)
 		return {
 			name: 'link-share.auth',

@@ -17,7 +17,8 @@ vi.mock('@/client/generated', async (importOriginal) => ({
 	...sdk,
 }))
 
-vi.mock('@/helpers/auth', () => ({
+vi.mock('@/helpers/auth', async importOriginal => ({
+	decodeToken: (await importOriginal<typeof import('@/helpers/auth')>()).decodeToken,
 	getToken: () => auth.token,
 	refreshToken: vi.fn(),
 	removeToken: vi.fn(() => {
@@ -71,6 +72,7 @@ vi.mock('@/composables/useMenuActive', async () => {
 
 import {useAuthStore} from './auth'
 import {ERROR_RATE_LIMITED, useBaseStore} from './base'
+import {ApiError} from '@/client/problem'
 
 describe('base store identity reset', () => {
 	beforeEach(() => {
@@ -119,17 +121,20 @@ describe('base store identity reset', () => {
 		expect(baseStore.currentProjectId).toBe(resets ? 0 : 42)
 	})
 
-	it('shows the rate limit error when the first user request is rate limited', async () => {
+	it.each([
+		{status: 429, shown: ERROR_RATE_LIMITED},
+		{status: 500, shown: 'server message'},
+	])('shows "$shown" when the first user request fails with a $status', async ({status, shown}) => {
 		auth.token = `header.${btoa(JSON.stringify({
 			id: 1,
 			type: AUTH_TYPES.USER,
 			exp: Math.floor(Date.now() / 1000) + 3600,
 		}))}.signature`
-		sdk.userShow.mockRejectedValue({status: 429})
+		sdk.userShow.mockRejectedValue(new ApiError({status, detail: 'server message'}))
 
 		const store = useBaseStore()
 		await store.appReady
 
-		expect(store.error).toBe(ERROR_RATE_LIMITED)
+		expect(store.error).toBe(shown)
 	})
 })

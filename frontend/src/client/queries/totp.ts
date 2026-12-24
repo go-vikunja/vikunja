@@ -1,6 +1,6 @@
 import {queryOptions, useMutation} from '@tanstack/vue-query'
 import {totpGet, totpEnroll, totpEnable, totpDisable, totpQrcode, type Totp} from '@/client/generated'
-import type {VikunjaErrorModel} from '@/client/generated'
+import {ApiError} from '@/client/problem'
 import {expectBlob} from './blobResponse'
 import {contextMutationOptions} from './contextMutation'
 import {useSecretMutation} from './secretMutation'
@@ -19,7 +19,7 @@ export function totpQuery() {
 				return (await totpGet({signal})).data
 			} catch (cause) {
 				// 1016 = TOTP not enrolled.
-				if ((cause as VikunjaErrorModel)?.code === 1016) return {enabled: false}
+				if (cause instanceof ApiError && cause.code === 1016) return {enabled: false}
 				throw cause
 			}
 		},

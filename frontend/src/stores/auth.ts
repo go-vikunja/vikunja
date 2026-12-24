@@ -16,10 +16,11 @@ import {
 import {getBrowserLanguage, i18n, setLanguage, type SupportedLocale} from '@/i18n'
 import {getDisplayName} from '@/helpers/user'
 import {invalidateAvatarQueries} from '@/client/queries/avatars'
-import type {RegisterUserRequestWritable, UserInfoBody, VikunjaErrorModel} from '@/client/generated'
+import type {RegisterUserRequestWritable, UserInfoBody} from '@/client/generated'
 import {registerViaInviteLink} from '@/client/inviteLink'
 import {parseValidationErrors} from '@/helpers/parseValidationErrors'
 import {
+	decodeToken,
 	getAuthSessionEpoch,
 	getToken,
 	refreshToken,
@@ -31,7 +32,6 @@ import {MILLISECONDS_A_SECOND} from '@/constants/date'
 import {serverNowSeconds} from '@/helpers/serverClock'
 import {useWebSocket} from '@/composables/useWebSocket'
 import {redirectToLastVisited} from '@/composables/useRedirectToLastVisited'
-import {setModuleLoading} from '@/stores/helper'
 import {
 	getRedirectUrlFromCurrentFrontendPath,
 	redirectToProvider,
@@ -41,7 +41,6 @@ import {
 	AUTH_TYPES,
 	ERROR_CODE_ACCOUNT_DISABLED,
 	ERROR_CODE_ACCOUNT_LOCKED,
-	ERROR_CODE_TOTP_REQUIRED,
 	ERROR_CODE_USER_DOES_NOT_EXIST,
 	type AuthType,
 } from '@/constants/auth'
@@ -52,6 +51,7 @@ import {navigableUrl} from '@/helpers/navigableUrl'
 import type {IProvider} from '@/types/IProvider'
 import {queryClient} from '@/client/queryClient'
 import {isRequestContextAbort} from '@/client/requestContext'
+import {ApiError} from '@/client/problem'
 
 const ACCOUNT_GONE_ERROR_CODES: readonly number[] = [
 	ERROR_CODE_USER_DOES_NOT_EXIST,
@@ -152,7 +152,6 @@ export const useAuthStore = defineStore('auth', () => {
 	const configStore = useConfigStore()
 	
 	const authenticated = ref(false)
-	const needsTotpPasscode = ref(false)
 	
 	const session = ref<JwtClaims | null>(null)
 	// The query key carries the identity and setSession() clears the cache, so a cached account
@@ -169,7 +168,6 @@ export const useAuthStore = defineStore('auth', () => {
 		window.vikunjaDesktop?.updateQuickEntryShortcut(shortcut || '')
 	}, {immediate: true})
 	
-	const currentSessionId = ref<string | null>(null)
 	const lastUserInfoRefresh = ref<Date | null>(null)
 	// The JWT whose refresh failed for good this boot.
 	let failedRefresh: string | null = null
@@ -177,8 +175,6 @@ export const useAuthStore = defineStore('auth', () => {
 	const isLoading = ref(false)
 
 	const authUser = computed(() => authenticated.value && session.value?.type === AUTH_TYPES.USER)
-
-	const authLinkShare = computed(() => authenticated.value && session.value?.type === AUTH_TYPES.LINK_SHARE)
 
 	const userDisplayName = computed(() => info.value ? getDisplayName(info.value) : undefined)
 	
@@ -203,20 +199,11 @@ export const useAuthStore = defineStore('auth', () => {
 		authenticated.value = newAuthenticated
 	}
 
-
-	function setNeedsTotpPasscode(newNeedsTotpPasscode: boolean) {
-		needsTotpPasscode.value = newNeedsTotpPasscode
-	}
-
 	function invalidateAvatar() {
 		if (!info.value?.username) {
 			return
 		}
 		invalidateAvatarQueries(info.value.username)
-	}
-
-	function updateLastUserRefresh() {
-		lastUserInfoRefresh.value = new Date()
 	}
 
 	function cancelRefreshRetry() {
@@ -284,15 +271,6 @@ export const useAuthStore = defineStore('auth', () => {
 
 			// Tell others the user is authenticated
 			await checkAuth()
-		} catch (e) {
-			if (
-				(e as VikunjaErrorModel)?.code === ERROR_CODE_TOTP_REQUIRED &&
-				!credentials.totpPasscode
-			) {
-				setNeedsTotpPasscode(true)
-			}
-
-			throw e
 		} finally {
 			setIsLoading(false)
 		}
@@ -317,16 +295,8 @@ export const useAuthStore = defineStore('auth', () => {
 			}
 			return await login(credentials)
 		} catch (e) {
-			const problem = e as VikunjaErrorModel & {message?: string}
-			if (problem.code === 2002 && parseValidationErrors(problem).language) {
+			if (e instanceof ApiError && e.code === 2002 && parseValidationErrors(e).language) {
 				return register(credentials, 'en', viaInvite)
-			}
-
-			if (problem.detail) {
-				throw {...problem, message: problem.detail}
-			}
-			if (problem.message) {
-				throw problem
 			}
 
 			throw e
@@ -426,14 +396,9 @@ export const useAuthStore = defineStore('auth', () => {
 		let jwtUserType: number | undefined
 		if (jwt) {
 			try {
-				const base64 = jwt
-					.split('.')[1]
-					.replace(/-/g, '+')
-					.replace(/_/g, '/')
-				const payload = JSON.parse(atob(base64)) as JwtClaims
+				const payload = decodeToken(jwt) as JwtClaims
 				jwtUserType = payload.type
 				isAuthenticated = payload.exp >= serverNowSeconds()
-				currentSessionId.value = payload.sid ?? null
 
 				if (isAuthenticated) {
 					// Only set user from JWT if we don't already have a fully loaded
@@ -445,7 +410,7 @@ export const useAuthStore = defineStore('auth', () => {
 					// LINK_SHARE can have the same `id`. Without the type check, a
 					// logged-in user opening a link share whose id collides with
 					// their user id would keep the USER session and never flip
-					// `authLinkShare` to true, causing the router guard to bounce
+					// `isLinkShareAuth` to true, causing the router guard to bounce
 					// between /share/:hash/auth and the project view forever.
 					setSession(payload)
 				} else if (payload.type === AUTH_TYPES.USER && failedRefresh !== jwt) {
@@ -456,11 +421,9 @@ export const useAuthStore = defineStore('auth', () => {
 						await refreshUserToken(retryCheckAuth)
 						const freshJwt = getToken()
 						if (freshJwt) {
-							const b64 = freshJwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-							const p = JSON.parse(atob(b64)) as JwtClaims
+							const p = decodeToken(freshJwt) as JwtClaims
 							// The server just issued it, so it's valid even if our clock disagrees.
 							isAuthenticated = true
-							currentSessionId.value = p.sid ?? null
 							setSession(p)
 						}
 					} catch (e) {
@@ -498,8 +461,6 @@ export const useAuthStore = defineStore('auth', () => {
 			setSession(null)
 			redirectToSpecifiedProvider()
 		}
-		
-		return Promise.resolve(authenticated)
 	}
 
 	async function refreshUserInfo() {
@@ -515,25 +476,24 @@ export const useAuthStore = defineStore('auth', () => {
 				await setLanguage(newUser.settings.language as SupportedLocale)
 			}
 
-			updateLastUserRefresh()
+			lastUserInfoRefresh.value = new Date()
 
 			return newUser
 		} catch (e) {
 			if (e instanceof CancelledError || isRequestContextAbort(e)) return
 
-			const problem = e as VikunjaErrorModel
-			if (
-				problem?.status === 401 ||
-				problem?.status === 403 ||
-				(problem?.code !== undefined && ACCOUNT_GONE_ERROR_CODES.includes(problem.code))
-			) {
+			if (e instanceof ApiError && (
+				e.status === 401 ||
+				e.status === 403 ||
+				(e.code !== undefined && ACCOUNT_GONE_ERROR_CODES.includes(e.code))
+			)) {
 				await logout()
 				return
 			}
 			
 			console.error('Error refreshing user info:', e)
 
-			throw new Error('Error while refreshing user info:', {cause: e})
+			throw e
 		}
 	}
 
@@ -542,16 +502,13 @@ export const useAuthStore = defineStore('auth', () => {
 	 */
 	async function verifyEmail(token = localStorage.getItem('emailConfirmToken')): Promise<boolean> {
 		if (token) {
-			const stopLoading = setModuleLoading(setIsLoading)
+			setIsLoading(true)
 			try {
 				await authConfirmEmail({body: {token}})
 				return true
-			} catch(e) {
-				const problem = e as {detail?: string, message?: string}
-				throw new Error(problem?.detail ?? problem?.message ?? 'Error confirming email', {cause: e})
 			} finally {
 				localStorage.removeItem('emailConfirmToken')
-				stopLoading()
+				setIsLoading(false)
 			}
 		}
 		return false
@@ -634,31 +591,21 @@ export const useAuthStore = defineStore('auth', () => {
 	return {
 		// state
 		authenticated: readonly(authenticated),
-		needsTotpPasscode: readonly(needsTotpPasscode),
 
 		session: readonly(session),
 		currentAccount,
 		info: readonly(info),
 		settings: readonly(settings),
 
-		currentSessionId: readonly(currentSessionId),
-		lastUserInfoRefresh: readonly(lastUserInfoRefresh),
-
 		authUser,
-		authLinkShare,
 		userDisplayName,
 		isLinkShareAuth,
 		identityKey,
 
 		isLoading: readonly(isLoading),
-		setIsLoading,
-
 
 		setSession,
 		setAuthenticated,
-		setNeedsTotpPasscode,
-
-		updateLastUserRefresh,
 
 		login,
 		register,

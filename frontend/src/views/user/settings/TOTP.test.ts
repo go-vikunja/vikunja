@@ -6,6 +6,7 @@ import {mount, flushPromises, type VueWrapper} from '@vue/test-utils'
 import {setActivePinia, createPinia} from 'pinia'
 import {createI18n} from 'vue-i18n'
 import TOTP from './TOTP.vue'
+import {ApiError} from '@/client/problem'
 import {useConfigStore} from '@/stores/config'
 import {useAuthStore} from '@/stores/auth'
 import {AUTH_TYPES} from '@/constants/auth'
@@ -33,6 +34,8 @@ vi.mock('@/message', () => ({
 }))
 
 const i18n = createI18n({legacy: false, locale: 'en', messages: {en}})
+
+const NOT_ENROLLED = new ApiError({status: 412, code: 1016, detail: 'Totp is not enabled for this user.'})
 
 let wrapper: VueWrapper | undefined
 let errors: unknown[] = []
@@ -97,7 +100,7 @@ describe('TOTP settings', () => {
 	})
 
 	it('shows the enroll button when totp is not enrolled', async () => {
-		get.mockRejectedValueOnce({code: 1016})
+		get.mockRejectedValueOnce(NOT_ENROLLED)
 
 		const w = await mountAndSettle()
 
@@ -115,13 +118,13 @@ describe('TOTP settings', () => {
 		const w = await mountAndSettle()
 
 		expect(w.text()).not.toContain('Enroll')
-		settleStatus({code: 1016})
+		settleStatus(NOT_ENROLLED)
 		await flushPromises()
 		expect(w.text()).toContain('Enroll')
 	})
 
 	it('keeps the enrollment secret out of the mutation cache once enrolled', async () => {
-		get.mockRejectedValueOnce({code: 1016})
+		get.mockRejectedValueOnce(NOT_ENROLLED)
 		const enrolled = {
 			secret: 'SHAREDSECRET',
 			enabled: false,

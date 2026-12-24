@@ -30,24 +30,6 @@ describe('shouldDropEvent', () => {
 		expect(shouldDropEvent(errorWithCause('outer', inner))).toBe(true)
 	})
 
-	it('drops an error-like object with code and message', () => {
-		expect(shouldDropEvent({code: 'ECONNABORTED', message: 'timeout'})).toBe(true)
-	})
-
-	it('drops a v1 api error body', () => {
-		expect(shouldDropEvent({code: 1001, message: 'The user does not exist.'})).toBe(true)
-	})
-
-	it('drops a v2 problem body with its detail copied to message', () => {
-		const problem = {status: 400, code: 2002, detail: 'invalid data'}
-
-		expect(shouldDropEvent({...problem, message: problem.detail})).toBe(true)
-	})
-
-	it('drops an error wrapping an api error body as cause', () => {
-		expect(shouldDropEvent(errorWithCause('outer', {code: 1001, message: 'The user does not exist.'}))).toBe(true)
-	})
-
 	it('keeps a DOMException', () => {
 		expect(shouldDropEvent(browserDomException('Failed to execute \'insertBefore\' on \'Node\'', 'NotFoundError', 8))).toBe(false)
 	})
@@ -314,18 +296,6 @@ describe('stripSpanNavigationFragment', () => {
 })
 
 describe('generated transport errors', () => {
-	it('drops 4xx v2 problems without legacy message fields', () => {
-		expect(shouldDropEvent({status: 404, detail: 'Not found'})).toBe(true)
-	})
-
-	it('drops a rate-limited Echo body once its status is stamped on', () => {
-		expect(shouldDropEvent({
-			message: 'rate limit exceeded',
-			status: 429,
-			detail: 'rate limit exceeded',
-		})).toBe(true)
-	})
-
 	it('drops a 4xx ApiError', () => {
 		expect(shouldDropEvent(new ApiError({status: 404, detail: '404 page not found'}))).toBe(true)
 	})
@@ -344,18 +314,6 @@ describe('generated transport errors', () => {
 
 	it('drops an error wrapping a 4xx ApiError as cause', () => {
 		expect(shouldDropEvent(errorWithCause('outer', new ApiError({status: 404, detail: 'Not found'})))).toBe(true)
-	})
-
-	it('reports 5xx v2 problems', () => {
-		expect(shouldDropEvent({status: 500, detail: 'Unavailable'})).toBe(false)
-	})
-
-	it('reports a 5xx Echo body once its status is stamped on', () => {
-		expect(shouldDropEvent({
-			message: 'Internal Server Error',
-			status: 500,
-			detail: 'Internal Server Error',
-		})).toBe(false)
 	})
 
 	it('drops fetch network failures', () => {

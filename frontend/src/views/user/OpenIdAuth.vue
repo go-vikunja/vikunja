@@ -59,7 +59,7 @@
 
 
 <script setup lang="ts">
-import type {VikunjaErrorModel} from '@/client/generated'
+import {ApiError} from '@/client/problem'
 import {ref, computed, onMounted} from 'vue'
 import {useRoute} from 'vue-router'
 import {useI18n} from 'vue-i18n'
@@ -162,7 +162,7 @@ async function authenticateWithCode() {
 
 		redirectIfSaved()
 	} catch (e) {
-		if ((e as VikunjaErrorModel)?.code === ERROR_CODE_TOTP_REQUIRED) {
+		if (e instanceof ApiError && e.code === ERROR_CODE_TOTP_REQUIRED) {
 			needsTotp.value = true
 			return
 		}

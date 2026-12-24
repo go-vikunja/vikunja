@@ -5,32 +5,18 @@ import {AUTH_TYPES} from '@/constants/auth'
 import type {SessionClaims} from '@/stores/auth'
 import {useRenewTokenOnFocus} from './useRenewTokenOnFocus'
 
-const {authStore, routerPushMock} = await vi.hoisted(async () => {
+const authStore = await vi.hoisted(async () => {
 	const {reactive} = await import('vue')
-	return {
-		authStore: reactive({
-			authenticated: true,
-			session: null as SessionClaims | null,
-			renewToken: vi.fn(),
-			checkAuth: vi.fn(),
-		}),
-		routerPushMock: vi.fn(),
-	}
+	return reactive({
+		authenticated: true,
+		session: null as SessionClaims | null,
+		renewToken: vi.fn(),
+	})
 })
-
-vi.mock('vue-router', () => ({
-	useRouter: () => ({push: routerPushMock}),
-}))
 
 vi.mock('@/stores/auth', () => ({
 	useAuthStore: () => authStore,
 }))
-
-async function flushMicrotasks() {
-	for (let i = 0; i < 10; i++) {
-		await Promise.resolve()
-	}
-}
 
 const NOW_SECONDS = 1_800_000_000
 
@@ -51,8 +37,6 @@ describe('useRenewTokenOnFocus', () => {
 		authStore.authenticated = true
 		authStore.session = null
 		authStore.renewToken.mockReset().mockResolvedValue(undefined)
-		authStore.checkAuth.mockReset().mockResolvedValue(undefined)
-		routerPushMock.mockReset()
 		scope = effectScope()
 		scope.run(() => useRenewTokenOnFocus())
 		await nextTick()
@@ -110,14 +94,15 @@ describe('useRenewTokenOnFocus', () => {
 		authStore.session = sessionExpiringIn(600)
 		await nextTick()
 		authStore.authenticated = false
+		authStore.session = null
 		await nextTick()
 
 		vi.advanceTimersByTime(600_000)
 		expect(authStore.renewToken).toHaveBeenCalledTimes(1)
 	})
 
-	it('renews on focus when the session expires within the buffer', async () => {
-		authStore.session = sessionExpiringIn(30)
+	it.each([30, -10])('renews on focus when the session expires in %i seconds', async seconds => {
+		authStore.session = sessionExpiringIn(seconds)
 
 		window.dispatchEvent(new Event('focus'))
 		await nextTick()
@@ -132,17 +117,5 @@ describe('useRenewTokenOnFocus', () => {
 		await nextTick()
 
 		expect(authStore.renewToken).toHaveBeenCalledTimes(1)
-	})
-
-	it('sends the user to login when an expired session cannot be renewed on focus', async () => {
-		authStore.session = sessionExpiringIn(-10)
-		authStore.renewToken.mockRejectedValueOnce(new Error('refresh failed'))
-
-		window.dispatchEvent(new Event('focus'))
-		await flushMicrotasks()
-
-		expect(authStore.renewToken).toHaveBeenCalledTimes(2)
-		expect(authStore.checkAuth).toHaveBeenCalledTimes(1)
-		expect(routerPushMock).toHaveBeenCalledWith({name: 'user.login'})
 	})
 })

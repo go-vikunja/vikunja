@@ -1,6 +1,6 @@
 import {onScopeDispose, readonly, ref, toValue, watch, type MaybeRefOrGetter} from 'vue'
 
-import {LOADING_TIMEOUT} from '@/stores/helper'
+export const LOADING_TIMEOUT = 100
 
 // Spinner state only: keep guards on the raw flag, this one lags by LOADING_TIMEOUT.
 export function useDelayedLoading(source: MaybeRefOrGetter<boolean>, delay = LOADING_TIMEOUT) {

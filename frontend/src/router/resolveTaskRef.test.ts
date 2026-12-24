@@ -32,7 +32,7 @@ describe('resolveTaskRef', () => {
 	})
 
 	it('falls through to the 404 for unreadable tasks', async () => {
-		taskIdByIndex.mockRejectedValue({status: 404})
+		taskIdByIndex.mockRejectedValue(new ApiError({status: 404, detail: 'nope'}))
 		expect(await resolveTaskRef(to('PROJ-12'))).toBeUndefined()
 		expect(error).not.toHaveBeenCalled()
 	})

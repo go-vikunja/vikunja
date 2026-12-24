@@ -74,28 +74,7 @@ function isRequestError(e: unknown): boolean {
 	}
 
 	// 5xx are server bugs we want to see.
-	if (e instanceof ApiError) {
-		return e.status < 500
-	}
-
-	return isApiErrorBody(e)
-}
-
-// Problem bodies copied out of an ApiError, e.g. RefreshTokenError's cause.
-// Requiring a plain object keeps out DOMException and other Error subclasses,
-// which also carry a `code` and a `message`.
-function isApiErrorBody(e: unknown): boolean {
-	if (typeof e !== 'object' || e === null || Object.getPrototypeOf(e) !== Object.prototype) {
-		return false
-	}
-
-	const {code, message, status, detail} = e as {code?: unknown, message?: unknown, status?: unknown, detail?: unknown}
-
-	if (typeof status === 'number' && status >= 500) return false
-	if (typeof status === 'number' && status >= 400 && typeof detail === 'string') return true
-
-	return (typeof code === 'number' || typeof code === 'string')
-		&& typeof message === 'string'
+	return e instanceof ApiError && e.status < 500
 }
 
 export function isChunkLoadError(message: unknown): boolean {
