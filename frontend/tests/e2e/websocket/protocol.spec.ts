@@ -3,6 +3,9 @@ import {openWs, waitForMessage, sendMessage, authenticateWs, subscribeWs, collec
 import {UserFactory} from '../../factories/user'
 import {TEST_PASSWORD} from '../../support/constants'
 import type {APIRequestContext} from '@playwright/test'
+import type WebSocket from 'ws'
+
+const MAX_SUBSCRIPTIONS = 50
 
 /** Login without setting page localStorage — just returns the token. */
 async function loginRaw(apiContext: APIRequestContext, user: {username: string}): Promise<{token: string}> {
@@ -10,6 +13,47 @@ async function loginRaw(apiContext: APIRequestContext, user: {username: string})
 		data: {username: user.username, password: TEST_PASSWORD},
 	})
 	return response.json()
+}
+
+/** A second user adds the current one to a team, which notifies the current user. */
+async function triggerNotification(apiContext: APIRequestContext, currentUser: {username: string}) {
+	const [doer] = await UserFactory.create(1, {id: 100}, false)
+	const {token} = await loginRaw(apiContext, doer)
+	const headers = {Authorization: `Bearer ${token}`}
+
+	const teamResponse = await apiContext.put('teams', {
+		data: {name: 'Scope Test Team'},
+		headers,
+	})
+	const team = await teamResponse.json()
+
+	const addResponse = await apiContext.put(`teams/${team.id}/members`, {
+		data: {username: currentUser.username},
+		headers,
+	})
+	expect(addResponse.ok()).toBe(true)
+}
+
+function request(ws: WebSocket, action: string, event: string) {
+	const reply = waitForMessage(ws)
+	sendMessage(ws, {
+		action,
+		event,
+	})
+	return reply
+}
+
+function acknowledged(scope: string) {
+	return {
+		action: 'subscribed',
+		event: scope,
+	}
+}
+
+async function fillSubscriptions(ws: WebSocket) {
+	for (let id = 1; id <= MAX_SUBSCRIPTIONS; id++) {
+		expect(await request(ws, 'subscribe', `project:${id}`)).toEqual(acknowledged(`project:${id}`))
+	}
 }
 
 test.describe('WebSocket Protocol', () => {
@@ -154,6 +198,103 @@ test.describe('WebSocket Protocol', () => {
 			} finally {
 				closeWs(ws)
 			}
+		})
+	})
+
+	test.describe('Scopes', () => {
+		let ws: WebSocket
+
+		test.beforeEach(async ({userToken}) => {
+			ws = await openWs()
+			await authenticateWs(ws, userToken)
+		})
+
+		test.afterEach(() => closeWs(ws))
+
+		test('authentication alone delivers no events', async ({apiContext, currentUser}) => {
+			const messages = collectMessages(ws, 3000)
+			await triggerNotification(apiContext, currentUser)
+			expect(await messages).toEqual([])
+		})
+
+		test('acknowledges scopes but not events', async () => {
+			// Replies keep their order, so an acknowledged event would arrive before the scope's.
+			subscribeWs(ws, 'notification.created')
+			expect(await request(ws, 'subscribe', 'projects')).toEqual(acknowledged('projects'))
+		})
+
+		test('acknowledges each overlapping scope', async () => {
+			for (const scope of ['tasks', 'project:12', 'task:42', 'project:12']) {
+				expect(await request(ws, 'subscribe', scope)).toEqual(acknowledged(scope))
+			}
+		})
+
+		for (const event of ['project:0', 'project:01', 'project:+1', 'task:abc', 'task:9223372036854775808', 'comment:1']) {
+			test(`rejects the invalid scope ${event}`, async () => {
+				expect(await request(ws, 'subscribe', event)).toEqual({
+					error: 'invalid_event',
+					event,
+				})
+			})
+		}
+
+		test('requires auth before subscribing to a scope', async () => {
+			const unauthenticated = await openWs()
+			try {
+				expect(await request(unauthenticated, 'subscribe', 'project:12')).toEqual({error: 'auth_required'})
+			} finally {
+				closeWs(unauthenticated)
+			}
+		})
+
+		test('limits subscriptions until one is removed', async () => {
+			await fillSubscriptions(ws)
+
+			expect(await request(ws, 'subscribe', 'tasks')).toEqual({
+				error: 'too_many_subscriptions',
+				event: 'tasks',
+			})
+			expect(await request(ws, 'subscribe', 'project:1')).toEqual(acknowledged('project:1'))
+
+			sendMessage(ws, {
+				action: 'unsubscribe',
+				event: 'project:1',
+			})
+			expect(await request(ws, 'subscribe', 'tasks')).toEqual(acknowledged('tasks'))
+		})
+
+		test('token renewal keeps subscriptions', async ({apiContext, userToken, currentUser}) => {
+			subscribeWs(ws, 'notification.created')
+			for (let id = 1; id < MAX_SUBSCRIPTIONS; id++) {
+				expect(await request(ws, 'subscribe', `project:${id}`)).toEqual(acknowledged(`project:${id}`))
+			}
+
+			await authenticateWs(ws, userToken)
+
+			// Only a full set rejects this, so the scopes are still there.
+			expect(await request(ws, 'subscribe', 'tasks')).toEqual({
+				error: 'too_many_subscriptions',
+				event: 'tasks',
+			})
+			const delivered = waitForMessage(ws, 10000)
+			await triggerNotification(apiContext, currentUser)
+			expect((await delivered).event).toBe('notification.created')
+		})
+
+		test('a reconnect starts without subscriptions', async ({apiContext, userToken, currentUser}) => {
+			subscribeWs(ws, 'notification.created')
+			expect(await request(ws, 'subscribe', 'tasks')).toEqual(acknowledged('tasks'))
+			const closed = new Promise<void>((resolve) => ws.on('close', () => resolve()))
+			closeWs(ws)
+			await closed
+
+			ws = await openWs()
+			await authenticateWs(ws, userToken)
+			const messages = collectMessages(ws, 3000)
+			await triggerNotification(apiContext, currentUser)
+			expect(await messages).toEqual([])
+
+			await fillSubscriptions(ws)
 		})
 	})
 
