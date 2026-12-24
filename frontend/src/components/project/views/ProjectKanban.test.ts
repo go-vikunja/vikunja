@@ -529,7 +529,6 @@ describe('ProjectKanban', () => {
 			sdk.tasksBulkUpdate.mockReturnValueOnce(save.promise)
 			const {wrapper, drag} = await mountWithSelection([11, 12, 13, 14], false)
 			loadBucketPage.mockClear()
-			loadBucketPage.mockResolvedValue({data: {items: [...board[0].tasks, ...rest]}})
 			await (await drag(11, 0, 1, 1))()
 			expect(sdk.tasksBulkUpdate).toHaveBeenCalledTimes(1)
 			expect(loadBucketPage).not.toHaveBeenCalled()
