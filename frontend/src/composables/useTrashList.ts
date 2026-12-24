@@ -1,10 +1,11 @@
-import {computed, ref, shallowRef, watch, type Ref, type ShallowRef} from 'vue'
+import {computed, ref, shallowRef, type Ref, type ShallowRef} from 'vue'
 import type {UseQueryReturnType} from '@tanstack/vue-query'
 
 import type {TrashCount} from '@/client/generated'
 import type {EmptyTrashInput} from '@/client/queries/trash'
 
-import {clampPage, type Paginated} from '@/client/queries/pagination'
+import type {Paginated} from '@/client/queries/pagination'
+import {useClampedPage} from '@/composables/useClampedPage'
 import {captureFocus} from '@/composables/useFocusAfterRemoval'
 import {usePendingRows} from '@/composables/usePendingRows'
 import type {RowAction} from '@/components/trash/TrashRowActions.vue'
@@ -31,15 +32,7 @@ export function useTrashList<T extends {id: number}>(options: {
 		&& !query.isFetching.value)
 
 	// Removing the last row of the last page leaves the page empty
-	watch(
-		() => clampPage(currentPage.value, {
-			data: query.data.value,
-			isPlaceholderData: query.isPlaceholderData.value,
-		}),
-		page => {
-			currentPage.value = page
-		},
-	)
+	useClampedPage(currentPage, query)
 
 	const pendingRows = usePendingRows()
 	// Focus is captured on the click that opened the modal, not on its submit button
