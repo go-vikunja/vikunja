@@ -23,6 +23,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"code.vikunja.io/veans/internal/client"
+	"code.vikunja.io/veans/internal/git"
 	"code.vikunja.io/veans/internal/output"
 	"code.vikunja.io/veans/internal/status"
 )
@@ -180,7 +181,7 @@ func branchLabel(branch string) string {
 // `git rev-parse --abbrev-ref HEAD`, or "" if we're not in a git repo or
 // HEAD is detached. Failures are silent so callers can decide.
 func currentGitBranch(ctx context.Context) string {
-	out, err := runGit(ctx, "rev-parse", "--abbrev-ref", "HEAD")
+	out, err := git.Run(ctx, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		return ""
 	}
