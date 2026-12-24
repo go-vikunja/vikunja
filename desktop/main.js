@@ -13,7 +13,6 @@ const path = require('path')
 const fs = require('fs')
 const {execFile} = require('child_process')
 const express = require('express')
-const portInUse = require('./portInUse.js')
 const oauth = require('./oauth.js')
 const {CONTENT_SECURITY_POLICY} = require('./csp.js')
 const {isValidQuickEntryShortcut} = require('./shortcut.js')
@@ -218,35 +217,34 @@ ipcMain.handle('oauth:refresh-token', async (_event, apiUrl, refreshToken) => {
 })
 
 // ─── Express server ──────────────────────────────────────────────────
-function startServer(callback) {
+// localStorage is bound to the origin, so a changing port would log the user out.
+function startServer(callback, port = 45735) {
 	const eApp = express()
-	let port = 45735
 
-	portInUse(port, (used) => {
-		if (used) {
+	// Documents only: sw.js importScripts() the workbox runtime, and a service worker
+	// inherits the CSP of its own script response rather than the page's.
+	eApp.use(express.static(path.join(__dirname, frontendPath), {
+		setHeaders: (response, filePath) => {
+			if (filePath.endsWith('index.html')) {
+				response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+			}
+		},
+	}))
+	eApp.use((request, response) => {
+		response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+		response.sendFile(path.join(__dirname, frontendPath, 'index.html'))
+	})
+
+	const server = eApp.listen(port, '127.0.0.1', (err) => {
+		if (err) {
+			if (port === 0) throw err
 			console.log(`Port ${port} already used, switching to a random one`)
-			port = 0
+			startServer(callback, 0)
+			return
 		}
-
-		// Documents only: sw.js importScripts() the workbox runtime, and a service worker
-		// inherits the CSP of its own script response rather than the page's.
-		eApp.use(express.static(path.join(__dirname, frontendPath), {
-			setHeaders: (response, filePath) => {
-				if (filePath.endsWith('index.html')) {
-					response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
-				}
-			},
-		}))
-		eApp.use((request, response) => {
-			response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
-			response.sendFile(path.join(__dirname, frontendPath, 'index.html'))
-		})
-
-		const server = eApp.listen(port, '127.0.0.1', () => {
-			serverPort = server.address().port
-			console.log(`Server started on port ${serverPort}`)
-			callback(serverPort)
-		})
+		serverPort = server.address().port
+		console.log(`Server started on port ${serverPort}`)
+		callback()
 	})
 }
 
