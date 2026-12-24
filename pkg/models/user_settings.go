@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"code.vikunja.io/api/pkg/i18n"
 	"code.vikunja.io/api/pkg/modules/avatar"
 	"code.vikunja.io/api/pkg/user"
 
@@ -112,6 +113,11 @@ func UpdateUserGeneralSettings(s *xorm.Session, u *user.User, settings *UserGene
 		if err := checkDefaultProject(s, u, settings.DefaultProjectID); err != nil {
 			return err
 		}
+	}
+
+	// Unchanged, so a language stored before this check doesn't block saving.
+	if settings.Language != "" && settings.Language != u.Language && !i18n.HasLanguage(settings.Language) {
+		return InvalidFieldError([]string{"language: " + settings.Language + " does not validate as language"})
 	}
 
 	invalidateAvatar := u.AvatarProvider == "initials" && u.Name != settings.Name
