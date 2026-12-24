@@ -31,9 +31,6 @@ import (
 type Provider struct {
 }
 
-// FlushCache is a no-op for the initials provider since SVG generation is lightweight
-func (p *Provider) FlushCache(_ *user.User) error { return nil }
-
 var avatarBgColors = []string{
 	"#e0f8d9",
 	"#e3f5f8",

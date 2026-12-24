@@ -102,10 +102,7 @@ func SetUserPasswordAndInvalidateSessions(s *xorm.Session, u *user.User, newPass
 	return DeleteAllUserSessions(s, u.ID)
 }
 
-// UpdateUserGeneralSettings copies the general settings onto the user, persists
-// them, and flushes the avatar cache when an initials avatar's name changed.
-// Lives here (not in pkg/user) because the avatar flush needs pkg/modules/avatar,
-// which pkg/user cannot import.
+// UpdateUserGeneralSettings copies the general settings onto the user and persists them.
 func UpdateUserGeneralSettings(s *xorm.Session, u *user.User, settings *UserGeneralSettings) error {
 	// Unchanged, so a default the user lost access to doesn't block saving.
 	if settings.DefaultProjectID != 0 && settings.DefaultProjectID != u.DefaultProjectID {
@@ -113,8 +110,6 @@ func UpdateUserGeneralSettings(s *xorm.Session, u *user.User, settings *UserGene
 			return err
 		}
 	}
-
-	invalidateAvatar := u.AvatarProvider == "initials" && u.Name != settings.Name
 
 	u.Name = settings.Name
 	u.EmailRemindersEnabled = settings.EmailRemindersEnabled
@@ -128,14 +123,8 @@ func UpdateUserGeneralSettings(s *xorm.Session, u *user.User, settings *UserGene
 	u.OverdueTasksRemindersTime = settings.OverdueTasksRemindersTime
 	u.FrontendSettings = settings.FrontendSettings
 
-	if _, err := user.UpdateUser(s, u, true); err != nil {
-		return err
-	}
-
-	if invalidateAvatar {
-		avatar.FlushAllCaches(u)
-	}
-	return nil
+	_, err := user.UpdateUser(s, u, true)
+	return err
 }
 
 // changedGeneralSettings returns the sorted json names of the fields that
@@ -195,7 +184,7 @@ func checkDefaultProject(s *xorm.Session, u *user.User, projectID int64) error {
 }
 
 // UpdateUserAvatarProvider sets the user's avatar provider, persists it, and
-// flushes the avatar cache when the provider changes (or is set to initials).
+// flushes the avatar cache when the provider changes.
 func UpdateUserAvatarProvider(s *xorm.Session, u *user.User, provider string) error {
 	oldProvider := u.AvatarProvider
 	u.AvatarProvider = provider
@@ -204,7 +193,7 @@ func UpdateUserAvatarProvider(s *xorm.Session, u *user.User, provider string) er
 		return err
 	}
 
-	if u.AvatarProvider == "initials" || oldProvider != u.AvatarProvider {
+	if oldProvider != u.AvatarProvider {
 		avatar.FlushAllCaches(u)
 	}
 	return nil
