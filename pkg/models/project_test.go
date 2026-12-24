@@ -205,6 +205,30 @@ func TestProject_CreateOrUpdate(t *testing.T) {
 			require.Error(t, err)
 			assert.True(t, IsErrProjectDoesNotExist(err))
 		})
+		t.Run("leftover id of an archived project", func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+			project := Project{
+				ID:    22,
+				Title: "test",
+			}
+			require.NoError(t, project.Create(s, usr))
+			assert.NotEqual(t, int64(22), project.ID)
+		})
+		t.Run("archived parent with a leftover id", func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+			project := Project{
+				ID:              1,
+				Title:           "test",
+				ParentProjectID: Ptr(int64(22)),
+			}
+			err := project.Create(s, usr)
+			require.Error(t, err)
+			assert.True(t, IsErrProjectIsArchived(err))
+		})
 		t.Run("nonexistent owner", func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
 			s := db.NewSession()

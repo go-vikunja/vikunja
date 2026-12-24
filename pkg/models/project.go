@@ -1066,6 +1066,7 @@ func checkProjectIdentifierIsAvailable(s *xorm.Session, project *Project, userID
 }
 
 func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBacklogBucket bool, createDefaultViews bool) (err error) {
+	project.ID = 0
 	err = project.CheckIsArchived(s)
 	if err != nil {
 		return err
@@ -1076,7 +1077,6 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 		return err
 	}
 
-	project.ID = 0
 	project.BackgroundFileID = 0
 	project.BackgroundBlurHash = ""
 	if doer.IsBot() {
