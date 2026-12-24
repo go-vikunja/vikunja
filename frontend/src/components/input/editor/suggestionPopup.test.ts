@@ -9,6 +9,7 @@ import Suggestion from '@tiptap/suggestion'
 import {suggestionPopup} from './suggestionPopup'
 
 const onKeyDown = vi.fn(() => true)
+const accept = vi.fn()
 
 const List = defineComponent({
 	props: {
@@ -17,7 +18,7 @@ const List = defineComponent({
 	},
 	setup(props, {expose}) {
 		expose({onKeyDown})
-		return () => h('ul', {class: 'list'}, props.items.join())
+		return () => h('ul', {class: 'list', onClick: () => props.command(props.items[0])}, props.items.join())
 	},
 })
 
@@ -36,6 +37,7 @@ describe('suggestionPopup', () => {
 							editor: this.editor,
 							pluginKey: new PluginKey('test'),
 							items,
+							command: ({props}) => accept(props),
 						})]
 					},
 				}),
@@ -49,10 +51,12 @@ describe('suggestionPopup', () => {
 	}
 
 	const lists = () => Array.from(document.querySelectorAll<HTMLElement>('.list'))
+	const texts = () => lists().map(list => list.textContent)
 
 	beforeEach(() => {
 		document.body.innerHTML = ''
 		onKeyDown.mockClear()
+		accept.mockClear()
 	})
 
 	afterEach(() => editor?.destroy())
@@ -62,15 +66,38 @@ describe('suggestionPopup', () => {
 		createEditor(document.body, () => items)
 
 		await type('@')
-		expect(lists().map(list => list.textContent)).toEqual(['one'])
+		expect(texts()).toEqual(['one'])
 		expect(lists()[0].parentElement).toBe(document.body)
 
 		items = ['two', 'three']
 		await type('t')
-		expect(lists().map(list => list.textContent)).toEqual(['two,three'])
+		expect(texts()).toEqual(['two,three'])
 
 		await type(' ')
 		expect(lists()).toEqual([])
+	})
+
+	it('keeps the last result while searching, but does not accept it', async () => {
+		let search = Promise.withResolvers<string[]>()
+		createEditor(document.body, () => search.promise)
+
+		await type('@')
+		expect(texts()).toEqual([])
+
+		search.resolve(['one'])
+		await flushPromises()
+		expect(texts()).toEqual(['one'])
+
+		search = Promise.withResolvers()
+		await type('t')
+		expect(texts()).toEqual(['one'])
+		lists()[0].click()
+		expect(accept).not.toHaveBeenCalled()
+
+		search.resolve(['two'])
+		await flushPromises()
+		lists()[0].click()
+		expect(accept).toHaveBeenCalledExactlyOnceWith('two')
 	})
 
 	it('opens inside an open dialog', async () => {

@@ -24,7 +24,13 @@ export function suggestionPopup(list: Component) {
 				renderer = null
 			}
 
-			function show({editor, items, command, mount}: SuggestionProps) {
+			function show({editor, items, command, loading, mount}: SuggestionProps) {
+				if (loading) {
+					// Keep the last result, but don't accept rows of the previous query.
+					renderer?.updateProps({command: () => {}})
+					return
+				}
+
 				close()
 
 				renderer = new VueRenderer(list, {editor, props: {items, command}})
