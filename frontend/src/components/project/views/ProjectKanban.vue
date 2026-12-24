@@ -953,9 +953,9 @@ function isBucketFull(bucket: BucketResponse) {
 }
 
 function shouldAcceptDrop(bucket: BucketResponse) {
-	return dragGroup.value
-		? bucketAcceptsTasks(bucket, dragGroup.value.taskIds)
-		: !isBucketFull(bucket)
+	if (!dragGroup.value) return !isBucketFull(bucket)
+	// Refused by its source, a card stays in the last bucket it visited. The drop checks the limit.
+	return bucket.id === sourceBucket.value || bucketAcceptsTasks(bucket, dragGroup.value.taskIds)
 }
 
 function dragstart(bucket: BucketResponse) {
