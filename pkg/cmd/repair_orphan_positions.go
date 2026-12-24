@@ -55,14 +55,12 @@ Use --dry-run to preview what would be deleted without making changes.`,
 
 		count, err := models.DeleteOrphanedTaskPositions(s, dryRun)
 		if err != nil {
-			log.Errorf("Could not delete orphaned task positions: %s", err)
-			return
+			log.Fatalf("Could not delete orphaned task positions: %s", err)
 		}
 
 		if !dryRun {
 			if err := s.Commit(); err != nil {
-				log.Errorf("Could not commit orphaned task position deletion: %s", err)
-				return
+				log.Fatalf("Could not commit orphaned task position deletion: %s", err)
 			}
 		}
 

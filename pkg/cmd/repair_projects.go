@@ -60,14 +60,12 @@ Use --dry-run to preview what would be fixed without making changes.`,
 
 		result, err := models.RepairOrphanedProjects(s, dryRun)
 		if err != nil {
-			log.Errorf("Failed to repair orphaned projects: %s", err)
-			return
+			log.Fatalf("Failed to repair orphaned projects: %s", err)
 		}
 
 		if !dryRun {
 			if err := s.Commit(); err != nil {
-				log.Errorf("Failed to commit changes: %s", err)
-				return
+				log.Fatalf("Failed to commit changes: %s", err)
 			}
 		}
 
