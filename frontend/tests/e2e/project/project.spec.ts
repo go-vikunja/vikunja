@@ -45,6 +45,21 @@ test.describe('Projects', () => {
 		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/${kanbanViewId}`))
 	})
 
+	test('Should name the project in the header only while a page belongs to it', async ({authenticatedPage: page}) => {
+		await page.goto(`/projects/${projects[0].id}/${projects[0].views[0].id}`)
+		const title = page.locator('.project-title')
+		await expect(title).toContainText('First Project')
+
+		await page.locator('.project-title-dropdown .project-title-button').click()
+		await page.getByRole('link', {name: 'Create project', exact: true}).click()
+		await expect(page.getByRole('dialog', {name: 'New project'})).toBeVisible()
+		await expect(title).toContainText('First Project')
+		await page.getByRole('button', {name: 'Cancel', exact: true}).click()
+
+		await page.locator('.menu-container').getByRole('link', {name: 'Trash', exact: true}).click()
+		await expect(title).toHaveText('Trash')
+	})
+
 	// FIXME: seeding fails with error 500
 	test('Should rename the project in all places', async ({authenticatedPage: page}) => {
 		const projectId = projects[0].id

@@ -110,24 +110,9 @@ function showKeyboardShortcuts() {
 const route = useRoute()
 const router = useRouter()
 
-// FIXME: this is really error prone
-// Reset the current project highlight in menu if the current route is not project related.
-watch(() => route.name as string, (routeName) => {
-	if (
-		routeName &&
-		(
-			[
-				'home',
-				'teams.index',
-				'teams.edit',
-				'tasks.range',
-				'labels.index',
-				'migrate.start',
-				'projects.index',
-			].includes(routeName) ||
-			routeName.startsWith('user.settings')
-		)
-	) {
+// A task keeps the project it was opened from.
+watch(() => route.name, name => {
+	if (name !== 'task.detail' && !route.params.projectId && !route.params.parentProjectId) {
 		baseStore.setCurrentProject(null)
 	}
 })
