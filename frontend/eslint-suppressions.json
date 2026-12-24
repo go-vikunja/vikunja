@@ -24,11 +24,6 @@
       "count": 1
     }
   },
-  "src/components/input/filter/FilterAutocomplete.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/token/ApiTokenForm.vue": {
     "max-depth": {
       "count": 2

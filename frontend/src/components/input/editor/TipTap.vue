@@ -1,8 +1,5 @@
 <template>
-	<div
-		ref="tiptapInstanceRef"
-		class="tiptap"
-	>
+	<div class="tiptap">
 		<div
 			class="tiptap__wrapper"
 			:class="{'tiptap__wrapper-is-editing': isEditing}"
@@ -22,54 +19,16 @@
 			>
 				<div class="editor-bubble__wrapper">
 					<BaseButton
-						v-tooltip="$t('input.editor.bold')"
-						:aria-label="$t('input.editor.bold')"
+						v-for="{mark, label, icon} in bubbleMarks"
+						:key="mark"
+						v-tooltip="$t(label)"
+						:aria-label="$t(label)"
 						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('bold') }"
-						:aria-pressed="editor.isActive('bold')"
-						@click="() => editor?.chain().focus().toggleBold().run()"
+						:class="{ 'is-active': editor.isActive(mark) }"
+						:aria-pressed="editor.isActive(mark)"
+						@click="() => editor?.chain().focus().toggleMark(mark).run()"
 					>
-						<Icon :icon="['fas', 'bold']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.italic')"
-						:aria-label="$t('input.editor.italic')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('italic') }"
-						:aria-pressed="editor.isActive('italic')"
-						@click="() => editor?.chain().focus().toggleItalic().run()"
-					>
-						<Icon :icon="['fas', 'italic']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.underline')"
-						:aria-label="$t('input.editor.underline')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('underline') }"
-						:aria-pressed="editor.isActive('underline')"
-						@click="() => editor?.chain().focus().toggleUnderline().run()"
-					>
-						<Icon :icon="['fas', 'underline']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.strikethrough')"
-						:aria-label="$t('input.editor.strikethrough')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('strike') }"
-						:aria-pressed="editor.isActive('strike')"
-						@click="() => editor?.chain().focus().toggleStrike().run()"
-					>
-						<Icon :icon="['fas', 'strikethrough']" />
-					</BaseButton>
-					<BaseButton
-						v-tooltip="$t('input.editor.code')"
-						:aria-label="$t('input.editor.code')"
-						class="editor-bubble__button"
-						:class="{ 'is-active': editor.isActive('code') }"
-						:aria-pressed="editor.isActive('code')"
-						@click="() => editor?.chain().focus().toggleCode().run()"
-					>
-						<Icon :icon="['fas', 'code']" />
+						<Icon :icon="['fas', icon]" />
 					</BaseButton>
 					<BaseButton
 						v-tooltip="$t('input.editor.link')"
@@ -185,7 +144,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {eventToShortcutString} from '@/helpers/shortcut'
+import {eventToShortcutString, isTypingTarget} from '@/helpers/shortcut'
 
 import EditorToolbar from './EditorToolbar.vue'
 
@@ -244,14 +203,13 @@ provide(taskLinkCurrentProjectIdKey, computed(() => props.projectId || undefined
 
 const modelValue = defineModel<string>({ default: '' })
 
-const tiptapInstanceRef = ref<HTMLInputElement | null>(null)
-
 const {t} = useI18n()
 
-const defaultSetContentOptions: SetContentOptions = {
+const setContentOptions: SetContentOptions = {
 	parseOptions: {
 		preserveWhitespace: true,
 	},
+	emitUpdate: false,
 }
 
 type Mode = 'edit' | 'preview'
@@ -425,11 +383,15 @@ function bubbleSave() {
 	}
 }
 
+function replaceContent(html: string) {
+	editor.value?.chain()
+		.setMeta('preventAutolink', true)
+		.setContent(parseEditorHTML(editor.value, html), setContentOptions)
+		.run()
+}
+
 function exitEditMode() {
-	editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, lastSavedState), {
-		...defaultSetContentOptions,
-		emitUpdate: false,
-	}).run()
+	replaceContent(lastSavedState)
 
 	// Clear draft from localStorage when discarding changes
 	if (props.storageKey) {
@@ -468,14 +430,6 @@ function setEdit(focus: boolean = true) {
 	}
 }
 
-onBeforeUnmount(() => {
-	if (props.enableDiscardShortcut) {
-		tiptapInstanceRef.value?.removeEventListener('keydown', handleEscapeKey)
-	}
-
-	editor.value?.destroy()
-})
-
 const uploadInputRef = ref<HTMLInputElement | null>(null)
 
 function uploadAndInsertFiles(files: File[] | FileList) {
@@ -503,10 +457,7 @@ function uploadAndInsertFiles(files: File[] | FileList) {
 
 		const html = liveEditor()?.getHTML().replace(UPLOAD_PLACEHOLDER_ELEMENT, '') ?? ''
 
-		liveEditor()?.commands.setContent(html, {
-			...defaultSetContentOptions,
-			emitUpdate: false,
-		})
+		liveEditor()?.commands.setContent(html, setContentOptions)
 
 		bubbleNow()
 
@@ -551,6 +502,14 @@ async function addImage(event: Event) {
 		await promptImageAlt(url)
 	}
 }
+
+const bubbleMarks = [
+	{mark: 'bold', label: 'input.editor.bold', icon: 'bold'},
+	{mark: 'italic', label: 'input.editor.italic', icon: 'italic'},
+	{mark: 'underline', label: 'input.editor.underline', icon: 'underline'},
+	{mark: 'strike', label: 'input.editor.strikethrough', icon: 'strikethrough'},
+	{mark: 'code', label: 'input.editor.inlineCode', icon: 'code'},
+] as const
 
 function setLink(event: MouseEvent) {
 	const target = event.target as HTMLElement
@@ -622,11 +581,6 @@ onMounted(async () => {
 		document.addEventListener('keydown', setFocusToEditor)
 	}
 
-	// Add Escape key handler to prevent event bubbling when editing
-	if (props.enableDiscardShortcut) {
-		tiptapInstanceRef.value?.addEventListener('keydown', handleEscapeKey)
-	}
-
 	await nextTick()
 
 	// Load draft from localStorage if available
@@ -635,10 +589,7 @@ onMounted(async () => {
 		if (draft && isEditorContentEmpty(modelValue.value)) {
 			// Only load draft if current content is empty
 			// Set content and force edit mode for immediate editing
-			editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, draft), {
-				...defaultSetContentOptions,
-				emitUpdate: false,
-			}).run()
+			replaceContent(draft)
 			internalMode.value = 'edit'
 			// The normalized HTML, not the raw draft: a mismatch would make the
 			// modelValue watcher reset the editor into preview mode.
@@ -658,20 +609,14 @@ onBeforeUnmount(() => {
 
 function setModeAndValue(value: string) {
 	internalMode.value = isEditorContentEmpty(value) ? 'edit' : 'preview'
-	editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, value), {
-		...defaultSetContentOptions,
-		emitUpdate: false,
-	}).run()
+	replaceContent(value)
 }
 
 // Replace the editor content with a reply draft (prefilled blockquote + empty
 // paragraph) and enter edit mode immediately so the user can start typing.
 async function setReplyContent(value: string) {
 	if (!editor.value) return
-	editor.value.commands.setContent(parseEditorHTML(editor.value, value), {
-		...defaultSetContentOptions,
-		emitUpdate: false,
-	})
+	editor.value.commands.setContent(parseEditorHTML(editor.value, value), setContentOptions)
 	internalMode.value = 'edit'
 	modelValue.value = editor.value.getHTML()
 	contentHasChanged.value = true
@@ -682,20 +627,8 @@ async function setReplyContent(value: string) {
 defineExpose({setReplyContent})
 
 
-// See https://github.com/github/hotkey/discussions/85#discussioncomment-5214660
 function setFocusToEditor(event: KeyboardEvent) {
-	const target = event.target
-	if (!(target instanceof HTMLElement)) return
-	if (target.shadowRoot) {
-		return
-	}
-
-	const shortcutString = eventToShortcutString(event)
-	if (!shortcutString) return
-	if (shortcutString !== props.editShortcut ||
-		target.tagName.toLowerCase() === 'input' ||
-		target.tagName.toLowerCase() === 'textarea' ||
-		target.contentEditable === 'true') {
+	if (isTypingTarget(event) || eventToShortcutString(event) !== props.editShortcut) {
 		return
 	}
 
@@ -735,6 +668,11 @@ function handleContentClick(event: MouseEvent) {
 		return
 	}
 
+	// The text of a checklist item toggles it, like a label.
+	if (event.target instanceof HTMLParagraphElement) {
+		event.target.closest('li')?.querySelector<HTMLElement>(':scope > label')?.click()
+	}
+
 	const image = getLightboxImage(event.target)
 	if (image !== null) {
 		lightboxBlobUrl.value = image.src
@@ -745,87 +683,6 @@ function handleContentClick(event: MouseEvent) {
 function closeLightbox() {
 	lightboxBlobUrl.value = null
 }
-
-function handleEscapeKey(event: KeyboardEvent) {
-	// Only intercept Escape when discard shortcut is enabled
-	if (event.key !== 'Escape' || !props.enableDiscardShortcut) {
-		return
-	}
-
-	// Check if the event originated from within the ProseMirror editor
-	const target = event.target as HTMLElement
-	const isInEditor = target.contentEditable === 'true' || target.closest('.ProseMirror')
-	if (!isInEditor) {
-		return
-	}
-
-	// Stop propagation to prevent modal/parent handlers from firing
-	event.stopPropagation()
-	// Don't preventDefault - let ProseMirror's extension handle the actual exit
-}
-
-function clickTasklistCheckbox(event: Event) {
-	event.stopImmediatePropagation()
-
-	const target = event.target
-	if (!(target instanceof HTMLElement)) return
-	if (target.localName !== 'p') {
-		return
-	}
-
-	const label = target.parentElement?.parentElement?.firstElementChild
-	if (label instanceof HTMLElement) label.click()
-}
-
-watch(
-	() => isEditing.value,
-	async editing => {
-		await nextTick()
-
-		let checkboxes = tiptapInstanceRef.value?.querySelectorAll('[data-checked]')
-		if (typeof checkboxes === 'undefined' || checkboxes.length === 0) {
-			// For some reason, this works when we check a second time.
-			await nextTick()
-
-			checkboxes = tiptapInstanceRef.value?.querySelectorAll('[data-checked]')
-			if (typeof checkboxes === 'undefined' || checkboxes.length === 0) {
-				return
-			}
-		}
-
-		if (editing) {
-			checkboxes.forEach(check => {
-				if (check.children.length < 2) {
-					return
-				}
-
-				// We assume the first child contains the label element with the checkbox and the second child the actual label
-				// When the actual label is clicked, we forward that click to the checkbox.
-				const secondChild = check.children[1]
-				if (secondChild) {
-					secondChild.removeEventListener('click', clickTasklistCheckbox)
-				}
-			})
-
-			return
-		}
-
-		checkboxes.forEach(check => {
-			if (check.children.length < 2) {
-				return
-			}
-
-			// We assume the first child contains the label element with the checkbox and the second child the actual label
-			// When the actual label is clicked, we forward that click to the checkbox.
-			const secondChild = check.children[1]
-			if (secondChild) {
-				secondChild.removeEventListener('click', clickTasklistCheckbox)
-				secondChild.addEventListener('click', clickTasklistCheckbox)
-			}
-		})
-	},
-	{immediate: true},
-)
 </script>
 
 <style lang="scss">

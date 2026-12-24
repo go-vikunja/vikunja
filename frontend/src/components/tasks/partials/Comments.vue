@@ -104,13 +104,11 @@
 						:model-value="commentDrafts[c.id] ?? c.comment"
 						:is-edit-enabled="canWrite && c.author?.id === currentUserId"
 						:upload-callback="attachmentUpload"
-						:upload-enabled="true"
 						:bottom-actions="actions[c.id]"
 						:show-save="true"
 						:enable-discard-shortcut="true"
 						:enable-mentions="true"
 						:project-id="projectId"
-						initial-mode="preview"
 						@update:modelValue="value => changeComment(c, value)"
 						@save="() => {
 							captureEditDraft(c)

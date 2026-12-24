@@ -21,11 +21,11 @@ export const DATE_FIELDS = [
 	'updated',
 ]
 
-export const ASSIGNEE_FIELDS = [
+const ASSIGNEE_FIELDS = [
 	'assignees',
 ]
 
-export const CREATED_BY_FIELDS = [
+const CREATED_BY_FIELDS = [
 	'createdBy',
 ]
 

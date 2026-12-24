@@ -1,10 +1,12 @@
 <template>
-	<div class="emoji-items">
+	<div
+		ref="list"
+		class="emoji-items"
+	>
 		<template v-if="items.length">
 			<button
 				v-for="(item, index) in items"
 				:key="item.shortcode"
-				:ref="el => setItemRef(el, index)"
 				type="button"
 				class="emoji-item"
 				:class="{ 'is-selected': index === selectedIndex }"
@@ -30,57 +32,19 @@
 	</div>
 </template>
 
-<script lang="ts" setup>
-import {ref, watch, nextTick, type ComponentPublicInstance} from 'vue'
+<script setup lang="ts">
+import {useTemplateRef} from 'vue'
+
+import {useSuggestionList} from '@/composables/useSuggestionList'
 import type {EmojiEntry} from './emojiData'
 
 const props = defineProps<{
 	items: EmojiEntry[]
 	command: (item: EmojiEntry) => void
+	loading?: boolean
 }>()
 
-const selectedIndex = ref(0)
-const itemEls = ref<HTMLElement[]>([])
-
-function setItemRef(el: Element | ComponentPublicInstance | null, index: number) {
-	if (el instanceof HTMLElement) {
-		itemEls.value[index] = el
-	}
-}
-
-watch(() => props.items, () => {
-	selectedIndex.value = 0
-	itemEls.value = []
-})
-
-watch(selectedIndex, async idx => {
-	await nextTick()
-	itemEls.value[idx]?.scrollIntoView({block: 'nearest'})
-})
-
-function selectItem(index: number) {
-	const item = props.items[index]
-	if (item) props.command(item)
-}
-
-function onKeyDown({event}: {event: KeyboardEvent}): boolean {
-	if (props.items.length === 0) return false
-
-	if (event.key === 'ArrowUp') {
-		selectedIndex.value = ((selectedIndex.value + props.items.length) - 1) % props.items.length
-		return true
-	}
-	if (event.key === 'ArrowDown') {
-		selectedIndex.value = (selectedIndex.value + 1) % props.items.length
-		return true
-	}
-	if (event.key === 'Enter' || event.key === 'Tab') {
-		if (event.isComposing) return false
-		selectItem(selectedIndex.value)
-		return true
-	}
-	return false
-}
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'), ['Enter', 'Tab'])
 
 defineExpose({onKeyDown})
 </script>

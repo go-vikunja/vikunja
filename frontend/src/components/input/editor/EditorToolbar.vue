@@ -97,102 +97,13 @@
 				{{ $t('input.editor.table.insert') }}
 			</BaseButton>
 			<BaseButton
+				v-for="command in tableCommands"
+				:key="command"
 				class="editor-toolbar__button"
-				:disabled="!editor.can().addColumnBefore()"
-				@click="editor.chain().focus().addColumnBefore().run()"
+				:disabled="!editor.can()[command]()"
+				@click="editor.chain().focus()[command]().run()"
 			>
-				{{ $t('input.editor.table.addColumnBefore') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().addColumnAfter()"
-				@click="editor.chain().focus().addColumnAfter().run()"
-			>
-				{{ $t('input.editor.table.addColumnAfter') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().deleteColumn()"
-				@click="editor.chain().focus().deleteColumn().run()"
-			>
-				{{ $t('input.editor.table.deleteColumn') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().addRowBefore()"
-				@click="editor.chain().focus().addRowBefore().run()"
-			>
-				{{ $t('input.editor.table.addRowBefore') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().addRowAfter()"
-				@click="editor.chain().focus().addRowAfter().run()"
-			>
-				{{ $t('input.editor.table.addRowAfter') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().deleteRow()"
-				@click="editor.chain().focus().deleteRow().run()"
-			>
-				{{ $t('input.editor.table.deleteRow') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().deleteTable()"
-				@click="editor.chain().focus().deleteTable().run()"
-			>
-				{{ $t('input.editor.table.deleteTable') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().mergeCells()"
-				@click="editor.chain().focus().mergeCells().run()"
-			>
-				{{ $t('input.editor.table.mergeCells') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().splitCell()"
-				@click="editor.chain().focus().splitCell().run()"
-			>
-				{{ $t('input.editor.table.splitCell') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().toggleHeaderColumn()"
-				@click="editor.chain().focus().toggleHeaderColumn().run()"
-			>
-				{{ $t('input.editor.table.toggleHeaderColumn') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().toggleHeaderRow()"
-				@click="editor.chain().focus().toggleHeaderRow().run()"
-			>
-				{{ $t('input.editor.table.toggleHeaderRow') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().toggleHeaderCell()"
-				@click="editor.chain().focus().toggleHeaderCell().run()"
-			>
-				{{ $t('input.editor.table.toggleHeaderCell') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().mergeOrSplit()"
-				@click="editor.chain().focus().mergeOrSplit().run()"
-			>
-				{{ $t('input.editor.table.mergeOrSplit') }}
-			</BaseButton>
-			<BaseButton
-				class="editor-toolbar__button"
-				:disabled="!editor.can().fixTables()"
-				@click="editor.chain().focus().fixTables().run()"
-			>
-				{{ $t('input.editor.table.fixTables') }}
+				{{ $t(`input.editor.table.${command}`) }}
 			</BaseButton>
 		</div>
 	</div>
@@ -339,6 +250,23 @@ const actions: ToolbarAction[] = [
 		run: toggleTableMode,
 	},
 ]
+
+const tableCommands = [
+	'addColumnBefore',
+	'addColumnAfter',
+	'deleteColumn',
+	'addRowBefore',
+	'addRowAfter',
+	'deleteRow',
+	'deleteTable',
+	'mergeCells',
+	'splitCell',
+	'toggleHeaderColumn',
+	'toggleHeaderRow',
+	'toggleHeaderCell',
+	'mergeOrSplit',
+	'fixTables',
+] as const
 
 // Overflowing buttons wrap onto clipped rows but keep their slot, so hiding them
 // can't change how many fit.

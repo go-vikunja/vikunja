@@ -31,8 +31,7 @@
 				<Editor
 					id="teamdescription"
 					v-model="teamDraft.description"
-					:class="{ disabled: loading }"
-					:disabled="loading"
+					:inert="saving"
 					:placeholder="$t('team.attributes.descriptionPlaceholder')"
 				/>
 			</FormField>
@@ -73,6 +72,7 @@ import type {Team, TeamWritable} from '@/client/generated'
 const props = defineProps<{
 	team: Team
 	loading: boolean
+	saving: boolean
 	membersLoading: boolean
 }>()
 

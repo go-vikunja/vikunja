@@ -9,7 +9,7 @@ const i18n = createI18n({legacy: false, locale: 'en', messages: {en}})
 
 async function editButtonShown(isEditEnabled: boolean, bottomActions: {title: string, action: () => void}[]) {
 	const wrapper = mount(TipTap, {
-		props: {modelValue: '<p>hello</p>', initialMode: 'preview', isEditEnabled, bottomActions},
+		props: {modelValue: '<p>hello</p>', isEditEnabled, bottomActions},
 		global: {plugins: [i18n]},
 		attachTo: document.body,
 	})

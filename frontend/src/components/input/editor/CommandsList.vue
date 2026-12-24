@@ -1,5 +1,8 @@
 <template>
-	<div class="items">
+	<div
+		ref="list"
+		class="items"
+	>
 		<template v-if="items.length">
 			<button
 				v-for="(item, index) in items"
@@ -24,10 +27,11 @@
 	</div>
 </template>
 
-<script lang="ts">
-/* eslint-disable vue/component-api-style */
-import type {PropType} from 'vue'
+<script setup lang="ts">
+import {useTemplateRef} from 'vue'
 import type {IconProp} from '@fortawesome/fontawesome-svg-core'
+
+import {useSuggestionList} from '@/composables/useSuggestionList'
 
 interface CommandItem {
 	icon: IconProp
@@ -36,75 +40,15 @@ interface CommandItem {
 	command: () => void
 }
 
-export default {
-	props: {
-		items: {
-			type: Array as PropType<CommandItem[]>,
-			required: true,
-		},
+const props = defineProps<{
+	items: CommandItem[]
+	command: (item: CommandItem) => void
+	loading?: boolean
+}>()
 
-		command: {
-			type: Function as PropType<(item: CommandItem) => void>,
-			required: true,
-		},
-	},
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'))
 
-	data() {
-		return {
-			selectedIndex: 0,
-		}
-	},
-
-	watch: {
-		items() {
-			this.selectedIndex = 0
-		},
-	},
-
-	methods: {
-		onKeyDown({event}: {event: KeyboardEvent}) {
-			if (event.key === 'ArrowUp') {
-				this.upHandler()
-				return true
-			}
-
-			if (event.key === 'ArrowDown') {
-				this.downHandler()
-				return true
-			}
-
-			if (event.key === 'Enter') {
-				if (event.isComposing) {
-					return false
-				}
-				this.enterHandler()
-				return true
-			}
-
-			return false
-		},
-
-		upHandler() {
-			this.selectedIndex = ((this.selectedIndex + this.items.length) - 1) % this.items.length
-		},
-
-		downHandler() {
-			this.selectedIndex = (this.selectedIndex + 1) % this.items.length
-		},
-
-		enterHandler() {
-			this.selectItem(this.selectedIndex)
-		},
-
-		selectItem(index: number) {
-			const item = this.items[index]
-
-			if (item) {
-				this.command(item)
-			}
-		},
-	},
-}
+defineExpose({onKeyDown})
 </script>
 
 <style lang="scss" scoped>

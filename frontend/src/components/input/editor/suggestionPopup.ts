@@ -1,75 +1,59 @@
-import {autoUpdate, computePosition, flip, offset, shift} from '@floating-ui/dom'
+import type {Component} from 'vue'
+import {shift} from '@floating-ui/dom'
+import {VueRenderer} from '@tiptap/vue-3'
+import type {SuggestionKeyDownProps, SuggestionProps} from '@tiptap/suggestion'
 
-export interface SuggestionPopup {
-	readonly element: HTMLElement
-	reposition(): void
-	destroy(): void
-}
+import {getPopupContainer} from './popupContainer'
 
-// autoUpdate ticks (visualViewport listeners, ResizeObserver) can land after teardown, so the popup
-// owns its subscription and drops them instead of measuring an element that is already gone.
-//
-// getReferenceRect must stay live rather than being snapshotted: it reads the caret decoration on
-// every tick, which is what keeps the popup glued to the text while the editor scrolls. contextElement
-// puts the editor's scroll ancestors into autoUpdate's listener set so those ticks happen at all.
-export function createSuggestionPopup(
-	container: HTMLElement,
-	content: Element,
-	getReferenceRect: () => DOMRect | null,
-	contextElement: Element,
-): SuggestionPopup {
-	const element = document.createElement('div')
-	element.style.position = 'absolute'
-	element.style.top = '0'
-	element.style.left = '0'
-	element.style.zIndex = '4700'
-	element.appendChild(content)
-	container.appendChild(element)
-
-	let destroyed = false
-
-	const reference = {
-		getBoundingClientRect: () => getReferenceRect() ?? new DOMRect(),
-		contextElement,
-	}
-
-	function updatePosition() {
-		if (destroyed) {
-			return
-		}
-
-		void computePosition(reference, element, {
-			placement: 'bottom-start',
-			middleware: [
-				offset(8),
-				flip(),
-				shift({padding: 8}),
-			],
-		}).then(({x, y}) => {
-			if (destroyed) {
-				return
-			}
-
-			element.style.left = `${x}px`
-			element.style.top = `${y}px`
-		})
-	}
-
-	const stopAutoUpdate = autoUpdate(reference, element, updatePosition)
-
+export function suggestionPopup(list: Component) {
 	return {
-		element,
+		offset: {mainAxis: 8},
+		floatingUi: {middleware: [shift({padding: 8})]},
 
-		reposition: updatePosition,
+		render: () => {
+			// tiptap recreates the plugin view while a suggestion is active, so onUpdate
+			// and onExit can run without a matching onStart.
+			let renderer: VueRenderer | null = null
+			let unmount: (() => void) | null = null
 
-		destroy() {
-			if (destroyed) {
-				return
+			function close() {
+				unmount?.()
+				unmount = null
+				renderer?.destroy()
+				renderer = null
 			}
 
-			destroyed = true
-			stopAutoUpdate()
-			element.remove()
+			function show({editor, items, command, loading, mount}: SuggestionProps) {
+				if (loading) {
+					// Keep the last result until the new one arrives.
+					renderer?.updateProps({command, loading})
+					return
+				}
+
+				close()
+
+				renderer = new VueRenderer(list, {editor, props: {items, command}})
+				const element = renderer.element as HTMLElement | null
+				if (element === null) {
+					return
+				}
+				Object.assign(element.style, {
+					position: 'absolute',
+					top: '0',
+					left: '0',
+					zIndex: '4700',
+					maxWidth: 'calc(100vw - 1rem)',
+				})
+				getPopupContainer(editor).append(element)
+				unmount = mount(element)
+			}
+
+			return {
+				onStart: show,
+				onUpdate: show,
+				onKeyDown: (props: SuggestionKeyDownProps): boolean => renderer?.ref?.onKeyDown(props) ?? false,
+				onExit: close,
+			}
 		},
 	}
 }

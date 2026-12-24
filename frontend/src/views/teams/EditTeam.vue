@@ -8,6 +8,7 @@
 			:key="team.id"
 			:team="team"
 			:loading="teamLoading"
+			:saving="updateMutation.isPending.value"
 			:members-loading="membersLoading"
 			@save="save"
 			@delete="showDeleteModal = true"

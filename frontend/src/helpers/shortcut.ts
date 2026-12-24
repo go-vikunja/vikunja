@@ -170,7 +170,6 @@ export function isFormField(target: EventTarget | null): boolean {
 
 export function isTypingTarget(event: Event): boolean {
 	const target = (event as Event & {explicitOriginalTarget?: EventTarget}).explicitOriginalTarget || event.target
-	if (target instanceof Element && target.shadowRoot) return true
 	return isFormField(target)
 }
 

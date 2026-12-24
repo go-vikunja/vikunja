@@ -1,118 +1,148 @@
-import {describe, it, expect, beforeEach, vi} from 'vitest'
+import {afterEach, beforeEach, describe, it, expect, vi} from 'vitest'
+import {defineComponent, h} from 'vue'
+import {flushPromises} from '@vue/test-utils'
+import {Editor, Extension} from '@tiptap/vue-3'
+import StarterKit from '@tiptap/starter-kit'
+import {PluginKey} from '@tiptap/pm/state'
+import Suggestion from '@tiptap/suggestion'
 
-type VirtualReference = {getBoundingClientRect: () => DOMRect}
+import {suggestionPopup} from './suggestionPopup'
 
-const computePosition = vi.fn((reference: VirtualReference, _floating: HTMLElement) => {
-	const {x, y} = reference.getBoundingClientRect()
-	return Promise.resolve({x, y})
-})
-const stopAutoUpdate = vi.fn()
-let autoUpdateCallback: (() => void) | null = null
+const onKeyDown = vi.fn(() => true)
+const accept = vi.fn()
 
-vi.mock('@floating-ui/dom', () => ({
-	computePosition: (reference: VirtualReference, floating: HTMLElement) => computePosition(reference, floating),
-	autoUpdate: (_reference: unknown, _floating: unknown, update: () => void) => {
-		autoUpdateCallback = update
-		update()
-		return stopAutoUpdate
+const List = defineComponent({
+	props: {
+		items: {type: Array<string>, required: true},
+		command: {type: Function, required: true},
+		loading: Boolean,
 	},
-	flip: () => ({}),
-	offset: () => ({}),
-	shift: () => ({}),
-}))
+	setup(props, {expose}) {
+		expose({onKeyDown})
+		return () => h('ul', {
+			class: ['list', {loading: props.loading}],
+			onClick: () => props.command(props.items[0]),
+		}, props.items.join())
+	},
+})
 
-import {createSuggestionPopup} from './suggestionPopup'
+describe('suggestionPopup', () => {
+	let editor: Editor
 
-let referenceRect: DOMRect | null = new DOMRect(10, 20, 3, 4)
+	function createEditor(container: HTMLElement, items: () => string[] | Promise<string[]> = () => ['one']) {
+		editor = new Editor({
+			element: container.appendChild(document.createElement('div')),
+			extensions: [
+				StarterKit,
+				Extension.create({
+					addProseMirrorPlugins() {
+						return [Suggestion({
+							...suggestionPopup(List),
+							editor: this.editor,
+							pluginKey: new PluginKey('test'),
+							items,
+							command: ({range, props}) => accept(props, range),
+						})]
+					},
+				}),
+			],
+		})
+	}
 
-function create() {
-	const content = document.createElement('span')
-	const contextElement = document.createElement('div')
-	return createSuggestionPopup(document.body, content, () => referenceRect, contextElement)
-}
+	async function type(text: string) {
+		editor.commands.insertContent(text)
+		await flushPromises()
+	}
 
-describe('createSuggestionPopup', () => {
+	const lists = () => Array.from(document.querySelectorAll<HTMLElement>('.list'))
+	const texts = () => lists().map(list => list.textContent)
+
 	beforeEach(() => {
 		document.body.innerHTML = ''
-		autoUpdateCallback = null
-		referenceRect = new DOMRect(10, 20, 3, 4)
-		computePosition.mockClear()
-		stopAutoUpdate.mockClear()
+		onKeyDown.mockClear()
+		accept.mockClear()
 	})
 
-	it('mounts the content into the container and positions it', async () => {
-		const popup = create()
+	afterEach(() => editor?.destroy())
 
-		expect(popup.element.parentElement).toBe(document.body)
-		expect(computePosition).toHaveBeenCalledTimes(1)
+	it('shows the current items next to the text and removes them on exit', async () => {
+		let items = ['one']
+		createEditor(document.body, () => items)
 
-		await vi.waitFor(() => expect(popup.element.style.left).toBe('10px'))
-		expect(popup.element.style.top).toBe('20px')
+		await type('@')
+		expect(texts()).toEqual(['one'])
+		expect(lists()[0].parentElement).toBe(document.body)
+
+		items = ['two', 'three']
+		await type('t')
+		expect(texts()).toEqual(['two,three'])
+
+		await type(' ')
+		expect(lists()).toEqual([])
 	})
 
-	it('repositions against the current reference rect', async () => {
-		const popup = create()
-		await vi.waitFor(() => expect(popup.element.style.left).toBe('10px'))
+	it('keeps the last result while searching', async () => {
+		let search = Promise.withResolvers<string[]>()
+		createEditor(document.body, () => search.promise)
 
-		referenceRect = new DOMRect(80, 140, 3, 4)
-		popup.reposition()
+		await type('@')
+		expect(texts()).toEqual([])
 
-		await vi.waitFor(() => expect(popup.element.style.left).toBe('80px'))
-		expect(popup.element.style.top).toBe('140px')
+		search.resolve(['one'])
+		await flushPromises()
+		expect(texts()).toEqual(['one'])
+		expect(lists()[0].classList).not.toContain('loading')
+
+		search = Promise.withResolvers()
+		await type('t')
+		expect(texts()).toEqual(['one'])
+		expect(lists()[0].classList).toContain('loading')
+		lists()[0].click()
+		expect(accept).toHaveBeenCalledExactlyOnceWith('one', {from: 1, to: 3})
+
+		search.resolve(['two'])
+		await flushPromises()
+		expect(texts()).toEqual(['two'])
+		expect(lists()[0].classList).not.toContain('loading')
 	})
 
-	it('reads the reference rect fresh on every autoUpdate tick', async () => {
-		const popup = create()
-		await vi.waitFor(() => expect(popup.element.style.left).toBe('10px'))
+	it('closes on a click outside', async () => {
+		createEditor(document.body)
+		await type('@')
 
-		referenceRect = new DOMRect(45, 55, 3, 4)
-		autoUpdateCallback?.()
+		lists()[0].dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
+		expect(texts()).toEqual(['one'])
 
-		await vi.waitFor(() => expect(popup.element.style.left).toBe('45px'))
+		document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
+		expect(texts()).toEqual([])
 	})
 
-	it('falls back to an empty rect when the reference is gone', () => {
-		referenceRect = null
-		create()
+	it('opens inside an open dialog', async () => {
+		const dialog = document.body.appendChild(document.createElement('dialog'))
+		dialog.setAttribute('open', '')
+		createEditor(dialog)
 
-		const reference = computePosition.mock.calls[0][0]
-		expect(reference.getBoundingClientRect().x).toBe(0)
+		await type('@')
+
+		expect(lists()[0].parentElement).toBe(dialog)
 	})
 
-	it('removes the element and stops autoUpdate on destroy', () => {
-		const popup = create()
+	it('hands keys to the list only while it is open', async () => {
+		createEditor(document.body)
+		const press = () => editor.view.someProp('handleKeyDown', handle => handle(
+			editor.view,
+			new KeyboardEvent('keydown', {key: 'ArrowDown'}),
+		) || undefined)
 
-		popup.destroy()
+		press()
+		expect(onKeyDown).not.toHaveBeenCalled()
 
-		expect(stopAutoUpdate).toHaveBeenCalledTimes(1)
-		expect(popup.element.parentElement).toBeNull()
+		await type('@')
+		expect(press()).toBe(true)
+		expect(onKeyDown).toHaveBeenCalledOnce()
 	})
 
-	it('does not measure anything when autoUpdate fires after destroy', () => {
-		const popup = create()
-		computePosition.mockClear()
-
-		popup.destroy()
-		autoUpdateCallback?.()
-
-		expect(computePosition).not.toHaveBeenCalled()
-	})
-
-	it('ignores a destroy that happens while a position is being computed', async () => {
-		const popup = create()
-
-		popup.destroy()
-		await vi.waitFor(() => expect(computePosition).toHaveBeenCalled())
-
-		expect(popup.element.style.left).toBe('0px')
-	})
-
-	it('is idempotent on repeated destroy', () => {
-		const popup = create()
-
-		popup.destroy()
-		popup.destroy()
-
-		expect(stopAutoUpdate).toHaveBeenCalledTimes(1)
+	it('survives an exit without a start', () => {
+		expect(() => suggestionPopup(List).render().onExit()).not.toThrow()
 	})
 })

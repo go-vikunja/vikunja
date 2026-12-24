@@ -104,27 +104,14 @@ const editor = useEditor({
 		}),
 		FilterHighlighter,
 		DateClickHandler,
+		// Runs after the autocomplete: tiptap asks later extensions first.
+		Extension.create({
+			name: 'enterHandler',
+			addKeyboardShortcuts: () => ({'Enter': () => true}),
+		}),
 		FilterAutocomplete.configure({
 			get projectId() {
 				return props.projectId
-			},
-		}),
-		Extension.create({
-			name: 'enterHandler',
-			addKeyboardShortcuts() {
-				return {
-					'Enter': () => {
-						const popup = document.getElementById('filter-autocomplete-popup')
-						const isAutocompleteVisible = popup && popup.style.display !== 'none'
-
-						if (isAutocompleteVisible) {
-							// Let the autocomplete handle the Enter key
-							return false
-						}
-
-						return true
-					},
-				}
 			},
 		}),
 	],
