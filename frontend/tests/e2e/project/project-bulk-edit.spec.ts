@@ -970,7 +970,6 @@ test.describe('Bulk edit on the kanban board', () => {
 	const ctrlClick = (page: Page, title: string) =>
 		card(page, title).locator('.task-id').click({modifiers: ['ControlOrMeta']})
 
-	// The first half of the tasks is in the backlog, the rest in doing.
 	async function seedBoard(titles = TITLES, project = {}) {
 		const inBacklog = titles.length / 2
 		await ProjectFactory.create(1, project)
