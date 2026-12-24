@@ -171,13 +171,14 @@ Otherwise the same rules apply: register with the `Register` wrapper, pull auth 
 
 ## Tests (mandatory)
 
-Mirror the v1 webtest shape so v2 parity is readable side-by-side. Use the `webHandlerTestV2` harness in `pkg/webtests/integrations.go` — it takes the same `urlParams` map as v1's `webHandlerTest`. See `pkg/webtests/huma_label_test.go`:
+The permission matrix belongs to the tests in `pkg/models`: v2 calls the same `Can*` methods. A v2 web test pins what only the route can get wrong. Don't port a v1 web test or a model test row by row.
 
-- One `Test<Resource>` covering list/read/create/update/delete, positive + negative (forbidden, nonexistent), mirroring the v1 model test.
-- v2-only behaviour (ETag/304, PATCH merge-patch) goes in separate top-level `Test<Resource>_*` funcs using the `humaRequest`/`humaTokenFor` helpers in `pkg/webtests/huma_helpers_test.go`.
+- One `Test<Resource>` with, per verb, the status code and wire format for one allowed user, one denied user and a nonexistent id. `pkg/webtests/huma_saved_filter_test.go` covers the right amount.
+- Send requests with `humaRequest`/`humaTokenFor` from `pkg/webtests/huma_helpers_test.go`. `webHandlerTestV2` only exists for tests ported from v1; don't use it in new files.
+- v2-only behaviour (ETag/304, PATCH merge-patch) goes in separate top-level `Test<Resource>_*` funcs.
 - The RFC 9457 error-body shape is asserted **once** globally in `TestHuma_ErrorShapeIsRFC9457` — don't re-assert the full problem+json shape per resource, just the status code.
 
-Run with `mage test:filter Test<Resource>` while iterating. **Caveat:** `mage test:filter` injects `-short`, which makes `pkg/webtests` skip entirely (the suite short-circuits in short mode), so it silently reports success without running your webtest. To actually exercise a single webtest, run it directly: `go test -run '<Name>' ./pkg/webtests/`. Save output to a file per the project test-output rule.
+Run with `mage test:filter Test<Resource>` while iterating. Save output to a file per the project test-output rule.
 
 ## Related
 
