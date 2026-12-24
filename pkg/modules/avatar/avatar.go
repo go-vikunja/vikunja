@@ -18,6 +18,7 @@ package avatar
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -48,8 +49,6 @@ var ErrNotAnImage = errors.New("uploaded file is no image")
 type Provider interface {
 	// GetAvatar is the method used to get an actual avatar for a user
 	GetAvatar(ctx context.Context, user *user.User, size int64) (avatar []byte, mimeType string, err error)
-	// AsDataURI returns a base64-encoded string representation of the avatar suitable for inline use
-	AsDataURI(ctx context.Context, user *user.User, size int64) (inlineData string, err error)
 	// FlushCache removes cached avatar data for the user
 	FlushCache(u *user.User) error
 }
@@ -134,6 +133,15 @@ func avatarUser(username string) (u *user.User, found bool, err error) {
 		return nil, false, err
 	}
 	return u, err == nil || user.IsErrUserStatusError(err), nil
+}
+
+// DataURI returns the avatar for inline use in mails.
+func DataURI(ctx context.Context, u *user.User, size int64) (string, error) {
+	data, mimeType, err := GetProvider(u).GetAvatar(ctx, u, size)
+	if err != nil {
+		return "", err
+	}
+	return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(data), nil
 }
 
 // GetProvider returns the appropriate avatar provider for a user

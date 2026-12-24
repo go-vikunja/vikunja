@@ -20,42 +20,18 @@ import (
 	"strings"
 	"testing"
 
-	"code.vikunja.io/api/pkg/modules/avatar/empty"
-	"code.vikunja.io/api/pkg/modules/avatar/initials"
-	"code.vikunja.io/api/pkg/modules/avatar/marble"
 	"code.vikunja.io/api/pkg/user"
 )
 
-func TestAsDataURI(t *testing.T) {
-	testUser := &user.User{
-		ID:       1,
-		Username: "testuser",
-		Name:     "Test User",
-		Email:    "test@example.com",
-	}
-
-	// Table-driven test for SVG providers
-	testCases := []struct {
-		name     string
-		provider Provider
-	}{
-		{
-			name:     "Initials Provider",
-			provider: &initials.Provider{},
-		},
-		{
-			name:     "Marble Provider",
-			provider: &marble.Provider{},
-		},
-		{
-			name:     "Empty Provider",
-			provider: &empty.Provider{},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result, err := tc.provider.AsDataURI(t.Context(), testUser, 64)
+func TestDataURI(t *testing.T) {
+	for _, provider := range []string{"initials", "marble", "empty"} {
+		t.Run(provider, func(t *testing.T) {
+			result, err := DataURI(t.Context(), &user.User{
+				ID:             1,
+				Username:       "testuser",
+				Name:           "Test User",
+				AvatarProvider: provider,
+			}, 64)
 			if err != nil {
 				t.Fatalf("Expected no error, got: %v", err)
 			}
@@ -68,10 +44,4 @@ func TestAsDataURI(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("Gravatar Provider - Base64 Format", func(t *testing.T) {
-		// Skip this test as it requires keyvalue store initialization
-		// and network access to gravatar service
-		t.Skip("Gravatar provider test requires full application setup")
-	})
 }

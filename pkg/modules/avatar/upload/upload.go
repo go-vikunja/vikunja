@@ -19,7 +19,6 @@ package upload
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/gob"
 	"fmt"
 	"image"
@@ -113,20 +112,6 @@ func (p *Provider) GetAvatar(ctx context.Context, u *user.User, size int64) (ava
 	}
 
 	return cachedAvatar.Content, cachedAvatar.MimeType, nil
-}
-
-// AsDataURI returns a base64 encoded data URI for the uploaded avatar
-func (p *Provider) AsDataURI(ctx context.Context, u *user.User, size int64) (string, error) {
-	avatarData, mimeType, err := p.GetAvatar(ctx, u, size)
-	if err != nil {
-		return "", err
-	}
-
-	// Encode the avatar data as base64 and create a data URI
-	base64Data := base64.StdEncoding.EncodeToString(avatarData)
-	dataURI := fmt.Sprintf("data:%s;base64,%s", mimeType, base64Data)
-
-	return dataURI, nil
 }
 
 type EncodedAvatar struct {

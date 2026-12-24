@@ -131,9 +131,8 @@ func formatMentionsForEmail(s *xorm.Session, htmlText string) string {
 			usernameToUser[u.Username] = u
 
 			// Fetch avatar data URI for this user
-			provider := avatar.GetProvider(u)
-			avatarDataURI, err := provider.AsDataURI(context.Background(), u, 20)
-			if err == nil && avatarDataURI != "" {
+			avatarDataURI, err := avatar.DataURI(context.Background(), u, 20)
+			if err == nil {
 				usernameToAvatarURI[u.Username] = avatarDataURI
 			}
 		}

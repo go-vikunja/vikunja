@@ -18,7 +18,6 @@ package gravatar
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -143,20 +142,6 @@ func (g *Provider) GetAvatar(ctx context.Context, user *user.User, size int64) (
 		av = res.Val.(avatar)
 		return av.Content, av.MimeType, nil
 	}
-}
-
-// AsDataURI returns a base64 encoded data URI for the gravatar
-func (g *Provider) AsDataURI(ctx context.Context, user *user.User, size int64) (string, error) {
-	avatarData, mimeType, err := g.GetAvatar(ctx, user, size)
-	if err != nil {
-		return "", err
-	}
-
-	// Encode the avatar data as base64 and create a data URI
-	base64Data := base64.StdEncoding.EncodeToString(avatarData)
-	dataURI := fmt.Sprintf("data:%s;base64,%s", mimeType, base64Data)
-
-	return dataURI, nil
 }
 
 func (g *Provider) avatarExpired(av avatar) bool {
