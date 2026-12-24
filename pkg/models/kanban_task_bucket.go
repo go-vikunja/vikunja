@@ -17,8 +17,6 @@
 package models
 
 import (
-	"time"
-
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/web"
 
@@ -139,13 +137,11 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 	// Only change the done state if the task's done value actually changes
 	var doneChanged bool
 	if view.DoneBucketID != 0 {
+		oldTask := *task
 		if view.DoneBucketID == b.BucketID && !task.Done {
-			doneChanged = true
 			task.Done = true
+			doneChanged = updateDone(&oldTask, task)
 			if task.isRepeating() {
-				oldTask := *task
-				oldTask.Done = false
-				updateDone(&oldTask, task)
 				// A repeating task doesn't stay in the done bucket; route
 				// it back to the view's default bucket so the user sees
 				// the next iteration waiting in the "To-Do" column.
@@ -164,25 +160,14 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 		}
 
 		if oldTaskBucket.BucketID == view.DoneBucketID && task.Done && b.BucketID != view.DoneBucketID {
-			doneChanged = true
 			task.Done = false
+			doneChanged = updateDone(&oldTask, task)
 		}
 	}
 
 	if doneChanged {
-		if task.Done {
-			task.DoneAt = time.Now()
-		} else {
-			task.DoneAt = time.Time{}
-		}
 		_, err = s.Where("id = ?", task.ID).
-			Cols(
-				"done",
-				"due_date",
-				"start_date",
-				"end_date",
-				"done_at",
-			).
+			Cols(doneColumns...).
 			Update(task)
 		if err != nil {
 			return
