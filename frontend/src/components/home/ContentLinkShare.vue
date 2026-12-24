@@ -19,7 +19,6 @@
 			>
 				{{ $t('sharing.projectLoadError') }}
 				<BaseButton
-					variant="secondary"
 					class="mls-2"
 					@click="retryProjectLoad"
 				>
@@ -29,7 +28,6 @@
 			<BaseButton
 				v-if="!projectLoadError && currentProject"
 				:to="getProjectRoute()"
-				variant="text"
 				class="project-title-button"
 				:class="{'m-0': !logoVisible}"
 			>

@@ -71,8 +71,6 @@
 				<template #trigger="{ toggleOpen, open }">
 					<BaseButton
 						class="username-dropdown-trigger"
-						variant="secondary"
-						:shadow="false"
 						:aria-expanded="open"
 						@click="toggleOpen"
 					>
