@@ -30,7 +30,6 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
-	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/web"
 
@@ -565,33 +564,12 @@ func handleFailedPassword(ctx context.Context, user *User) {
 		return
 	}
 
-	key := user.GetFailedPasswordAttemptsKey()
-	err := keyvalue.IncrBy(key, 1)
-	if err != nil {
-		log.Errorf("Could not set failed password attempts: %s", err)
-		return
-	}
-
-	attempts, _, err := keyvalue.GetInt64(key)
-	if err != nil {
-		log.Errorf("Could not get failed password attempts for user %d: %s", user.ID, err)
-		return
-	}
-	if attempts == 3 {
-		err = notifications.Notify(user, &FailedLoginAttemptNotification{
-			User: user,
-		})
-		if err != nil {
-			log.Errorf("Could not send invalid password mail to user: %s", err)
-		}
-		return
-	}
-
-	if attempts < maxFailedLoginAttempts {
-		return
-	}
-
-	lockAccount(user, key, &AccountLockedAfterInvalidPasswordNotification{User: user})
+	countFailedAttempt(
+		user,
+		user.GetFailedPasswordAttemptsKey(),
+		&FailedLoginAttemptNotification{User: user},
+		&AccountLockedAfterInvalidPasswordNotification{User: user},
+	)
 }
 
 // CheckUserPassword checks and verifies a user's password. The user object needs to contain the hashed password from the database.

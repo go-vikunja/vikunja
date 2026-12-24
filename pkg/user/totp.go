@@ -30,7 +30,6 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
-	"code.vikunja.io/api/pkg/notifications"
 
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
@@ -245,37 +244,12 @@ func GetTOTPQrCodeAsJpegForUser(s *xorm.Session, user *User) ([]byte, error) {
 func HandleFailedTOTPAuth(user *User) {
 	log.Errorf("Invalid TOTP credentials provided for user %d", user.ID)
 
-	key := user.GetFailedTOTPAttemptsKey()
-	if err := keyvalue.IncrBy(key, 1); err != nil {
-		log.Errorf("Could not increase failed TOTP attempts for user %d: %s", user.ID, err)
-		return
-	}
-
-	attempts, _, err := keyvalue.GetInt64(key)
-	if err != nil {
-		log.Errorf("Could not get failed TOTP attempts for user %d: %s", user.ID, err)
-		return
-	}
-
-	if attempts == 3 {
-		s := db.NewSession()
-		defer s.Close()
-		if err := notifications.Notify(user, &InvalidTOTPNotification{User: user}, s); err != nil {
-			log.Errorf("Could not send failed TOTP notification to user %d: %s", user.ID, err)
-			_ = s.Rollback()
-			return
-		}
-		if err := s.Commit(); err != nil {
-			log.Errorf("Could not commit failed TOTP notification for user %d: %s", user.ID, err)
-		}
-		return
-	}
-
-	if attempts < maxFailedLoginAttempts {
-		return
-	}
-
-	lockAccount(user, key, &PasswordAccountLockedAfterInvalidTOTPNotification{User: user})
+	countFailedAttempt(
+		user,
+		user.GetFailedTOTPAttemptsKey(),
+		&InvalidTOTPNotification{User: user},
+		&PasswordAccountLockedAfterInvalidTOTPNotification{User: user},
+	)
 }
 
 func removePendingTOTP(s *xorm.Session, id int64) error {
