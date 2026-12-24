@@ -8,8 +8,11 @@ import {
 	isClientRequestContextCurrent,
 	type ClientRequestContext,
 } from '@/client/requestContext'
+import {isLiveScope, type LiveScope} from '@/client/queries/liveScopes'
 
 type MessageCallback = (msg: WebSocketEvent) => void
+type RecordCallback = (event: string, data: unknown) => void
+type ScopeAcknowledgedCallback = (scope: LiveScope, acknowledgedAt: number) => void
 
 interface WebSocketEvent {
 	event?: string
@@ -30,6 +33,9 @@ let socketContext: ClientRequestContext | null = null
 let reconnectAttempt = 0
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 const subscriptions = new Map<string, Set<MessageCallback>>()
+const recordCallbacks = new Set<RecordCallback>()
+const scopeAcknowledgedCallbacks = new Set<ScopeAcknowledgedCallback>()
+const scopesUnsupported = ref(false)
 const status = ref<'idle' | 'connecting' | 'authenticating' | 'authenticated'>('idle')
 const authenticated = computed(() => status.value === 'authenticated')
 const mayHaveMissedEvents = ref(false)
@@ -89,9 +95,17 @@ function reauthenticate() {
 
 onTokenRefreshed(reauthenticate)
 
+function sendSubscription(action: 'subscribe' | 'unsubscribe', event: string) {
+	// Before auth the server holds no subscriptions and answers with a terminal auth_required.
+	if (!authenticated.value || (scopesUnsupported.value && isLiveScope(event))) {
+		return
+	}
+	sendMessage({action, event})
+}
+
 function resubscribeAll() {
 	for (const event of subscriptions.keys()) {
-		sendMessage({action: 'subscribe', event})
+		sendSubscription('subscribe', event)
 	}
 }
 
@@ -102,6 +116,7 @@ function closeSocket() {
 	status.value = 'idle'
 	mayHaveMissedEvents.value = false
 	subscribedAt.value = 0
+	scopesUnsupported.value = false
 	if (reconnectTimer) {
 		clearTimeout(reconnectTimer)
 		reconnectTimer = null
@@ -141,6 +156,31 @@ function handleMessage(event: MessageEvent) {
 		reconnectAttempt = 0
 		closeSocket()
 		setFirstConnectionSettled(true)
+		return
+	}
+
+	if (msg.error) {
+		// Servers from before scopes reject them like any unknown event.
+		if (msg.error === 'invalid_event' && msg.event && isLiveScope(msg.event)) {
+			scopesUnsupported.value = true
+			return
+		}
+		console.warn('WebSocket: server error:', msg.error, msg.event)
+		return
+	}
+
+	if (msg.action === 'subscribed' && msg.event && isLiveScope(msg.event)) {
+		const acknowledgedAt = Date.now()
+		for (const cb of scopeAcknowledgedCallbacks) {
+			cb(msg.event, acknowledgedAt)
+		}
+		return
+	}
+
+	if (msg.event?.startsWith('record.')) {
+		for (const cb of recordCallbacks) {
+			cb(msg.event, msg.data)
+		}
 		return
 	}
 
@@ -295,14 +335,11 @@ function disconnect() {
 function subscribe(event: string, callback: MessageCallback): () => void {
 	if (!subscriptions.has(event)) {
 		subscriptions.set(event, new Set())
+		// Only send subscribe if already authenticated
+		// (otherwise it will be sent after auth succeeds)
+		sendSubscription('subscribe', event)
 	}
 	subscriptions.get(event)!.add(callback)
-
-	// Only send subscribe if already authenticated
-	// (otherwise it will be sent after auth succeeds)
-	if (authenticated.value) {
-		sendMessage({action: 'subscribe', event})
-	}
 
 	return () => {
 		const callbacks = subscriptions.get(event)
@@ -310,10 +347,29 @@ function subscribe(event: string, callback: MessageCallback): () => void {
 			callbacks.delete(callback)
 			if (callbacks.size === 0) {
 				subscriptions.delete(event)
-				sendMessage({action: 'unsubscribe', event})
+				sendSubscription('unsubscribe', event)
 			}
 		}
 	}
+}
+
+function subscribeScope(scope: LiveScope): () => void {
+	return subscribe(scope, () => {})
+}
+
+function addListener<T>(listeners: Set<T>, listener: T): () => void {
+	listeners.add(listener)
+	return () => {
+		listeners.delete(listener)
+	}
+}
+
+function onRecordMessage(callback: RecordCallback): () => void {
+	return addListener(recordCallbacks, callback)
+}
+
+function onScopeAcknowledged(callback: ScopeAcknowledgedCallback): () => void {
+	return addListener(scopeAcknowledgedCallbacks, callback)
 }
 
 export function useWebSocket() {
@@ -322,6 +378,10 @@ export function useWebSocket() {
 		disconnect,
 		closeStaleConnection,
 		subscribe,
+		subscribeScope,
+		onRecordMessage,
+		onScopeAcknowledged,
+		scopesUnsupported: readonly(scopesUnsupported),
 		status: readonly(status),
 		authenticated,
 		isAwaitingFirstConnection,
