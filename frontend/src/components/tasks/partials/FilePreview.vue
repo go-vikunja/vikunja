@@ -1,52 +1,16 @@
 <template>
-	<!-- Preview image -->
 	<img
 		v-if="blobUrl"
 		:src="blobUrl"
 		alt="Attachment preview"
 	>
-
-	<!-- PDF icon -->
-	<div
-		v-else-if="isPdf"
-		class="icon-wrapper"
-	>
-		<Icon
-			size="6x"
-			icon="file-pdf"
-		/>
-	</div>
-
-	<!-- Audio icon -->
-	<div
-		v-else-if="isAudio"
-		class="icon-wrapper"
-	>
-		<Icon
-			size="6x"
-			icon="volume-high"
-		/>
-	</div>
-
-	<!-- Video icon -->
-	<div
-		v-else-if="isVideo"
-		class="icon-wrapper"
-	>
-		<Icon
-			size="6x"
-			icon="play"
-		/>
-	</div>
-
-	<!-- Fallback -->
 	<div
 		v-else
 		class="icon-wrapper"
 	>
 		<Icon
 			size="6x"
-			icon="file"
+			:icon="icon"
 		/>
 	</div>
 </template>
@@ -63,9 +27,12 @@ const props = defineProps<{
 }>()
 
 const blobUrl = ref<string | undefined>(undefined)
-const isPdf = computed(() => props.modelValue && canPreviewPdf(props.modelValue))
-const isAudio = computed(() => props.modelValue && canPreviewAudio(props.modelValue))
-const isVideo = computed(() => props.modelValue && canPreviewVideo(props.modelValue))
+const icon = computed(() => {
+	if (!props.modelValue) return 'file'
+	if (canPreviewPdf(props.modelValue)) return 'file-pdf'
+	if (canPreviewAudio(props.modelValue)) return 'volume-high'
+	return canPreviewVideo(props.modelValue) ? 'play' : 'file'
+})
 
 function isPreviewable(attachment?: IAttachment): attachment is IAttachment & AttachmentIdentity {
 	return Boolean(attachment?.id && attachment.task_id && canPreviewImage(attachment))
