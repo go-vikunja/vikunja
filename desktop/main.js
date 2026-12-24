@@ -50,6 +50,23 @@ function safeOpenExternal(url) {
 	}
 }
 
+function guardNavigation(win) {
+	win.webContents.setWindowOpenHandler(({url}) => {
+		safeOpenExternal(url)
+		return {action: 'deny'}
+	})
+
+	// Prevent same-window navigation to external origins.
+	// Only allow navigation to the local express server on the exact port.
+	win.webContents.on('will-navigate', (event, navigationUrl) => {
+		const parsedUrl = new URL(navigationUrl)
+		if (parsedUrl.origin === `http://127.0.0.1:${serverPort}`) {
+			return
+		}
+		event.preventDefault()
+	})
+}
+
 // Module-scope state
 let mainWindow = null
 let quickEntryWindow = null
@@ -313,20 +330,7 @@ function createMainWindow() {
 		},
 	})
 
-	mainWindow.webContents.setWindowOpenHandler(({url}) => {
-		safeOpenExternal(url)
-		return {action: 'deny'}
-	})
-
-	// Prevent same-window navigation to external origins.
-	// Only allow navigation to the local express server on the exact port.
-	mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
-		const parsedUrl = new URL(navigationUrl)
-		if (parsedUrl.origin === `http://127.0.0.1:${serverPort}`) {
-			return
-		}
-		event.preventDefault()
-	})
+	guardNavigation(mainWindow)
 
 	mainWindow.setMenuBarVisibility(false)
 
@@ -403,18 +407,7 @@ function createQuickEntryWindow() {
 		},
 	})
 
-	quickEntryWindow.webContents.setWindowOpenHandler(({url}) => {
-		safeOpenExternal(url)
-		return {action: 'deny'}
-	})
-
-	quickEntryWindow.webContents.on('will-navigate', (event, navigationUrl) => {
-		const parsedUrl = new URL(navigationUrl)
-		if (parsedUrl.origin === `http://127.0.0.1:${serverPort}`) {
-			return
-		}
-		event.preventDefault()
-	})
+	guardNavigation(quickEntryWindow)
 
 	quickEntryWindow.loadURL(`http://127.0.0.1:${serverPort}/?mode=quick-add`)
 
