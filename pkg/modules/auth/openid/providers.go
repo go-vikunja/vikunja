@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/spf13/cast"
 	"golang.org/x/oauth2"
 )
 
@@ -331,10 +332,14 @@ func getProviderFromMap(pi map[string]interface{}, key string) (provider *Provid
 		}
 	}
 
-	var scope string
-	if scopeValue, exists := pi["scope"]; exists {
-		scope = scopeValue.(string)
+	for _, option := range []string{"authurl", "clientid", "clientsecret", "scope"} {
+		if _, err := cast.ToStringE(pi[option]); err != nil {
+			// The error of cast contains the value, which can be the secret.
+			return nil, fmt.Errorf("value of '%s' must be a string, not %T", option, pi[option])
+		}
 	}
+
+	scope := cast.ToString(pi["scope"])
 	if scope == "" {
 		scope = "openid profile email"
 	}
@@ -360,22 +365,16 @@ func getProviderFromMap(pi map[string]interface{}, key string) (provider *Provid
 	provider = &Provider{
 		Name:                name,
 		Key:                 key,
-		AuthURL:             pi["authurl"].(string),
-		OriginalAuthURL:     pi["authurl"].(string),
-		ClientSecret:        pi["clientsecret"].(string),
+		AuthURL:             cast.ToString(pi["authurl"]),
+		OriginalAuthURL:     cast.ToString(pi["authurl"]),
+		ClientID:            cast.ToString(pi["clientid"]),
+		ClientSecret:        cast.ToString(pi["clientsecret"]),
 		LogoutURL:           logoutURL,
 		Scope:               scope,
 		EmailFallback:       emailFallback,
 		UsernameFallback:    usernameFallback,
 		ForceUserInfo:       forceUserInfo,
 		RequireAvailability: requireAvailability,
-	}
-
-	cl, is := pi["clientid"].(int)
-	if is {
-		provider.ClientID = strconv.Itoa(cl)
-	} else {
-		provider.ClientID = pi["clientid"].(string)
 	}
 
 	err = provider.setOicdProvider()

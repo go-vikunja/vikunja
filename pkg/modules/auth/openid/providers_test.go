@@ -414,6 +414,19 @@ func TestGetProviderFromMapUnusualValues(t *testing.T) {
 			change:  func(want *Provider) { want.ClientID = "123456" },
 		},
 		{
+			name:    "numbers as TOML and JSON read them",
+			options: map[string]interface{}{"clientid": float64(12345678), "clientsecret": int64(123)},
+			change: func(want *Provider) {
+				want.ClientID = "12345678"
+				want.ClientSecret = "123"
+			},
+		},
+		{
+			name:    "options without a value",
+			options: map[string]interface{}{"clientsecret": nil, "scope": nil},
+			change:  func(want *Provider) { want.ClientSecret = "" },
+		},
+		{
 			name:    "own scope and logout url",
 			options: map[string]interface{}{"scope": "openid groups", "logouturl": "https://example.com/logout"},
 			change: func(want *Provider) {
@@ -429,6 +442,16 @@ func TestGetProviderFromMapUnusualValues(t *testing.T) {
 			name:    "missing client secret",
 			missing: "clientsecret",
 			wantErr: "required key 'clientsecret' is missing",
+		},
+		{
+			name:    "scope as a list",
+			options: map[string]interface{}{"scope": []interface{}{"openid", "groups"}},
+			wantErr: "value of 'scope' must be a string",
+		},
+		{
+			name:    "client secret from an empty file",
+			options: map[string]interface{}{"clientsecret": file("\n")},
+			wantErr: "value of 'clientsecret' must be a string",
 		},
 		{
 			name:    "invalid name",
