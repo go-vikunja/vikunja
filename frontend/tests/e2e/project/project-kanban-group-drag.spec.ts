@@ -187,6 +187,8 @@ async function pickUp(page: Page, id: number) {
 // within a list on either half, so aim until the card is there.
 async function dragTo(page: Page, id: number, {to, after}: {to: number, after?: number}) {
 	await expect.poll(async () => {
+		// Sortable swaps the dragged card with one still sliding under the pointer, and can't pick a sliding card up.
+		if (await page.locator('li.task-item[style*="transition"]').count() > 0) return false
 		const order = (await shownLayout(page))[to]
 		const slot = after === undefined ? 0 : order.filter(item => item !== id).indexOf(after) + 1
 		const current = order.indexOf(id)
@@ -199,7 +201,7 @@ async function dragTo(page: Page, id: number, {to, after}: {to: number, after?: 
 			: await pointOn(page, over, order[slot] === undefined || (current !== -1 && current < slot) ? 'lower' : 'upper')
 		await page.mouse.move(x, y, {steps: 10})
 		await page.mouse.move(x + 1, y + 1)
-		return (await shownLayout(page))[to].indexOf(id) === slot
+		return false
 	}, {
 		message: `card ${id} reaches its slot in bucket ${to}`,
 		intervals: [50],
