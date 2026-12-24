@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {onMounted, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import DatepickerWithValues from '@/components/date/DatepickerWithValues.vue'
 import {useLabels} from '@/composables/useLabels'
@@ -8,7 +8,6 @@ import {
 	transformFilterStringForApi,
 	transformFilterStringFromApi,
 } from '@/helpers/filters'
-import {useDebounceFn} from '@vueuse/core'
 
 import {EditorContent, useEditor} from '@tiptap/vue-3'
 import {Extension} from '@tiptap/core'
@@ -37,7 +36,6 @@ const projectList = useProjects()
 // Date picker functionality
 const currentOldDatepickerValue = ref('')
 const currentDatepickerValue = ref('')
-const currentDatepickerPos = ref(0)
 const datePickerPopupOpen = ref(false)
 const datePickerAnchor = ref<HTMLElement | null>(null)
 
@@ -70,11 +68,9 @@ const DateClickHandler = Extension.create({
 								event.stopPropagation()
 
 								const dateValue = target.getAttribute('data-date-value') || ''
-								const position = parseInt(target.getAttribute('data-position') || '0')
 
 								currentOldDatepickerValue.value = dateValue
 								currentDatepickerValue.value = dateValue
-								currentDatepickerPos.value = position
 								datePickerAnchor.value = target
 								// This click light-dismissed an open picker on pointerup, but its toggle
 								// event only lands after us — reopen once that has settled.
@@ -172,7 +168,6 @@ watch(
 		setEditorContentFromModelValue(value)
 		lastEmittedValue = undefined
 	},
-	{immediate: true},
 )
 
 onMounted(() => setEditorContentFromModelValue(props.modelValue))
@@ -194,6 +189,21 @@ watch(labels, () => {
 	editor.value.view.dispatch(editor.value.state.tr.setMeta(filterHighlighterKey, true))
 })
 
+function setText(text: string) {
+	// Use JSON content format instead of a plain string to prevent
+	// TipTap from parsing the value as HTML (reflected HTML injection
+	// via the ?filter= URL parameter).
+	editor.value?.commands.setContent(text
+		? {
+			type: 'doc',
+			content: [{
+				type: 'paragraph',
+				content: [{type: 'text', text}],
+			}],
+		}
+		: '', {emitUpdate: false})
+}
+
 function setEditorContentFromModelValue(newValue: string | undefined) {
 	if (!editor.value) return
 
@@ -207,18 +217,7 @@ function setEditorContentFromModelValue(newValue: string | undefined) {
 		// Preserve cursor position before updating content
 		const currentPosition = editor.value.state.selection.from
 
-		// Use JSON content format instead of a plain string to prevent
-		// TipTap from parsing the value as HTML (reflected HTML injection
-		// via the ?filter= URL parameter).
-		editor.value.commands.setContent(content
-			? {
-				type: 'doc',
-				content: [{
-					type: 'paragraph',
-					content: [{type: 'text', text: content}],
-				}],
-			}
-			: '', {emitUpdate: false})
+		setText(content)
 
 		// Restore cursor position after content update
 		// Ensure position is within the new content bounds
@@ -244,32 +243,15 @@ function updateDateInQuery(newDate: string | Date | null) {
 	const newText = currentText.replace(currentOldDatepickerValue.value, dateStr)
 	currentOldDatepickerValue.value = dateStr
 
-	editor.value.commands.setContent(newText
-		? {
-			type: 'doc',
-			content: [{
-				type: 'paragraph',
-				content: [{type: 'text', text: newText}],
-			}],
-		}
-		: '', {emitUpdate: false})
+	setText(newText)
 	const processed = processContent(newText)
 	lastEmittedValue = processed
 	emit('update:modelValue', processed)
 }
 
-
-// The blur from the editor might happen before the replacement after autocomplete select was done.
-const blurDebounced = useDebounceFn(() => {
-}, 500)
-
 function focus() {
 	editor.value?.commands.focus()
 }
-
-onBeforeUnmount(() => {
-	editor.value?.destroy()
-})
 
 defineExpose({
 	focus,
@@ -278,10 +260,7 @@ defineExpose({
 
 <template>
 	<div class="filter-input">
-		<div
-			class="editor-wrapper"
-			@blur="blurDebounced"
-		>
+		<div class="editor-wrapper">
 			<EditorContent
 				:editor="editor"
 				class="editor-content"
@@ -300,7 +279,6 @@ defineExpose({
 <style lang="scss">
 .filter-input {
 	border: 1px solid var(--input-border-color);
-	border-radius: var(--input-radius);
 	background: var(--white);
 	transition: border-color 0.2s ease;
 
@@ -347,38 +325,14 @@ defineExpose({
 			border-radius: $radius;
 			padding: 0.125em 0.25em;
 			cursor: pointer;
-			transition: background-color var(--transition);
 			
 			&:hover {
 				background-color: var(--primary-dark);
 			}
 		}
 		
-		.grouping, .logical {
+		.logical {
 			color: var(--code-section);
-		}
-		
-		.user-value {
-			position: relative;
-			padding-inline-start: 1.5em;
-			
-			&::before {
-				content: attr(data-user);
-				position: absolute;
-				inset-inline-start: 0;
-				inset-block-start: 50%;
-				transform: translateY(-50%);
-				inline-size: 1.2em;
-				block-size: 1.2em;
-				background-color: #3b82f6;
-				color: white;
-				border-radius: 50%;
-				font-size: 0.8em;
-				display: flex;
-				align-items: center;
-				justify-content: center;
-				text-transform: uppercase;
-			}
 		}
 		
 		p.is-editor-empty:first-child::before {
