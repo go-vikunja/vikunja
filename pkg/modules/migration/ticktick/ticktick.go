@@ -18,8 +18,6 @@ package ticktick
 
 import (
 	"bufio"
-	"bytes"
-
 	"errors"
 	"io"
 	"sort"
@@ -283,36 +281,11 @@ func (m *Migrator) Name() string {
 	return "ticktick"
 }
 
-// stripBOM removes the UTF-8 BOM from the beginning of a reader
-func stripBOM(r io.Reader) io.Reader {
-	// Read the first few bytes to check for BOM
-	buf := make([]byte, 3)
-	n, err := r.Read(buf)
-	if err != nil && err != io.EOF {
-		// If we read some bytes before the error, preserve them
-		if n > 0 {
-			return io.MultiReader(bytes.NewReader(buf[:n]), r)
-		}
-		return r
-	}
-
-	// Check if it starts with UTF-8 BOM (0xEF, 0xBB, 0xBF)
-	// We need exactly 3 bytes and they must match the BOM sequence
-	if n == 3 && len(buf) >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF {
-		// BOM found, return reader without BOM
-		return io.MultiReader(bytes.NewReader(buf[3:n]), r)
-	}
-
-	// No BOM found, return reader with the bytes we read back
-	return io.MultiReader(bytes.NewReader(buf[:n]), r)
-}
-
 func newLineSkipDecoder(r io.Reader, linesToSkip int) (gocsv.Decoder, error) {
 	// Strip BOM if present - this must be done consistently with linesToSkipBeforeHeader
-	r = stripBOM(r)
+	br := migration.SkipUTF8BOM(r)
 
 	// Metadata may contain quoted newlines, so skip raw lines without buffering the file.
-	br := bufio.NewReader(r)
 	linesFound := 0
 	for linesFound < linesToSkip {
 		if _, err := br.ReadBytes('\n'); err != nil {
@@ -337,10 +310,8 @@ func (d boundedDecoder) GetCSVRows() ([][]string, error) {
 }
 
 func linesToSkipBeforeHeader(file io.ReaderAt, size int64) (int, error) {
-	sr := io.NewSectionReader(file, 0, size)
 	// Strip BOM before scanning for header
-	r := stripBOM(sr)
-	scanner := bufio.NewScanner(r)
+	scanner := bufio.NewScanner(migration.SkipUTF8BOM(io.NewSectionReader(file, 0, size)))
 	lines := 0
 	for scanner.Scan() {
 		line := scanner.Text()

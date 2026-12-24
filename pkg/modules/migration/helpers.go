@@ -17,6 +17,7 @@
 package migration
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -54,6 +55,16 @@ var MaxResponseBytes int64 = 64 << 20
 // Anything above files.maxsize would be skipped on import anyway.
 func MaxDownloadSize() int64 {
 	return config.MaxFileReadSize()
+}
+
+// SkipUTF8BOM drops a leading byte order mark. Editors on Windows add one when
+// re-saving an export and Go's json decoder chokes on it.
+func SkipUTF8BOM(r io.Reader) *bufio.Reader {
+	br := bufio.NewReader(r)
+	if b, err := br.Peek(3); err == nil && bytes.Equal(b, []byte{0xEF, 0xBB, 0xBF}) {
+		_, _ = br.Discard(3)
+	}
+	return br
 }
 
 // Pass a client with a redirect policy when the headers carry credentials: go replays them across hosts.
