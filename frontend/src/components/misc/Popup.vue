@@ -57,12 +57,15 @@ const props = withDefaults(defineProps<{
 	// Anchors the popup to `anchor` with floating-ui (flips and shifts to stay on screen).
 	placement?: Placement
 	anchor?: HTMLElement | null
+	// A popup that fits on neither side scrolls next to its anchor instead of covering it.
+	keepAnchorVisible?: boolean
 	sheetOnMobile?: boolean
 	sheetTitle?: string
 }>(), {
 	open: false,
 	placement: undefined,
 	anchor: null,
+	keepAnchorVisible: false,
 	sheetOnMobile: false,
 	sheetTitle: '',
 })
@@ -199,8 +202,8 @@ async function updatePosition() {
 		// viewport. Capping to the space below the anchor instead hid the confirm button in a tiny box.
 		middleware: [
 			offset(4),
-			flip({padding: VIEWPORT_PADDING, fallbackStrategy: 'initialPlacement'}),
-			shift({padding: VIEWPORT_PADDING, crossAxis: true}),
+			flip({padding: VIEWPORT_PADDING, fallbackStrategy: props.keepAnchorVisible ? 'bestFit' : 'initialPlacement'}),
+			shift({padding: VIEWPORT_PADDING, crossAxis: !props.keepAnchorVisible}),
 			size({
 				padding: VIEWPORT_PADDING,
 				apply: ({availableHeight}) => {

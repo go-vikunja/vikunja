@@ -176,6 +176,17 @@ test.describe('Editor toolbar overflow menu', () => {
 		}
 	})
 
+	test('a second click on the button closes the menu', async ({authenticatedPage: page}) => {
+		const {toolbar, moreButton} = await openNarrowEditor(page)
+
+		await moreButton.click()
+		await expect(toolbar.locator('.dropdown-menu')).toBeVisible()
+
+		// Playwright refuses the click when the menu covers its button.
+		await moreButton.click()
+		await expect(toolbar.locator('.dropdown-menu')).toBeHidden()
+	})
+
 	test('the menu opens below the fixed navbar', async ({authenticatedPage: page}) => {
 		const {toolbar, moreButton} = await openNarrowEditor(page)
 

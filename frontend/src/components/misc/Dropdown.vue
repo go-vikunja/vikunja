@@ -6,6 +6,7 @@
 		<Popup
 			placement="bottom-end"
 			:anchor="dropdown"
+			keep-anchor-visible
 			@update:open="isOpen => isOpen || $emit('close')"
 		>
 			<template #trigger="{isOpen, toggle, close}">
