@@ -74,7 +74,7 @@ func ReplaceTableContents(table string, content []map[string]interface{}, trunca
 		}
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 	data := []map[string]interface{}{}
 	if err := s.Table(table).Find(&data); err != nil {

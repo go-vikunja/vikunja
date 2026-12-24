@@ -301,30 +301,22 @@ type LinkShareToken struct {
 // The returned token's embedded share has its password blanked. Shared by v1
 // and v2.
 func AuthenticateLinkShare(hash, password string) (*LinkShareToken, error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	share, err := models.GetLinkShareByHash(s, hash)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if share.SharingType == models.SharingTypeWithPassword {
 		if err := models.VerifyLinkSharePassword(share, password); err != nil {
-			_ = s.Rollback()
 			return nil, err
 		}
 	}
 
 	t, err := auth.NewLinkShareJWTAuthtoken(share)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
