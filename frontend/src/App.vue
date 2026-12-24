@@ -41,7 +41,6 @@
 <script lang="ts" setup>
 import {computed, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import isTouchDevice from 'is-touch-device'
 
 import Notification from '@/components/misc/Notification.vue'
 import BottomBanners from '@/components/home/BottomBanners.vue'
@@ -60,7 +59,6 @@ import {useBaseStore} from '@/stores/base'
 
 import {useColorScheme} from '@/composables/useColorScheme'
 import {useTimeTrackingFavicon} from '@/composables/useTimeTrackingFavicon'
-import {useBodyClass} from '@/composables/useBodyClass'
 import QuickAddOverlay from '@/components/quick-actions/QuickAddOverlay.vue'
 import {AUTH_ROUTE_NAMES} from '@/constants/authRouteNames'
 import {AUTH_TYPES} from '@/constants/auth'
@@ -96,7 +94,6 @@ const showAuthLayout = computed(() => authStore.authUser && typeof route.name ==
 // would run app components against a null `authStore.info`.
 const showNoAuthRoute = computed(() => typeof route.name === 'string' && AUTH_ROUTE_NAMES.has(route.name))
 
-useBodyClass('is-touch', isTouchDevice())
 const keyboardShortcutsActive = computed(() => baseStore.keyboardShortcutsActive)
 
 const router = useRouter()

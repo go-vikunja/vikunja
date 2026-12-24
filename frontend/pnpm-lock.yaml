@@ -313,9 +313,6 @@ importers:
       floating-vue:
         specifier: 5.4.0
         version: 5.4.0(vue@3.5.47(typescript@6.0.3))
-      is-touch-device:
-        specifier: 1.0.1
-        version: 1.0.1
       klona:
         specifier: 2.0.6
         version: 2.0.6
@@ -392,9 +389,6 @@ importers:
       '@types/codemirror':
         specifier: 5.60.18
         version: 5.60.18
-      '@types/is-touch-device':
-        specifier: 1.0.3
-        version: 1.0.3
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -2904,9 +2898,6 @@ packages:
   '@types/hast@3.0.5':
     resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
 
-  '@types/is-touch-device@1.0.3':
-    resolution: {integrity: sha512-mEDTb0fQdHRzXLKbwTcpLxFFcQAzfUz6JdSj4qOS8ZevHH78umROLg1ftssalYHKjHz3qPgXBY9DrPsOFcDwMQ==}
-
   '@types/jsesc@3.0.3':
     resolution: {integrity: sha512-YZZ9ZOAiiSVC6KApWd/fTCDTdTOOMiRU4Lq3/VSmXNPse8IvCVOn5kYRRLu900Ub1lTPurVZFI5unEqLDJR7wg==}
 
@@ -4479,9 +4470,6 @@ packages:
   is-symbol@1.1.1:
     resolution: {integrity: sha512-9gGx6GTtCQM73BgmHQXfDmLtfjjTUDSyoxTCbp5WtoixAhfgsDirWIcVQ/IHpvI5Vgd5i/J5F7B9cN/WlVbC/w==}
     engines: {node: '>= 0.4'}
-
-  is-touch-device@1.0.1:
-    resolution: {integrity: sha512-LAYzo9kMT1b2p19L/1ATGt2XcSilnzNlyvq6c0pbPRVisLbAPpLqr53tIJS00kvrTkj0HtR8U7+u8X0yR8lPSw==}
 
   is-typed-array@1.1.15:
     resolution: {integrity: sha512-p3EcsicXjit7SaskXHs1hA91QxgTw46Fv6EFKKGS5DRFLD8yKnohjF3hxoju94b/OcMZoQukzpPpBE9uLVKzgQ==}
@@ -8850,8 +8838,6 @@ snapshots:
     dependencies:
       '@types/unist': 3.0.3
 
-  '@types/is-touch-device@1.0.3': {}
-
   '@types/jsesc@3.0.3': {}
 
   '@types/json-schema@7.0.15': {}
@@ -10611,8 +10597,6 @@ snapshots:
       call-bound: 1.0.4
       has-symbols: 1.1.0
       safe-regex-test: 1.1.0
-
-  is-touch-device@1.0.1: {}
 
   is-typed-array@1.1.15:
     dependencies:
