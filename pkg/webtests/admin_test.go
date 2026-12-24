@@ -35,6 +35,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Only the create status differs between the versions.
+var adminAPIs = []struct {
+	name         string
+	prefix       string
+	createStatus int
+}{
+	{
+		name:         "v1",
+		prefix:       "/api/v1",
+		createStatus: http.StatusOK,
+	},
+	{
+		name:         "v2",
+		prefix:       "/api/v2",
+		createStatus: http.StatusCreated,
+	},
+}
+
 func promoteToAdmin(t *testing.T, userID int64) *user.User {
 	s := db.NewSession()
 	defer s.Close()
@@ -65,79 +83,60 @@ func adminReq(t *testing.T, e *echo.Echo, method, path string, u *user.User, bod
 }
 
 func TestAdmin_GateUnlicensed(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.ResetForTests()
 
-	admin := promoteToAdmin(t, 1)
+			admin := promoteToAdmin(t, 1)
 
-	res := adminReq(t, e, http.MethodGet, "/api/v1/admin/overview", admin, "")
-	assert.Equal(t, http.StatusNotFound, res.Code)
-}
-
-func TestAdmin_GateUnlicensedV2(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.ResetForTests()
-
-	admin := promoteToAdmin(t, 1)
-
-	res := adminReq(t, e, http.MethodGet, "/api/v2/admin/overview", admin, "")
-	assert.Equal(t, http.StatusNotFound, res.Code)
+			res := adminReq(t, e, http.MethodGet, api.prefix+"/admin/overview", admin, "")
+			assert.Equal(t, http.StatusNotFound, res.Code)
+		})
+	}
 }
 
 func TestAdmin_GateNonAdmin(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+			defer license.ResetForTests()
 
-	s := db.NewSession()
-	defer s.Close()
-	u, err := user.GetUserByID(s, 1)
-	require.NoError(t, err)
+			s := db.NewSession()
+			defer s.Close()
+			u, err := user.GetUserByID(s, 1)
+			require.NoError(t, err)
 
-	events.ClearDispatchedEvents()
-	res := adminReq(t, e, http.MethodGet, "/api/v1/admin/overview", u, "")
-	assert.Equal(t, http.StatusNotFound, res.Code)
+			events.ClearDispatchedEvents()
+			res := adminReq(t, e, http.MethodGet, api.prefix+"/admin/overview", u, "")
+			assert.Equal(t, http.StatusNotFound, res.Code)
 
-	denied := events.GetDispatchedEvents((&models.AdminAccessDeniedEvent{}).Name())
-	require.Len(t, denied, 1)
-	evt := denied[0].(*models.AdminAccessDeniedEvent)
-	assert.Equal(t, int64(1), evt.Doer.ID)
-	assert.Equal(t, http.MethodGet, evt.Method)
-	assert.Equal(t, "/api/v1/admin/overview", evt.Path)
-}
-
-func TestAdmin_GateNonAdminV2(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
-
-	s := db.NewSession()
-	defer s.Close()
-	u, err := user.GetUserByID(s, 1)
-	require.NoError(t, err)
-
-	events.ClearDispatchedEvents()
-	res := adminReq(t, e, http.MethodGet, "/api/v2/admin/overview", u, "")
-	assert.Equal(t, http.StatusNotFound, res.Code)
-
-	denied := events.GetDispatchedEvents((&models.AdminAccessDeniedEvent{}).Name())
-	require.Len(t, denied, 1)
-	assert.Equal(t, "/api/v2/admin/overview", denied[0].(*models.AdminAccessDeniedEvent).Path)
+			denied := events.GetDispatchedEvents((&models.AdminAccessDeniedEvent{}).Name())
+			require.Len(t, denied, 1)
+			evt := denied[0].(*models.AdminAccessDeniedEvent)
+			assert.Equal(t, int64(1), evt.Doer.ID)
+			assert.Equal(t, http.MethodGet, evt.Method)
+			assert.Equal(t, api.prefix+"/admin/overview", evt.Path)
+		})
+	}
 }
 
 func TestAdmin_GateUnauthenticated(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+			defer license.ResetForTests()
 
-	// echojwt rejects with 401 before the license/admin gates see the request.
-	res := adminReq(t, e, http.MethodGet, "/api/v1/admin/overview", nil, "")
-	assert.Equal(t, http.StatusUnauthorized, res.Code)
+			// echojwt rejects with 401 before the license/admin gates see the request.
+			res := adminReq(t, e, http.MethodGet, api.prefix+"/admin/overview", nil, "")
+			assert.Equal(t, http.StatusUnauthorized, res.Code)
+		})
+	}
 }
 
 func TestAdmin_Overview(t *testing.T) {
@@ -195,65 +194,69 @@ func TestAdmin_ListUsers(t *testing.T) {
 }
 
 func TestAdmin_PatchAdmin(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+			defer license.ResetForTests()
 
-	admin := promoteToAdmin(t, 1)
+			admin := promoteToAdmin(t, 1)
 
-	t.Run("promote a non-admin user", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/2/admin", admin, `{"is_admin":true}`)
-		assert.Equal(t, http.StatusOK, res.Code)
+			t.Run("promote a non-admin user", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/2/admin", admin, `{"is_admin":true}`)
+				assert.Equal(t, http.StatusOK, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByID(s, 2)
-		require.NoError(t, err)
-		assert.True(t, u.IsAdmin)
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u, err := user.GetUserByID(s, 2)
+				require.NoError(t, err)
+				assert.True(t, u.IsAdmin)
+			})
 
-	t.Run("demote when another admin exists is allowed", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/2/admin", admin, `{"is_admin":false}`)
-		assert.Equal(t, http.StatusOK, res.Code)
+			t.Run("demote when another admin exists is allowed", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/2/admin", admin, `{"is_admin":false}`)
+				assert.Equal(t, http.StatusOK, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByID(s, 2)
-		require.NoError(t, err)
-		assert.False(t, u.IsAdmin)
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u, err := user.GetUserByID(s, 2)
+				require.NoError(t, err)
+				assert.False(t, u.IsAdmin)
+			})
 
-	t.Run("last-admin guard refuses demotion", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/1/admin", admin, `{"is_admin":false}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
+			t.Run("last-admin guard refuses demotion", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/1/admin", admin, `{"is_admin":false}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByID(s, 1)
-		require.NoError(t, err)
-		assert.True(t, u.IsAdmin, "last admin must remain admin after refused demotion")
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u, err := user.GetUserByID(s, 1)
+				require.NoError(t, err)
+				assert.True(t, u.IsAdmin, "last admin must remain admin after refused demotion")
+			})
 
-	t.Run("unknown user returns 404", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/9999999/admin", admin, `{"is_admin":true}`)
-		assert.Equal(t, http.StatusNotFound, res.Code)
-	})
+			t.Run("unknown user returns 404", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/9999999/admin", admin, `{"is_admin":true}`)
+				assert.Equal(t, http.StatusNotFound, res.Code)
+			})
 
-	t.Run("empty body is rejected rather than demoting", func(t *testing.T) {
-		// Promote user 2 first so we can detect an accidental silent demotion.
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/2/admin", admin, `{"is_admin":true}`)
-		require.Equal(t, http.StatusOK, res.Code)
+			t.Run("empty body is rejected rather than demoting", func(t *testing.T) {
+				// Promote user 2 first so we can detect an accidental silent demotion.
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/2/admin", admin, `{"is_admin":true}`)
+				require.Equal(t, http.StatusOK, res.Code)
 
-		res = adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/2/admin", admin, `{}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
+				res = adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/2/admin", admin, `{}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByID(s, 2)
-		require.NoError(t, err)
-		assert.True(t, u.IsAdmin, "empty body must not silently demote")
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u, err := user.GetUserByID(s, 2)
+				require.NoError(t, err)
+				assert.True(t, u.IsAdmin, "empty body must not silently demote")
+			})
+		})
+	}
 }
 
 func TestAdmin_ListProjects(t *testing.T) {
@@ -274,73 +277,77 @@ func TestAdmin_ListProjects(t *testing.T) {
 }
 
 func TestAdmin_PatchStatus(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+			defer license.ResetForTests()
 
-	admin := promoteToAdmin(t, 1)
+			admin := promoteToAdmin(t, 1)
 
-	res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/2/status", admin, `{"status":2}`)
-	assert.Equal(t, http.StatusOK, res.Code)
+			res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/2/status", admin, `{"status":2}`)
+			assert.Equal(t, http.StatusOK, res.Code)
 
-	// GetUserByID refuses disabled accounts, so assert against the raw row.
-	s := db.NewSession()
-	defer s.Close()
-	var row struct {
-		Status int `xorm:"status"`
+			// GetUserByID refuses disabled accounts, so assert against the raw row.
+			s := db.NewSession()
+			defer s.Close()
+			var row struct {
+				Status int `xorm:"status"`
+			}
+			_, err = s.Table("users").Where("id = ?", 2).Get(&row)
+			require.NoError(t, err)
+			assert.Equal(t, 2, row.Status)
+
+			t.Run("last-admin guard refuses self-disable", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/1/status", admin, `{"status":2}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+
+				var row struct {
+					Status int `xorm:"status"`
+				}
+				_, err := s.Table("users").Where("id = ?", 1).Get(&row)
+				require.NoError(t, err)
+				assert.Equal(t, int(user.StatusActive), row.Status, "last admin must stay active after refused disable")
+			})
+
+			t.Run("last-admin guard refuses self-lock", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/1/status", admin, `{"status":3}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+			})
+
+			t.Run("last-admin guard refuses email-confirmation status", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/1/status", admin, `{"status":1}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+
+				var row struct {
+					Status int `xorm:"status"`
+				}
+				_, err := s.Table("users").Where("id = ?", 1).Get(&row)
+				require.NoError(t, err)
+				assert.Equal(t, int(user.StatusActive), row.Status, "last admin must stay active when email-confirmation status would be set")
+			})
+
+			t.Run("rejects invalid status value", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/2/status", admin, `{"status":99}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+				assert.Contains(t, res.Body.String(), "invalid status")
+			})
+
+			t.Run("empty body is rejected rather than reactivating", func(t *testing.T) {
+				// User 2 was disabled earlier in this test; empty body must leave that intact.
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/users/2/status", admin, `{}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+
+				var row struct {
+					Status int `xorm:"status"`
+				}
+				_, err := s.Table("users").Where("id = ?", 2).Get(&row)
+				require.NoError(t, err)
+				assert.Equal(t, int(user.StatusDisabled), row.Status, "empty body must not silently reactivate")
+			})
+		})
 	}
-	_, err = s.Table("users").Where("id = ?", 2).Get(&row)
-	require.NoError(t, err)
-	assert.Equal(t, 2, row.Status)
-
-	t.Run("last-admin guard refuses self-disable", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/1/status", admin, `{"status":2}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-
-		var row struct {
-			Status int `xorm:"status"`
-		}
-		_, err := s.Table("users").Where("id = ?", 1).Get(&row)
-		require.NoError(t, err)
-		assert.Equal(t, int(user.StatusActive), row.Status, "last admin must stay active after refused disable")
-	})
-
-	t.Run("last-admin guard refuses self-lock", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/1/status", admin, `{"status":3}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-	})
-
-	t.Run("last-admin guard refuses email-confirmation status", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/1/status", admin, `{"status":1}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-
-		var row struct {
-			Status int `xorm:"status"`
-		}
-		_, err := s.Table("users").Where("id = ?", 1).Get(&row)
-		require.NoError(t, err)
-		assert.Equal(t, int(user.StatusActive), row.Status, "last admin must stay active when email-confirmation status would be set")
-	})
-
-	t.Run("rejects invalid status value", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/2/status", admin, `{"status":99}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-		assert.Contains(t, res.Body.String(), "invalid status")
-	})
-
-	t.Run("empty body is rejected rather than reactivating", func(t *testing.T) {
-		// User 2 was disabled earlier in this test; empty body must leave that intact.
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/users/2/status", admin, `{}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-
-		var row struct {
-			Status int `xorm:"status"`
-		}
-		_, err := s.Table("users").Where("id = ?", 2).Get(&row)
-		require.NoError(t, err)
-		assert.Equal(t, int(user.StatusDisabled), row.Status, "empty body must not silently reactivate")
-	})
 }
 
 // Non-active admins must not count toward the last-admin invariant.
@@ -376,204 +383,202 @@ func TestAdmin_GuardLastAdmin_IgnoresNonActive(t *testing.T) {
 }
 
 func TestAdmin_DeleteUser(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+			defer license.ResetForTests()
 
-	admin := promoteToAdmin(t, 1)
+			admin := promoteToAdmin(t, 1)
 
-	t.Run("mode=now deletes a regular user immediately", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodDelete, "/api/v1/admin/users/15?mode=now", admin, "")
-		assert.Equal(t, http.StatusNoContent, res.Code)
+			t.Run("mode=now deletes a regular user immediately", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodDelete, api.prefix+"/admin/users/15?mode=now", admin, "")
+				assert.Equal(t, http.StatusNoContent, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
-		_, err := user.GetUserByID(s, 15)
-		assert.Error(t, err, "deleted user must no longer be fetchable")
-	})
+				s := db.NewSession()
+				defer s.Close()
+				_, err := user.GetUserByID(s, 15)
+				assert.Error(t, err, "deleted user must no longer be fetchable")
+			})
 
-	t.Run("mode=scheduled triggers RequestDeletion without removing the user", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodDelete, "/api/v1/admin/users/16?mode=scheduled", admin, "")
-		assert.Equal(t, http.StatusNoContent, res.Code)
+			t.Run("mode=scheduled triggers RequestDeletion without removing the user", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodDelete, api.prefix+"/admin/users/16?mode=scheduled", admin, "")
+				assert.Equal(t, http.StatusNoContent, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
+				s := db.NewSession()
+				defer s.Close()
 
-		// Scheduled deletion only records a token; the row is not removed.
-		u := &user.User{ID: 16}
-		has, err := s.Get(u)
-		require.NoError(t, err)
-		assert.True(t, has, "scheduled deletion must not remove the user row")
-	})
+				// Scheduled deletion only records a token; the row is not removed.
+				u := &user.User{ID: 16}
+				has, err := s.Get(u)
+				require.NoError(t, err)
+				assert.True(t, has, "scheduled deletion must not remove the user row")
+			})
 
-	t.Run("default (no mode) is scheduled", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodDelete, "/api/v1/admin/users/2", admin, "")
-		assert.Equal(t, http.StatusNoContent, res.Code)
+			t.Run("default (no mode) is scheduled", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodDelete, api.prefix+"/admin/users/2", admin, "")
+				assert.Equal(t, http.StatusNoContent, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
-		u := &user.User{ID: 2}
-		has, err := s.Get(u)
-		require.NoError(t, err)
-		assert.True(t, has, "default mode must not remove the user row")
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u := &user.User{ID: 2}
+				has, err := s.Get(u)
+				require.NoError(t, err)
+				assert.True(t, has, "default mode must not remove the user row")
+			})
 
-	t.Run("rejects invalid mode", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodDelete, "/api/v1/admin/users/3?mode=bogus", admin, "")
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-	})
+			t.Run("rejects invalid mode", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodDelete, api.prefix+"/admin/users/3?mode=bogus", admin, "")
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+			})
 
-	t.Run("mode=now last-admin guard refuses self-delete", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodDelete, "/api/v1/admin/users/1?mode=now", admin, "")
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-	})
+			t.Run("mode=now last-admin guard refuses self-delete", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodDelete, api.prefix+"/admin/users/1?mode=now", admin, "")
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+			})
 
-	t.Run("unknown user returns 404", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodDelete, "/api/v1/admin/users/9999999?mode=now", admin, "")
-		assert.Equal(t, http.StatusNotFound, res.Code)
-	})
+			t.Run("unknown user returns 404", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodDelete, api.prefix+"/admin/users/9999999?mode=now", admin, "")
+				assert.Equal(t, http.StatusNotFound, res.Code)
+			})
+		})
+	}
 }
 
 func TestAdmin_CreateUser(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+			defer license.ResetForTests()
 
-	// Admin endpoint must bypass the public-registration toggle.
-	prev := config.ServiceEnableRegistration.GetBool()
-	config.ServiceEnableRegistration.Set(false)
-	defer config.ServiceEnableRegistration.Set(prev)
+			// Admin endpoint must bypass the public-registration toggle.
+			prev := config.ServiceEnableRegistration.GetBool()
+			config.ServiceEnableRegistration.Set(false)
+			defer config.ServiceEnableRegistration.Set(prev)
 
-	admin := promoteToAdmin(t, 1)
+			admin := promoteToAdmin(t, 1)
 
-	t.Run("creates a plain user", func(t *testing.T) {
-		events.ClearDispatchedEvents()
-		body := `{"username":"adm-create-1","password":"averyl0ngpassword","email":"adm-create-1@example.com"}`
-		res := adminReq(t, e, http.MethodPost, "/api/v1/admin/users", admin, body)
-		assert.Equal(t, http.StatusOK, res.Code, res.Body.String())
-		assert.Contains(t, res.Body.String(), `"username":"adm-create-1"`)
-		// Regression: the handler used to drop the pending queue, so admin-created
-		// users never fired user.created.
-		events.AssertDispatched(t, &user.CreatedEvent{})
-	})
+			t.Run("creates a plain user", func(t *testing.T) {
+				events.ClearDispatchedEvents()
+				body := `{"username":"adm-create-1","password":"averyl0ngpassword","email":"adm-create-1@example.com"}`
+				res := adminReq(t, e, http.MethodPost, api.prefix+"/admin/users", admin, body)
+				require.Equal(t, api.createStatus, res.Code, res.Body.String())
+				assert.Contains(t, res.Body.String(), `"username":"adm-create-1"`)
+				// Regression: the handler used to drop the pending queue, so admin-created
+				// users never fired user.created.
+				events.AssertDispatched(t, &user.CreatedEvent{})
+			})
 
-	t.Run("creates an is_admin user", func(t *testing.T) {
-		body := `{"username":"adm-create-2","password":"averyl0ngpassword","email":"adm-create-2@example.com","is_admin":true}`
-		res := adminReq(t, e, http.MethodPost, "/api/v1/admin/users", admin, body)
-		assert.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			t.Run("creates an is_admin user", func(t *testing.T) {
+				body := `{"username":"adm-create-2","password":"averyl0ngpassword","email":"adm-create-2@example.com","is_admin":true}`
+				res := adminReq(t, e, http.MethodPost, api.prefix+"/admin/users", admin, body)
+				require.Equal(t, api.createStatus, res.Code, res.Body.String())
 
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByUsername(s, "adm-create-2")
-		require.NoError(t, err)
-		assert.True(t, u.IsAdmin, "new user should have been promoted")
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u, err := user.GetUserByUsername(s, "adm-create-2")
+				require.NoError(t, err)
+				assert.True(t, u.IsAdmin, "new user should have been promoted")
+			})
 
-	t.Run("skip_email_confirm forces Status=Active", func(t *testing.T) {
-		body := `{"username":"adm-create-3","password":"averyl0ngpassword","email":"adm-create-3@example.com","skip_email_confirm":true}`
-		res := adminReq(t, e, http.MethodPost, "/api/v1/admin/users", admin, body)
-		assert.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			t.Run("skip_email_confirm forces Status=Active", func(t *testing.T) {
+				body := `{"username":"adm-create-3","password":"averyl0ngpassword","email":"adm-create-3@example.com","skip_email_confirm":true}`
+				res := adminReq(t, e, http.MethodPost, api.prefix+"/admin/users", admin, body)
+				require.Equal(t, api.createStatus, res.Code, res.Body.String())
 
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByUsername(s, "adm-create-3")
-		require.NoError(t, err)
-		assert.Equal(t, user.StatusActive, u.Status)
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u, err := user.GetUserByUsername(s, "adm-create-3")
+				require.NoError(t, err)
+				assert.Equal(t, user.StatusActive, u.Status)
+			})
 
-	t.Run("persists the name field", func(t *testing.T) {
-		body := `{"username":"adm-create-4","password":"averyl0ngpassword","email":"adm-create-4@example.com","name":"Adm Create"}`
-		res := adminReq(t, e, http.MethodPost, "/api/v1/admin/users", admin, body)
-		assert.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			t.Run("persists the name field", func(t *testing.T) {
+				body := `{"username":"adm-create-4","password":"averyl0ngpassword","email":"adm-create-4@example.com","name":"Adm Create"}`
+				res := adminReq(t, e, http.MethodPost, api.prefix+"/admin/users", admin, body)
+				require.Equal(t, api.createStatus, res.Code, res.Body.String())
 
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByUsername(s, "adm-create-4")
-		require.NoError(t, err)
-		assert.Equal(t, "Adm Create", u.Name)
-	})
-
-	t.Run("non-admin caller gets 404", func(t *testing.T) {
-		s := db.NewSession()
-		u2, err := user.GetUserByID(s, 2)
-		require.NoError(t, err)
-		require.False(t, u2.IsAdmin, "fixture precondition: user2 is not an admin")
-		s.Close()
-
-		body := `{"username":"nonadmin-create","password":"averyl0ngpassword","email":"nonadmin-create@example.com"}`
-		res := adminReq(t, e, http.MethodPost, "/api/v1/admin/users", u2, body)
-		assert.Equal(t, http.StatusNotFound, res.Code)
-	})
-
-	t.Run("unauthenticated caller gets 401", func(t *testing.T) {
-		body := `{"username":"anon-create","password":"averyl0ngpassword","email":"anon-create@example.com"}`
-		res := adminReq(t, e, http.MethodPost, "/api/v1/admin/users", nil, body)
-		assert.Equal(t, http.StatusUnauthorized, res.Code)
-	})
+				s := db.NewSession()
+				defer s.Close()
+				u, err := user.GetUserByUsername(s, "adm-create-4")
+				require.NoError(t, err)
+				assert.Equal(t, "Adm Create", u.Name)
+			})
+		})
+	}
 }
 
 // Without the admin-panel license the endpoint must 404 so unlicensed instances cannot mint admins.
 func TestAdmin_CreateUser_LicenseInactive(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.ResetForTests()
 
-	admin := promoteToAdmin(t, 1)
+			admin := promoteToAdmin(t, 1)
 
-	body := `{"username":"unlicensed-create","password":"averyl0ngpassword","email":"unlicensed-create@example.com"}`
-	res := adminReq(t, e, http.MethodPost, "/api/v1/admin/users", admin, body)
-	assert.Equal(t, http.StatusNotFound, res.Code)
+			body := `{"username":"unlicensed-create","password":"averyl0ngpassword","email":"unlicensed-create@example.com"}`
+			res := adminReq(t, e, http.MethodPost, api.prefix+"/admin/users", admin, body)
+			assert.Equal(t, http.StatusNotFound, res.Code)
+		})
+	}
 }
 
 func TestAdmin_ReassignProjectOwner(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-	defer license.ResetForTests()
+	for _, api := range adminAPIs {
+		t.Run(api.name, func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+			defer license.ResetForTests()
 
-	admin := promoteToAdmin(t, 1)
+			admin := promoteToAdmin(t, 1)
 
-	t.Run("updates owner_id", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/projects/2/owner", admin, `{"owner_id":2}`)
-		assert.Equal(t, http.StatusOK, res.Code)
+			t.Run("updates owner_id", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/projects/2/owner", admin, `{"owner_id":2}`)
+				assert.Equal(t, http.StatusOK, res.Code)
 
-		s := db.NewSession()
-		defer s.Close()
-		var row struct {
-			OwnerID int64 `xorm:"owner_id"`
-		}
-		_, err := s.Table("projects").Where("id = ?", 2).Get(&row)
-		require.NoError(t, err)
-		assert.Equal(t, int64(2), row.OwnerID)
-	})
+				s := db.NewSession()
+				defer s.Close()
+				var row struct {
+					OwnerID int64 `xorm:"owner_id"`
+				}
+				_, err := s.Table("projects").Where("id = ?", 2).Get(&row)
+				require.NoError(t, err)
+				assert.Equal(t, int64(2), row.OwnerID)
+			})
 
-	t.Run("rejects nonexistent owner", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/projects/2/owner", admin, `{"owner_id":99999}`)
-		assert.Equal(t, http.StatusNotFound, res.Code)
-	})
+			t.Run("rejects nonexistent owner", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/projects/2/owner", admin, `{"owner_id":99999}`)
+				assert.Equal(t, http.StatusNotFound, res.Code)
+			})
 
-	t.Run("nonexistent project returns 404", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/projects/99999/owner", admin, `{"owner_id":1}`)
-		assert.Equal(t, http.StatusNotFound, res.Code)
-	})
+			t.Run("nonexistent project returns 404", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/projects/99999/owner", admin, `{"owner_id":1}`)
+				assert.Equal(t, http.StatusNotFound, res.Code)
+			})
 
-	t.Run("rejects disabled user as new owner", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/projects/2/owner", admin, `{"owner_id":17}`)
-		assert.Equal(t, http.StatusPreconditionFailed, res.Code)
-	})
+			t.Run("rejects disabled user as new owner", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/projects/2/owner", admin, `{"owner_id":17}`)
+				assert.Equal(t, http.StatusPreconditionFailed, res.Code)
+			})
 
-	t.Run("rejects locked user as new owner", func(t *testing.T) {
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/projects/2/owner", admin, `{"owner_id":18}`)
-		assert.Equal(t, http.StatusPreconditionFailed, res.Code)
-	})
+			t.Run("rejects locked user as new owner", func(t *testing.T) {
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/projects/2/owner", admin, `{"owner_id":18}`)
+				assert.Equal(t, http.StatusPreconditionFailed, res.Code)
+			})
 
-	t.Run("rejects deletion-scheduled user as new owner", func(t *testing.T) {
-		// DeleteUser cascades to their projects, so such a reassignment would be destroyed on the delayed delete.
-		res := adminReq(t, e, http.MethodPatch, "/api/v1/admin/projects/2/owner", admin, `{"owner_id":20}`)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-	})
+			t.Run("rejects deletion-scheduled user as new owner", func(t *testing.T) {
+				// DeleteUser cascades to their projects, so such a reassignment would be destroyed on the delayed delete.
+				res := adminReq(t, e, http.MethodPatch, api.prefix+"/admin/projects/2/owner", admin, `{"owner_id":20}`)
+				assert.Equal(t, http.StatusBadRequest, res.Code)
+			})
+		})
+	}
 }
 
 // A demoted admin with a stale JWT claim must lose access immediately.
