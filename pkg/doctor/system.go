@@ -22,6 +22,7 @@ import (
 	osuser "os/user"
 	"runtime"
 
+	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/version"
 )
 
@@ -75,4 +76,14 @@ func checkWorkingDirectory() CheckResult {
 	}
 
 	return pass("Working directory", wd)
+}
+
+func checkUserNamespace() CheckResult {
+	if !utils.IsUserNamespaceActive() {
+		return pass("User namespace", "not active")
+	}
+
+	result := pass("User namespace", "active ("+utils.UIDMappingSummary()+")")
+	result.Lines = []string{"UIDs inside this container are remapped. See directory ownership check for details."}
+	return result
 }
