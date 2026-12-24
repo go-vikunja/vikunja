@@ -139,10 +139,12 @@ test.describe('Project View Gantt', () => {
 			response.url().includes('/tasks/') && response.request().method() === 'PATCH',
 		)
 
-		const now = new Date()
+		// The chart rounds to whole days, only midnight keeps the length of the task.
+		const today = new Date()
+		today.setHours(0, 0, 0, 0)
 		const [task] = await TaskFactory.create(1, {
-			start_date: now.toISOString(),
-			end_date: new Date(new Date(now).setDate(now.getDate() + 4)).toISOString(),
+			start_date: today.toISOString(),
+			end_date: new Date(new Date(today).setDate(today.getDate() + 4)).toISOString(),
 		})
 		await page.goto('/projects/1/2')
 
