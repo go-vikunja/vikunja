@@ -214,36 +214,36 @@
 		</Modal>
 
 		<ImageLightbox
-			v-if="preview?.kind === 'image'"
-			:key="preview.blobUrl"
-			:blob-url="preview.blobUrl"
-			:alt="preview.name"
+			v-if="previewedKind === 'image' && previewUrl"
+			:key="previewUrl"
+			:blob-url="previewUrl"
+			:alt="previewed?.file?.name"
 			@close="closePreview"
 		/>
 
 		<!-- Attachment PDF modal -->
 		<Modal
-			:enabled="preview?.kind === 'pdf'"
+			:enabled="previewedKind === 'pdf' && previewUrl !== undefined"
 			:wide="true"
 			:aria-label="$t('misc.pdfPreview')"
 			@close="closePreview"
 		>
 			<iframe
-				v-if="preview?.kind === 'pdf'"
-				:src="preview.blobUrl"
-				:title="preview.name"
+				v-if="previewedKind === 'pdf'"
+				:src="previewUrl"
+				:title="previewed?.file?.name"
 				class="pdf-preview-iframe"
 			/>
 		</Modal>
 
 		<!-- Attachment video modal -->
 		<Modal
-			:enabled="previewLoading || preview?.kind === 'video'"
+			:enabled="previewedKind === 'video'"
 			:wide="true"
 			:aria-label="$t('misc.videoPreview')"
 			@close="closePreview"
 		>
-			<Loading v-if="previewLoading" />
+			<Loading v-if="previewedKind === 'video' && previewUrl === undefined" />
 			<div
 				v-else-if="previewFailed"
 				class="video-preview-error"
@@ -258,9 +258,9 @@
 				</XButton>
 			</div>
 			<video
-				v-else-if="preview?.kind === 'video'"
-				:src="preview.blobUrl"
-				:aria-label="preview.name"
+				v-else-if="previewedKind === 'video'"
+				:src="previewUrl"
+				:aria-label="previewed?.file?.name"
 				class="video-preview"
 				controls
 				playsinline
@@ -281,15 +281,15 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import Expandable from '@/components/base/Expandable.vue'
 
 import {useUploadAttachmentsMutation, useDeleteAttachmentMutation} from '@/client/queries/attachments'
-import {canPreviewAudio, canPreviewImage, previewKind, type PreviewKind} from '@/helpers/attachmentPreview'
+import {canPreviewAudio, canPreviewImage, previewKind} from '@/helpers/attachmentPreview'
 import {getDisplayName} from '@/helpers/user'
 import type {TaskAttachment as IAttachment} from '@/client/generated'
 import type {Task as ITask} from '@/client/generated'
 
 import {formatDateLong, formatDisplayDate} from '@/helpers/time/formatDate'
-import {downloadAttachment, fetchAttachmentUrl, generateAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
-import {downloadBlob} from '@/helpers/downloadBlob'
+import {downloadAttachment, generateAttachmentUrl} from '@/helpers/attachments'
 import {getHumanSize} from '@/helpers/getHumanSize'
+import {useAttachmentUrl} from '@/composables/useAttachmentUrl'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
 import {error, success} from '@/message'
 import {isRequestContextAbort} from '@/client/requestContext'
@@ -548,51 +548,41 @@ async function deleteAttachment() {
 	if (attachmentToDelete.value === target) setAttachmentToDelete(null)
 }
 
-interface Preview {
-	kind: PreviewKind
-	blobUrl: string
-	name: string
-}
-
-const preview = ref<Preview | null>(null)
-const previewLoading = ref(false)
+const previewed = ref<IAttachment | null>(null)
+const previewedKind = computed(() => previewed.value && previewKind(previewed.value))
+const {url: previewUrl, error: previewError} = useAttachmentUrl(previewed)
 const previewFailed = ref(false)
-let previewRequestToken = 0
-
-function replacePreview(next: Preview | null) {
-	releaseAttachmentUrl(preview.value?.blobUrl)
-	preview.value = next
-}
 
 function closePreview() {
-	// an in-flight blob must not re-open the dismissed modal
-	previewRequestToken++
-	replacePreview(null)
-	previewLoading.value = false
+	previewed.value = null
 	previewFailed.value = false
 }
 
+watch(previewError, cause => {
+	if (cause === null) {
+		return
+	}
+	closePreview()
+	if (!isRequestContextAbort(cause)) {
+		error(cause)
+	}
+})
+
 // a detached <video> can still fire error after its blob url was revoked
 function onVideoError(e: Event) {
-	if ((e.target as HTMLVideoElement).src !== preview.value?.blobUrl) {
+	if ((e.target as HTMLVideoElement).src !== previewUrl.value) {
 		return
 	}
 	previewFailed.value = true
 }
 
-function downloadVideoPreview() {
-	const current = preview.value
-	if (current === null) {
-		return
-	}
-
-	// downloadBlob revokes the url itself, so hand over ownership before closing
-	preview.value = null
-	downloadBlob(current.blobUrl, current.name)
+async function downloadVideoPreview() {
+	const attachment = previewed.value
 	closePreview()
+	if (attachment !== null) {
+		await download(attachment)
+	}
 }
-
-onBeforeUnmount(closePreview)
 
 const audioPlayers = new Map<IAttachment['id'], AudioPreviewInstance>()
 
@@ -621,38 +611,13 @@ async function viewOrDownload(attachment: IAttachment) {
 		return
 	}
 
-	const kind = previewKind(attachment)
-	if (kind === null) {
+	if (previewKind(attachment) === null) {
 		await download(attachment)
 		return
 	}
 
-	closePreview()
-
-	previewRequestToken++
-	const requestToken = previewRequestToken
-
-	// only video is big enough that the full-buffer wait reads as a dead click
-	previewLoading.value = kind === 'video'
-
-	try {
-		const blobUrl = await fetchAttachmentUrl({id: attachment.id!, task_id: attachment.task_id!})
-		// stale response: release without assigning, the img may still be decoding the current url
-		if (requestToken !== previewRequestToken) {
-			releaseAttachmentUrl(blobUrl)
-			return
-		}
-		previewLoading.value = false
-		replacePreview({kind, blobUrl, name: attachment.file?.name ?? ''})
-	} catch (e) {
-		if (requestToken !== previewRequestToken) {
-			return
-		}
-		previewLoading.value = false
-		if (!isRequestContextAbort(e)) {
-			error(e)
-		}
-	}
+	previewFailed.value = false
+	previewed.value = attachment
 }
 
 const copy = useCopyToClipboard()

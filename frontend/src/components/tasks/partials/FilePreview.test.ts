@@ -88,6 +88,18 @@ describe('FilePreview.vue', () => {
 		expect(window.URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:md')
 	})
 
+	it.each(['text/html', 'image/svg+xml'])('shows a response of type %s as inert bytes', async type => {
+		getBlobUrl.mockResolvedValue({data: new Blob(['content'], {type})})
+
+		mountPreview()
+		await flushPromises()
+
+		expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			type: 'application/octet-stream',
+			size: 7,
+		}))
+	})
+
 	it('hands every preview of the same attachment its own url over one request', async () => {
 		getBlobUrl.mockResolvedValue({data: Object.assign(new Blob(['bytes'], {type: 'image/png'}), {testUrl: 'blob:md'})})
 

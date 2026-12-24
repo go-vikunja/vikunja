@@ -1,4 +1,4 @@
-import {useMutation} from '@tanstack/vue-query'
+import {queryOptions, useMutation} from '@tanstack/vue-query'
 import {
 	taskAttachmentsDelete,
 	taskAttachmentsDownload,
@@ -27,7 +27,7 @@ export const attachmentKeys = {
 export type PreviewSize = TaskAttachmentsPreviewData['query']['size']
 export type AttachmentIdentity = Required<Pick<TaskAttachment, 'id' | 'task_id'>>
 
-export async function attachmentBlob(attachment: AttachmentIdentity, size?: PreviewSize, signal?: AbortSignal) {
+async function attachmentBlob(attachment: AttachmentIdentity, size?: PreviewSize) {
 	const path = {
 		task: attachment.task_id,
 		attachment: attachment.id,
@@ -36,15 +36,25 @@ export async function attachmentBlob(attachment: AttachmentIdentity, size?: Prev
 		? await taskAttachmentsDownload({
 			path,
 			parseAs: 'blob',
-			signal,
 		})
 		: await taskAttachmentsPreview({
 			path,
 			query: {size},
 			parseAs: 'blob',
-			signal,
 		})
 	return expectBlob(data, 'Attachment')
+}
+
+export function attachmentBlobQuery(attachment: AttachmentIdentity, size?: PreviewSize) {
+	return queryOptions({
+		queryKey: attachmentKeys.blob(attachment.task_id, attachment.id, size),
+		// No abort signal: closing a preview would cancel a download or editor image waiting for the same bytes.
+		queryFn: () => attachmentBlob(attachment, size),
+		staleTime: Infinity,
+		retry: false,
+		// Whoever asks for the bytes reports the failure.
+		meta: {handlesError: true},
+	})
 }
 
 export function uploadAttachmentsMutationOptions(shouldNotify: () => boolean = () => true) {

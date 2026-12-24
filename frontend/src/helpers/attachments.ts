@@ -1,8 +1,7 @@
 import type {TaskAttachment} from '@/client/generated'
 import {queryClient} from '@/client/queryClient'
 import {
-	attachmentBlob,
-	attachmentKeys,
+	attachmentBlobQuery,
 	type AttachmentIdentity,
 	type PreviewSize,
 	type useUploadAttachmentsMutation,
@@ -18,14 +17,7 @@ const MEDIA = /^(?:audio|video)\/[a-z0-9.+-]+$/
 
 // The cache holds the bytes; a url belongs to the caller that asked for it and nobody else may revoke it.
 export function fetchAttachmentBlob(attachment: AttachmentIdentity, size?: PreviewSize): Promise<Blob> {
-	return queryClient.fetchQuery({
-		queryKey: attachmentKeys.blob(attachment.task_id, attachment.id, size),
-		queryFn: ({signal}) => attachmentBlob(attachment, size, signal),
-		staleTime: Infinity,
-		retry: false,
-		// Every caller reports the failure itself, together with the data-url step that follows.
-		meta: {handlesError: true},
-	})
+	return queryClient.fetchQuery(attachmentBlobQuery(attachment, size))
 }
 
 export async function fetchAttachmentUrl(attachment: AttachmentIdentity, size?: PreviewSize): Promise<string> {
@@ -48,12 +40,16 @@ function attachmentMime(blob: Blob) {
 	return blob.type.split(';')[0].trim().toLowerCase()
 }
 
-function attachmentUrl(blob: Blob, context: ReturnType<typeof captureClientRequestContext>) {
+export function inertBlob(blob: Blob): Blob {
 	const mimeType = attachmentMime(blob)
+	const safe = RASTER_IMAGE.test(mimeType) || MEDIA.test(mimeType) || mimeType === 'application/pdf'
+	return safe ? blob : new Blob([blob], {type: 'application/octet-stream'})
+}
+
+function attachmentUrl(blob: Blob, context: ReturnType<typeof captureClientRequestContext>) {
 	// FileReader is absent in iOS Lockdown Mode and some webviews, fall back to a blob url there.
-	if (mimeType !== SCRIPTABLE_MIME_TYPE || typeof FileReader === 'undefined') {
-		const safe = RASTER_IMAGE.test(mimeType) || MEDIA.test(mimeType) || mimeType === 'application/pdf'
-		return URL.createObjectURL(safe ? blob : new Blob([blob], {type: 'application/octet-stream'}))
+	if (attachmentMime(blob) !== SCRIPTABLE_MIME_TYPE || typeof FileReader === 'undefined') {
+		return URL.createObjectURL(inertBlob(blob))
 	}
 
 	return new Promise<string>((resolve, reject) => {

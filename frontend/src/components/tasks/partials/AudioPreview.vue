@@ -12,13 +12,13 @@
 	/>
 	<XButton
 		v-else
-		:loading="loading"
+		:loading="wanted"
 		:aria-label="$t('task.attachment.playFile', {file: attachment.file?.name})"
 		class="audio-play"
 		icon="play"
 		variant="secondary"
 		:shadow="false"
-		@click="loadAudio()"
+		@click="wanted = true"
 	>
 		{{ $t('task.attachment.play') }}
 	</XButton>
@@ -32,7 +32,7 @@ let playing: HTMLAudioElement | null = null
 <script setup lang="ts">
 import {onBeforeUnmount, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {fetchAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
+import {useAttachmentUrl} from '@/composables/useAttachmentUrl'
 import {isRequestContextAbort} from '@/client/requestContext'
 import type {TaskAttachment as IAttachment} from '@/client/generated'
 import {error} from '@/message'
@@ -43,46 +43,24 @@ const props = defineProps<{
 
 const {t} = useI18n({useScope: 'global'})
 
-const blobUrl = ref<string | undefined>(undefined)
 const playerRef = ref<HTMLAudioElement | null>(null)
-const loading = ref(false)
-let unmounted = false
-let previewEpoch = 0
-
 // Fetched on demand: the download endpoint needs the auth header, so no plain-url streaming.
-async function loadAudio() {
-	if (loading.value || blobUrl.value) {
-		return
-	}
+const wanted = ref(false)
+const {url: blobUrl, error: loadError} = useAttachmentUrl(() => wanted.value ? props.attachment : null)
 
-	loading.value = true
-	const epoch = previewEpoch
-	try {
-		const url = await fetchAttachmentUrl({id: props.attachment.id!, task_id: props.attachment.task_id!})
-		if (unmounted || epoch !== previewEpoch) {
-			releaseAttachmentUrl(url)
-			return
-		}
-		blobUrl.value = url
-	} catch (e) {
-		if (!unmounted && epoch === previewEpoch && !isRequestContextAbort(e)) error(e)
-	} finally {
-		if (epoch === previewEpoch) loading.value = false
-	}
-}
+watch(loadError, cause => {
+	if (cause === null) return
+	wanted.value = false
+	if (!isRequestContextAbort(cause)) error(cause)
+})
 
 // Undecodable files only fail once the element has the blob, so swap back to the play button.
 function onAudioError() {
-	if (unmounted || blobUrl.value === undefined) {
+	if (blobUrl.value === undefined) {
 		return
 	}
 
-	if (playing === playerRef.value) {
-		playing = null
-	}
-
-	releaseAttachmentUrl(blobUrl.value)
-	blobUrl.value = undefined
+	releaseAudio()
 	error({message: t('task.attachment.audioError')})
 }
 
@@ -98,7 +76,7 @@ function stopOtherPlayers(e: Event) {
 async function play() {
 	if (blobUrl.value === undefined) {
 		// The element autoplays as soon as it gets the blob.
-		await loadAudio()
+		wanted.value = true
 		return
 	}
 
@@ -110,24 +88,16 @@ async function play() {
 }
 
 function releaseAudio() {
-	previewEpoch++
-	loading.value = false
+	wanted.value = false
 	if (playing === playerRef.value) {
 		playing?.pause()
 		playing = null
-	}
-	if (blobUrl.value !== undefined) {
-		releaseAttachmentUrl(blobUrl.value)
-		blobUrl.value = undefined
 	}
 }
 
 // Scalar key: an array getter always compares changed, so every list refetch would kill playback.
 watch(() => `${props.attachment.task_id}-${props.attachment.id}`, releaseAudio, {flush: 'sync'})
-onBeforeUnmount(() => {
-	unmounted = true
-	releaseAudio()
-})
+onBeforeUnmount(releaseAudio)
 
 defineExpose({play})
 </script>
