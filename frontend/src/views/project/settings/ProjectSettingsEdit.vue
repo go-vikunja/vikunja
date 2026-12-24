@@ -31,8 +31,7 @@
 				<Editor
 					id="projectdescription"
 					v-model="project.description"
-					:class="{ 'disabled': isLoading}"
-					:disabled="isLoading"
+					:inert="isSaving"
 					:placeholder="$t('project.edit.descriptionPlaceholder')"
 				/>
 			</FormField>

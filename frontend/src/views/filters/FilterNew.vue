@@ -27,8 +27,7 @@
 					id="description"
 					:key="filter.id"
 					v-model="filter.description"
-					:class="{ 'disabled': showLoading}"
-					:disabled="showLoading"
+					:inert="isLoading"
 					:placeholder="$t('filters.attributes.descriptionPlaceholder')"
 				/>
 			</FormField>

@@ -30,8 +30,7 @@
 				<Editor
 					id="description"
 					v-model="filter.description"
-					:class="{ 'disabled': loadingModel}"
-					:disabled="loadingModel"
+					:inert="isSubmitting"
 					:placeholder="$t('filters.attributes.descriptionPlaceholder')"
 				/>
 			</FormField>
