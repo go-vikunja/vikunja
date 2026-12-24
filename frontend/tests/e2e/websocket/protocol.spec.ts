@@ -316,6 +316,8 @@ test.describe('WebSocket Protocol', () => {
 				})
 				const team = await teamResponse.json()
 
+				// Listening first: the notification can arrive before the response.
+				const received = waitForMessage(ws, 10000)
 				// User A adds currentUser to the team
 				const addResponse = await apiContext.put(`teams/${team.id}/members`, {
 					data: {username: currentUser.username},
@@ -324,7 +326,7 @@ test.describe('WebSocket Protocol', () => {
 				expect(addResponse.ok()).toBe(true)
 
 				// currentUser should receive the notification via WebSocket
-				const msg = await waitForMessage(ws, 10000)
+				const msg = await received
 				expect(msg.event).toBe('notification.created')
 				expect(msg.data).toBeDefined()
 			} finally {
@@ -383,16 +385,17 @@ test.describe('WebSocket Protocol', () => {
 				})
 				const team = await teamResponse.json()
 
+				const received = Promise.all([
+					waitForMessage(ws1, 10000),
+					waitForMessage(ws2, 10000),
+				])
 				await apiContext.put(`teams/${team.id}/members`, {
 					data: {username: currentUser.username},
 					headers: {Authorization: `Bearer ${tokenA}`},
 				})
 
 				// Both connections should receive the notification
-				const [msg1, msg2] = await Promise.all([
-					waitForMessage(ws1, 10000),
-					waitForMessage(ws2, 10000),
-				])
+				const [msg1, msg2] = await received
 				expect(msg1.event).toBe('notification.created')
 				expect(msg2.event).toBe('notification.created')
 			} finally {
