@@ -57,14 +57,7 @@ type Options struct {
 	// If empty, the prompter asks.
 	Server string
 
-	// HumanToken short-circuits all auth when set.
-	HumanToken string
-	// HumanUsePassword forces POST /login instead of the default OAuth flow.
-	HumanUsePassword bool
-	// HumanUsername / HumanPassword feed POST /login (used when set).
-	HumanUsername string
-	HumanPassword string
-	HumanTOTP     string
+	Login auth.LoginOptions
 
 	// BotUsername overrides the bot-<reponame> default. The "bot-" prefix is
 	// auto-prepended if missing — Vikunja will reject otherwise.
@@ -167,14 +160,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 
 	// 4. Acquire human JWT (transient — used until step 11). Default is the
 	// OAuth flow; --token / --use-password / --username+--password override.
-	tok, err := auth.AcquireHumanToken(ctx, human, auth.LoginOptions{
-		Token:       opts.HumanToken,
-		UsePassword: opts.HumanUsePassword,
-		Username:    opts.HumanUsername,
-		Password:    opts.HumanPassword,
-		TOTP:        opts.HumanTOTP,
-		Out:         opts.Out,
-	}, prompter)
+	tok, err := auth.AcquireHumanToken(ctx, human, opts.Login, prompter, opts.Out)
 	if err != nil {
 		return nil, err
 	}

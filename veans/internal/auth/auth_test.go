@@ -18,6 +18,7 @@ package auth
 
 import (
 	"context"
+	"io"
 	"testing"
 
 	"code.vikunja.io/veans/internal/client"
@@ -26,7 +27,7 @@ import (
 func TestAcquireHumanToken_TokenShortCircuit(t *testing.T) {
 	// When opts.Token is set, no prompts and no HTTP calls happen — the
 	// nil client confirms that nothing tries to dial out.
-	tok, err := AcquireHumanToken(context.Background(), (*client.Client)(nil), LoginOptions{Token: "abc"}, &recordingPrompter{})
+	tok, err := AcquireHumanToken(context.Background(), (*client.Client)(nil), LoginOptions{Token: "abc"}, &recordingPrompter{}, io.Discard)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

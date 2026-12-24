@@ -33,13 +33,7 @@ import (
 )
 
 func newLoginCmd() *cobra.Command {
-	var (
-		token       string
-		username    string
-		password    string
-		totp        string
-		usePassword bool
-	)
+	var opts auth.LoginOptions
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Mint a fresh API token for the bot user (rotation)",
@@ -71,22 +65,19 @@ you want to rotate.`,
 			}
 
 			p := auth.NewStdPrompter()
-			return runLogin(cmd.Context(), cfg, defaultGate(p), auth.LoginOptions{
-				Token:       token,
-				UsePassword: usePassword,
-				Username:    username,
-				Password:    password,
-				TOTP:        totp,
-				Out:         os.Stderr,
-			}, p)
+			return runLogin(cmd.Context(), cfg, defaultGate(p), opts, p)
 		},
 	}
-	cmd.Flags().StringVar(&token, "token", "", "JWT or personal API token (skips OAuth/password)")
-	cmd.Flags().BoolVar(&usePassword, "use-password", false, "use POST /login instead of the default OAuth flow")
-	cmd.Flags().StringVar(&username, "username", "", "your Vikunja username (implies --use-password)")
-	cmd.Flags().StringVar(&password, "password", "", "your Vikunja password (implies --use-password; prompted if empty)")
-	cmd.Flags().StringVar(&totp, "totp", "", "TOTP code if your account requires 2FA")
+	addLoginFlags(cmd, &opts)
 	return cmd
+}
+
+func addLoginFlags(cmd *cobra.Command, opts *auth.LoginOptions) {
+	cmd.Flags().StringVar(&opts.Token, "token", "", "JWT or personal API token (skips OAuth/password; useful for SSO/OIDC instances)")
+	cmd.Flags().BoolVar(&opts.UsePassword, "use-password", false, "use POST /login (username+password) instead of the default OAuth flow")
+	cmd.Flags().StringVar(&opts.Username, "username", "", "your Vikunja username (implies --use-password)")
+	cmd.Flags().StringVar(&opts.Password, "password", "", "your Vikunja password (implies --use-password; prompted if empty)")
+	cmd.Flags().StringVar(&opts.TOTP, "totp", "", "TOTP code if your account requires 2FA")
 }
 
 func runLogin(ctx context.Context, cfg *config.Config, gate *trust.Gate, opts auth.LoginOptions, p auth.Prompter) error {
@@ -96,7 +87,7 @@ func runLogin(ctx context.Context, cfg *config.Config, gate *trust.Gate, opts au
 	}
 
 	human := client.New(cfg.Server, "")
-	tok, err := auth.AcquireHumanToken(ctx, human, opts, p)
+	tok, err := auth.AcquireHumanToken(ctx, human, opts, p, os.Stderr)
 	if err != nil {
 		return err
 	}
