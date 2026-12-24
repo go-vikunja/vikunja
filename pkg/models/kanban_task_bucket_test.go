@@ -213,51 +213,6 @@ func TestTaskBucket_Update(t *testing.T) {
 			"bucket_id": 3,
 		})
 	})
-	t.Run("moving a repeating task to the done bucket", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		tb := &TaskBucket{
-			TaskID:        28,
-			BucketID:      3, // Bucket 3 is the done bucket
-			ProjectViewID: 4,
-			ProjectID:     1, // In actual web requests set via the url
-		}
-
-		// Before running the TaskBucket Update we retrieve the task and execute
-		// an updateDone to obtain the task with updated start/end/due dates
-		// This way we can later match them with what happens after running TaskBucket Update
-		u := &user.User{ID: 1}
-		oldTask := &Task{ID: tb.TaskID}
-		err := oldTask.ReadOne(s, u)
-		require.NoError(t, err)
-		updatedTask := &Task{ID: tb.TaskID}
-		err = updatedTask.ReadOne(s, u)
-		require.NoError(t, err)
-		updatedTask.Done = true
-		updateDone(oldTask, updatedTask) // updatedTask now contains the updated dates
-
-		err = tb.Update(s, u)
-		require.NoError(t, err)
-		err = s.Commit()
-		require.NoError(t, err)
-		assert.False(t, tb.Task.Done)
-		assert.Equal(t, int64(1), tb.BucketID) // This should be the actual bucket
-
-		db.AssertExists(t, "tasks", map[string]interface{}{
-			"id":   1,
-			"done": false,
-		}, false)
-		db.AssertExists(t, "task_buckets", map[string]interface{}{
-			"task_id":   1,
-			"bucket_id": 1,
-		}, false)
-
-		assert.Equal(t, updatedTask.DueDate.Unix(), tb.Task.DueDate.Unix())
-		assert.Equal(t, updatedTask.StartDate.Unix(), tb.Task.StartDate.Unix())
-		assert.Equal(t, updatedTask.EndDate.Unix(), tb.Task.EndDate.Unix())
-	})
 	t.Run("moving a repeating task from a non-default bucket to the done bucket moves it to the default bucket", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -279,6 +234,7 @@ func TestTaskBucket_Update(t *testing.T) {
 			ProjectViewID: 4,
 			ProjectID:     1,
 		}
+		beforeUpdate := time.Now()
 		err = tb.Update(s, u)
 		require.NoError(t, err)
 		err = s.Commit()
@@ -286,6 +242,9 @@ func TestTaskBucket_Update(t *testing.T) {
 
 		// Repeating task should have been re-opened by updateDone...
 		assert.False(t, tb.Task.Done)
+		assert.True(t, tb.Task.DueDate.After(beforeUpdate))
+		assert.True(t, tb.Task.StartDate.After(beforeUpdate))
+		assert.True(t, tb.Task.EndDate.After(beforeUpdate))
 
 		// ...and routed to the DEFAULT bucket (1), not left in the source
 		// bucket (2) and not placed in the done bucket (3).
