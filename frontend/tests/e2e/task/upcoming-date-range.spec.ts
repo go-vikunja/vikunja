@@ -51,4 +51,14 @@ test.describe('Upcoming date range picker', () => {
 		await page.goBack()
 		await expect(page).toHaveURL(/\/labels$/)
 	})
+
+	test('shows the tooltip of a calendar button above the picker', async ({authenticatedPage: page}) => {
+		await page.goto('/tasks/by/upcoming')
+		await page.getByRole('button', {name: 'Select a date range'}).click()
+
+		const popup = page.locator('.datepicker-with-range-container .popup')
+		await popup.getByRole('button', {name: 'Previous month'}).hover()
+		// Outside of the popover the browser would paint it below.
+		await expect(popup.locator('.v-popper__popper--shown')).toHaveText('Previous month')
+	})
 })
