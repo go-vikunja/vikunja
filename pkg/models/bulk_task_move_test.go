@@ -444,7 +444,9 @@ func TestBulkTask_BucketMove_Order(t *testing.T) {
 			assert.Equal(t, wantReturned, returned)
 		})
 	}
+}
 
+func TestBulkTask_BucketMove_OrderSpecialCases(t *testing.T) {
 	t.Run("into an empty bucket", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
