@@ -24,6 +24,7 @@ import (
 	"hash/crc32"
 	"image"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -83,6 +84,29 @@ func TestHumaProjectBackgroundUpload(t *testing.T) {
 		require.True(t, has)
 		assert.NotZero(t, project.BackgroundFileID, "the upload must set a background file id")
 		assert.NotEmpty(t, project.BackgroundBlurHash, "the upload must compute a blur hash")
+	})
+
+	t.Run("A new background replaces the stored file", func(t *testing.T) {
+		upload := func() *files.File {
+			body, contentType := multipartFileBody(t, "background", "bg.png", pngBytes(t))
+			rec := uploadBackgroundRequest(t, e, "1", humaTokenFor(t, &testuser1), body, contentType)
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+
+			s := db.NewSession()
+			defer s.Close()
+			project := models.Project{ID: 1}
+			_, err := s.Get(&project)
+			require.NoError(t, err)
+			return &files.File{ID: project.BackgroundFileID}
+		}
+
+		replaced := upload()
+		current := upload()
+
+		_, err := files.FileStat(current)
+		require.NoError(t, err)
+		_, err = files.FileStat(replaced)
+		require.ErrorIs(t, err, fs.ErrNotExist)
 	})
 
 	t.Run("Non-image rejected with 400", func(t *testing.T) {

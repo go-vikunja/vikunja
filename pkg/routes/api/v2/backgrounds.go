@@ -192,6 +192,7 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 
 	s := db.NewSession()
 	defer s.Close()
+	defer events.CleanupPending(s)
 
 	project := &models.Project{ID: in.ProjectID}
 	can, err := project.CanWrite(s, a)
@@ -221,6 +222,7 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 	if err := s.Commit(); err != nil {
 		return nil, translateDomainError(err)
 	}
+	events.DispatchPending(ctx, s)
 
 	return &singleBody[models.Project]{Body: project}, nil
 }
@@ -257,6 +259,7 @@ func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBo
 
 	s := db.NewSession()
 	defer s.Close()
+	defer events.CleanupPending(s)
 
 	// Re-checked because the decode may have queued long enough for permissions to change.
 	project, err := writableProjectForBackground(s, a, in.ProjectID)
@@ -275,6 +278,7 @@ func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBo
 	if err := s.Commit(); err != nil {
 		return nil, translateDomainError(err)
 	}
+	events.DispatchPending(ctx, s)
 
 	return &singleBody[models.Project]{Body: project}, nil
 }

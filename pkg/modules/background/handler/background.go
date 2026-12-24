@@ -101,6 +101,7 @@ func writableProjectFromRequest(s *xorm.Session, c *echo.Context) (*models.Proje
 func SetUnsplashBackground(c *echo.Context) error {
 	s := db.NewSession()
 	defer s.Close()
+	defer events.CleanupPending(s)
 
 	project, auth, err := writableProjectFromRequest(s, c)
 	if err != nil {
@@ -131,6 +132,7 @@ func SetUnsplashBackground(c *echo.Context) error {
 	if err := s.Commit(); err != nil {
 		return err
 	}
+	events.DispatchPending(c.Request().Context(), s)
 
 	return c.JSON(http.StatusOK, project)
 }
@@ -174,6 +176,7 @@ func UploadBackground(c *echo.Context) error {
 
 	s := db.NewSession()
 	defer s.Close()
+	defer events.CleanupPending(s)
 
 	// Re-checked because the decode may have queued long enough for permissions to change.
 	project, auth, err := writableProjectFromRequest(s, c)
@@ -193,6 +196,7 @@ func UploadBackground(c *echo.Context) error {
 		_ = s.Rollback()
 		return err
 	}
+	events.DispatchPending(c.Request().Context(), s)
 
 	return c.JSON(http.StatusOK, project)
 }
