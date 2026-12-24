@@ -21,7 +21,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -396,16 +395,12 @@ func (w *Webhook) sendWebhookPayload(p *WebhookPayload) (err error) {
 
 	if len(w.Secret) > 0 {
 		sig256 := hmac.New(sha256.New, []byte(w.Secret))
-		_, err = sig256.Write(payload)
-		if err != nil {
-			log.Errorf("Could not generate webhook signature for Webhook %d: %s", w.ID, err)
-		}
-		signature := hex.EncodeToString(sig256.Sum(nil))
-		req.Header.Add("X-Vikunja-Signature", signature)
+		sig256.Write(payload)
+		req.Header.Add("X-Vikunja-Signature", hex.EncodeToString(sig256.Sum(nil)))
 	}
 
 	if len(w.BasicAuthUser) > 0 && len(w.BasicAuthPassword) > 0 {
-		req.Header.Add("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(w.BasicAuthUser+":"+w.BasicAuthPassword)))
+		req.SetBasicAuth(w.BasicAuthUser, w.BasicAuthPassword)
 	}
 
 	req.Header.Add("User-Agent", "Vikunja/"+version.Version)
