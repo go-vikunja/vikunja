@@ -28,34 +28,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDoPostWithHeaders_RetriesOn500(t *testing.T) {
+func TestExchangeOAuthCode_RetriesOn500(t *testing.T) {
 	var attempts atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		count := attempts.Add(1)
-		if count < 3 {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) < 3 {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"access_token":"` + r.FormValue("code") + `-token"}`))
 	}))
 	defer server.Close()
 
-	form := url.Values{"key": {"value"}}
-	resp, err := DoPostWithHeaders(server.URL, form, map[string]string{})
-
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("expected status 200, got %d", resp.StatusCode)
-	}
-	if attempts.Load() != 3 {
-		t.Errorf("expected 3 attempts, got %d", attempts.Load())
-	}
+	token, err := ExchangeOAuthCode("service", "a token", server.URL, url.Values{"code": {"code"}})
+	require.NoError(t, err)
+	assert.Equal(t, "code-token", token)
+	assert.EqualValues(t, 3, attempts.Load())
 }
 
-func TestDoPostWithHeaders_GivesUpAfter3Retries(t *testing.T) {
+func TestExchangeOAuthCode_GivesUpAfter3Retries(t *testing.T) {
 	var attempts atomic.Int32
 	expectedBody := "Internal Server Error: database connection failed"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -65,49 +55,26 @@ func TestDoPostWithHeaders_GivesUpAfter3Retries(t *testing.T) {
 	}))
 	defer server.Close()
 
-	form := url.Values{"key": {"value"}}
-	resp, err := DoPostWithHeaders(server.URL, form, map[string]string{})
-
-	if err == nil {
-		t.Fatal("expected error after exhausted retries, got nil")
-	}
-	if !strings.Contains(err.Error(), expectedBody) {
-		t.Errorf("expected error message to contain response body %q, got: %s", expectedBody, err.Error())
-	}
-	if resp != nil {
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusInternalServerError {
-			t.Errorf("expected status 500, got %d", resp.StatusCode)
-		}
-	} else {
-		t.Fatal("expected response to be returned with error, got nil")
-	}
-	if attempts.Load() != 3 {
-		t.Errorf("expected 3 attempts, got %d", attempts.Load())
-	}
+	_, err := ExchangeOAuthCode("service", "a token", server.URL, url.Values{"code": {"code"}})
+	var upstreamErr *ErrUpstreamRequestFailed
+	require.ErrorAs(t, err, &upstreamErr)
+	assert.Equal(t, http.StatusInternalServerError, upstreamErr.StatusCode)
+	assert.Equal(t, expectedBody, upstreamErr.Body)
+	assert.EqualValues(t, 3, attempts.Load())
 }
 
-func TestDoPostWithHeaders_DoesNotRetryOn4xx(t *testing.T) {
+func TestExchangeOAuthCode_DoesNotRetryOn4xx(t *testing.T) {
 	var attempts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts.Add(1)
 		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte("expired"))
 	}))
 	defer server.Close()
 
-	form := url.Values{"key": {"value"}}
-	resp, err := DoPostWithHeaders(server.URL, form, map[string]string{})
-
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("expected status 400, got %d", resp.StatusCode)
-	}
-	if attempts.Load() != 1 {
-		t.Errorf("expected 1 attempt (no retries on 4xx), got %d", attempts.Load())
-	}
+	_, err := ExchangeOAuthCode("service", "a token", server.URL, url.Values{"code": {"code"}})
+	require.EqualError(t, err, "could not get a token: service api error: status code: 400, response was: expired")
+	assert.EqualValues(t, 1, attempts.Load())
 }
 
 func TestDecodeJSONLimited(t *testing.T) {
@@ -117,18 +84,18 @@ func TestDecodeJSONLimited(t *testing.T) {
 
 	t.Run("fits", func(t *testing.T) {
 		out := &payload{}
-		require.NoError(t, DecodeJSONLimited(strings.NewReader(`{"a":"x"}`), out, 64))
+		require.NoError(t, decodeJSONLimited(strings.NewReader(`{"a":"x"}`), out, 64))
 		assert.Equal(t, "x", out.A)
 	})
 	t.Run("exactly at the limit", func(t *testing.T) {
 		body := `{"a":"x"}`
-		require.NoError(t, DecodeJSONLimited(strings.NewReader(body), &payload{}, int64(len(body))))
+		require.NoError(t, decodeJSONLimited(strings.NewReader(body), &payload{}, int64(len(body))))
 	})
 	t.Run("one byte over the limit", func(t *testing.T) {
 		body := `{"a":"x"}`
-		require.ErrorIs(t, DecodeJSONLimited(strings.NewReader(body), &payload{}, int64(len(body)-1)), ErrResponseTooLarge)
+		require.ErrorIs(t, decodeJSONLimited(strings.NewReader(body), &payload{}, int64(len(body)-1)), ErrResponseTooLarge)
 	})
 	t.Run("truncated", func(t *testing.T) {
-		require.ErrorIs(t, DecodeJSONLimited(strings.NewReader(`{"a":"xxxxxxxxxx"}`), &payload{}, 4), ErrResponseTooLarge)
+		require.ErrorIs(t, decodeJSONLimited(strings.NewReader(`{"a":"xxxxxxxxxx"}`), &payload{}, 4), ErrResponseTooLarge)
 	})
 }

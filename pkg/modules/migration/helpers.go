@@ -106,40 +106,23 @@ func getFile(hc *http.Client, url string, headers http.Header) (*http.Response, 
 	return hc.Do(req) //nolint:bodyclose,gosec // Caller closes the body, SSRF protection is handled by the SSRF-safe client
 }
 
-// DoPost makes a form encoded post request
-func DoPost(url string, form url.Values) (resp *http.Response, err error) {
-	return DoPostWithHeaders(url, form, map[string]string{})
-}
-
-// DoPostWithHeaders does an api request and allows to pass in arbitrary headers
-func DoPostWithHeaders(urlStr string, form url.Values, headers map[string]string) (resp *http.Response, err error) {
+// ExchangeOAuthCode returns the access token for the authorization code in form.
+// service and tokenName only show up in errors.
+func ExchangeOAuthCode(service, tokenName, tokenURL string, form url.Values) (accessToken string, err error) {
 	hc := utils.NewSSRFSafeHTTPClient()
 
-	err = utils.RetryWithBackoff("HTTP POST "+urlStr, func() error {
-		req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodPost, urlStr, strings.NewReader(form.Encode()))
-		if reqErr != nil {
-			return reqErr
-		}
-
-		req.Header.Add("Content-Type", "application/x-www-form-urlencoded")
-
-		for key, value := range headers {
-			req.Header.Add(key, value)
-		}
-
-		resp, err = hc.Do(req) //nolint:bodyclose,gosec // Caller is responsible for closing on success, URL is from migration provider API
+	var resp *http.Response
+	err = utils.RetryWithBackoff("HTTP POST "+tokenURL, func() error {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
 		if err != nil {
 			return err
 		}
 
-		// Log 4xx errors for debugging
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
-			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyReadLimit))
-			resp.Body.Close()
-			// Re-create the body, capped, so the caller can still decode it
-			resp.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-			log.Debugf("[Migration] HTTP POST %s returned %d: %s", urlStr, resp.StatusCode, truncateForLog(bodyBytes))
-			return nil // Don't retry on 4xx
+		req.Header.Add("Content-Type", "application/x-www-form-urlencoded")
+
+		resp, err = hc.Do(req) //nolint:bodyclose,gosec // Closed below, URL is from migration provider API
+		if err != nil {
+			return err
 		}
 
 		// Retry on 5xx status codes, include response body in error
@@ -151,13 +134,27 @@ func DoPostWithHeaders(urlStr string, form url.Values, headers map[string]string
 
 		return nil
 	})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
 
-	return resp, err
+	if resp.StatusCode >= 400 {
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyReadLimit))
+		log.Debugf("[Migration] HTTP POST %s returned %d: %s", tokenURL, resp.StatusCode, truncateForLog(bodyBytes))
+		return "", fmt.Errorf("could not get %s: %w", tokenName, NewErrUpstreamRequestFailed(service, resp.StatusCode, string(bodyBytes)))
+	}
+
+	token := struct {
+		AccessToken string `json:"access_token"`
+	}{}
+	err = decodeJSONLimited(resp.Body, &token, MaxResponseBytes)
+	return token.AccessToken, err
 }
 
 var ErrResponseTooLarge = errors.New("response body was too large")
 
-func DecodeJSONLimited(body io.Reader, out any, maxBytes int64) error {
+func decodeJSONLimited(body io.Reader, out any, maxBytes int64) error {
 	limited := &io.LimitedReader{R: body, N: maxBytes + 1}
 	if err := json.NewDecoder(limited).Decode(out); err != nil {
 		if limited.N <= 0 {

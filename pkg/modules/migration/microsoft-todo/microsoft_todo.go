@@ -20,7 +20,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -48,14 +47,6 @@ type Migration struct {
 
 func (m *Migration) OAuthState() string {
 	return m.State
-}
-
-type apiTokenResponse struct {
-	TokenType    string `json:"token_type"`
-	Scope        string `json:"scope"`
-	ExpiresIn    int    `json:"expires_in"`
-	ExtExpiresIn int    `json:"ext_expires_in"`
-	AccessToken  string `json:"access_token"`
 }
 
 type task struct {
@@ -165,30 +156,14 @@ func (m *Migration) Name() string {
 }
 
 func getMicrosoftGraphAuthToken(code string) (accessToken string, err error) {
-
-	form := url.Values{
+	return migration.ExchangeOAuthCode("microsoft login", "microsoft todo auth token", "https://login.microsoftonline.com/common/oauth2/v2.0/token", url.Values{
 		"client_id":     []string{config.MigrationMicrosoftTodoClientID.GetString()},
 		"client_secret": []string{config.MigrationMicrosoftTodoClientSecret.GetString()},
 		"scope":         []string{apiScopes},
 		"code":          []string{code},
 		"redirect_uri":  []string{config.MigrationMicrosoftTodoRedirectURL.GetString()},
 		"grant_type":    []string{"authorization_code"},
-	}
-	resp, err := migration.DoPost("https://login.microsoftonline.com/common/oauth2/v2.0/token", form)
-	if err != nil {
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode > 399 {
-		buf := &bytes.Buffer{}
-		_, _ = buf.ReadFrom(resp.Body)
-		return "", fmt.Errorf("could not get microsoft todo auth token: %w", migration.NewErrUpstreamRequestFailed("microsoft login", resp.StatusCode, buf.String()))
-	}
-
-	token := &apiTokenResponse{}
-	err = migration.DecodeJSONLimited(resp.Body, token, migration.MaxResponseBytes)
-	return token.AccessToken, err
+	})
 }
 
 func makeAuthenticatedGetRequest(token, urlPart string, v interface{}) error {

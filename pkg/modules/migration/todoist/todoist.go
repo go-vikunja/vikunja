@@ -17,7 +17,6 @@
 package todoist
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -78,11 +77,6 @@ type Migration struct {
 
 func (m *Migration) OAuthState() string {
 	return m.State
-}
-
-type apiTokenResponse struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
 }
 
 type label struct {
@@ -624,28 +618,12 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 }
 
 func getAccessTokenFromAuthToken(authToken string) (accessToken string, err error) {
-
-	form := url.Values{
+	return migration.ExchangeOAuthCode("todoist oauth", "todoist access token", oauthTokenURL, url.Values{
 		"client_id":     []string{config.MigrationTodoistClientID.GetString()},
 		"client_secret": []string{config.MigrationTodoistClientSecret.GetString()},
 		"code":          []string{authToken},
 		"redirect_uri":  []string{config.MigrationTodoistRedirectURL.GetString()},
-	}
-	resp, err := migration.DoPost(oauthTokenURL, form)
-	if err != nil {
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode > 399 {
-		buf := &bytes.Buffer{}
-		_, _ = buf.ReadFrom(resp.Body)
-		return "", fmt.Errorf("could not get todoist access token: %w", migration.NewErrUpstreamRequestFailed("todoist oauth", resp.StatusCode, buf.String()))
-	}
-
-	token := &apiTokenResponse{}
-	err = migration.DecodeJSONLimited(resp.Body, token, migration.MaxResponseBytes)
-	return token.AccessToken, err
+	})
 }
 
 func fetchTodoist(reader migration.JSONReader, token, operation, endpoint string, out any) error {
