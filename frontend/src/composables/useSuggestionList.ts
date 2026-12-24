@@ -7,10 +7,6 @@ export function useSuggestionList<T>(
 ) {
 	const selectedIndex = ref(0)
 
-	watch(() => props.items, () => {
-		selectedIndex.value = 0
-	})
-
 	watch(selectedIndex, () => {
 		list.value?.querySelector('.is-selected')?.scrollIntoView({block: 'nearest'})
 	}, {flush: 'post'})
