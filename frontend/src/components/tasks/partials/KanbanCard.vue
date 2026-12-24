@@ -138,8 +138,6 @@ import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from '
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 
-import {useGlobalNow} from '@/composables/useGlobalNow'
-
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 import ProgressBar from '@/components/misc/ProgressBar.vue'
@@ -148,7 +146,7 @@ import Labels from '@/components/tasks/partials/Labels.vue'
 import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
 
-import {getHexColor, getTaskIdentifier, isRecurringTask} from '@/helpers/task'
+import {getHexColor, getTaskIdentifier, isRecurringTask, isTaskOverdue} from '@/helpers/task'
 import {getDisplayName} from '@/helpers/user'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskResponse} from '@/client/queries/tasks'
@@ -196,13 +194,7 @@ const projectTitle = computed(() => {
 
 const showTaskPosition = computed(() => window.DEBUG_TASK_POSITION)
 
-const {now} = useGlobalNow()
-const isOverdue = computed(() => (
-	!props.task.done &&
-	props.task.due_date !== null &&
-	new Date(props.task.due_date ?? 0).getTime() > 0 &&
-	new Date(props.task.due_date ?? 0).getTime() <= now.value.getTime()
-))
+const isOverdue = computed(() => isTaskOverdue(props.task))
 
 const showUpdated = computed(() => authStore.settings.frontend_settings.show_kanban_card_updated)
 

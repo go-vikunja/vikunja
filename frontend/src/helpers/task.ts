@@ -5,6 +5,7 @@ import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelative
 import {secondsToPeriod, periodToSeconds} from '@/helpers/time/period'
 import {getDateWithTime} from '@/helpers/time/getDateWithTime'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {useGlobalNow} from '@/composables/useGlobalNow'
 import {cleanupItemText, PREFIXES, type ParsedTaskText, type PrefixMode} from '@/modules/quickAddMagic'
 
 export function createTaskDraft(data: Partial<Task> = {}) {
@@ -64,6 +65,11 @@ export function getHexColor(color?: string): string | undefined {
 
 export function isRecurringTask(task: Task): boolean {
 	return (task.repeat_after ?? 0) > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
+}
+
+export function isTaskOverdue(task: Pick<Task, 'done' | 'due_date'>): boolean {
+	const dueDate = parseDateOrNull(task.due_date)
+	return !task.done && dueDate !== null && dueDate <= useGlobalNow().now.value
 }
 
 export function parseRepeatAfter(seconds = 0): IRepeatAfter {

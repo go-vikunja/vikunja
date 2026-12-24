@@ -6,6 +6,7 @@ import {
 	getTaskIdentifier,
 	parseTaskRef,
 	getHexColor,
+	isTaskOverdue,
 	parseRepeatAfter,
 	repeatAfterToSeconds,
 	mergeTask,
@@ -22,6 +23,7 @@ import type {Bucket, Task} from '@/client/generated'
 import type {IRepeatAfter} from '@/types/IRepeatAfter'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useAuthStore} from '@/stores/auth'
+import {useGlobalNow} from '@/composables/useGlobalNow'
 import {queryClient} from '@/client/queryClient'
 import {accountKeys} from '@/client/queries/account'
 
@@ -67,6 +69,15 @@ describe('task domain helpers', () => {
 		expect(parseTaskRef('PROJ-')).toBeNull()
 		expect(parseTaskRef('-12')).toBeNull()
 		expect(parseTaskRef('PROJ')).toBeNull()
+	})
+	it('marks open tasks as overdue once their due date has passed', () => {
+		const {now} = useGlobalNow()
+		const due = (offset: number) => new Date(now.value.getTime() + offset).toISOString()
+		expect(isTaskOverdue({due_date: due(0)})).toBe(true)
+		expect(isTaskOverdue({due_date: due(1)})).toBe(false)
+		expect(isTaskOverdue({due_date: due(0), done: true})).toBe(false)
+		expect(isTaskOverdue({due_date: '0001-01-01T00:00:00Z'})).toBe(false)
+		expect(isTaskOverdue({})).toBe(false)
 	})
 	it('converts repeat periods at the form boundary', () => {
 		expect(parseRepeatAfter(604800)).toEqual({type: 'weeks', amount: 1})
