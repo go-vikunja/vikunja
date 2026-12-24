@@ -972,59 +972,15 @@ func (p *Project) CheckIsArchived(s *xorm.Session) (err error) {
 	return nil
 }
 
-func checkProjectBeforeUpdateOrDelete(s *xorm.Session, project *Project) (err error) {
+func checkProjectBeforeSave(project *Project) error {
 	parentID := project.parentID()
 	if parentID < 0 {
 		return &ErrProjectCannotBelongToAPseudoParentProject{ProjectID: project.ID, ParentProjectID: parentID}
 	}
 
-	// Check if the parent project exists
-	if parentID > 0 {
-		if parentID == project.ID {
-			return &ErrProjectCannotBeChildOfItself{
-				ProjectID: project.ID,
-			}
-		}
-
-		allProjects, err := GetAllParentProjects(s, parentID)
-		if err != nil {
-			return err
-		}
-
-		parent := allProjects[parentID]
-		if parent == nil {
-			// Un-archiving sends the whole project back, so a dangling stored parent
-			// must pass; a newly requested parent still has to exist.
-			echoesStoredParent := false
-			if project.ID != 0 {
-				stored, err := GetProjectSimpleByID(s, project.ID)
-				if err != nil {
-					return err
-				}
-				echoesStoredParent = stored.parentID() == parentID
-			}
-			if !echoesStoredParent {
-				return ErrProjectDoesNotExist{ID: parentID}
-			}
-		}
-
-		// Check if there's a cycle in the parent relation
-		parentsVisited := make(map[int64]bool)
-		parentsVisited[project.ID] = true
-		for parent != nil && parent.parentID() != 0 {
-
-			parent = allProjects[parent.parentID()]
-			if parent == nil {
-				break
-			}
-
-			if parentsVisited[parent.ID] {
-				return &ErrProjectCannotHaveACyclicRelationship{
-					ProjectID: project.ID,
-				}
-			}
-
-			parentsVisited[parent.ID] = true
+	if parentID > 0 && parentID == project.ID {
+		return &ErrProjectCannotBeChildOfItself{
+			ProjectID: project.ID,
 		}
 	}
 
@@ -1091,7 +1047,7 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 		project.Owner = doer
 	}
 
-	err = checkProjectBeforeUpdateOrDelete(s, project)
+	err = checkProjectBeforeSave(project)
 	if err != nil {
 		return
 	}
@@ -1246,6 +1202,20 @@ func checkProjectHierarchyBeforeUpdate(s *xorm.Session, project, storedProject *
 	}
 
 	if reparenting {
+		if parent != nil {
+			createsCycle, err := s.
+				Where("ancestor_id = ? AND project_id = ?", project.ID, parent.ID).
+				Exist(&ProjectAncestor{})
+			if err != nil {
+				return err
+			}
+			if createsCycle {
+				return &ErrProjectCannotHaveACyclicRelationship{
+					ProjectID: project.ID,
+				}
+			}
+		}
+
 		canAdminMoved, err := project.IsAdmin(s, auth)
 		if err != nil {
 			return err
@@ -1279,7 +1249,7 @@ func checkProjectHierarchyBeforeUpdate(s *xorm.Session, project, storedProject *
 }
 
 func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProjectBackground bool) (err error) {
-	err = checkProjectBeforeUpdateOrDelete(s, project)
+	err = checkProjectBeforeSave(project)
 	if err != nil {
 		return
 	}
