@@ -17,7 +17,14 @@
 package handler
 
 import (
+	"errors"
+	"fmt"
+
+	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web"
+
+	"github.com/labstack/echo/v5"
 )
 
 // WebHandler defines the webhandler object
@@ -41,4 +48,16 @@ func For[T any, P interface {
 			return P(new(T))
 		},
 	}
+}
+
+func Bind(c *echo.Context, v any) error {
+	if err := c.Bind(v); err != nil {
+		log.Debugf("Invalid model error. Internal error was: %s", err.Error())
+		var he *echo.HTTPError
+		if errors.As(err, &he) {
+			return models.ErrInvalidModel{Message: fmt.Sprintf("%v", he.Message), Err: err}
+		}
+		return models.ErrInvalidModel{Err: err}
+	}
+	return nil
 }

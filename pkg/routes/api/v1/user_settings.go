@@ -17,8 +17,6 @@
 package v1
 
 import (
-	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -27,6 +25,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	user2 "code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web/handler"
 )
 
 // UserAvatarProvider holds the user avatar provider type
@@ -131,17 +130,11 @@ func ChangeUserAvatarProvider(c *echo.Context) error {
 // @Router /user/settings/general [post]
 func UpdateGeneralUserSettings(c *echo.Context) error {
 	us := &models.UserGeneralSettings{}
-	err := c.Bind(us)
-	if err != nil {
-		var he *echo.HTTPError
-		if errors.As(err, &he) {
-			return models.ErrInvalidModel{Message: fmt.Sprintf("%v", he.Message), Err: err}
-		}
-		return models.ErrInvalidModel{Err: err}
+	if err := handler.Bind(c, us); err != nil {
+		return err
 	}
 
-	err = c.Validate(us)
-	if err != nil {
+	if err := c.Validate(us); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
 	}
 
