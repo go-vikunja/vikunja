@@ -55,7 +55,10 @@ const {
 	onKeyDown,
 	// eslint-disable-next-line vue/no-setup-props-reactivity-loss
 } = useGanttBar({
-	model: props.model,
+	// a getter, because the bar is replaced whenever its task changes
+	get model() {
+		return props.model
+	},
 	timelineStart: props.timelineStart,
 	timelineEnd: props.timelineEnd,
 	onUpdate: props.onUpdate,

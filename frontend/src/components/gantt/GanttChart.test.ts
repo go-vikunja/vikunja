@@ -349,6 +349,17 @@ describe('GanttChart.vue bars', () => {
 			expect(saved().at(-1)).toEqual(update(12, 18))
 			expect(position()).toEqual([11, 7])
 		})
+
+		it('continue from the dates of a drag', async () => {
+			await mountTasks(task(1))
+			await pull(bar(), 3)
+			await release()
+			await chart.setProps({tasks: new Map([[1, task(1, saved()[0])]])})
+
+			await press('ArrowRight')
+
+			expect(saved().at(-1)).toEqual(update(14, 19))
+		})
 	})
 
 	it.each(['Tab', 'click'])('opens the task that got the focus by %s with enter', async cause => {
