@@ -30,7 +30,6 @@
 					:class="{'is-loading': loading}"
 					:placeholder="placeholder"
 					@input="updateQuery"
-					@keyup="search"
 					@keydown.down.prevent="select(0, 0)"
 					@keyup.prevent.delete="unselectCmd"
 					@keydown.prevent.enter="onEnter"
@@ -209,15 +208,6 @@ enum SEARCH_MODE {
 const query = ref('')
 const selectedCmd = ref<Command | null>(null)
 const prefillDescription = ref<Pick<QuickAddPrefill, 'url' | 'description'> | null>(null)
-
-const taskSearchParams = ref<TaskFilterParams | null>(null)
-const taskQuery = useTasks(
-	() => ({params: taskSearchParams.value ?? {}}),
-	{enabled: () => taskSearchParams.value !== null},
-)
-const foundTasks = computed(() => taskSearchParams.value
-	? taskQuery.tasks.value
-	: [])
 
 const createTeamMutation = useCreateTeamMutation()
 
@@ -472,25 +462,9 @@ const isNewTaskCommand = computed(() => (
 	selectedCmd.value.type === COMMAND_TYPE.NEW_TASK
 ))
 
-const taskSearchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
-
-function searchTasks() {
-	if (
-		searchMode.value !== SEARCH_MODE.ALL &&
-		searchMode.value !== SEARCH_MODE.TASKS &&
-		searchMode.value !== SEARCH_MODE.PROJECTS
-	) {
-		taskSearchParams.value = null
-		return
-	}
-
-	if (selectedCmd.value !== null) {
-		return
-	}
-
-	if (taskSearchTimeout.value !== null) {
-		clearTimeout(taskSearchTimeout.value)
-		taskSearchTimeout.value = null
+const taskSearch = refDebounced(computed<TaskFilterParams | null>(() => {
+	if (query.value === '' || selectedCmd.value !== null || searchMode.value === SEARCH_MODE.TEAMS) {
+		return null
 	}
 
 	const {text, project: projectName, labels} = parsedQuery.value
@@ -513,18 +487,19 @@ function searchTasks() {
 		}
 	}
 
-	const params: Partial<TaskFilterParams> = {
+	return {
 		q: text,
 		// undone tasks first, most relevant first within each group (relevance is
 		// only honored on backends that can score the search, see the API docs)
 		sort_by: ['done', 'relevance'],
 		filter: filters.join(' && '),
 	}
-
-	taskSearchTimeout.value = setTimeout(async () => {
-		taskSearchParams.value = params
-	}, 150)
-}
+}), 150)
+const taskQuery = useTasks(
+	() => ({params: taskSearch.value ?? {}}),
+	{enabled: () => taskSearch.value !== null},
+)
+const foundTasks = computed(() => taskSearch.value === null ? [] : taskQuery.tasks.value)
 
 const teamSearches = refDebounced(computed(() => parsedQuery.value.assignees), 150)
 const teamQueries = useQueries({
@@ -545,10 +520,6 @@ const loading = useDelayedLoading(() =>
 // under the finger once tapping one commits the composition.
 function updateQuery(event: Event) {
 	query.value = (event.target as HTMLInputElement).value
-}
-
-function search() {
-	searchTasks()
 }
 
 const searchInput = ref<HTMLElement | null>(null)
@@ -626,7 +597,6 @@ async function doAction(type: ACTION_TYPE, item: QuickActionItem) {
 				query.value = '*' + title
 			}
 			searchInput.value?.focus()
-			searchTasks()
 			break
 		}
 	}

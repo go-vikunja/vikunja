@@ -10,11 +10,12 @@ import QuickActions from '@/components/quick-actions/QuickActions.vue'
 import {useBaseStore} from '@/stores/base'
 import {normalizeProject, type ProjectResponse} from '@/client/queries/projects'
 import en from '@/i18n/lang/en.json'
+import type {Task} from '@/client/generated'
 import type {QuickAddPrefill} from '@/helpers/quickAddPrefill'
 
 const sdk = vi.hoisted(() => ({
 	teamsList: vi.fn(async () => ({data: {items: []}})),
-	tasksList: vi.fn(async () => ({data: {items: []}})),
+	tasksList: vi.fn(async () => ({data: {items: [] as Task[]}})),
 	labelsList: vi.fn(async () => ({data: {items: [{id: 7, title: 'urgent'}], total_pages: 1}})),
 	projectsList: vi.fn(async () => ({data: {items: [{id: 5, title: 'Garden'}], total_pages: 1}})),
 	projectsRead: vi.fn(async () => ({data: {id: 1, title: 'Test'}})),
@@ -102,9 +103,7 @@ describe('QuickActions', () => {
 	it('searches tasks by text, project and labels at once', async () => {
 		const {wrapper} = await mountQuickActions(null)
 
-		const input = wrapper.get('input.input')
-		await input.setValue('water +Garden *urgent')
-		await input.trigger('keyup')
+		await wrapper.get('input.input').setValue('water +Garden *urgent')
 
 		await vi.waitFor(() => expect(sdk.tasksList).toHaveBeenCalledWith(expect.objectContaining({
 			query: expect.objectContaining({
@@ -112,6 +111,22 @@ describe('QuickActions', () => {
 				filter: 'project = 5 && labels in 7',
 			}),
 		})))
+	})
+
+	it('forgets the found tasks when it closes', async () => {
+		sdk.tasksList.mockResolvedValueOnce({data: {items: [{id: 3, title: 'Water the plants'}]}})
+		const {wrapper} = await mountQuickActions(null)
+		const hasTasks = () => wrapper.find('single-task-inline-readonly-stub').exists()
+
+		await wrapper.get('input.input').setValue('plants')
+		await vi.waitFor(() => expect(hasTasks()).toBe(true))
+
+		const baseStore = useBaseStore()
+		baseStore.setQuickActionsActive(false)
+		await flushPromises()
+		baseStore.setQuickActionsActive(true)
+
+		await vi.waitFor(() => expect(hasTasks()).toBe(false))
 	})
 
 	it('opens the new task command with a prefill', async () => {
