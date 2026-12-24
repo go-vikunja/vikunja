@@ -505,7 +505,6 @@ func initDefaultConfig() {
 	FilesS3SecretKey.setDefault("")
 	FilesS3UsePathStyle.setDefault(false)
 	FilesS3DisableSigning.setDefault(false)
-	FilesS3TempDir.setDefault("")
 	// Cors
 	CorsEnable.setDefault(true)
 	CorsOrigins.setDefault([]string{"http://127.0.0.1:*", "http://localhost:*"})
