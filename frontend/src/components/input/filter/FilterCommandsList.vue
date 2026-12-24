@@ -2,6 +2,7 @@
 	<div
 		v-if="items.length"
 		id="filter-autocomplete-popup"
+		ref="list"
 		class="filter-autocompletes"
 	>
 		<button
@@ -37,9 +38,10 @@
 <script setup lang="ts">
 import XLabel from '@/components/tasks/partials/Label.vue'
 import User from '@/components/misc/User.vue'
-import { ref, watch } from 'vue'
+import {useTemplateRef} from 'vue'
 import type {Label, User as IUser} from '@/client/generated'
 import type { AutocompleteItem } from './FilterAutocomplete'
+import {useSuggestionList} from '@/composables/useSuggestionList'
 
 interface Props {
 	items: AutocompleteItem[]
@@ -48,61 +50,7 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const selectedIndex = ref(0)
-
-watch(
-	() => props.items,
-	() => {
-		selectedIndex.value = 0
-	},
-)
-
-function onKeyDown({event}: { event: KeyboardEvent }) {
-	if (event.key === 'ArrowUp') {
-		event.preventDefault()
-		event.stopPropagation()
-		upHandler()
-		return true
-	}
-
-	if (event.key === 'ArrowDown') {
-		event.preventDefault()
-		event.stopPropagation()
-		downHandler()
-		return true
-	}
-
-	if (event.key === 'Enter') {
-		if (event.isComposing) {
-			return false
-		}
-		event.preventDefault()
-		event.stopPropagation()
-		enterHandler()
-		return true
-	}
-
-	return false
-}
-
-function upHandler() {
-	selectedIndex.value = ((selectedIndex.value + props.items.length) - 1) % props.items.length
-}
-
-function downHandler() {
-	selectedIndex.value = (selectedIndex.value + 1) % props.items.length
-}
-
-function enterHandler() {
-	selectItem(selectedIndex.value)
-}
-
-function selectItem(index: number) {
-	const item = props.items[index]
-	if (item) {
-		props.command(item)
-	}
-}
+const {selectedIndex, selectItem, onKeyDown} = useSuggestionList(props, useTemplateRef('list'))
 
 defineExpose({
 	onKeyDown,

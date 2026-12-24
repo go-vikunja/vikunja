@@ -5,6 +5,7 @@ import {nextTick, type Component} from 'vue'
 import CommandsList from './CommandsList.vue'
 import EmojiList from './emoji/EmojiList.vue'
 import MentionList from './mention/MentionList.vue'
+import FilterCommandsList from '@/components/input/filter/FilterCommandsList.vue'
 
 const names = ['one', 'two', 'three']
 
@@ -12,6 +13,7 @@ describe.each([
 	['slash command', CommandsList, names.map(name => ({title: name, description: name, icon: 'font'}))],
 	['mention', MentionList, names.map(name => ({id: name, label: name, username: name}))],
 	['emoji', EmojiList, names.map(name => ({emoji: name, shortcode: name, annotation: name}))],
+	['filter', FilterCommandsList, names.map(name => ({id: name, title: name, fieldType: 'projects'}))],
 ])('%s list', (_, list, items) => {
 	function mountList(rows: unknown[]) {
 		const command = vi.fn()
