@@ -197,99 +197,102 @@ X-WR-CALNAME:` + escapeICalText(title) + `
 PRODID:-//Vikunja Todo App//EN`)
 
 	for _, t := range tasks {
-		uid := t.UID
-		if uid == "" {
-			uid = makeCalDavTimeFromTimeStamp(t.Updated) + utils.Sha256(t.Title)
-		}
-
-		b.WriteString(`
-BEGIN:VTODO
-UID:` + escapeICalText(uid) + `
-DTSTAMP:` + makeCalDavTimeFromTimeStamp(t.Updated) + `
-SUMMARY:` + escapeICalText(t.Title) + getCaldavColor(t.HexColor))
-
-		dates := TaskDates(t)
-		if !dates.Start.IsZero() {
-			b.WriteString(`
-DTSTART:` + makeCalDavTimeFromTimeStamp(dates.Start))
-		}
-		if duration := dates.Duration(); duration > 0 {
-			b.WriteString(`
-DURATION:PT` + formatDuration(duration))
-		}
-		if t.Description != "" {
-			// CalDAV clients show plain text, so emit markdown. On the near-impossible
-			// conversion error, log it and keep the stored value (GetContent can't
-			// return an error) rather than drop the description.
-			description, err := richtext.HTMLToMarkdown(t.Description)
-			if err != nil {
-				log.Errorf("[CALDAV] Failed to convert description to markdown for task %q: %v", uid, err)
-				description = t.Description
-			}
-			if description != "" {
-				b.WriteString(`
-DESCRIPTION:` + escapeICalText(description))
-			}
-		}
-		if !dates.Completed.IsZero() {
-			b.WriteString(`
-COMPLETED:` + makeCalDavTimeFromTimeStamp(dates.Completed))
-		}
-		if t.Done {
-			b.WriteString(`
-STATUS:COMPLETED`)
-		} else {
-			b.WriteString(`
-STATUS:NEEDS-ACTION`)
-		}
-
-		if !dates.Due.IsZero() {
-			b.WriteString(`
-DUE:` + makeCalDavTimeFromTimeStamp(dates.Due))
-		}
-
-		if !dates.Created.IsZero() {
-			b.WriteString(`
-CREATED:` + makeCalDavTimeFromTimeStamp(dates.Created))
-		}
-
-		if t.Priority != 0 {
-			b.WriteString(`
-PRIORITY:` + strconv.Itoa(mapPriorityToCaldav(t.Priority)))
-		}
-
-		if dates.Repeats {
-			if t.RepeatMode == models.TaskRepeatModeMonth {
-				b.WriteString(`
-RRULE:FREQ=MONTHLY;BYMONTHDAY=` + t.DueDate.Format("02")) // Day of the month
-			} else {
-				freq, interval := getRruleFromInterval(t.RepeatAfter)
-				b.WriteString(`
-RRULE:FREQ=` + freq + `;INTERVAL=` + strconv.FormatInt(interval, 10))
-			}
-		}
-
-		if len(t.Labels) > 0 {
-			escapedCategories := make([]string, len(t.Labels))
-			for i, label := range t.Labels {
-				escapedCategories[i] = escapeICalText(label.Title)
-			}
-			b.WriteString(`
-CATEGORIES:` + strings.Join(escapedCategories, ","))
-		}
-
-		b.WriteString(`
-LAST-MODIFIED:` + makeCalDavTimeFromTimeStamp(t.Updated))
-		writeAlarms(&b, t.Reminders, t.Title)
-		writeRelations(&b, t.RelatedTasks)
-		b.WriteString(`
-END:VTODO`)
+		writeTask(&b, t)
 	}
 
 	b.WriteString(`
 END:VCALENDAR`) // Need a line break
 
 	return b.String()
+}
+
+func writeTask(b *strings.Builder, t *models.Task) {
+	uid := t.UID
+	if uid == "" {
+		uid = makeCalDavTimeFromTimeStamp(t.Updated) + utils.Sha256(t.Title)
+	}
+
+	b.WriteString(`
+BEGIN:VTODO
+UID:` + escapeICalText(uid) + `
+DTSTAMP:` + makeCalDavTimeFromTimeStamp(t.Updated) + `
+SUMMARY:` + escapeICalText(t.Title) + getCaldavColor(t.HexColor))
+
+	dates := TaskDates(t)
+	if !dates.Start.IsZero() {
+		b.WriteString(`
+DTSTART:` + makeCalDavTimeFromTimeStamp(dates.Start))
+	}
+	if duration := dates.Duration(); duration > 0 {
+		b.WriteString(`
+DURATION:PT` + formatDuration(duration))
+	}
+	if t.Description != "" {
+		// CalDAV clients show plain text, so emit markdown. On the near-impossible
+		// conversion error, keep the stored value rather than drop the description.
+		description, err := richtext.HTMLToMarkdown(t.Description)
+		if err != nil {
+			log.Errorf("[CALDAV] Failed to convert description to markdown for task %q: %v", uid, err)
+			description = t.Description
+		}
+		if description != "" {
+			b.WriteString(`
+DESCRIPTION:` + escapeICalText(description))
+		}
+	}
+	if !dates.Completed.IsZero() {
+		b.WriteString(`
+COMPLETED:` + makeCalDavTimeFromTimeStamp(dates.Completed))
+	}
+	if t.Done {
+		b.WriteString(`
+STATUS:COMPLETED`)
+	} else {
+		b.WriteString(`
+STATUS:NEEDS-ACTION`)
+	}
+
+	if !dates.Due.IsZero() {
+		b.WriteString(`
+DUE:` + makeCalDavTimeFromTimeStamp(dates.Due))
+	}
+
+	if !dates.Created.IsZero() {
+		b.WriteString(`
+CREATED:` + makeCalDavTimeFromTimeStamp(dates.Created))
+	}
+
+	if t.Priority != 0 {
+		b.WriteString(`
+PRIORITY:` + strconv.Itoa(mapPriorityToCaldav(t.Priority)))
+	}
+
+	if dates.Repeats {
+		if t.RepeatMode == models.TaskRepeatModeMonth {
+			b.WriteString(`
+RRULE:FREQ=MONTHLY;BYMONTHDAY=` + t.DueDate.Format("02")) // Day of the month
+		} else {
+			freq, interval := getRruleFromInterval(t.RepeatAfter)
+			b.WriteString(`
+RRULE:FREQ=` + freq + `;INTERVAL=` + strconv.FormatInt(interval, 10))
+		}
+	}
+
+	if len(t.Labels) > 0 {
+		escapedCategories := make([]string, len(t.Labels))
+		for i, label := range t.Labels {
+			escapedCategories[i] = escapeICalText(label.Title)
+		}
+		b.WriteString(`
+CATEGORIES:` + strings.Join(escapedCategories, ","))
+	}
+
+	b.WriteString(`
+LAST-MODIFIED:` + makeCalDavTimeFromTimeStamp(t.Updated))
+	writeAlarms(b, t.Reminders, t.Title)
+	writeRelations(b, t.RelatedTasks)
+	b.WriteString(`
+END:VTODO`)
 }
 
 func writeAlarms(b *strings.Builder, reminders []*models.TaskReminder, taskTitle string) {
