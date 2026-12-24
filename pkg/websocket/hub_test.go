@@ -83,3 +83,31 @@ func TestHubPublishSkipsOtherUsers(t *testing.T) {
 
 	assert.Empty(t, conn.send)
 }
+
+func TestHubConnectionsForScopes(t *testing.T) {
+	h := NewHub()
+	newConn := func(userID int64, scopes ...string) *Connection {
+		conn := &Connection{
+			userID:        userID,
+			subscriptions: make(map[string]bool),
+			send:          make(chan OutgoingMessage, 16),
+		}
+		for _, scope := range scopes {
+			conn.subscriptions[scope] = true
+		}
+		h.Register(conn)
+		return conn
+	}
+	both := newConn(1, "project:12", "task:42")
+	sameUserElsewhere := newConn(1, "project:99")
+	otherUser := newConn(2, "tasks")
+	newConn(3)
+
+	assert.ElementsMatch(t, []*Connection{
+		both,
+		otherUser,
+	}, h.connectionsForScopes("tasks", "task:42", "project:12"))
+	assert.ElementsMatch(t, []*Connection{sameUserElsewhere}, h.connectionsForScopes("project:99"))
+	assert.Empty(t, h.connectionsForScopes("project:1"))
+	assert.Empty(t, h.connectionsForScopes())
+}
