@@ -701,34 +701,25 @@ function handleTaskDrop(e: TaskDropEvent) {
 async function moveTaskGroup(e: TaskDropEvent, {cardId, taskIds}: DragGroup) {
 	let snapshot = board.dragBuckets.value
 	try {
-		// Cards deleted or moved away during the drag would fail the whole request.
-		const current = board.data.value?.buckets ?? []
-		const group = current.flatMap(({tasks}) => tasks).filter(({id}) => taskIds.includes(id))
-		setDraggedTasks(group)
 		const {targetProjectId} = await dropToProject(e)
 		const isSameSpot = e.from === e.to && e.oldIndex === e.newIndex
-		if (targetProjectId !== null || isSameSpot || group.length === 0) return
+		if (targetProjectId !== null || isSameSpot) return
 
-		const ids = group.map(({id}) => id)
+		const current = board.data.value?.buckets ?? []
 		const dropped = buckets.value[Number(e.to.dataset.bucketIndex)]
 		const bucket = current.find(({id}) => id === dropped?.id)
-		if (!bucket || !bucketAcceptsTasks(bucket, ids)) return
+		if (!bucket || !bucketAcceptsTasks(bucket, taskIds)) return
 
-		const present = new Set(bucket.tasks.map(({id}) => id))
 		const target = {
 			bucket: bucket.id,
-			afterTaskId: findAfterTaskId(
-				dropped.tasks.filter(({id}) => id === cardId || present.has(id)),
-				cardId,
-				taskIds,
-			),
+			afterTaskId: findAfterTaskId(dropped.tasks, cardId, taskIds),
 		}
-		board.dragBuckets.value = placeTaskGroup(current, ids, target)
+		board.dragBuckets.value = placeTaskGroup(current, taskIds, target)
 		snapshot = board.dragBuckets.value
 		await moveGroupMutation.mutateAsync({
 			project: projectId.value,
 			view: props.viewId,
-			taskIds: ids,
+			taskIds,
 			...target,
 		})
 	} catch { /* Mutation reports the error. */ } finally {

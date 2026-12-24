@@ -90,7 +90,6 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 import ProjectKanban from './ProjectKanban.vue'
 import {projectKeys} from '@/client/queries/projects'
-import {removeTaskEverywhere} from '@/client/queries/taskCache'
 
 const draggable = draggableFor()
 
@@ -446,21 +445,6 @@ describe('ProjectKanban', () => {
 		const cachedLayout = () => cachedBoard()?.buckets.map(bucket => bucket.tasks.map(task => task.id))
 		const moved = (tasks: [id: number, bucket: number, position: number][]) =>
 			({data: {tasks: tasks.map(([id, bucket, position]) => card(id, bucket, position))}})
-
-		it('leaves out cards that vanished during the drag, also as the card to go after', async () => {
-			sdk.tasksBulkUpdate.mockResolvedValue(moved([[11, 2, 150], [23, 2, 200]]))
-			const {wrapper, drag, layout} = await mountWithSelection([11, 13, 23])
-			const drop = await drag(11, 0, 1, 2)
-			removeTaskEverywhere(queryClient, 13)
-			removeTaskEverywhere(queryClient, 22)
-			await drop()
-			expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
-				task_ids: [11, 23],
-				bucket_move: {bucket_id: 2, after_task_id: 21},
-			}})
-			expect(layout()).toEqual([[12, 14], [21, 11, 23], []])
-			wrapper.unmount()
-		})
 
 		it('requests nothing for a failed sidebar drop', async () => {
 			const {wrapper, drag, layout} = await mountWithSelection([11, 22])
