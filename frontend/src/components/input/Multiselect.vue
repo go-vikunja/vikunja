@@ -178,7 +178,6 @@ import {
 	computed,
 	nextTick,
 	onBeforeUnmount,
-	onMounted,
 	ref,
 	toRefs,
 	useId,
@@ -187,9 +186,9 @@ import {
 	type Ref,
 } from 'vue'
 import {autoUpdate, computePosition, flip, size} from '@floating-ui/dom'
+import {onClickOutside} from '@vueuse/core'
 import {useI18n} from 'vue-i18n'
 
-import {closeWhenClickedOutside} from '@/helpers/closeWhenClickedOutside'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -299,9 +298,6 @@ const showSearchResults = ref(false)
 // Split by `multiple` so the multiple value can never hold a single item or the query text.
 const selectedItems = ref([]) as Ref<T[]>
 const selectedItem = ref(null) as Ref<T | null>
-
-onMounted(() => document.addEventListener('click', hideSearchResultsHandler))
-onBeforeUnmount(() => document.removeEventListener('click', hideSearchResultsHandler))
 
 const {modelValue, searchResults} = toRefs(props)
 
@@ -447,12 +443,7 @@ function search(e?: KeyboardEvent) {
 }
 
 const multiselectRoot = ref<HTMLElement | null>(null)
-
-function hideSearchResultsHandler(e: MouseEvent) {
-	if (multiselectRoot.value) {
-		closeWhenClickedOutside(e, multiselectRoot.value, closeSearchResults)
-	}
-}
+onClickOutside(multiselectRoot, closeSearchResults)
 
 function closeSearchResults() {
 	showSearchResults.value = false
@@ -509,14 +500,9 @@ function closeAndRefocus(e: KeyboardEvent) {
 }
 
 function handleFocus() {
-	if (suppressFocusOpen) {
-		return
-	}
-	// We need the timeout to avoid the hideSearchResultsHandler hiding the search results right after the input
-	// is focused. That would lead to flickering pre-loaded search results and hiding them right after showing.
-	setTimeout(() => {
+	if (!suppressFocusOpen) {
 		showSearchResults.value = true
-	}, 10)
+	}
 }
 
 function select(object: T | null) {

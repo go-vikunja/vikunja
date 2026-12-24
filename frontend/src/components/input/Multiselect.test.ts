@@ -27,7 +27,7 @@ function mountMultiselect(props: Record<string, unknown> = {}) {
 	})
 }
 
-// Types into the input and advances past the search debounce + focus timeouts so the result list renders.
+// Types into the input and advances past the search debounce so the result list renders.
 async function openResults(wrapper: VueWrapper) {
 	const input = wrapper.find('input[role="combobox"]')
 	await input.setValue('a')
@@ -68,8 +68,7 @@ describe('Multiselect.vue — combobox Escape semantics', () => {
 		expect(preventDefault).toHaveBeenCalled()
 		expect(stopPropagation).toHaveBeenCalled()
 
-		// The keyup of the same Escape must not re-trigger a search, and the focus
-		// timeout must not reopen the list.
+		// The keyup of the same Escape must not re-trigger a search.
 		await input.trigger('keyup', {key: 'Escape'})
 		vi.advanceTimersByTime(300)
 		await nextTick()
@@ -92,8 +91,8 @@ describe('Multiselect.vue — combobox Escape semantics', () => {
 		expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
 		expect(document.activeElement).toBe(input.element)
 
-		// Regression: refocusing the input fires @focus, whose 10ms timeout would
-		// otherwise reopen the just-closed list. suppressFocusOpen must prevent it.
+		// Regression: refocusing the input fires @focus, which would otherwise reopen the
+		// just-closed list. suppressFocusOpen must prevent it.
 		vi.advanceTimersByTime(300)
 		await nextTick()
 		expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
