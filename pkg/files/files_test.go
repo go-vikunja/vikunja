@@ -43,11 +43,11 @@ func (a *testauth) GetID() int64 {
 	return a.id
 }
 
-func createCommitted(f io.ReadSeeker, realname string, realsize uint64, a web.Auth) (*File, error) {
+func createCommitted(f io.ReadSeeker, realname string, a web.Auth) (*File, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	file, err := CreateWithSession(s, f, realname, realsize, a)
+	file, err := CreateWithSession(s, f, realname, a)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func TestCreate(t *testing.T) {
 		initFixtures(t)
 		ta := &testauth{id: 1}
 		content := []byte("testfile")
-		createdFile, err := createCommitted(bytes.NewReader(content), "testfile", uint64(len(content)), ta)
+		createdFile, err := createCommitted(bytes.NewReader(content), "testfile", ta)
 		require.NoError(t, err)
 
 		// Check the file was created correctly
@@ -81,16 +81,13 @@ func TestCreate(t *testing.T) {
 		t.Cleanup(func() { _ = config.SetMaxFileSizeMBytesFromString(oldMax) })
 
 		ta := &testauth{id: 1}
-		_, err := createCommitted(bytes.NewReader(make([]byte, 2*1024*1024)), "big.bin", 0, ta)
+		_, err := createCommitted(bytes.NewReader(make([]byte, 2*1024*1024)), "big.bin", ta)
 		require.Error(t, err)
 		assert.True(t, IsErrFileIsTooLarge(err))
 	})
 }
 
-func TestCreate_HardenedAgainstLyingCaller(t *testing.T) {
-	// Regression: GHSA-qh78-rvg3-cv54. Caller's claimed size must not
-	// influence the limit check or the stored size.
-
+func TestCreate_SizeLimit(t *testing.T) {
 	// setLimit must run AFTER initFixtures since initFixtures resets it.
 	setLimit := func(t *testing.T, size string) {
 		t.Helper()
@@ -107,34 +104,16 @@ func TestCreate_HardenedAgainstLyingCaller(t *testing.T) {
 		initFixtures(t)
 		setLimit(t, "500KB")
 		require.Equal(t, int64(500*1024+2*1024*1024), config.MaxUploadBodyBytes())
-		_, err := createCommitted(bytes.NewReader(make([]byte, 500*1024+1)), "big.bin", 0, ta)
+		_, err := createCommitted(bytes.NewReader(make([]byte, 500*1024+1)), "big.bin", ta)
 		require.True(t, IsErrFileIsTooLarge(err))
-		_, err = createCommitted(bytes.NewReader(make([]byte, 500*1024)), "edge.bin", 0, ta)
+		_, err = createCommitted(bytes.NewReader(make([]byte, 500*1024)), "edge.bin", ta)
 		require.NoError(t, err)
 	})
-	t.Run("content over limit, claimed size under limit", func(t *testing.T) {
-		initFixtures(t)
-		setLimit(t, "1MB")
-		payload := make([]byte, 2*1024*1024)
-		_, err := createCommitted(bytes.NewReader(payload), "sneaky.bin", 1, ta)
-		require.Error(t, err)
-		assert.True(t, IsErrFileIsTooLarge(err))
-	})
-
-	t.Run("content under limit, claimed size over limit", func(t *testing.T) {
-		initFixtures(t)
-		setLimit(t, "1MB")
-		payload := []byte("hi")
-		f, err := createCommitted(bytes.NewReader(payload), "honest.txt", 99999999999, ta)
-		require.NoError(t, err)
-		assert.Equal(t, uint64(len(payload)), f.Size)
-	})
-
 	t.Run("content exactly at limit", func(t *testing.T) {
 		initFixtures(t)
 		setLimit(t, "1MB")
 		payload := make([]byte, 1*1024*1024)
-		f, err := createCommitted(bytes.NewReader(payload), "edge.bin", 0, ta)
+		f, err := createCommitted(bytes.NewReader(payload), "edge.bin", ta)
 		require.NoError(t, err)
 		assert.Equal(t, uint64(1*1024*1024), f.Size)
 	})
@@ -147,7 +126,7 @@ func TestCreateDetectsMimeType(t *testing.T) {
 	// Minimal valid PNG (1x1 pixel)
 	pngData := createMinimalPNG(t)
 
-	f, err := createCommitted(bytes.NewReader(pngData), "test.png", uint64(len(pngData)), ta)
+	f, err := createCommitted(bytes.NewReader(pngData), "test.png", ta)
 	require.NoError(t, err)
 	assert.Equal(t, "image/png", f.Mime)
 }
@@ -158,7 +137,7 @@ func TestCreateDetectsMimeTypePlainText(t *testing.T) {
 
 	textData := []byte("hello world this is plain text")
 
-	f, err := createCommitted(bytes.NewReader(textData), "readme.txt", uint64(len(textData)), ta)
+	f, err := createCommitted(bytes.NewReader(textData), "readme.txt", ta)
 	require.NoError(t, err)
 	assert.Equal(t, "text/plain; charset=utf-8", f.Mime)
 }
@@ -293,7 +272,7 @@ func TestCreateWithMimeAndSession_RemovesRowWhenSaveFails(t *testing.T) {
 	s := db.NewSession()
 	defer s.Close()
 
-	file, err := CreateWithMimeAndSession(s, bytes.NewReader([]byte("content")), "failing.txt", 0, &testauth{id: 1}, "text/plain", true)
+	file, err := CreateWithMimeAndSession(s, bytes.NewReader([]byte("content")), "failing.txt", &testauth{id: 1}, "text/plain", true)
 	require.Error(t, err)
 	assert.Nil(t, file)
 

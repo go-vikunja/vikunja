@@ -67,7 +67,7 @@ func TestFileStorageIntegration(t *testing.T) {
 
 		// Create file
 		fileReader := bytes.NewReader(testContent)
-		createdFile, err := createCommitted(fileReader, testFileName, uint64(len(testContent)), testAuth)
+		createdFile, err := createCommitted(fileReader, testFileName, testAuth)
 		require.NoError(t, err, "Failed to create file")
 		require.NotNil(t, createdFile, "Created file should not be nil")
 		assert.Positive(t, createdFile.ID, "File ID should be assigned")
@@ -121,7 +121,7 @@ func TestFileStorageIntegration(t *testing.T) {
 			content := []byte("Test file content number " + string(rune('0'+i)))
 			fileName := "test-file-" + string(rune('0'+i)) + ".txt"
 
-			file, err := createCommitted(bytes.NewReader(content), fileName, uint64(len(content)), testAuth)
+			file, err := createCommitted(bytes.NewReader(content), fileName, testAuth)
 			require.NoError(t, err, "Failed to create file %d", i)
 			fileIDs = append(fileIDs, file.ID)
 		}
@@ -158,7 +158,7 @@ func TestFileStorageIntegration(t *testing.T) {
 		largeContent := bytes.Repeat([]byte("X"), 1024*1024)
 		fileName := "large-test-file.bin"
 
-		file, err := createCommitted(bytes.NewReader(largeContent), fileName, uint64(len(largeContent)), testAuth)
+		file, err := createCommitted(bytes.NewReader(largeContent), fileName, testAuth)
 		require.NoError(t, err, "Failed to create large file")
 		assert.Equal(t, uint64(len(largeContent)), file.Size, "File size should match")
 
@@ -190,9 +190,9 @@ func TestFileStorageIntegration(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		file, err := createCommitted(bytes.NewReader([]byte("content")), "previewed.txt", 7, &testauth{id: 1})
+		file, err := createCommitted(bytes.NewReader([]byte("content")), "previewed.txt", &testauth{id: 1})
 		require.NoError(t, err)
-		without, err := createCommitted(bytes.NewReader([]byte("content")), "not-previewed.txt", 7, &testauth{id: 1})
+		without, err := createCommitted(bytes.NewReader([]byte("content")), "not-previewed.txt", &testauth{id: 1})
 		require.NoError(t, err)
 		require.NoError(t, file.SavePreview(PreviewSmall, []byte("preview")))
 		require.NoError(t, file.SavePreview(PreviewExtraLarge, []byte("preview")))

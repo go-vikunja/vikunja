@@ -297,7 +297,7 @@ func PrepareBackground(ctx context.Context, src io.ReadSeeker, filename string) 
 }
 
 func SaveBackground(s *xorm.Session, auth web.Auth, project *models.Project, bg *EncodedBackground) error {
-	f, err := files.CreateWithSession(s, bytes.NewReader(bg.jpeg), bg.filename, uint64(bg.Size()), auth)
+	f, err := files.CreateWithSession(s, bytes.NewReader(bg.jpeg), bg.filename, auth)
 	if err != nil {
 		return err
 	}

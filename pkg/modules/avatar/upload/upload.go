@@ -156,7 +156,7 @@ func SaveAvatar(s *xorm.Session, u *user.User, provider string, a *EncodedAvatar
 		}
 	}()
 
-	f, err := files.CreateWithMimeAndSession(s, bytes.NewReader(a.png), "avatar.png", uint64(len(a.png)), u, "image/png", true)
+	f, err := files.CreateWithMimeAndSession(s, bytes.NewReader(a.png), "avatar.png", u, "image/png", true)
 	if err != nil {
 		return err
 	}

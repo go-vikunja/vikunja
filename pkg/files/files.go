@@ -91,7 +91,7 @@ func (f *File) LoadFileMetaByID(s *xorm.Session) (err error) {
 }
 
 // CreateWithSession creates a new file using an existing session to avoid nested transactions
-func CreateWithSession(s *xorm.Session, f io.ReadSeeker, realname string, realsize uint64, a web.Auth) (file *File, err error) {
+func CreateWithSession(s *xorm.Session, f io.ReadSeeker, realname string, a web.Auth) (file *File, err error) {
 	mime, err := mimetype.DetectReader(f)
 	if err != nil {
 		return nil, fmt.Errorf("failed to detect mime type: %w", err)
@@ -99,7 +99,7 @@ func CreateWithSession(s *xorm.Session, f io.ReadSeeker, realname string, realsi
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("failed to seek after mime detection: %w", err)
 	}
-	return CreateWithMimeAndSession(s, f, realname, realsize, a, mime.String(), true)
+	return CreateWithMimeAndSession(s, f, realname, a, mime.String(), true)
 }
 
 // measureReaderSize returns the byte length of r and leaves r seeked to
@@ -122,10 +122,8 @@ func measureReaderSize(r io.ReadSeeker) (uint64, error) {
 	return uint64(end), nil
 }
 
-func CreateWithMimeAndSession(s *xorm.Session, f io.ReadSeeker, realname string, realsize uint64, a web.Auth, mime string, checkFileSizeLimit bool) (file *File, err error) {
-	// Authoritative size comes from the reader, not the caller: the
-	// migration import path accepts attacker-controlled metadata
-	// (GHSA-qh78-rvg3-cv54) and several other callers pass stale values.
+func CreateWithMimeAndSession(s *xorm.Session, f io.ReadSeeker, realname string, a web.Auth, mime string, checkFileSizeLimit bool) (file *File, err error) {
+	// No caller passes a size: imports carry attacker-controlled metadata (GHSA-qh78-rvg3-cv54).
 	measured, mErr := measureReaderSize(f)
 	if mErr != nil {
 		return nil, fmt.Errorf("failed to measure file size: %w", mErr)
@@ -136,12 +134,6 @@ func CreateWithMimeAndSession(s *xorm.Session, f io.ReadSeeker, realname string,
 		if measured > maxBytes {
 			return nil, ErrFileIsTooLarge{Size: measured}
 		}
-	}
-
-	// Surface buggy callers that lie about size.
-	if realsize != 0 && realsize != measured {
-		log.Debugf("files.Create: caller-supplied size %d does not match measured size %d for %q",
-			realsize, measured, realname)
 	}
 
 	// We first insert the file into the db to get it's ID
