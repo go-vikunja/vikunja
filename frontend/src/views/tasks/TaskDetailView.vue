@@ -238,7 +238,6 @@
 								<div @click="close">
 									<TaskSubscription
 										entity="task"
-										type="dropdown"
 										:entity-id="task.id"
 										:model-value="task.subscription ?? null"
 										@toggle="toggleSubscription"

@@ -40,7 +40,7 @@ function mountSubscription({
 		},
 		global: {
 			plugins: [i18n],
-			stubs: {XButton: {template: '<button><slot /></button>'}},
+			stubs: {DropdownItem: {template: '<button><slot /></button>'}},
 			directives: {
 				tooltip: {
 					mounted: (_el, binding) => {
