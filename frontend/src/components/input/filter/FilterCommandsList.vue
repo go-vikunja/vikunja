@@ -1,5 +1,9 @@
 <template>
-	<div class="filter-autocompletes">
+	<div
+		v-if="items.length"
+		id="filter-autocomplete-popup"
+		class="filter-autocompletes"
+	>
 		<button
 			v-for="(item, index) in items"
 			:key="`${item.fieldType}-${item.id}`"

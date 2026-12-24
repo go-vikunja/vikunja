@@ -33,7 +33,10 @@ export function suggestionPopup(list: Component) {
 				close()
 
 				renderer = new VueRenderer(list, {editor, props: {items, command}})
-				const element = renderer.element as HTMLElement
+				const element = renderer.element as HTMLElement | null
+				if (element === null) {
+					return
+				}
 				Object.assign(element.style, {
 					position: 'absolute',
 					top: '0',

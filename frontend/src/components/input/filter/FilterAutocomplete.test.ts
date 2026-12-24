@@ -8,10 +8,25 @@ import FilterAutocomplete, {calculateReplacementRange} from './FilterAutocomplet
 vi.mock('@/composables/useLabels', () => ({useLabels: () => ({})}))
 vi.mock('@/composables/useProjects', () => ({useProjects: () => ({})}))
 vi.mock('@/client/queries/userSearch', () => ({searchProjectUsers: vi.fn()}))
-vi.mock('./FilterCommandsList.vue', () => ({default: {render: () => h('div')}}))
+vi.mock('@/components/misc/User.vue', () => ({default: {render: () => h('span')}}))
+vi.mock('@/components/tasks/partials/Label.vue', () => ({default: {render: () => h('span')}}))
 
 describe('filter suggestions', () => {
 	let editor: Editor
+
+	const popup = () => document.getElementById('filter-autocomplete-popup')
+
+	const press = (key: string) => editor.view.someProp('handleKeyDown', handle => handle(
+		editor.view,
+		new KeyboardEvent('keydown', {key}),
+	))
+
+	async function openPopup() {
+		vi.mocked(searchProjectUsers).mockResolvedValue([{id: 1, username: 'alice'}, {id: 2, username: 'alina'}])
+		editor.commands.insertContent('assignees = al')
+		await vi.advanceTimersByTimeAsync(300)
+		expect(popup()?.querySelectorAll('button')).toHaveLength(2)
+	}
 
 	beforeEach(() => {
 		vi.useFakeTimers()
@@ -39,7 +54,7 @@ describe('filter suggestions', () => {
 		await vi.advanceTimersByTimeAsync(0)
 
 		expect(coords).not.toHaveBeenCalled()
-		expect(document.getElementById('filter-autocomplete-popup')).toBeNull()
+		expect(popup()).toBeNull()
 	})
 
 	it('shows matching suggestions while the query is still current', async () => {
@@ -49,7 +64,43 @@ describe('filter suggestions', () => {
 		await vi.advanceTimersByTimeAsync(300)
 
 		expect(editor.view.coordsAtPos).toHaveBeenCalledWith(12)
-		expect(document.getElementById('filter-autocomplete-popup')?.style.display).toBe('block')
+		expect(popup()).not.toBeNull()
+	})
+
+	it('shows nothing for a single exact match', async () => {
+		vi.mocked(searchProjectUsers).mockResolvedValueOnce([{id: 1, username: 'alice'}])
+		editor.commands.insertContent('assignees = alice')
+		await vi.advanceTimersByTimeAsync(300)
+
+		expect(searchProjectUsers).toHaveBeenCalledWith(1, 'alice')
+		expect(popup()).toBeNull()
+	})
+
+	it('replaces the typed value and stays closed when the focus changes later', async () => {
+		await openPopup()
+
+		press('ArrowDown')
+		press('Enter')
+		expect(editor.getText()).toBe('assignees = alina')
+		expect(popup()).toBeNull()
+
+		await vi.advanceTimersByTimeAsync(2000)
+		editor.view.dispatch(editor.state.tr.setMeta('blur', {}))
+		await vi.advanceTimersByTimeAsync(300)
+		expect(popup()).toBeNull()
+	})
+
+	it('closes on Escape and opens again on the next edit', async () => {
+		await openPopup()
+
+		press('Escape')
+		editor.view.dispatch(editor.state.tr.setSelection(editor.state.selection))
+		await vi.advanceTimersByTimeAsync(300)
+		expect(popup()).toBeNull()
+
+		editor.commands.insertContent('i')
+		await vi.advanceTimersByTimeAsync(300)
+		expect(popup()).not.toBeNull()
 	})
 
 	it('cancels a queued search when the editor is destroyed', async () => {
