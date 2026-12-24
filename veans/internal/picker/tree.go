@@ -46,17 +46,11 @@ type node struct {
 func buildForest(projects []*client.Project) []*node {
 	byID := make(map[int64]*node, len(projects))
 	for _, p := range projects {
-		if p == nil {
-			continue
-		}
 		byID[p.ID] = &node{project: p, title: stripControl(p.Title), identifier: stripControl(p.Identifier)}
 	}
 
 	var roots []*node
 	for _, p := range projects {
-		if p == nil {
-			continue
-		}
 		n := byID[p.ID]
 		parent, ok := byID[p.ParentProjectID]
 		if p.ParentProjectID == 0 || !ok {

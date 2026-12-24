@@ -552,9 +552,6 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 	matched := map[status.Status]*client.Bucket{}
 	for _, s := range status.All() {
 		for _, b := range existing {
-			if b == nil {
-				continue
-			}
 			if status.MatchBucketTitle(s, b.Title) {
 				matched[s] = b
 				break
@@ -623,7 +620,7 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 	}
 
 	for _, s := range status.All() {
-		if b, ok := matched[s]; ok && b != nil && b.Title != s.BucketTitle() {
+		if b, ok := matched[s]; ok && b.Title != s.BucketTitle() {
 			progress(opts.Out, "Reusing existing bucket %q as %s (id=%d)", b.Title, s.BucketTitle(), b.ID)
 		}
 	}
@@ -644,7 +641,7 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 }
 
 func bucketID(m map[status.Status]*client.Bucket, s status.Status) int64 {
-	if b, ok := m[s]; ok && b != nil {
+	if b, ok := m[s]; ok {
 		return b.ID
 	}
 	return 0
