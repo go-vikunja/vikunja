@@ -77,6 +77,16 @@ func TestExchangeOAuthCode_DoesNotRetryOn4xx(t *testing.T) {
 	assert.EqualValues(t, 1, attempts.Load())
 }
 
+func TestExchangeOAuthCode_RejectsEmptyToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"error":"bad_authorization_code"}`))
+	}))
+	defer server.Close()
+
+	_, err := ExchangeOAuthCode("service", "a token", server.URL, url.Values{"code": {"code"}})
+	require.EqualError(t, err, "could not get a token: the service response has no token")
+}
+
 func TestDecodeJSONLimited(t *testing.T) {
 	type payload struct {
 		A string `json:"a"`

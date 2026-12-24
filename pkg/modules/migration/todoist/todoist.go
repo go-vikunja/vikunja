@@ -671,11 +671,6 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		return
 	}
 
-	if token == "" {
-		log.Debugf("[Todoist Migration] Could not get token")
-		return
-	}
-
 	log.Debugf("[Todoist Migration] Got user token for user %d", u.ID)
 	log.Debugf("[Todoist Migration] Getting todoist data for user %d", u.ID)
 

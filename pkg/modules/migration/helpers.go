@@ -148,8 +148,13 @@ func ExchangeOAuthCode(service, tokenName, tokenURL string, form url.Values) (ac
 	token := struct {
 		AccessToken string `json:"access_token"`
 	}{}
-	err = decodeJSONLimited(resp.Body, &token, MaxResponseBytes)
-	return token.AccessToken, err
+	if err := decodeJSONLimited(resp.Body, &token, MaxResponseBytes); err != nil {
+		return "", err
+	}
+	if token.AccessToken == "" {
+		return "", fmt.Errorf("could not get %s: the %s response has no token", tokenName, service)
+	}
+	return token.AccessToken, nil
 }
 
 var ErrResponseTooLarge = errors.New("response body was too large")
