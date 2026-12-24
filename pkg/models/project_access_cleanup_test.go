@@ -254,7 +254,7 @@ func TestProjectAccessLossCleanup(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
 
-		require.NoError(t, removeUserFromTeamsByIDs(f.s, f.member, []int64{team.ID}))
+		require.NoError(t, removeUserFromTeams(f.s, f.member, []int64{team.ID}))
 		require.NoError(t, f.s.Commit())
 		for _, id := range []int64{
 			f.webhookP,
@@ -485,7 +485,7 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		f := setupAccessLoss(t)
 		team := f.shareViaTeam(t)
 
-		require.NoError(t, removeUserFromTeamsByIDs(f.s, f.member, []int64{team.ID}))
+		require.NoError(t, removeUserFromTeams(f.s, f.member, []int64{team.ID}))
 		require.NoError(t, f.s.Commit())
 		for _, id := range []int64{
 			f.webhookP,
