@@ -6,8 +6,11 @@ import {LabelTaskFactory} from '../../factories/label_task'
 import {ProjectFactory} from '../../factories/project'
 import {ProjectViewFactory} from '../../factories/project_view'
 import {TaskFactory} from '../../factories/task'
+import {TaskBucketFactory} from '../../factories/task_buckets'
+import {TaskPositionFactory} from '../../factories/task_positions'
 import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
+import {UserProjectFactory} from '../../factories/users_project'
 import {workerApiRootUrl} from '../../support/apiUrl'
 import {serverPageSize} from '../../support/pagination'
 import {createDefaultViews, createProjects} from './prepareProjects'
@@ -48,6 +51,17 @@ async function fetchTask(apiContext: APIRequestContext, userToken: string, taskI
 	})
 	expect(response.ok()).toBe(true)
 	return response.json()
+}
+
+async function bucketTaskIds(apiContext: APIRequestContext, userToken: string, project: number, view: number) {
+	const response = await apiContext.get(
+		`${workerApiRootUrl()}/api/v2/projects/${project}/views/${view}/buckets/tasks`,
+		{headers: {Authorization: `Bearer ${userToken}`}},
+	)
+	expect(response.ok()).toBe(true)
+	const {items} = await response.json()
+	return Object.fromEntries(items.map((bucket: {id: number, tasks?: {id: number}[] | null}) =>
+		[bucket.id, (bucket.tasks ?? []).map(task => task.id).sort()]))
 }
 
 test.describe('Bulk edit', () => {
@@ -481,17 +495,6 @@ test.describe('Bulk edit', () => {
 		await page.getByRole('combobox', {name: /project/i}).pressSequentially(target)
 		await page.getByRole('option', {name: new RegExp(target)}).click()
 		return {bar, popup: page.locator('.popup.is-open')}
-	}
-
-	async function bucketTaskIds(apiContext: APIRequestContext, userToken: string, project: number, view: number) {
-		const response = await apiContext.get(
-			`${workerApiRootUrl()}/api/v2/projects/${project}/views/${view}/buckets/tasks`,
-			{headers: {Authorization: `Bearer ${userToken}`}},
-		)
-		expect(response.ok()).toBe(true)
-		const {items} = await response.json()
-		return Object.fromEntries(items.map((bucket: {id: number, tasks?: {id: number}[] | null}) =>
-			[bucket.id, (bucket.tasks ?? []).map(task => task.id).sort()]))
 	}
 
 	test('Table: moving into a chosen bucket stores the bucket', async ({
@@ -951,5 +954,249 @@ test.describe('Bulk edit across pages', () => {
 		await expect(bar.getByRole('status')).toHaveText(/^\d+ tasks selected$/)
 		await expect(bar.getByRole('status')).not.toHaveText(`All ${invoices} tasks selected`)
 		await expect(bar.getByRole('button', {name: `Select all ${invoices} tasks`})).toHaveCount(0)
+	})
+})
+
+test.describe('Bulk edit on the kanban board', () => {
+	const BACKLOG = 1
+	const DOING = 2
+	const DONE = 3
+
+	const card = (page: Page, title: string) =>
+		page.locator('li.task-item').filter({has: page.getByRole('link', {name: title, exact: true})})
+
+	const bucket = (page: Page, id: number) => page.locator(`.kanban .bucket[data-bucket-id="${id}"]`)
+
+	const ctrlClick = (page: Page, title: string) =>
+		card(page, title).locator('.task-id').click({modifiers: ['ControlOrMeta']})
+
+	// The first half of the tasks is in the backlog, the rest in doing.
+	async function seedBoard(titles = TITLES, project = {}) {
+		const inBacklog = titles.length / 2
+		await ProjectFactory.create(1, project)
+		await ProjectViewFactory.create(1, {
+			id: 4,
+			project_id: 1,
+			view_kind: 3,
+			bucket_configuration_mode: 1,
+			done_bucket_id: DONE,
+		})
+		await BucketFactory.create(3, {
+			title: (i: number) => ['Backlog', 'Doing', 'Done'][i - 1],
+			project_view_id: 4,
+			position: (i: number) => i * 100,
+		})
+		await TaskFactory.create(titles.length, {
+			project_id: 1,
+			title: (i: number) => titles[i - 1],
+		})
+		await TaskBucketFactory.create(titles.length, {
+			bucket_id: (i: number) => i <= inBacklog ? BACKLOG : DOING,
+			project_view_id: 4,
+		})
+		await TaskPositionFactory.create(titles.length, {
+			project_view_id: 4,
+			position: (i: number) => i * 100,
+		})
+	}
+
+	async function openBoard(page: Page) {
+		await page.goto('/projects/1/4')
+		await expect(page.locator('li.task-item')).toHaveCount(TITLES.length)
+		return page.getByRole('region', {name: 'Edit selected tasks'})
+	}
+
+	async function expectSelected(page: Page, titles: string[]) {
+		for (const title of TITLES) {
+			const selected = expect(card(page, title))
+			await (titles.includes(title) ? selected : selected.not).toHaveClass(/(^|\s)is-selected(\s|$)/)
+		}
+	}
+
+	test('Kanban: marking cards from two buckets done moves them to the done bucket', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		await seedBoard()
+		const bar = await openBoard(page)
+
+		await ctrlClick(page, TITLES[0])
+		await ctrlClick(page, TITLES[2])
+		await expectSelected(page, [TITLES[0], TITLES[2]])
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		const expectMoved = async () => {
+			await expect(bucket(page, DONE).locator('li.task-item')).toHaveCount(2)
+			await expect(bucket(page, DONE)).toContainText(TITLES[0])
+			await expect(bucket(page, DONE)).toContainText(TITLES[2])
+			await expect(bucket(page, BACKLOG).locator('li.task-item')).toHaveCount(1)
+			await expect(bucket(page, DOING).locator('li.task-item')).toHaveCount(1)
+		}
+
+		const bulk = waitForBulk(page)
+		await bar.getByRole('button', {name: 'Mark done'}).click()
+		expect((await bulk).ok()).toBe(true)
+		await expectMoved()
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		await page.reload()
+		await expectMoved()
+		expect(await bucketTaskIds(apiContext, userToken, 1, 4)).toMatchObject({
+			[BACKLOG]: [2],
+			[DOING]: [4],
+			[DONE]: [1, 3],
+		})
+		for (const [id, done] of [[1, true], [2, false], [3, true], [4, false]] as const) {
+			expect((await fetchTask(apiContext, userToken, id)).done).toBe(done)
+		}
+	})
+
+	test('Kanban: ctrl-click on the title link selects without a new tab', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		await seedBoard()
+		const bar = await openBoard(page)
+
+		const link = card(page, TITLES[1]).getByRole('link', {name: TITLES[1]})
+		await link.click({modifiers: ['ControlOrMeta']})
+		await expectSelected(page, [TITLES[1]])
+		await expect(bar.getByRole('status')).toHaveText('1 task selected')
+
+		await link.click({modifiers: ['ControlOrMeta']})
+		await expectSelected(page, [])
+		await expect(bar).toHaveCount(0)
+
+		await expect(page).toHaveURL(/\/projects\/1\/4$/)
+		expect(page.context().pages()).toHaveLength(1)
+		expect((await fetchTask(apiContext, userToken, 2)).done).toBe(false)
+	})
+
+	test('Kanban: shift-click selects and shrinks a range across buckets', async ({authenticatedPage: page}) => {
+		await seedBoard()
+		const bar = await openBoard(page)
+
+		await ctrlClick(page, TITLES[0])
+		await card(page, TITLES[2]).getByRole('link', {name: TITLES[2]}).click({modifiers: ['Shift']})
+		await expectSelected(page, TITLES.slice(0, 3))
+		await expect(bar.getByRole('status')).toHaveText('3 tasks selected')
+
+		await card(page, TITLES[1]).locator('.task-id').click({modifiers: ['Shift']})
+		await expectSelected(page, TITLES.slice(0, 2))
+		await expect(page).toHaveURL(/\/projects\/1\/4$/)
+		expect(page.context().pages()).toHaveLength(1)
+	})
+
+	test('Kanban: x toggles the focused card', async ({authenticatedPage: page}) => {
+		await seedBoard()
+		const bar = await openBoard(page)
+
+		await card(page, TITLES[0]).focus()
+		await expect(card(page, TITLES[0])).toBeFocused()
+		await page.keyboard.press('x')
+		await expectSelected(page, [TITLES[0]])
+
+		await card(page, TITLES[3]).focus()
+		await page.keyboard.press('x')
+		await expectSelected(page, [TITLES[0], TITLES[3]])
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		await page.keyboard.press('x')
+		await expectSelected(page, [TITLES[0]])
+	})
+
+	test('Kanban: Esc clears the selection', async ({authenticatedPage: page}) => {
+		await seedBoard()
+		const bar = await openBoard(page)
+
+		await ctrlClick(page, TITLES[0])
+		await ctrlClick(page, TITLES[3])
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+
+		await page.keyboard.press('Escape')
+		await expect(bar).toHaveCount(0)
+		await expectSelected(page, [])
+	})
+
+	test('Kanban: cards of a collapsed bucket are never selected', async ({authenticatedPage: page}) => {
+		await seedBoard()
+		const bar = await openBoard(page)
+		const doing = bucket(page, DOING)
+		const collapse = async () => {
+			await doing.locator('.bucket-header .dropdown.options .dropdown-trigger').click()
+			await doing.locator('.bucket-header .dropdown-item').filter({hasText: 'Collapse'}).click()
+			await expect(doing).toHaveClass(/is-collapsed/)
+		}
+		const selectAll = bar.getByRole('button', {name: /^Select all/})
+
+		await collapse()
+		await ctrlClick(page, TITLES[0])
+		await selectAll.click()
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+		await expect(selectAll).toHaveCount(0)
+
+		await doing.locator('.bucket-header').click()
+		await expect(doing).not.toHaveClass(/is-collapsed/)
+		await expectSelected(page, TITLES.slice(0, 2))
+
+		await selectAll.click()
+		await expect(bar.getByRole('status')).toHaveText('4 tasks selected')
+		await collapse()
+		await expect(bar.getByRole('status')).toHaveText('2 tasks selected')
+	})
+
+	test('Kanban: a plain click opens the task while others are selected', async ({authenticatedPage: page}) => {
+		await seedBoard()
+		const bar = await openBoard(page)
+		await ctrlClick(page, TITLES[0])
+		await expect(bar.getByRole('status')).toHaveText('1 task selected')
+
+		await card(page, TITLES[1]).locator('.task-id').click()
+		await expect(page).toHaveURL(/\/tasks\/2$/)
+		await expect(page.getByRole('heading', {name: TITLES[1]})).toBeVisible()
+	})
+
+	for (const {name, project} of [
+		{name: 'a project shared read only', project: {owner_id: 2}},
+		{name: 'an archived project', project: {is_archived: true}},
+	]) {
+		test(`Kanban: ${name} offers no selection`, async ({authenticatedPage: page, currentUser}) => {
+			await UserFactory.create(1, {id: 2}, false)
+			await seedBoard(TITLES, project)
+			await UserProjectFactory.create(1, {project_id: 1, user_id: currentUser.id, permission: 0})
+			const bar = await openBoard(page)
+
+			await ctrlClick(page, TITLES[0])
+			await card(page, TITLES[2]).locator('.task-id').click({modifiers: ['Shift']})
+			await card(page, TITLES[3]).focus()
+			await page.keyboard.press('x')
+
+			await expectSelected(page, [])
+			await expect(bar).toHaveCount(0)
+			await expect(page).toHaveURL(/\/projects\/1\/4$/)
+		})
+	}
+
+	test('Kanban: select all takes the loaded cards and never offers all matching', async ({
+		authenticatedPage: page,
+		apiContext,
+	}) => {
+		const perBucket = await serverPageSize(apiContext) + 5
+		await seedBoard(Array.from({length: perBucket * 2}, (_, i) => `Card ${i + 1}`))
+		await page.goto('/projects/1/4')
+		const cards = page.locator('li.task-item')
+		await expect(card(page, `Card ${perBucket + 1}`)).toBeVisible()
+		const loaded = await cards.count()
+		expect(loaded).toBeLessThan(perBucket * 2)
+
+		await ctrlClick(page, 'Card 1')
+		const bar = page.getByRole('region', {name: 'Edit selected tasks'})
+		await expect(bar.getByRole('button', {name: 'Select all on this page'})).toHaveCount(0)
+		await bar.getByRole('button', {name: /^Select all/}).click()
+		await expect(bar.getByRole('status')).toHaveText(`${loaded} tasks selected`)
+		await expect(page.locator('li.task-item.is-selected')).toHaveCount(loaded)
+		await expect(bar.getByRole('button', {name: /^Select all/})).toHaveCount(0)
 	})
 })
