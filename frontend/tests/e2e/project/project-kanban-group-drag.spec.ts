@@ -385,14 +385,12 @@ test.describe('Dragging selected cards on the kanban board', () => {
 			await openBoard(page)
 			await select(page, [CHARLIE, ECHO, ALPHA])
 			const writes = await recordWrites(page)
-			const belowFoxtrot = await pointOn(page, FOXTROT)
 
 			await pickUp(page, ECHO)
 			for (const to of visited) {
 				await dragTo(page, ECHO, {to, after: GOLF})
 			}
-			await page.mouse.move(belowFoxtrot.x, belowFoxtrot.y, {steps: 10})
-			await page.mouse.move(belowFoxtrot.x + 1, belowFoxtrot.y + 1)
+			await dragTo(page, ECHO, {to: DOING, after: FOXTROT})
 			await drop(page)
 
 			await expectShown(page, START)
