@@ -57,16 +57,10 @@ const staticAssetLogPathKey = `static_asset_log_path`
 
 // Because the files are embedded into the final binary, we can be absolutely sure the etag will never change
 // and we can cache its generation pretty heavily.
-var etagCache map[string]string
+var etagCache = make(map[string]string)
 var etagLock sync.Mutex
 var scriptConfigString string
 var scriptConfigStringLock sync.Mutex
-
-func init() {
-	etagCache = make(map[string]string)
-	etagLock = sync.Mutex{}
-	scriptConfigStringLock = sync.Mutex{}
-}
 
 func serveIndexFile(c *echo.Context, assetFs http.FileSystem) (err error) {
 	index, err := assetFs.Open(path.Join(rootPath, indexFile))
