@@ -21,13 +21,13 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,8 +43,6 @@ import (
 	"xorm.io/builder"
 	"xorm.io/xorm"
 )
-
-var webhookClient *http.Client
 
 // The webhook target is user-configured, so its error body is untrusted and can be arbitrarily large.
 const maxWebhookErrorBodySize = 4096
@@ -110,15 +108,11 @@ func (w *Webhook) maskCredentials() {
 	w.BasicAuthPassword = ""
 }
 
-var availableWebhookEvents map[string]bool
-var availableWebhookEventsLock *sync.Mutex
-var userDirectedWebhookEvents map[string]bool
-
-func init() {
-	availableWebhookEvents = make(map[string]bool)
-	availableWebhookEventsLock = &sync.Mutex{}
-	userDirectedWebhookEvents = make(map[string]bool)
-}
+var (
+	availableWebhookEvents     = make(map[string]bool)
+	userDirectedWebhookEvents  = make(map[string]bool)
+	availableWebhookEventsLock sync.Mutex
+)
 
 func RegisterEventForWebhook(event events.Event) {
 	availableWebhookEventsLock.Lock()
@@ -131,14 +125,7 @@ func RegisterEventForWebhook(event events.Event) {
 }
 
 func GetAvailableWebhookEvents() []string {
-	evts := []string{}
-	for e := range availableWebhookEvents {
-		evts = append(evts, e)
-	}
-
-	sort.Strings(evts)
-
-	return evts
+	return sortedWebhookEvents(availableWebhookEvents)
 }
 
 // RegisterUserDirectedEventForWebhook registers an event as both a webhook event and a user-directed event
@@ -158,15 +145,29 @@ func IsUserDirectedEvent(eventName string) bool {
 
 // GetUserDirectedWebhookEvents returns a sorted list of user-directed webhook event names
 func GetUserDirectedWebhookEvents() []string {
+	return sortedWebhookEvents(userDirectedWebhookEvents)
+}
+
+func sortedWebhookEvents(registered map[string]bool) []string {
 	availableWebhookEventsLock.Lock()
 	defer availableWebhookEventsLock.Unlock()
 
-	evts := []string{}
-	for e := range userDirectedWebhookEvents {
-		evts = append(evts, e)
+	names := slices.AppendSeq([]string{}, maps.Keys(registered))
+	slices.Sort(names)
+	return names
+}
+
+func (w *Webhook) validateEvents() error {
+	availableWebhookEventsLock.Lock()
+	defer availableWebhookEventsLock.Unlock()
+
+	for _, event := range w.Events {
+		// User-level webhooks can only subscribe to user-directed events
+		if !availableWebhookEvents[event] || (w.UserID != 0 && !userDirectedWebhookEvents[event]) {
+			return InvalidFieldError([]string{"events"})
+		}
 	}
-	sort.Strings(evts)
-	return evts
+	return nil
 }
 
 // Create creates a webhook target
@@ -196,14 +197,8 @@ func (w *Webhook) Create(s *xorm.Session, a web.Auth) (err error) {
 		return InvalidFieldError([]string{"target_url"})
 	}
 
-	for _, event := range w.Events {
-		if _, has := availableWebhookEvents[event]; !has {
-			return InvalidFieldError([]string{"events"})
-		}
-		// User-level webhooks can only subscribe to user-directed events
-		if w.UserID != 0 && !IsUserDirectedEvent(event) {
-			return InvalidFieldError([]string{"events"})
-		}
+	if err := w.validateEvents(); err != nil {
+		return err
 	}
 
 	w.CreatedByID = a.GetID()
@@ -320,10 +315,8 @@ func addWebhookUsers(s *xorm.Session, ws []*Webhook) error {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{id}/webhooks/{webhookID} [post]
 func (w *Webhook) Update(s *xorm.Session, _ web.Auth) (err error) {
-	for _, event := range w.Events {
-		if _, has := availableWebhookEvents[event]; !has {
-			return InvalidFieldError([]string{"events"})
-		}
+	if err := w.validateEvents(); err != nil {
+		return err
 	}
 
 	_, err = s.Where("id = ?", w.ID).
@@ -381,16 +374,12 @@ func (w *Webhook) Delete(s *xorm.Session, _ web.Auth) (err error) {
 	return
 }
 
-func getWebhookHTTPClient() (client *http.Client) {
-	if webhookClient != nil {
-		return webhookClient
-	}
+var getWebhookHTTPClient = sync.OnceValue(newWebhookHTTPClient)
 
-	client = utils.NewSSRFSafeHTTPClient()
+func newWebhookHTTPClient() *http.Client {
+	client := utils.NewSSRFSafeHTTPClient()
 	client.Timeout = time.Duration(config.WebhooksTimeoutSeconds.GetInt()) * time.Second
-
-	webhookClient = client
-	return
+	return client
 }
 
 func (w *Webhook) sendWebhookPayload(p *WebhookPayload) (err error) {
@@ -406,16 +395,12 @@ func (w *Webhook) sendWebhookPayload(p *WebhookPayload) (err error) {
 
 	if len(w.Secret) > 0 {
 		sig256 := hmac.New(sha256.New, []byte(w.Secret))
-		_, err = sig256.Write(payload)
-		if err != nil {
-			log.Errorf("Could not generate webhook signature for Webhook %d: %s", w.ID, err)
-		}
-		signature := hex.EncodeToString(sig256.Sum(nil))
-		req.Header.Add("X-Vikunja-Signature", signature)
+		sig256.Write(payload)
+		req.Header.Add("X-Vikunja-Signature", hex.EncodeToString(sig256.Sum(nil)))
 	}
 
 	if len(w.BasicAuthUser) > 0 && len(w.BasicAuthPassword) > 0 {
-		req.Header.Add("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(w.BasicAuthUser+":"+w.BasicAuthPassword)))
+		req.SetBasicAuth(w.BasicAuthUser, w.BasicAuthPassword)
 	}
 
 	req.Header.Add("User-Agent", "Vikunja/"+version.Version)

@@ -62,17 +62,17 @@ type TeamWithPermission struct {
 	Permission Permission `json:"permission" readOnly:"true" doc:"The permission this team has on the project: 0 = Read only, 1 = Read & Write, 2 = Admin."`
 }
 
-func readableTeamSearchCond(a web.Auth) builder.Cond {
-	readableTeams := builder.In(
+func readableTeamsCond(a web.Auth, includePublic bool) builder.Cond {
+	isMember := builder.In(
 		"teams.id",
 		builder.Select("team_id").
 			From("team_members").
 			Where(builder.Eq{"user_id": a.GetID()}),
 	)
-	if config.ServiceEnablePublicTeams.GetBool() {
-		return builder.Or(readableTeams, builder.Eq{"teams.is_public": true})
+	if includePublic && config.ServiceEnablePublicTeams.GetBool() {
+		return builder.Or(isMember, builder.Eq{"teams.is_public": true})
 	}
-	return readableTeams
+	return isMember
 }
 
 // Create creates a new team <-> project relation
@@ -228,15 +228,15 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		Table("teams").
 		Join("INNER", "team_projects", "team_id = teams.id").
 		Where("team_projects.project_id = ?", tl.ProjectID).
-		Where(db.ILIKE("teams.name", search))
-	searchReadableTeamsOnly := search != "" && !IsInstanceAdmin(s, a)
-	if searchReadableTeamsOnly {
-		query = query.Where(readableTeamSearchCond(a))
+		Where(db.ILIKE("teams.name", search)).
+		OrderBy("team_projects.id")
+	if search != "" && !IsInstanceAdmin(s, a) {
+		query = query.Where(readableTeamsCond(a, true))
 	}
 	if limit > 0 {
 		query = query.Limit(limit, start)
 	}
-	err = query.Find(&all)
+	totalItems, err = query.FindAndCount(&all)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -264,23 +264,10 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 
 	err = addMoreInfoToTeams(s, teams)
 	if err != nil {
-		return
-	}
-
-	countQuery := s.
-		Table("teams").
-		Join("INNER", "team_projects", "team_id = teams.id").
-		Where("team_projects.project_id = ?", tl.ProjectID).
-		Where(db.ILIKE("teams.name", search))
-	if searchReadableTeamsOnly {
-		countQuery = countQuery.Where(readableTeamSearchCond(a))
-	}
-	totalItems, err = countQuery.Count(&TeamWithPermission{})
-	if err != nil {
 		return nil, 0, 0, err
 	}
 
-	return all, len(all), totalItems, err
+	return all, len(all), totalItems, nil
 }
 
 // Update updates a team <-> project relation

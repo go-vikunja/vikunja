@@ -19,8 +19,8 @@ package models
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
-	"strconv"
 	"time"
 
 	"code.vikunja.io/api/pkg/audit"
@@ -98,17 +98,22 @@ func auditActorFromUser(u *user.User) audit.Actor {
 	return audit.ActorFromDoerID(u.ID)
 }
 
+func auditEntry(action string, actor audit.Actor, target audit.Target, metadata map[string]any) *audit.Entry {
+	return &audit.Entry{
+		Action:   action,
+		Actor:    actor,
+		Target:   target,
+		Metadata: metadata,
+	}
+}
+
 // registerEventsForAuditLogging opts events into audit logging. This block is
 // the catalog of the entire audited surface — an event without a registration
 // here is not audited.
 func registerEventsForAuditLogging() {
 	// Auth boundary
 	audit.RegisterEventForAudit(func(e *user.LoginSucceededEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionLoginSucceeded,
-			Actor:  audit.UserActor(e.User.ID),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionLoginSucceeded, audit.UserActor(e.User.ID), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *user.LoginFailedEvent) *audit.Entry {
 		return &audit.Entry{
@@ -120,367 +125,168 @@ func registerEventsForAuditLogging() {
 		}
 	})
 	audit.RegisterEventForAudit(func(e *user.LogoutEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionLogout,
-			Actor:  audit.UserActor(e.UserID),
-			Target: audit.UserTarget(e.UserID),
-		}
+		return auditEntry(audit.ActionLogout, audit.UserActor(e.UserID), audit.UserTarget(e.UserID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *APITokenIssuedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionAPITokenIssued,
-			Actor:    audit.UserActor(e.DoerID),
-			Target:   audit.APITokenTarget(e.TokenID),
-			Metadata: map[string]any{"owner_id": e.OwnerID},
-		}
+		return auditEntry(audit.ActionAPITokenIssued, audit.UserActor(e.DoerID), audit.APITokenTarget(e.TokenID), map[string]any{"owner_id": e.OwnerID})
 	})
 	audit.RegisterEventForAudit(func(e *APITokenRevokedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAPITokenRevoked,
-			Actor:  audit.UserActor(e.DoerID),
-			Target: audit.APITokenTarget(e.TokenID),
-		}
+		return auditEntry(audit.ActionAPITokenRevoked, audit.UserActor(e.DoerID), audit.APITokenTarget(e.TokenID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *APITokenUsedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAPITokenUsed,
-			Actor:  audit.UserActor(e.OwnerID),
-			Target: audit.APITokenTarget(e.TokenID),
-		}
+		return auditEntry(audit.ActionAPITokenUsed, audit.UserActor(e.OwnerID), audit.APITokenTarget(e.TokenID), nil)
 	})
 
 	// Users
 	audit.RegisterEventForAudit(func(e *user.CreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionUserCreated,
-			Actor:  audit.UserActor(e.User.ID),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionUserCreated, audit.UserActor(e.User.ID), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *UserDataExportRequestedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionUserDataExportRequested,
-			Actor:  audit.UserActor(e.User.ID),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionUserDataExportRequested, audit.UserActor(e.User.ID), audit.UserTarget(e.User.ID), nil)
 	})
 
 	// Tasks
 	audit.RegisterEventForAudit(func(e *TaskCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskUpdated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskUpdated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskRestoredEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskRestored,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-		}
+		return auditEntry(audit.ActionTaskRestored, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TaskPurgedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskPurged,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"project_id": e.Task.ProjectID},
-		}
+		return auditEntry(audit.ActionTaskPurged, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"project_id": e.Task.ProjectID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAssigneeCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAssigneeAdded,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"assignee_id": e.Assignee.ID},
-		}
+		return auditEntry(audit.ActionTaskAssigneeAdded, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"assignee_id": e.Assignee.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAssigneeDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAssigneeRemoved,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"assignee_id": e.Assignee.ID},
-		}
+		return auditEntry(audit.ActionTaskAssigneeRemoved, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"assignee_id": e.Assignee.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskCommentCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskCommentCreated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"comment_id": e.Comment.ID},
-		}
+		return auditEntry(audit.ActionTaskCommentCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"comment_id": e.Comment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskCommentUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskCommentUpdated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"comment_id": e.Comment.ID},
-		}
+		return auditEntry(audit.ActionTaskCommentUpdated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"comment_id": e.Comment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskCommentDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskCommentDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"comment_id": e.Comment.ID},
-		}
+		return auditEntry(audit.ActionTaskCommentDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"comment_id": e.Comment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAttachmentCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAttachmentCreated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"attachment_id": e.Attachment.ID},
-		}
+		return auditEntry(audit.ActionTaskAttachmentCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"attachment_id": e.Attachment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskAttachmentDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskAttachmentDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"attachment_id": e.Attachment.ID},
-		}
+		return auditEntry(audit.ActionTaskAttachmentDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"attachment_id": e.Attachment.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskReferenceCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskReferenceCreated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"reference_id": e.Reference.ID},
-		}
+		return auditEntry(audit.ActionTaskReferenceCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"reference_id": e.Reference.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskReferenceUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskReferenceUpdated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"reference_id": e.Reference.ID},
-		}
+		return auditEntry(audit.ActionTaskReferenceUpdated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"reference_id": e.Reference.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskReferenceDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTaskReferenceDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{"reference_id": e.Reference.ID},
-		}
+		return auditEntry(audit.ActionTaskReferenceDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{"reference_id": e.Reference.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TaskRelationCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskRelationCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{
-				"other_task_id": e.Relation.OtherTaskID,
-				"relation_kind": e.Relation.RelationKind,
-			},
-		}
+		return auditEntry(audit.ActionTaskRelationCreated, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{
+			"other_task_id": e.Relation.OtherTaskID,
+			"relation_kind": e.Relation.RelationKind,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *TaskRelationDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTaskRelationDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TaskTarget(e.Task.ID),
-			Metadata: map[string]any{
-				"other_task_id": e.Relation.OtherTaskID,
-				"relation_kind": e.Relation.RelationKind,
-			},
-		}
+		return auditEntry(audit.ActionTaskRelationDeleted, auditActorFromUser(e.Doer), audit.TaskTarget(e.Task.ID), map[string]any{
+			"other_task_id": e.Relation.OtherTaskID,
+			"relation_kind": e.Relation.RelationKind,
+		})
 	})
 
 	// Projects
 	audit.RegisterEventForAudit(func(e *ProjectCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectCreated, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectUpdated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectUpdated, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectDeleted, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectRestoredEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectRestored,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectRestored, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectPurgedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionProjectPurged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-		}
+		return auditEntry(audit.ActionProjectPurged, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *ProjectSharedWithUserEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionProjectSharedWithUser,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.ProjectTarget(e.Project.ID),
-			Metadata: map[string]any{"user_id": e.User.ID},
-		}
+		return auditEntry(audit.ActionProjectSharedWithUser, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), map[string]any{"user_id": e.User.ID})
 	})
 	audit.RegisterEventForAudit(func(e *ProjectSharedWithTeamEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionProjectSharedWithTeam,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.ProjectTarget(e.Project.ID),
-			Metadata: map[string]any{"team_id": e.Team.ID},
-		}
+		return auditEntry(audit.ActionProjectSharedWithTeam, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), map[string]any{"team_id": e.Team.ID})
 	})
 
 	// Teams
 	audit.RegisterEventForAudit(func(e *TeamCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTeamCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TeamTarget(e.Team.ID),
-		}
+		return auditEntry(audit.ActionTeamCreated, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TeamDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionTeamDeleted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.TeamTarget(e.Team.ID),
-		}
+		return auditEntry(audit.ActionTeamDeleted, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *TeamMemberAddedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTeamMemberAdded,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TeamTarget(e.Team.ID),
-			Metadata: map[string]any{"member_id": e.Member.ID},
-		}
+		return auditEntry(audit.ActionTeamMemberAdded, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), map[string]any{"member_id": e.Member.ID})
 	})
 	audit.RegisterEventForAudit(func(e *TeamMemberRemovedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionTeamMemberRemoved,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.TeamTarget(e.Team.ID),
-			Metadata: map[string]any{"member_id": e.Member.ID},
-		}
+		return auditEntry(audit.ActionTeamMemberRemoved, auditActorFromUser(e.Doer), audit.TeamTarget(e.Team.ID), map[string]any{"member_id": e.Member.ID})
 	})
 
 	// Admin actions
 	audit.RegisterEventForAudit(func(e *AdminInviteLinkCreatedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionAdminInviteLinkCreated, Actor: auditActorFromUser(e.Doer), Target: audit.Target{Type: "user_invite_link", ID: e.Link.ID}}
+		return auditEntry(audit.ActionAdminInviteLinkCreated, auditActorFromUser(e.Doer), audit.InviteLinkTarget(e.Link.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminInviteLinkDeletedEvent) *audit.Entry {
-		return &audit.Entry{Action: audit.ActionAdminInviteLinkDeleted, Actor: auditActorFromUser(e.Doer), Target: audit.Target{Type: "user_invite_link", ID: e.Link.ID}}
+		return auditEntry(audit.ActionAdminInviteLinkDeleted, auditActorFromUser(e.Doer), audit.InviteLinkTarget(e.Link.ID), nil)
 	})
 
 	audit.RegisterEventForAudit(func(e *AdminUserCreatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserCreated,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserCreated, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserAdminGrantedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserAdminGranted,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserAdminGranted, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserAdminRevokedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserAdminRevoked,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserAdminRevoked, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserStatusChangedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserStatusChanged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-			Metadata: map[string]any{
-				"old_status": e.OldStatus,
-				"new_status": e.NewStatus,
-			},
-		}
+		return auditEntry(audit.ActionAdminUserStatusChanged, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), map[string]any{
+			"old_status": e.OldStatus,
+			"new_status": e.NewStatus,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *BotStatusChangedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionBotStatusChanged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.Bot.ID),
-			Metadata: map[string]any{
-				"old_status": e.OldStatus,
-				"new_status": e.NewStatus,
-			},
-		}
+		return auditEntry(audit.ActionBotStatusChanged, auditActorFromUser(e.Doer), audit.UserTarget(e.Bot.ID), map[string]any{
+			"old_status": e.OldStatus,
+			"new_status": e.NewStatus,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserPasswordSetEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserPasswordSet,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserPasswordSet, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserSettingsUpdatedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionAdminUserSettingsUpdated,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.UserTarget(e.User.ID),
-			Metadata: map[string]any{"changed_fields": e.ChangedFields},
-		}
+		return auditEntry(audit.ActionAdminUserSettingsUpdated, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), map[string]any{"changed_fields": e.ChangedFields})
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserPasswordResetSentEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminUserPasswordResetSent,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.UserTarget(e.User.ID),
-		}
+		return auditEntry(audit.ActionAdminUserPasswordResetSent, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), nil)
 	})
 	audit.RegisterEventForAudit(func(e *AdminUserDeletedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action:   audit.ActionAdminUserDeleted,
-			Actor:    auditActorFromUser(e.Doer),
-			Target:   audit.UserTarget(e.User.ID),
-			Metadata: map[string]any{"mode": e.Mode},
-		}
+		return auditEntry(audit.ActionAdminUserDeleted, auditActorFromUser(e.Doer), audit.UserTarget(e.User.ID), map[string]any{"mode": e.Mode})
 	})
 	audit.RegisterEventForAudit(func(e *AdminProjectOwnerChangedEvent) *audit.Entry {
-		return &audit.Entry{
-			Action: audit.ActionAdminProjectOwnerChanged,
-			Actor:  auditActorFromUser(e.Doer),
-			Target: audit.ProjectTarget(e.Project.ID),
-			Metadata: map[string]any{
-				"old_owner_id": e.OldOwnerID,
-				"new_owner_id": e.NewOwnerID,
-			},
-		}
+		return auditEntry(audit.ActionAdminProjectOwnerChanged, auditActorFromUser(e.Doer), audit.ProjectTarget(e.Project.ID), map[string]any{
+			"old_owner_id": e.OldOwnerID,
+			"new_owner_id": e.NewOwnerID,
+		})
 	})
 	audit.RegisterEventForAudit(func(e *AdminUsersListedEvent) *audit.Entry {
 		return &audit.Entry{
@@ -521,14 +327,18 @@ func ensureTaskIdentifier(s *xorm.Session, task *Task) error {
 	return nil
 }
 
-func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notifications.NotificationWithSubject) (users map[int64]*user.User, err error) {
-	users, err = FindMentionedUsersInText(sess, text)
+func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notifications.NotificationWithSubject) error {
+	users, err := FindMentionedUsersInText(sess, text)
 	if err != nil {
-		return
+		return err
 	}
 
+	return notifyUsersOnce(sess, task, users, n)
+}
+
+func notifyUsersOnce(sess *xorm.Session, task *Task, users map[int64]*user.User, n notifications.NotificationWithSubject) error {
 	if len(users) == 0 {
-		return
+		return nil
 	}
 
 	log.Debugf("Processing %d mentioned users for text %d", len(users), n.SubjectID())
@@ -537,7 +347,7 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 	for _, u := range users {
 		can, _, err := (&Task{ID: task.ID}).CanRead(sess, u)
 		if err != nil {
-			return users, err
+			return err
 		}
 
 		if !can {
@@ -547,7 +357,7 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 		// Don't notify a user if they were already notified
 		dbn, err := notifications.GetNotificationsForNameAndUser(sess, u.ID, n.Name(), n.SubjectID())
 		if err != nil {
-			return users, err
+			return err
 		}
 
 		if len(dbn) > 0 {
@@ -556,14 +366,34 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 
 		err = notifications.Notify(u, n, sess)
 		if err != nil {
-			return users, err
+			return err
 		}
 		notified++
 	}
 
 	log.Debugf("Notified %d mentioned users for text %d", notified, n.SubjectID())
 
-	return
+	return nil
+}
+
+func notifySubscribers(sess *xorm.Session, subscribers []*SubscriptionWithUser, doer *user.User, skip map[int64]*user.User, build func(subscriber *user.User) notifications.Notification) error {
+	for _, subscriber := range subscribers {
+		if subscriber.UserID == doer.ID {
+			continue
+		}
+
+		if _, has := skip[subscriber.UserID]; has {
+			continue
+		}
+
+		// Return so the event is retried: on SQLite the insert can hit
+		// SQLITE_BUSY_SNAPSHOT when a sibling listener wrote first.
+		if err := notifications.Notify(subscriber.User, build(subscriber.User), sess); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 type SendTaskCommentNotification struct {
@@ -597,7 +427,7 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 		Mentioned: true,
 		Project:   project,
 	}
-	mentionedUsers, err := notifyMentionedUsers(sess, event.Task, event.Comment.Comment, n)
+	mentionedUsers, err := FindMentionedUsersInText(sess, event.Comment.Comment)
 	if err != nil {
 		return err
 	}
@@ -609,36 +439,13 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 	if err != nil {
 		return err
 	}
-	for _, u := range quotedAuthors {
-		if _, has := mentionedUsers[u.ID]; has {
-			continue
-		}
 
-		can, _, err := (&Task{ID: event.Task.ID}).CanRead(sess, u)
-		if err != nil {
-			return err
-		}
-		if !can {
-			continue
-		}
-
-		dbn, err := notifications.GetNotificationsForNameAndUser(sess, u.ID, n.Name(), n.SubjectID())
-		if err != nil {
-			return err
-		}
-		if len(dbn) > 0 {
-			continue
-		}
-
-		err = notifications.Notify(u, n, sess)
-		if err != nil {
-			return err
-		}
-
-		if mentionedUsers == nil {
-			mentionedUsers = make(map[int64]*user.User)
-		}
-		mentionedUsers[u.ID] = u
+	usersToNotify := make(map[int64]*user.User, len(mentionedUsers)+len(quotedAuthors))
+	maps.Copy(usersToNotify, quotedAuthors)
+	maps.Copy(usersToNotify, mentionedUsers)
+	err = notifyUsersOnce(sess, event.Task, usersToNotify, n)
+	if err != nil {
+		return err
 	}
 
 	subscribers, err := GetSubscriptionsForEntity(sess, SubscriptionEntityTask, event.Task.ID)
@@ -648,28 +455,16 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 
 	log.Debugf("Sending task comment notifications to %d subscribers for task %d", len(subscribers), event.Task.ID)
 
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		if _, has := mentionedUsers[subscriber.UserID]; has {
-			continue
-		}
-
-		n := &TaskCommentNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, usersToNotify, func(*user.User) notifications.Notification {
+		return &TaskCommentNotification{
 			Doer:    event.Doer,
 			Task:    event.Task,
 			Comment: event.Comment,
 			Project: project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			// Return so the event is retried: on SQLite the insert can hit
-			// SQLITE_BUSY_SNAPSHOT when a sibling listener wrote first.
-			_ = sess.Rollback()
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -710,7 +505,7 @@ func (s *HandleTaskCommentEditMentions) Handle(msg *message.Message) (err error)
 		Mentioned: true,
 		Project:   project,
 	}
-	_, err = notifyMentionedUsers(sess, event.Task, event.Comment.Comment, n)
+	err = notifyMentionedUsers(sess, event.Task, event.Comment.Comment, n)
 	if err != nil {
 		return err
 	}
@@ -753,32 +548,17 @@ func (s *SendTaskAssignedNotification) Handle(msg *message.Message) (err error) 
 
 	task.setIdentifier(project)
 
-	notifiedUsers := make(map[int64]bool)
-
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		if notifiedUsers[subscriber.UserID] {
-			// Users may be subscribed to the task and the project itself, which leads to double notifications
-			continue
-		}
-
-		n := &TaskAssignedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, nil, func(subscriber *user.User) notifications.Notification {
+		return &TaskAssignedNotification{
 			Doer:     event.Doer,
 			Task:     &task,
 			Assignee: event.Assignee,
-			Target:   subscriber.User,
+			Target:   subscriber,
 			Project:  project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			_ = sess.Rollback()
-			return err
-		}
-
-		notifiedUsers[subscriber.UserID] = true
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -827,35 +607,15 @@ func (s *SendTaskCreatedNotification) Handle(msg *message.Message) (err error) {
 		return err
 	}
 
-	notifiedUsers := make(map[int64]bool)
-
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		if notifiedUsers[subscriber.UserID] {
-			continue
-		}
-
-		if _, has := mentioned[subscriber.UserID]; has {
-			continue
-		}
-
-		n := &TaskCreatedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, mentioned, func(*user.User) notifications.Notification {
+		return &TaskCreatedNotification{
 			Doer:    event.Doer,
 			Task:    event.Task,
 			Project: project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			// Return so the event is retried: on SQLite the insert can hit
-			// SQLITE_BUSY_SNAPSHOT when a sibling listener wrote first.
-			_ = sess.Rollback()
-			return err
-		}
-
-		notifiedUsers[subscriber.UserID] = true
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -889,20 +649,14 @@ func (s *SendTaskDeletedNotification) Handle(msg *message.Message) (err error) {
 
 	log.Debugf("Sending task deleted notifications to %d subscribers for task %d", len(subscribers), event.Task.ID)
 
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		n := &TaskDeletedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, nil, func(*user.User) notifications.Notification {
+		return &TaskDeletedNotification{
 			Doer: event.Doer,
 			Task: event.Task,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			_ = sess.Rollback()
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -942,7 +696,7 @@ func (s *HandleTaskCreateMentions) Handle(msg *message.Message) (err error) {
 		IsNew:   true,
 		Project: project,
 	}
-	_, err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
+	err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
 	if err != nil {
 		return err
 	}
@@ -984,7 +738,7 @@ func (s *HandleTaskUpdatedMentions) Handle(msg *message.Message) (err error) {
 		Project: project,
 	}
 
-	_, err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
+	err = notifyMentionedUsers(sess, event.Task, event.Task.Description, n)
 	if err != nil {
 		return err
 	}
@@ -1130,20 +884,14 @@ func (s *SendProjectCreatedNotification) Handle(msg *message.Message) (err error
 
 	log.Debugf("Sending project created notifications to %d subscribers for project %d", len(subscribers), event.Project.ID)
 
-	for _, subscriber := range subscribers {
-		if subscriber.UserID == event.Doer.ID {
-			continue
-		}
-
-		n := &ProjectCreatedNotification{
+	err = notifySubscribers(sess, subscribers, event.Doer, nil, func(*user.User) notifications.Notification {
+		return &ProjectCreatedNotification{
 			Doer:    event.Doer,
 			Project: event.Project,
 		}
-		err = notifications.Notify(subscriber.User, n, sess)
-		if err != nil {
-			_ = sess.Rollback()
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
 
 	return sess.Commit()
@@ -1224,119 +972,28 @@ func (wdl *WebhookDeliveryListener) Handle(msg *message.Message) error {
 	return nil
 }
 
+// Event payloads are decoded JSON, where every number is a float64.
 func getIDAsInt64(id interface{}) int64 {
-	if id == nil {
-		return 0
-	}
-
-	switch v := id.(type) {
-	case int64:
-		return v
-	case float64:
-		return int64(v)
-	case float32:
-		return int64(v)
-	case int:
-		return int64(v)
-	case int32:
-		return int64(v)
-	case json.Number:
-		if i, err := v.Int64(); err == nil {
-			return i
-		}
-		if f, err := v.Float64(); err == nil {
-			return int64(f)
-		}
-		return 0
-	case string:
-		if i, err := strconv.ParseInt(v, 10, 64); err == nil {
-			return i
-		}
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			return int64(f)
-		}
-		return 0
-	default:
-		return 0
-	}
+	f, _ := id.(float64)
+	return int64(f)
 }
 
-func getProjectIDFromAnyEvent(eventPayload map[string]interface{}) int64 {
-	if task, has := eventPayload["task"]; has {
-		t := task.(map[string]interface{})
-		if projectID, has := t["project_id"]; has {
-			return getIDAsInt64(projectID)
-		}
-	}
-
-	if project, has := eventPayload["project"]; has {
-		t := project.(map[string]interface{})
-		if projectID, has := t["id"]; has {
-			return getIDAsInt64(projectID)
-		}
-	}
-
-	return 0
+func getEntityIDFromEvent(event map[string]interface{}, key string) int64 {
+	entity, _ := event[key].(map[string]interface{})
+	return getIDAsInt64(entity["id"])
 }
 
-func getUserIDFromAnyEvent(eventPayload map[string]interface{}) int64 {
-	if u, has := eventPayload["user"]; has {
-		userMap, ok := u.(map[string]interface{})
-		if !ok {
-			return 0
-		}
-		if userID, has := userMap["id"]; has {
-			return getIDAsInt64(userID)
-		}
+func getProjectIDFromAnyEvent(event map[string]interface{}) int64 {
+	task, _ := event["task"].(map[string]interface{})
+	if projectID, has := task["project_id"]; has {
+		return getIDAsInt64(projectID)
 	}
-
-	return 0
-}
-
-func reloadDoerInEvent(s *xorm.Session, event map[string]interface{}) (doerID int64, err error) {
-	doer, has := event["doer"]
-	if !has || doer == nil {
-		return 0, nil
-	}
-
-	// doer can be null in incoming payloads, so guard the type assertion
-	d, ok := doer.(map[string]interface{})
-	if !ok {
-		return 0, nil
-	}
-
-	rawDoerID, has := d["id"]
-	if !has || rawDoerID == nil {
-		return 0, nil
-	}
-
-	doerID = getIDAsInt64(rawDoerID)
-	if doerID <= 0 {
-		return 0, nil
-	}
-
-	fullDoer, err := user.GetUserByID(s, doerID)
-	if err != nil && !user.IsErrUserDoesNotExist(err) {
-		return 0, err
-	}
-	if err == nil {
-		event["doer"] = fullDoer
-	}
-
-	return doerID, nil
-}
-
-func getTaskIDFromEvent(event map[string]interface{}) int64 {
-	t, ok := event["task"].(map[string]interface{})
-	if !ok {
-		return 0
-	}
-	return getIDAsInt64(t["id"])
+	return getEntityIDFromEvent(event, "project")
 }
 
 // The payload's project_id is not trusted for routing; a stored task's project wins.
 func getProjectIDForEvent(s *xorm.Session, event map[string]interface{}) (int64, error) {
-	if id := getTaskIDFromEvent(event); id > 0 {
+	if id := getEntityIDFromEvent(event, "task"); id > 0 {
 		t, err := GetTaskByIDSimple(s, id)
 		if err == nil {
 			return t.ProjectID, nil
@@ -1350,7 +1007,7 @@ func getProjectIDForEvent(s *xorm.Session, event map[string]interface{}) (int64,
 
 // Loads as the webhook owner since ReadOne never checks what relations, buckets and the subscription expose.
 func reloadTaskInEvent(s *xorm.Session, event map[string]interface{}, ownerID int64) (canRead bool, err error) {
-	id := getTaskIDFromEvent(event)
+	id := getEntityIDFromEvent(event, "task")
 	if id <= 0 {
 		return true, nil
 	}
@@ -1405,84 +1062,40 @@ func reloadProjectInEvent(s *xorm.Session, event map[string]interface{}, project
 	return nil
 }
 
-func reloadAssigneeInEvent(s *xorm.Session, event map[string]interface{}) error {
-	assignee, has := event["assignee"]
-	if !has || assignee == nil {
-		return nil
-	}
-
-	a, ok := assignee.(map[string]interface{})
-	if !ok {
-		return nil
-	}
-
-	assigneeID := getIDAsInt64(a["id"])
-	if assigneeID <= 0 {
-		return nil
-	}
-
-	fullAssignee, err := user.GetUserByID(s, assigneeID)
-	if err != nil && !user.IsErrUserDoesNotExist(err) {
-		return err
-	}
-	if err == nil {
-		event["assignee"] = fullAssignee
-	}
-
-	return nil
-}
-
-func reloadUserInEvent(s *xorm.Session, event map[string]interface{}) error {
-	u, has := event["user"]
-	if !has || u == nil {
-		return nil
-	}
-
-	userMap, ok := u.(map[string]interface{})
-	if !ok {
-		return nil
-	}
-
-	userID := getIDAsInt64(userMap["id"])
+func reloadUserInEvent(s *xorm.Session, event map[string]interface{}, key string) error {
+	userID := getEntityIDFromEvent(event, key)
 	if userID <= 0 {
 		return nil
 	}
 
 	fullUser, err := user.GetUserByID(s, userID)
-	if err != nil && !user.IsErrUserDoesNotExist(err) {
+	if user.IsErrUserDoesNotExist(err) {
+		return nil
+	}
+	// Disabled and locked users come back populated, next to the error
+	if err != nil && !user.IsErrUserStatusError(err) {
 		return err
 	}
-	if err == nil {
-		event["user"] = fullUser
-	}
-
+	event[key] = fullUser
 	return nil
 }
 
-func reloadEventData(s *xorm.Session, event map[string]interface{}, projectID int64) (eventWithData map[string]interface{}, doerID int64, err error) {
-	// Load event data again so that it is always populated in the webhook payload
+// Loads event data again so that it is always populated in the webhook payload.
+func reloadEventData(s *xorm.Session, event map[string]interface{}, projectID int64) (doerID int64, err error) {
+	// A link share's negative id counts as no doer
+	doerID = max(getEntityIDFromEvent(event, "doer"), 0)
 
-	doerID, err = reloadDoerInEvent(s, event)
-	if err != nil {
-		return nil, 0, err
+	for _, key := range []string{
+		"doer",
+		"assignee",
+		"user",
+	} {
+		if err := reloadUserInEvent(s, event, key); err != nil {
+			return 0, err
+		}
 	}
 
-	err = reloadProjectInEvent(s, event, projectID, doerID)
-	if err != nil {
-		return nil, doerID, err
-	}
-
-	err = reloadAssigneeInEvent(s, event)
-	if err != nil {
-		return nil, doerID, err
-	}
-
-	err = reloadUserInEvent(s, event)
-	if err != nil {
-		return nil, doerID, err
-	}
-
-	return event, doerID, nil
+	return doerID, reloadProjectInEvent(s, event, projectID, doerID)
 }
 
 // Uses the closure table, not the parent walk, so a trashed tree's ancestors see project.deleted.
@@ -1598,6 +1211,35 @@ func projectWebhooksForEvent(s *xorm.Session, projectID int64, eventName string,
 	return matchingWebhooks, nil
 }
 
+// Skips webhooks whose owner is inactive.
+func userWebhooksForEvent(s *xorm.Session, userID int64, eventName string) ([]*Webhook, error) {
+	if userID <= 0 {
+		return nil, nil
+	}
+
+	ws := []*Webhook{}
+	err := s.Where("user_id = ? AND (project_id IS NULL OR project_id = 0)", userID).
+		And("is_enabled = ?", true).
+		OrderBy("id ASC").
+		Find(&ws)
+	if err != nil {
+		return nil, err
+	}
+
+	ownerIDs := make([]int64, 0, len(ws))
+	for _, w := range ws {
+		ownerIDs = append(ownerIDs, w.OwnerID)
+	}
+	owners, err := user.GetUsersByIDs(s, ownerIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(ws, func(w *Webhook) bool {
+		return !slices.Contains(w.Events, eventName) || !webhookOwnerActive(owners[w.OwnerID])
+	}), nil
+}
+
 func webhookOwnerActive(owner *user.User) bool {
 	if owner == nil || owner.Status != user.StatusActive {
 		return false
@@ -1661,31 +1303,11 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 
 	// Look up user-level webhooks for user-directed events
 	if isUserDirected {
-		userID := getUserIDFromAnyEvent(event)
-		if userID > 0 {
-			userWebhooks := []*Webhook{}
-			err = s.Where("user_id = ? AND (project_id IS NULL OR project_id = 0)", userID).
-				And("is_enabled = ?", true).
-				OrderBy("id ASC").
-				Find(&userWebhooks)
-			if err != nil {
-				return err
-			}
-
-			ids := make([]int64, 0, len(userWebhooks))
-			for _, w := range userWebhooks {
-				ids = append(ids, w.OwnerID)
-			}
-			owners, err := user.GetUsersByIDs(s, ids)
-			if err != nil {
-				return err
-			}
-			for _, w := range userWebhooks {
-				if slices.Contains(w.Events, wl.EventName) && webhookOwnerActive(owners[w.OwnerID]) {
-					matchingWebhooks = append(matchingWebhooks, w)
-				}
-			}
+		userWebhooks, err := userWebhooksForEvent(s, getEntityIDFromEvent(event, "user"), wl.EventName)
+		if err != nil {
+			return err
 		}
+		matchingWebhooks = append(matchingWebhooks, userWebhooks...)
 	}
 
 	if len(matchingWebhooks) == 0 {
@@ -1693,8 +1315,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 		return nil
 	}
 
-	var doerID int64
-	event, doerID, err = reloadEventData(s, event, projectID)
+	doerID, err := reloadEventData(s, event, projectID)
 	if err != nil {
 		return err
 	}
@@ -1704,10 +1325,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 		// Clone the event map so each webhook gets its own, isolated payload.
 		// Otherwise adding event["project"] for one webhook would leak into
 		// payloads dispatched for later webhooks.
-		perWebhookEvent := make(map[string]interface{}, len(event)+1)
-		for k, v := range event {
-			perWebhookEvent[k] = v
-		}
+		perWebhookEvent := maps.Clone(event)
 
 		// Doer-less events (reminders, overdue) carry a server-built task and were never reloaded.
 		if doerID != 0 {
@@ -1798,8 +1416,7 @@ func (s *HandleUserDataExport) Handle(msg *message.Message) (err error) {
 
 	previousExportFileID, err := ExportUserData(sess, event.User)
 	if err != nil {
-		_ = sess.Rollback()
-		return
+		return err
 	}
 
 	log.Debugf("Done exporting user data for user %d...", event.User.ID)
@@ -1835,13 +1452,11 @@ func (s *MarkTaskUnreadOnComment) Handle(msg *message.Message) (err error) {
 
 	project, err := GetProjectSimpleByID(sess, event.Task.ProjectID)
 	if err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 
 	users, err := ListUsersFromProject(sess, project, event.Doer, "")
 	if err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 
@@ -1851,7 +1466,6 @@ func (s *MarkTaskUnreadOnComment) Handle(msg *message.Message) (err error) {
 		Where("task_id = ?", event.Task.ID).
 		Find(&existingUnreadStatuses)
 	if err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 
@@ -1878,7 +1492,6 @@ func (s *MarkTaskUnreadOnComment) Handle(msg *message.Message) (err error) {
 	if len(unreadStatuses) > 0 {
 		_, err = sess.Insert(&unreadStatuses)
 		if err != nil {
-			_ = sess.Rollback()
 			return err
 		}
 	}
@@ -1906,7 +1519,6 @@ func (s *RevokeSessionsOnAccountLock) Handle(msg *message.Message) (err error) {
 	defer events.CleanupPending(sess)
 
 	if err := DeleteAllUserSessions(sess, event.UserID); err != nil {
-		_ = sess.Rollback()
 		return err
 	}
 	if err := sess.Commit(); err != nil {

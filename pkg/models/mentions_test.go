@@ -133,7 +133,7 @@ func TestSendingMentionNotification(t *testing.T) {
 			Project: project,
 		}
 
-		_, err = notifyMentionedUsers(s, &task, tc.Comment, n)
+		err = notifyMentionedUsers(s, &task, tc.Comment, n)
 		require.NoError(t, err)
 
 		require.NoError(t, s.Commit())
@@ -191,10 +191,10 @@ func TestSendingMentionNotification(t *testing.T) {
 			Project: project,
 		}
 
-		_, err = notifyMentionedUsers(s, &task, tc.Comment, n)
+		err = notifyMentionedUsers(s, &task, tc.Comment, n)
 		require.NoError(t, err)
 
-		_, err = notifyMentionedUsers(s, &task, `<p>Lorem Ipsum <mention-user data-id="user2">@user2</mention-user> <mention-user data-id="user3">@user3</mention-user></p>`, n)
+		err = notifyMentionedUsers(s, &task, `<p>Lorem Ipsum <mention-user data-id="user2">@user2</mention-user> <mention-user data-id="user3">@user3</mention-user></p>`, n)
 		require.NoError(t, err)
 
 		// The second time mentioning the user in the same task should not create another notification

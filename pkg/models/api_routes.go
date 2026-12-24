@@ -37,8 +37,6 @@ var apiTokenRoutes = map[string]APITokenRoute{}
 var apiTokenRoutesV2 = map[string]APITokenRoute{}
 
 func init() {
-	apiTokenRoutes = make(map[string]APITokenRoute)
-	apiTokenRoutesV2 = make(map[string]APITokenRoute)
 	apiTokenRoutes["caldav"] = APITokenRoute{
 		"access": &RouteDetail{
 			Path:   "/dav/*",
@@ -118,49 +116,22 @@ func getRouteGroupName(path string) (finalName string, filteredParts []string) {
 // getRouteDetail determines the API permission type from the route's HTTP method and path.
 // In Echo v5, route.Name is auto-generated as METHOD:PATH, so we derive permissions from
 // the HTTP method and path structure instead of the handler function name.
-//
-// v1 and v2 have inverted create/update verbs: v1 uses PUT for create and POST
-// for update, v2 follows REST conventions (POST create, PUT/PATCH update).
 func getRouteDetail(route echo.RouteInfo) (method string, detail *RouteDetail) {
 	detail = &RouteDetail{
 		Path:   route.Path,
 		Method: route.Method,
 	}
 
-	// Check if path ends with a parameter (e.g., /:id, /:task, /:project)
-	pathParts := strings.Split(route.Path, "/")
-	lastPart := ""
-	if len(pathParts) > 0 {
-		lastPart = pathParts[len(pathParts)-1]
-	}
-	endsWithParam := strings.HasPrefix(lastPart, ":")
-	v2 := isV2Path(route.Path)
-
 	switch route.Method {
 	case http.MethodGet:
-		if endsWithParam {
+		// Check if path ends with a parameter (e.g., /:id, /:task, /:project)
+		pathParts := strings.Split(route.Path, "/")
+		if strings.HasPrefix(pathParts[len(pathParts)-1], ":") {
 			return "read_one", detail
 		}
 		return "read_all", detail
-	case http.MethodPut:
-		if v2 {
-			// v2: PUT replaces an existing resource → update.
-			return "update", detail
-		}
-		// v1: PUT is used for creating resources.
-		return "create", detail
-	case http.MethodPost:
-		if v2 {
-			// v2: POST creates a new resource on the collection.
-			return "create", detail
-		}
-		// v1: POST is used for updating resources.
-		return "update", detail
-	case http.MethodPatch:
-		// Both versions use PATCH for partial updates.
-		return "update", detail
-	case http.MethodDelete:
-		return "delete", detail
+	case http.MethodPut, http.MethodPost, http.MethodPatch, http.MethodDelete:
+		return routeAction(detail), detail
 	}
 
 	return "", detail
@@ -172,20 +143,9 @@ func ensureAPITokenRoutesGroup(target map[string]APITokenRoute, group string) {
 	}
 }
 
-// isStandardCRUDRoute checks if a route follows the standard CRUD pattern.
-// In Echo v5, route.Name is auto-generated as METHOD:PATH, so we can no longer
-// check for "(*WebHandler)" in the name. Instead, we identify CRUD routes by:
-// 1. Path structure: simple /resource or /resource/:param patterns
-// 2. HTTP method: GET, PUT, POST, DELETE matching CRUD semantics
-//
-// Standard CRUD routes have paths like:
-// - /projects, /tasks, /teams, /labels, /notifications, /webhooks, /filters, etc.
-// - /projects/:project, /tasks/:task, /teams/:team, etc.
-//
-// Non-CRUD routes have paths with additional segments or special paths like:
-// - /user/settings/email, /projects/:project/background, /backgrounds/unsplash/search
-func isStandardCRUDRoute(routeGroupName string, routeParts []string, _ string) bool {
-	// Standard CRUD resource groups that follow the WebHandler pattern
+// isStandardCRUDRoute checks if a route group follows the standard CRUD pattern of the
+// WebHandler. All other routes get a permission named after their path.
+func isStandardCRUDRoute(routeGroupName string) bool {
 	crudResources := map[string]bool{
 		"projects":             true,
 		"tasks":                true,
@@ -193,22 +153,13 @@ func isStandardCRUDRoute(routeGroupName string, routeParts []string, _ string) b
 		"labels":               true,
 		"filters":              true,
 		"notifications":        true,
-		"webhooks":             true,
 		"reactions":            true,
-		"shares":               true,
-		"buckets":              true,
-		"views":                true,
-		"assignees":            true,
-		"comments":             true,
-		"relations":            true,
-		"attachments":          true,
 		"time_entries":         true,
 		"projects_views":       true,
 		"projects_teams":       true,
 		"projects_users":       true,
 		"projects_shares":      true,
 		"projects_webhooks":    true,
-		"projects_buckets":     true,
 		"tasks_attachments":    true,
 		"tasks_assignees":      true,
 		"tasks_labels":         true,
@@ -219,34 +170,12 @@ func isStandardCRUDRoute(routeGroupName string, routeParts []string, _ string) b
 		"projects_views_tasks": true,
 	}
 
-	// Check if this is a standard CRUD resource
-	if crudResources[routeGroupName] {
-		return true
-	}
-
-	// Check if this is a bulk variant of a known CRUD resource
-	if strings.HasSuffix(routeGroupName, "_bulk") {
-		parent := strings.TrimSuffix(routeGroupName, "_bulk")
-		if crudResources[parent] {
-			return true
-		}
-	}
-
-	// Also check the base resource for nested paths
-	if len(routeParts) > 0 && crudResources[routeParts[0]] {
-		// For single-segment paths, it's CRUD if it's a known resource
-		if len(routeParts) == 1 {
-			return true
-		}
-	}
-
-	return false
+	return crudResources[strings.TrimSuffix(routeGroupName, "_bulk")]
 }
 
 // CollectRoutesForAPITokenUsage records a route for token authorisation.
 // v1 and v2 share group/permission keys derived from the prefix-stripped
-// path; v2 entries land in apiTokenRoutesV2 so the v1-only frontend UI is
-// unchanged while CanDoAPIRoute consults both tables.
+// path, each in its own table.
 func CollectRoutesForAPITokenUsage(route echo.RouteInfo, requiresJWT bool) {
 
 	if route.Method == "echo_route_not_found" {
@@ -289,14 +218,7 @@ func CollectRoutesForAPITokenUsage(route echo.RouteInfo, requiresJWT bool) {
 		return
 	}
 
-	// Check if this is a standard CRUD route using path-based heuristics
-	// In Echo v5, we can no longer rely on route.Name containing "(*WebHandler)"
-	isCRUD := isStandardCRUDRoute(routeGroupName, routeParts, route.Method)
-
-	// Special case for task attachments which use custom handlers
-	isAttachmentRoute := routeGroupName == "tasks_attachments"
-
-	if !isCRUD && !isAttachmentRoute {
+	if !isStandardCRUDRoute(routeGroupName) {
 		if len(routeParts) == 1 {
 			addNonCRUDRoute("other", routeGroupName, route)
 			return
@@ -314,33 +236,12 @@ func CollectRoutesForAPITokenUsage(route echo.RouteInfo, requiresJWT bool) {
 		return
 	}
 
-	_, has := target[routeGroupName]
-	if !has {
-		target[routeGroupName] = make(APITokenRoute)
-	}
+	ensureAPITokenRoutesGroup(target, routeGroupName)
 
 	method, routeDetail := getRouteDetail(route)
 	if method != "" {
 		target[routeGroupName][method] = routeDetail
 	}
-
-	// Handle task attachments specially - they use custom handlers not WebHandler
-	if routeGroupName == "tasks_attachments" {
-		// PUT is upload (create), GET with :attachment param is download (read_one)
-		if route.Method == http.MethodPut {
-			target[routeGroupName]["create"] = &RouteDetail{
-				Path:   route.Path,
-				Method: route.Method,
-			}
-		}
-		if route.Method == http.MethodGet && strings.HasSuffix(route.Path, ":attachment") {
-			target[routeGroupName]["read_one"] = &RouteDetail{
-				Path:   route.Path,
-				Method: route.Method,
-			}
-		}
-	}
-
 }
 
 // Keys derive from all v1 and v2 routes, not registration order (GHSA-j5v7-qcwp-5g32).
@@ -355,6 +256,8 @@ var routeActionOverrides = map[string]string{
 	"POST /api/v2/teams/:team/members/:user/admin":        "update",
 }
 
+// v1 uses PUT for create and POST for update, v2 follows REST conventions
+// (POST create, PUT/PATCH update).
 func routeAction(rd *RouteDetail) string {
 	if action, has := routeActionOverrides[rd.Method+" "+rd.Path]; has {
 		return action
@@ -648,7 +551,7 @@ func expandScopesSatisfied(c *echo.Context, token *APIToken, path, method string
 			if !needsScope {
 				continue
 			}
-			if !tokenHasPermission(token, group, permission) {
+			if !token.HasPermission(group, permission) {
 				log.Debugf("[auth] Token %d tried to expand %q on %s which is not covered by its permissions %v",
 					token.ID, value, path, token.APIPermissions)
 				return false
@@ -656,20 +559,6 @@ func expandScopesSatisfied(c *echo.Context, token *APIToken, path, method string
 		}
 	}
 	return true
-}
-
-func tokenHasPermission(token *APIToken, group, permission string) bool {
-	for rawGroup, perms := range token.APIPermissions {
-		if canonicalAPITokenGroup(rawGroup) != group {
-			continue
-		}
-		for _, p := range perms {
-			if p == permission {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func PermissionsAreValid(permissions APIPermissions) (err error) {

@@ -19,7 +19,6 @@ package models
 import (
 	"slices"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 	"xorm.io/builder"
@@ -140,11 +139,8 @@ func VisibleProjectUserIDs(s *xorm.Session, projectID int64, a web.Auth) ([]int6
 	}
 
 	// Link shares have a negative id, so they are in no team.
-	readable := builder.In("id", builder.Select("team_id").From("team_members").Where(builder.Eq{"user_id": a.GetID()}))
-	if config.ServiceEnablePublicTeams.GetBool() {
-		readable = builder.Or(readable, builder.Eq{"is_public": true})
-	}
-	return getUserIDsWithProjectAccess(s, projectID, builder.In("team_projects.team_id", builder.Select("id").From("teams").Where(readable)))
+	readableTeams := builder.Select("id").From("teams").Where(readableTeamsCond(a, true))
+	return getUserIDsWithProjectAccess(s, projectID, builder.In("team_projects.team_id", readableTeams))
 }
 
 // ListUsersFromProject returns a list with all users who have access to a project, regardless of the method which gave them access

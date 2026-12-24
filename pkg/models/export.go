@@ -40,6 +40,8 @@ import (
 	"xorm.io/xorm"
 )
 
+const exportRetention = 7 * 24 * time.Hour
+
 // The caller deletes the replaced export only after committing.
 func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, err error) {
 	dumpFile, err := os.CreateTemp("", "vikunja-export-*.zip")
@@ -54,7 +56,17 @@ func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, 
 	defer dumpWriter.Close()
 
 	// Get the data
-	taskIDs, err := exportProjectsAndTasks(s, u, dumpWriter)
+	projects, _, _, err := getRawProjectsForUser(
+		s,
+		&projectOptions{
+			user:        u,
+			getArchived: true,
+		},
+	)
+	if err != nil {
+		return 0, err
+	}
+	taskIDs, err := exportProjectsAndTasks(s, u, projects, dumpWriter)
 	if err != nil {
 		return 0, err
 	}
@@ -69,7 +81,7 @@ func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, 
 		return 0, err
 	}
 	// Background files
-	err = exportProjectBackgrounds(s, u, dumpWriter)
+	err = exportProjectBackgrounds(projects, dumpWriter)
 	if err != nil {
 		return 0, err
 	}
@@ -286,22 +298,7 @@ func marshalExportProjects(s *xorm.Session, projects []*ProjectWithTasksAndBucke
 	return json.Marshal(toExportProjects(projects, refsByTask))
 }
 
-func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (taskIDs []int64, err error) {
-
-	// Get all projects
-	rawProjects, _, _, err := getRawProjectsForUser(
-		s,
-		&projectOptions{
-			search:      "",
-			user:        u,
-			page:        0,
-			perPage:     -1,
-			getArchived: true,
-		})
-	if err != nil {
-		return taskIDs, err
-	}
-
+func exportProjectsAndTasks(s *xorm.Session, u *user.User, rawProjects []*Project, wr *zip.Writer) (taskIDs []int64, err error) {
 	if len(rawProjects) == 0 {
 		return
 	}
@@ -321,21 +318,6 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 		projects = append(projects, pp)
 		projectsMap[p.ID] = pp
 		projectIDs = append(projectIDs, p.ID)
-	}
-
-	views := map[int64]*ProjectView{}
-	err = s.In("project_id", projectIDs).Find(&views)
-	if err != nil {
-		return
-	}
-
-	viewIDs := []int64{}
-	for _, v := range views {
-		if projectsMap[v.ProjectID].Views == nil {
-			projectsMap[v.ProjectID].Views = []*ProjectView{}
-		}
-		projectsMap[v.ProjectID].Views = append(projectsMap[v.ProjectID].Views, v)
-		viewIDs = append(viewIDs, v.ID)
 	}
 
 	tasks, err := getRawTasksForExport(s, projectIDs, u)
@@ -374,76 +356,9 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 		taskMap[c.TaskID].Comments = append(taskMap[c.TaskID].Comments, c)
 	}
 
-	buckets := []*Bucket{}
-	err = s.In("project_view_id", viewIDs).Find(&buckets)
+	err = addProjectViewsForExport(s, projectsMap, projectIDs)
 	if err != nil {
 		return
-	}
-
-	bucketIDs := []int64{}
-	for _, b := range buckets {
-		view, exists := views[b.ProjectViewID]
-		if !exists {
-			log.Debugf("[User Data Export] Project view %d does not exist for bucket %d, omitting", b.ProjectViewID, b.ID)
-			continue
-		}
-		_, exists = projectsMap[view.ProjectID]
-		if !exists {
-			log.Debugf("[User Data Export] Project %d does not exist for bucket %d, omitting", view.ProjectID, b.ID)
-			continue
-		}
-		projectsMap[view.ProjectID].Buckets = append(projectsMap[view.ProjectID].Buckets, b)
-		bucketIDs = append(bucketIDs, b.ID)
-	}
-
-	taskBuckets := []*TaskBucket{}
-	err = s.In("bucket_id", bucketIDs).Find(&taskBuckets)
-	if err != nil {
-		return
-	}
-
-	for _, tb := range taskBuckets {
-		view, exists := views[tb.ProjectViewID]
-		if !exists {
-			log.Debugf("[User Data Export] Project view %d does not exist, omitting", tb.ProjectViewID)
-			continue
-		}
-		_, exists = projectsMap[view.ProjectID]
-		if !exists {
-			log.Debugf("[User Data Export] Project %d does not exist, omitting", view.ProjectID)
-			continue
-		}
-
-		if projectsMap[view.ProjectID].TaskBuckets == nil {
-			projectsMap[view.ProjectID].TaskBuckets = []*TaskBucket{}
-		}
-
-		projectsMap[view.ProjectID].TaskBuckets = append(projectsMap[view.ProjectID].TaskBuckets, tb)
-	}
-
-	taskPositions := []*TaskPosition{}
-	err = s.In("project_view_id", viewIDs).Find(&taskPositions)
-	if err != nil {
-		return
-	}
-
-	for _, p := range taskPositions {
-		view, exists := views[p.ProjectViewID]
-		if !exists {
-			log.Debugf("[User Data Export] Project view %d does not exist, omitting", p.ProjectViewID)
-			continue
-		}
-		_, exists = projectsMap[view.ProjectID]
-		if !exists {
-			log.Debugf("[User Data Export] Project %d does not exist, omitting", view.ProjectID)
-			continue
-		}
-
-		if projectsMap[view.ProjectID].Positions == nil {
-			projectsMap[view.ProjectID].Positions = []*TaskPosition{}
-		}
-
-		projectsMap[view.ProjectID].Positions = append(projectsMap[view.ProjectID].Positions, p)
 	}
 
 	data, err := marshalExportProjects(s, projects, taskIDs)
@@ -452,6 +367,62 @@ func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (task
 	}
 
 	return taskIDs, utils.WriteBytesToZip("data.json", data, wr)
+}
+
+func addProjectViewsForExport(s *xorm.Session, projects map[int64]*ProjectWithTasksAndBuckets, projectIDs []int64) error {
+	views := map[int64]*ProjectView{}
+	err := s.In("project_id", projectIDs).Find(&views)
+	if err != nil {
+		return err
+	}
+
+	viewIDs := []int64{}
+	for _, v := range views {
+		projects[v.ProjectID].Views = append(projects[v.ProjectID].Views, v)
+		viewIDs = append(viewIDs, v.ID)
+	}
+
+	buckets := []*Bucket{}
+	err = s.In("project_view_id", viewIDs).Find(&buckets)
+	if err != nil {
+		return err
+	}
+
+	bucketIDs := []int64{}
+	for _, b := range buckets {
+		p := projects[views[b.ProjectViewID].ProjectID]
+		p.Buckets = append(p.Buckets, b)
+		bucketIDs = append(bucketIDs, b.ID)
+	}
+
+	taskBuckets := []*TaskBucket{}
+	err = s.In("bucket_id", bucketIDs).Find(&taskBuckets)
+	if err != nil {
+		return err
+	}
+
+	for _, tb := range taskBuckets {
+		view, exists := views[tb.ProjectViewID]
+		if !exists {
+			log.Debugf("[User Data Export] Project view %d does not exist, omitting", tb.ProjectViewID)
+			continue
+		}
+		p := projects[view.ProjectID]
+		p.TaskBuckets = append(p.TaskBuckets, tb)
+	}
+
+	taskPositions := []*TaskPosition{}
+	err = s.In("project_view_id", viewIDs).Find(&taskPositions)
+	if err != nil {
+		return err
+	}
+
+	for _, tp := range taskPositions {
+		p := projects[views[tp.ProjectViewID].ProjectID]
+		p.Positions = append(p.Positions, tp)
+	}
+
+	return nil
 }
 
 func exportTaskAttachments(s *xorm.Session, wr *zip.Writer, taskIDs []int64) (err error) {
@@ -492,18 +463,7 @@ func exportSavedFilters(s *xorm.Session, u *user.User, wr *zip.Writer) (err erro
 	return utils.WriteBytesToZip("filters.json", data, wr)
 }
 
-func exportProjectBackgrounds(s *xorm.Session, u *user.User, wr *zip.Writer) (err error) {
-	projects, _, _, err := getRawProjectsForUser(
-		s,
-		&projectOptions{
-			user: u,
-			page: -1,
-		},
-	)
-	if err != nil {
-		return err
-	}
-
+func exportProjectBackgrounds(projects []*Project, wr *zip.Writer) (err error) {
 	backgroundFiles := make(map[int64]io.ReadCloser)
 	for _, l := range projects {
 		if l.BackgroundFileID == 0 {
@@ -557,19 +517,13 @@ func OpenUserDataExportFile(exportFile *files.File) error {
 }
 
 // GetUserDataExportStatus returns metadata about the user's current data export, or
-// nil when none exists. The expiry mirrors the cleanup cron's 7-day retention.
+// nil when none exists.
 func GetUserDataExportStatus(s *xorm.Session, u *user.User) (*UserExportStatus, error) {
-	if u.ExportFileID == 0 {
+	exportFile, err := GetUserDataExportFile(s, u)
+	if IsErrUserDataExportDoesNotExist(err) {
 		return nil, nil
 	}
-
-	exportFile := &files.File{ID: u.ExportFileID}
-	if err := exportFile.LoadFileMetaByID(s); err != nil {
-		// A missing meta row means there is no export — mirror the download path
-		// (404 there) instead of surfacing a 500.
-		if files.IsErrFileDoesNotExist(err) {
-			return nil, nil
-		}
+	if err != nil {
 		return nil, err
 	}
 
@@ -577,7 +531,7 @@ func GetUserDataExportStatus(s *xorm.Session, u *user.User) (*UserExportStatus, 
 		ID:      exportFile.ID,
 		Size:    exportFile.Size,
 		Created: exportFile.Created,
-		Expires: exportFile.Created.Add(7 * 24 * time.Hour),
+		Expires: exportFile.Created.Add(exportRetention),
 	}, nil
 }
 
@@ -615,7 +569,7 @@ func cleanupOldUserExports() {
 	}
 
 	fs := []*files.File{}
-	err = s.Where("created < ?", time.Now().Add(-time.Hour*24*7)).In("id", fileIDs).Find(&fs)
+	err = s.Where("created < ?", time.Now().Add(-exportRetention)).In("id", fileIDs).Find(&fs)
 	if err != nil {
 		log.Errorf(logPrefix+"Could not get users with export files: %s", err)
 		return

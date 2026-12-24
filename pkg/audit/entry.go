@@ -172,8 +172,9 @@ func ActorFromDoerID(id int64) Actor {
 	return UserActor(id)
 }
 
-func TaskTarget(id int64) Target     { return Target{Type: "task", ID: id} }
-func ProjectTarget(id int64) Target  { return Target{Type: "project", ID: id} }
-func UserTarget(id int64) Target     { return Target{Type: "user", ID: id} }
-func TeamTarget(id int64) Target     { return Target{Type: "team", ID: id} }
-func APITokenTarget(id int64) Target { return Target{Type: "api_token", ID: id} }
+func TaskTarget(id int64) Target       { return Target{Type: "task", ID: id} }
+func ProjectTarget(id int64) Target    { return Target{Type: "project", ID: id} }
+func UserTarget(id int64) Target       { return Target{Type: "user", ID: id} }
+func TeamTarget(id int64) Target       { return Target{Type: "team", ID: id} }
+func APITokenTarget(id int64) Target   { return Target{Type: "api_token", ID: id} }
+func InviteLinkTarget(id int64) Target { return Target{Type: "user_invite_link", ID: id} }

@@ -79,9 +79,9 @@ func (*LinkSharing) TableName() string {
 	return "link_shares"
 }
 
-// GetID returns the negated share id (see getUserID)
+// GetID returns the negated share id, so it never matches a user.
 func (share *LinkSharing) GetID() int64 {
-	return share.getUserID()
+	return share.ID * -1
 }
 
 // GetLinkShareFromClaims resolves a link share JWT against the DB on every
@@ -123,10 +123,6 @@ func GetLinkShareFromClaims(s *xorm.Session, claims jwt.MapClaims) (share *LinkS
 	return share, nil
 }
 
-func (share *LinkSharing) getUserID() int64 {
-	return share.ID * -1
-}
-
 func (share *LinkSharing) toUser() *user.User {
 	suffix := "Link Share"
 	if share.Name != "" {
@@ -136,7 +132,7 @@ func (share *LinkSharing) toUser() *user.User {
 	username := "link-share-" + strconv.FormatInt(share.ID, 10)
 
 	return &user.User{
-		ID:       share.getUserID(),
+		ID:       share.GetID(),
 		Name:     share.Name + suffix,
 		Username: username,
 		Created:  share.Created,
@@ -255,12 +251,12 @@ func (share *LinkSharing) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 		where = append(where, db.ILIKE("name", search))
 	}
 
-	query := s.Where(builder.And(where...))
+	query := s.Where(builder.And(where...)).OrderBy("id")
 
 	if limit > 0 {
 		query = query.Limit(limit, start)
 	}
-	err = query.Find(&shares)
+	totalItems, err = query.FindAndCount(&shares)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -281,14 +277,6 @@ func (share *LinkSharing) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 			s.SharedBy = sharedBy
 		}
 		s.Password = ""
-	}
-
-	// Total count
-	totalItems, err = s.
-		Where("project_id = ? AND hash LIKE ?", share.ProjectID, "%"+search+"%").
-		Count(&LinkSharing{})
-	if err != nil {
-		return nil, 0, 0, err
 	}
 
 	return shares, len(shares), totalItems, err
@@ -321,27 +309,17 @@ func (share *LinkSharing) Delete(s *xorm.Session, _ web.Auth) (err error) {
 
 // GetLinkShareByHash returns a link share by hash
 func GetLinkShareByHash(s *xorm.Session, hash string) (share *LinkSharing, err error) {
-	share = &LinkSharing{}
-	has, err := s.Where("hash = ?", hash).Get(share)
-	if err != nil {
-		return
-	}
-	if has {
-		has, err = linkShareProjectIsLive(s, share)
-		if err != nil {
-			return
-		}
-	}
-	if !has {
-		return share, ErrProjectShareDoesNotExist{Hash: hash}
-	}
-	return
+	return getLinkShare(s, builder.Eq{"hash": hash}, ErrProjectShareDoesNotExist{Hash: hash})
 }
 
-func linkShareProjectIsLive(s *xorm.Session, share *LinkSharing) (bool, error) {
-	return s.Table("projects").
-		Where(builder.And(builder.Eq{"id": share.ProjectID}, builder.IsNull{"deleted_at"})).
-		Exist()
+func getLinkShare(s *xorm.Session, cond builder.Cond, notFound error) (*LinkSharing, error) {
+	liveProjects := builder.Select("id").From("projects").Where(builder.IsNull{"deleted_at"})
+	share := &LinkSharing{}
+	has, err := s.Where(cond).And(builder.In("project_id", liveProjects)).Get(share)
+	if err == nil && !has {
+		err = notFound
+	}
+	return share, err
 }
 
 // GetProjectByShareHash returns a link share by its hash
@@ -357,21 +335,7 @@ func GetProjectByShareHash(s *xorm.Session, hash string) (project *Project, err 
 
 // GetLinkShareByID returns a link share by its id.
 func GetLinkShareByID(s *xorm.Session, id int64) (share *LinkSharing, err error) {
-	share = &LinkSharing{}
-	has, err := s.Where("id = ?", id).Get(share)
-	if err != nil {
-		return
-	}
-	if has {
-		has, err = linkShareProjectIsLive(s, share)
-		if err != nil {
-			return
-		}
-	}
-	if !has {
-		return share, ErrProjectShareDoesNotExist{ID: id}
-	}
-	return
+	return getLinkShare(s, builder.Eq{"id": id}, ErrProjectShareDoesNotExist{ID: id})
 }
 
 // GetLinkSharesByIDs returns all link shares from a slice of ids

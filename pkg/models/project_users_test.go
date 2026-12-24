@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/d4l3k/messagediff.v1"
 )
@@ -277,6 +278,22 @@ func TestProjectUser_ReadAll(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProjectUser_ReadAllPaginated(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	// PostgreSQL may move updated rows to the end unless the query sorts them.
+	_, err := s.ID(1).Cols("permission").Update(&ProjectUser{Permission: PermissionWrite})
+	require.NoError(t, err)
+
+	page, _, total, err := (&ProjectUser{ProjectID: 3}).ReadAll(s, &user.User{ID: 3}, "USER", 2, 1)
+	require.NoError(t, err)
+	require.Len(t, page, 1)
+	assert.Equal(t, int64(2), page.([]*UserWithPermission)[0].ID)
+	assert.Equal(t, int64(2), total)
 }
 
 func TestProjectUser_Update(t *testing.T) {

@@ -20,6 +20,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
+	"io/fs"
 	"os"
 	"testing"
 	"time"
@@ -189,4 +191,31 @@ func TestExportTaskAttachmentsSkipsMissingFileRows(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, r.File, 1)
 	assert.Equal(t, "files/1", r.File[0].Name)
+}
+
+func TestExportUserDataIncludesArchivedProjectBackgrounds(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	files.InitTestFileFixtures(t)
+	notifications.Fake()
+	t.Cleanup(notifications.Unfake)
+	s := db.NewSession()
+	defer s.Close()
+
+	_, err := s.ID(5).Cols("is_archived", "background_file_id").Update(&Project{IsArchived: true, BackgroundFileID: 1})
+	require.NoError(t, err)
+	u, err := user.GetUserByID(s, 5)
+	require.NoError(t, err)
+
+	_, err = ExportUserData(s, u)
+	require.NoError(t, err)
+	exportFile, err := GetUserDataExportFile(s, u)
+	require.NoError(t, err)
+	require.NoError(t, OpenUserDataExportFile(exportFile))
+	defer exportFile.File.Close()
+	archive, err := io.ReadAll(exportFile.File)
+	require.NoError(t, err)
+	r, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	require.NoError(t, err)
+	_, err = fs.Stat(r, "files/1")
+	require.NoError(t, err)
 }

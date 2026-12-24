@@ -48,15 +48,15 @@ func TestWebhookErrorResponseBodyIsTruncated(t *testing.T) {
 	// httptest binds to loopback, which the SSRF-safe client blocks by default.
 	previousAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
 	config.OutgoingRequestsAllowNonRoutableIPs.Set(true)
-	previousClient := webhookClient
-	webhookClient = nil
+	previousClient := getWebhookHTTPClient
+	getWebhookHTTPClient = newWebhookHTTPClient
 
 	logDir := t.TempDir()
 	log.ConfigureStandardLogger(true, "file", logDir, "ERROR", "text")
 
 	t.Cleanup(func() {
 		config.OutgoingRequestsAllowNonRoutableIPs.Set(previousAllowNonRoutable)
-		webhookClient = previousClient
+		getWebhookHTTPClient = previousClient
 		log.InitLogger()
 	})
 
@@ -253,4 +253,17 @@ func TestWebhook_CreateSetsOwner(t *testing.T) {
 		"owner_id":      1,
 		"created_by_id": 1,
 	}, false)
+}
+
+func TestWebhook_UpdateRejectsProjectEventsForUserWebhooks(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	RegisterEventForWebhook(&TaskUpdatedEvent{})
+
+	err := (&Webhook{ID: 6, UserID: 6, Events: []string{"task.updated"}}).Update(s, &user.User{ID: 6})
+
+	var invalid ValidationHTTPError
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, []string{"events"}, invalid.InvalidFields)
 }

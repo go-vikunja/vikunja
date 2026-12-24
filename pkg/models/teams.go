@@ -21,13 +21,11 @@ import (
 	"sort"
 	"time"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
-	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -264,28 +262,10 @@ func (t *Team) ReadAll(s *xorm.Session, a web.Auth, search string, page int, per
 	limit, start := getLimitFromPageIndex(page, perPage)
 	all := []*Team{}
 
-	isMember := builder.In(
-		"teams.id",
-		builder.Select("team_id").
-			From("team_members").
-			Where(builder.Eq{"user_id": a.GetID()}),
-	)
-
 	query := s.
 		Table("teams").
-		Where(db.ILIKE("teams.name", search))
-
-	// If public teams are enabled, we want to include them in the result
-	if config.ServiceEnablePublicTeams.GetBool() && t.IncludePublic {
-		query = query.Where(
-			builder.Or(
-				builder.Eq{"teams.is_public": true},
-				isMember,
-			),
-		)
-	} else {
-		query = query.Where(isMember)
-	}
+		Where(db.ILIKE("teams.name", search)).
+		Where(readableTeamsCond(a, t.IncludePublic))
 
 	if search != "" {
 		order, args := db.SearchRelevanceOrder(search, "teams.name")
@@ -296,7 +276,7 @@ func (t *Team) ReadAll(s *xorm.Session, a web.Auth, search string, page int, per
 	if limit > 0 {
 		query = query.Limit(limit, start)
 	}
-	err = query.Find(&all)
+	numberOfTotalItems, err = query.FindAndCount(&all)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -306,13 +286,7 @@ func (t *Team) ReadAll(s *xorm.Session, a web.Auth, search string, page int, per
 		return nil, 0, 0, err
 	}
 
-	numberOfTotalItems, err = s.
-		Table("teams").
-		Join("INNER", "team_members", "team_members.team_id = teams.id").
-		Where("team_members.user_id = ?", a.GetID()).
-		Where("teams.name LIKE ?", "%"+search+"%").
-		Count(&Team{})
-	return all, len(all), numberOfTotalItems, err
+	return all, len(all), numberOfTotalItems, nil
 }
 
 // Create is the handler to create a team
