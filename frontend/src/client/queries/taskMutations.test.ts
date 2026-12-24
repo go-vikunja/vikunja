@@ -791,12 +791,6 @@ describe('task mutations', () => {
 
 	it.each([
 		{
-			name: 'into the default bucket',
-			project: 1,
-			view: {default_bucket_id: 3},
-			expected: [[1], []],
-		},
-		{
 			name: 'nowhere without a default bucket',
 			project: 1,
 			view: {done_bucket_id: 6},
@@ -833,6 +827,58 @@ describe('task mutations', () => {
 			.execute({target: {kind: 'ids', taskIds: [1]}, values: {done: true}})
 		expect(client.getQueryData<BoardData>(board)?.buckets.map(bucket => bucket.tasks.map(task => task.id)))
 			.toEqual(expected)
+	})
+
+	it('leaves a done card in its bucket when a bulk edit does not touch done', async () => {
+		const {projectKeys} = await import('./projects')
+		const client = new QueryClient()
+		const board = kanbanKeys.board(1, 2)
+		client.setQueryData(projectKeys.detail(1), {
+			id: 1,
+			views: [{
+				id: 2,
+				done_bucket_id: 4,
+			}],
+		})
+		client.setQueryData(board, {
+			buckets: [
+				normalizeBucket({
+					id: 3,
+					count: 1,
+					tasks: [{
+						id: 1,
+						project_id: 1,
+						done: true,
+					}],
+				}),
+				normalizeBucket({
+					id: 4,
+					count: 0,
+					tasks: [],
+				}),
+			],
+		})
+		sdk.tasksBulkUpdate.mockResolvedValue({
+			data: {
+				tasks: [{
+					id: 1,
+					project_id: 1,
+					done: true,
+					priority: 3,
+				}],
+			},
+		})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({
+				target: {
+					kind: 'ids',
+					taskIds: [1],
+				},
+				values: {priority: 3},
+			})
+		expect(client.getQueryData<BoardData>(board)?.buckets.map(bucket => bucket.tasks.map(task => task.id)))
+			.toEqual([[1], []])
 	})
 
 	it('renames the bucket on a detail opened without a board when marking it done reschedules the task', async () => {

@@ -583,7 +583,7 @@ watch(
 	{immediate: true},
 )
 
-// Not `buckets`: mid-drag it can miss the dragged card, which would deselect it.
+// Not `buckets`: on drop it briefly lists the card twice, which would count a selected card twice.
 const selectableTasks = computed(() => canBulkEdit.value
 	? (board.data.value?.buckets ?? [])
 		.filter(({id}) => !collapsedBuckets.value[id])
