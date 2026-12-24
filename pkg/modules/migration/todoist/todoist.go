@@ -43,25 +43,25 @@ const paginationLimit = 200
 // maxPages ends cursor loops against a server that never stops paginating.
 const maxPages = 1000
 
-// cursorGuard rejects a cursor the server already handed out and caps the page count.
-type cursorGuard struct {
-	what string
-	seen map[string]struct{}
-}
-
-func newCursorGuard(what string) *cursorGuard {
-	return &cursorGuard{what: what, seen: map[string]struct{}{}}
-}
-
-func (g *cursorGuard) next(cursor string) error {
-	if _, repeated := g.seen[cursor]; repeated {
-		return fmt.Errorf("todoist returned a repeated cursor for %s", g.what)
+// fetchPages rejects a cursor the server already handed out and caps the page count.
+func fetchPages(what string, fetch func(cursor string) (nextCursor string, err error)) error {
+	seen := make(map[string]bool)
+	cursor := ""
+	for {
+		next, err := fetch(cursor)
+		if err != nil || next == "" {
+			return err
+		}
+		if seen[next] {
+			return fmt.Errorf("todoist returned a repeated cursor for %s", what)
+		}
+		if len(seen) >= maxPages {
+			return fmt.Errorf("todoist did not finish %s after %d pages", what, maxPages)
+		}
+		seen[next] = true
+		cursor = next
+		log.Debugf("[Todoist Migration] There are more %s, looping to get them; iteration %d", what, len(seen))
 	}
-	if len(g.seen) >= maxPages {
-		return fmt.Errorf("todoist did not finish %s after %d pages", g.what, maxPages)
-	}
-	g.seen[cursor] = struct{}{}
-	return nil
 }
 
 // vars, not consts, so tests can point them at a local server
@@ -723,12 +723,8 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	log.Debugf("[Todoist Migration] Getting done items for user %d", u.ID)
 
 	// Get all done tasks and projects using cursor-based pagination
-	var cursor string
 	doneItems := make(map[string]*doneItem)
-	iteration := 0
-	completedGuard := newCursorGuard("completed tasks")
-
-	for {
+	err = fetchPages("completed tasks", func(cursor string) (nextCursor string, err error) {
 		completedURL := apiPrefix + "tasks/completed?limit=" + strconv.Itoa(paginationLimit)
 		if cursor != "" {
 			completedURL += "&cursor=" + url.QueryEscape(cursor)
@@ -777,16 +773,10 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 			syncResponse.Items = append(syncResponse.Items, doneI)
 		}
 
-		// Check if there are more pages
-		if completedSyncResponse.NextCursor == "" {
-			break
-		}
-		if err = completedGuard.next(completedSyncResponse.NextCursor); err != nil {
-			return
-		}
-		cursor = completedSyncResponse.NextCursor
-		iteration++
-		log.Debugf("[Todoist Migration] User %d has more than %d done tasks or projects, looping to get more; iteration %d", u.ID, paginationLimit, iteration)
+		return completedSyncResponse.NextCursor, nil
+	})
+	if err != nil {
+		return
 	}
 
 	log.Debugf("[Todoist Migration] Got %d done items for user %d", len(doneItems), u.ID)
@@ -794,11 +784,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 	// Get all archived projects using cursor-based pagination
 	archivedProjects := []*project{}
-	cursor = "" // reuse cursor variable
-	iteration = 0
-	archivedGuard := newCursorGuard("archived projects")
-
-	for {
+	err = fetchPages("archived projects", func(cursor string) (nextCursor string, err error) {
 		archivedURL := apiPrefix + "projects/archived"
 		if cursor != "" {
 			archivedURL += "?cursor=" + url.QueryEscape(cursor)
@@ -817,15 +803,10 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 		archivedProjects = append(archivedProjects, archivedResponse.Results...)
 
-		if archivedResponse.NextCursor == "" {
-			break
-		}
-		if err = archivedGuard.next(archivedResponse.NextCursor); err != nil {
-			return
-		}
-		cursor = archivedResponse.NextCursor
-		iteration++
-		log.Debugf("[Todoist Migration] User %d has more archived projects, fetching more; iteration %d", u.ID, iteration)
+		return archivedResponse.NextCursor, nil
+	})
+	if err != nil {
+		return
 	}
 
 	syncResponse.Projects = append(syncResponse.Projects, archivedProjects...)
