@@ -180,6 +180,39 @@ func TestProjectAccessChanged_Lost(t *testing.T) {
 	})
 }
 
+func TestProjectAccessChanged_Moved(t *testing.T) {
+	u6 := &user.User{ID: 6}
+	move := func(s *xorm.Session, projectID, parentID int64) func() error {
+		return func() error {
+			return (&Project{
+				ID:              projectID,
+				Title:           "moved",
+				ParentProjectID: &parentID,
+			}).Update(s, u6)
+		}
+	}
+	// 27 -> 12 -> 25 -> 26: user 1 reads 27, user 15 only 26.
+	subtree := []int64{
+		12,
+		25,
+		26,
+	}
+
+	t.Run("readers who lose inherited access", func(t *testing.T) {
+		s := newFixtureSession(t)
+		assertProjectAccessChanged(t, s, []int64{1, 6, 15}, subtree, move(s, 12, 0))
+	})
+	t.Run("readers of the old and the new parent", func(t *testing.T) {
+		s := newFixtureSession(t)
+		// Through 29: users 1, 11, 12 and 13 directly, 8, 9 and 10 by team.
+		assertProjectAccessChanged(t, s, []int64{1, 6, 8, 9, 10, 11, 12, 13, 15}, subtree, move(s, 12, 29))
+	})
+	t.Run("plain edit", func(t *testing.T) {
+		s := newFixtureSession(t)
+		assert.Empty(t, projectAccessChanges(t, s, move(s, 12, 27)))
+	})
+}
+
 func TestProjectAccessChanged_Internal(t *testing.T) {
 	webhookEvents := maps.Clone(availableWebhookEvents)
 	userDirectedEvents := maps.Clone(userDirectedWebhookEvents)

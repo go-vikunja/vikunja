@@ -337,13 +337,26 @@ func moveProjectWithAccessCleanup(s *xorm.Session, doer web.Auth, project *Proje
 	if err != nil {
 		return err
 	}
+	previousReaderIDs, err := projectReaderIDs(s, project.ID)
+	if err != nil {
+		return err
+	}
 
 	err = moveProjectAncestors(s, project.ID, project.parentID())
 	if err != nil {
 		return err
 	}
 
-	return cleanupProjectAccessLoss(s, doer, before.userIDs, before.projects, nil, before.access, project.AccessLossCleanup, project.AskBeforeAccessLoss)
+	err = cleanupProjectAccessLoss(s, doer, before.userIDs, before.projects, nil, before.access, project.AccessLossCleanup, project.AskBeforeAccessLoss)
+	if err != nil {
+		return err
+	}
+
+	readerIDs, err := projectReaderIDs(s, project.ID)
+	if err != nil {
+		return err
+	}
+	return dispatchProjectAccessChanged(s, slices.Concat(previousReaderIDs, readerIDs), []int64{project.ID})
 }
 
 // Keep in sync with ProjectAccessCleanupList.vue.

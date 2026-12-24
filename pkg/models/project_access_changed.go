@@ -57,3 +57,45 @@ func dispatchProjectAccessChanged(s *xorm.Session, userIDs, projectIDs []int64) 
 	})
 	return nil
 }
+
+// Everyone who can read at least one of the projects or their live sub-projects, except through instance admin rights.
+func projectReaderIDs(s *xorm.Session, projectIDs ...int64) ([]int64, error) {
+	grantingIDs := builder.Select("ancestor_id").
+		From("project_ancestors").
+		Where(builder.In("project_id", builder.Select("id").
+			From("projects").
+			Where(liveSubtreesCond(projectIDs))))
+
+	ownerIDs := []int64{}
+	err := s.Table("projects").
+		Where(builder.In("id", grantingIDs)).
+		Distinct("owner_id").
+		Find(&ownerIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	sharedWithIDs := []int64{}
+	err = s.Table("users_projects").
+		Where(builder.In("project_id", grantingIDs)).
+		Distinct("user_id").
+		Find(&sharedWithIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	memberIDs := []int64{}
+	err = s.Table("team_members").
+		Where(builder.In("team_id", builder.Select("team_id").
+			From("team_projects").
+			Where(builder.In("project_id", grantingIDs)))).
+		Distinct("user_id").
+		Find(&memberIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	readerIDs := slices.Concat(ownerIDs, sharedWithIDs, memberIDs)
+	slices.Sort(readerIDs)
+	return slices.Compact(readerIDs), nil
+}
