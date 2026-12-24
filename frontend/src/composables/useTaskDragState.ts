@@ -9,9 +9,5 @@ export const useTaskDragState = createSharedComposable(() => {
 		draggedTasks.value = tasks
 	}
 
-	function setDraggedTask(task: TaskResponse | null) {
-		setDraggedTasks(task ? [task] : [])
-	}
-
-	return {draggedTasks, setDraggedTasks, setDraggedTask}
+	return {draggedTasks, setDraggedTasks}
 })
