@@ -1607,30 +1607,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 	}
 
-	preRepeatDueDate, preRepeatStartDate, preRepeatEndDate := t.DueDate, t.StartDate, t.EndDate
-	preRepeatDescription := t.Description
-
 	// When a repeating task is marked as done, we update all deadlines and reminders and set it as undone
-	updateDoneAt := updateDone(&ot, t)
-	if updateDoneAt {
-		colsToUpdate = append(colsToUpdate, "done_at")
-	}
-
-	// updateDone reschedules after colsToUpdate was frozen from the caller's field list,
-	// so whatever it rewrote has to be added back or it gets computed and thrown away.
-	if len(fields) > 0 {
-		if !fieldSet["due_date"] && !t.DueDate.Equal(preRepeatDueDate) {
-			colsToUpdate = append(colsToUpdate, "due_date")
-		}
-		if !fieldSet["start_date"] && !t.StartDate.Equal(preRepeatStartDate) {
-			colsToUpdate = append(colsToUpdate, "start_date")
-		}
-		if !fieldSet["end_date"] && !t.EndDate.Equal(preRepeatEndDate) {
-			colsToUpdate = append(colsToUpdate, "end_date")
-		}
-		if !fieldSet["description"] && t.Description != preRepeatDescription {
-			colsToUpdate = append(colsToUpdate, "description")
-		}
+	if updateDone(&ot, t) {
+		colsToUpdate = append(colsToUpdate, doneColumns...)
 	}
 
 	// Update the reminders
@@ -2183,14 +2162,24 @@ func resetDescriptionChecklist(description string) string {
 	return description
 }
 
+// doneColumns are the columns updateDone can change.
+var doneColumns = []string{
+	"done",
+	"done_at",
+	"due_date",
+	"start_date",
+	"end_date",
+	"description",
+}
+
 // This helper function updates the reminders, doneAt, start, end and due dates of the *old* task
 // and saves the new values in the newTask object.
 // We make a few assumptions here:
 //  1. Everything in oldTask is the truth - we figure out if we update anything at all if oldTask.RepeatAfter has a value > 0
 //  2. Because of 1., this functions should not be used to update values other than Done in the same go
-func updateDone(oldTask *Task, newTask *Task) (updateDoneAt bool) {
+func updateDone(oldTask *Task, newTask *Task) (doneStatusChanged bool) {
 	// Track if the done status changed before repeat helpers modify it
-	doneStatusChanged := oldTask.Done != newTask.Done
+	doneStatusChanged = oldTask.Done != newTask.Done
 
 	if !oldTask.Done && newTask.Done {
 		switch oldTask.RepeatMode {
