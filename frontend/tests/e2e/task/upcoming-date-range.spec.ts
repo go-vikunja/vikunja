@@ -48,6 +48,7 @@ test.describe('Upcoming date range picker', () => {
 		await pickPreset(page, 'This Week')
 
 		await page.goBack()
+		await expect(page).not.toHaveTitle('This Week | Vikunja')
 		await page.goBack()
 		await expect(page).toHaveURL(/\/labels$/)
 	})
