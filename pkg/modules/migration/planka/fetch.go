@@ -28,9 +28,6 @@ import (
 	"code.vikunja.io/api/pkg/modules/migration"
 )
 
-// maxPages stops the paged loops from spinning forever on a server that keeps returning cards.
-const maxPages = 10000
-
 func fetchAll(c *client) (*plankaData, error) {
 	log.Debugf("[Planka Migration] Fetching projects")
 
@@ -142,11 +139,7 @@ func fetchArchivedCards(c *client, listID string, bd *plankaBoardData) error {
 		beforeAt time.Time
 		beforeID string
 	)
-	for page := 0; ; page++ {
-		if page >= maxPages {
-			return fmt.Errorf("cards of list %s did not end after %d pages", listID, maxPages)
-		}
-
+	for {
 		query := url.Values{}
 		if beforeID != "" {
 			query.Set("before[listChangedAt]", beforeAt.UTC().Format(time.RFC3339Nano))
@@ -191,11 +184,7 @@ func fetchComments(c *client, cardID string) (all []plankaComment, users []plank
 	defer func() { slices.Reverse(all) }()
 
 	var beforeID string
-	for page := 0; ; page++ {
-		if page >= maxPages {
-			return all, users, fmt.Errorf("comments of card %s did not end after %d pages", cardID, maxPages)
-		}
-
+	for {
 		query := url.Values{}
 		if beforeID != "" {
 			query.Set("beforeId", beforeID)
