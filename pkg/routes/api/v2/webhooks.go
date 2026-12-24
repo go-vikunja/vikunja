@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
@@ -29,11 +28,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// models.Webhook.ReadAll returns []*models.Webhook, so that's the element type.
-type webhookListBody struct {
-	Body Paginated[*models.Webhook]
-}
 
 // RegisterWebhookRoutes wires the nested project-webhook CRUD onto the Huma API.
 // Project webhooks are gated by the webhooks.enabled config flag; the check runs
@@ -100,16 +94,8 @@ func init() { AddRouteRegistrar(RegisterWebhookRoutes) }
 func webhooksList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
-}) (*webhookListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.Webhook{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.Webhook)
-	if !ok {
-		return nil, fmt.Errorf("webhooks.ReadAll returned unexpected type %T (expected []*models.Webhook)", result)
-	}
-	return &webhookListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.Webhook], error) {
+	return listAll[*models.Webhook](ctx, &models.Webhook{ProjectID: in.ProjectID}, a, in.ListParams)
 }
 
 func webhooksCreate(ctx context.Context, a web.Auth, in *struct {

@@ -36,10 +36,6 @@ import (
 	"xorm.io/xorm"
 )
 
-type backgroundSearchBody struct {
-	Body Paginated[*background.Image]
-}
-
 // RegisterBackgroundRoutes wires the project-background actions onto the Huma
 // API. BackgroundsEnabled / BackgroundsUnsplashEnabled are static config, so the
 // registrar early-returns instead of gating per request.
@@ -153,7 +149,7 @@ func init() { AddRouteRegistrar(RegisterBackgroundRoutes) }
 func backgroundUnsplashSearch(_ context.Context, _ web.Auth, in *struct {
 	Q    string `query:"q" doc:"Search query; empty returns the featured wallpaper collection."`
 	Page int64  `query:"page" default:"1" minimum:"1" doc:"1-based page number."`
-}) (*backgroundSearchBody, error) {
+}) (*listBody[*background.Image], error) {
 	page := in.Page
 	if page < 1 {
 		page = 1
@@ -174,7 +170,7 @@ func backgroundUnsplashSearch(_ context.Context, _ web.Auth, in *struct {
 
 	// Unsplash paginates server-side and p.Search discards the total, so the
 	// envelope's total is just this page's length (v1 returned a bare array).
-	return &backgroundSearchBody{Body: NewPaginated(result, int64(len(result)), int(page), len(result))}, nil
+	return &listBody[*background.Image]{Body: NewPaginated(result, int64(len(result)), int(page), len(result))}, nil
 }
 
 func backgroundUnsplashSet(_ context.Context, a web.Auth, in *struct {

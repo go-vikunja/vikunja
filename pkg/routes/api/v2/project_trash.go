@@ -89,11 +89,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 	}, projectsCount)
 }
 
-type projectTrashListBody struct {
-	Body Paginated[*models.TrashedProject]
-}
-
-func projectsTrashList(_ context.Context, a web.Auth, in *ListParams) (*projectTrashListBody, error) {
+func projectsTrashList(_ context.Context, a web.Auth, in *ListParams) (*listBody[*models.TrashedProject], error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -101,7 +97,7 @@ func projectsTrashList(_ context.Context, a web.Auth, in *ListParams) (*projectT
 	if err != nil {
 		return nil, err
 	}
-	return &projectTrashListBody{Body: NewPaginated(projects, total, in.Page, in.PerPage)}, nil
+	return &listBody[*models.TrashedProject]{Body: NewPaginated(projects, total, in.Page, in.PerPage)}, nil
 }
 
 func projectsRestore(ctx context.Context, a web.Auth, in *struct {

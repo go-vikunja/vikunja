@@ -18,21 +18,15 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web"
-	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-type adminProjectListBody struct {
-	Body Paginated[*models.Project]
-}
 
 type adminProjectBody struct {
 	Body *models.Project
@@ -75,22 +69,14 @@ func adminProjectsList(ctx context.Context, a web.Auth, in *struct {
 	ExcludeDefaultProjects bool     `query:"exclude_default_projects" doc:"Hide projects that are their owner's default project."`
 	SortBy                 []string `query:"sort_by,explode" enum:"id,title,owner,created,updated" doc:"Fields to sort by. Repeatable; pair positionally with order_by. owner sorts by the owner's username. Defaults to id descending."`
 	OrderBy                []string `query:"order_by,explode" enum:"asc,desc" doc:"Sort order per sort_by field. Repeatable; defaults to asc."`
-}) (*adminProjectListBody, error) {
+}) (*listBody[*models.Project], error) {
 	list := &models.AdminProjectList{
 		FilterOwnerID:          in.OwnerID,
 		ExcludeDefaultProjects: in.ExcludeDefaultProjects,
 		SortBy:                 in.SortBy,
 		OrderBy:                in.OrderBy,
 	}
-	result, _, total, err := handler.DoReadAll(ctx, list, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.Project)
-	if !ok {
-		return nil, fmt.Errorf("AdminProjectList.ReadAll returned unexpected type %T (expected []*models.Project)", result)
-	}
-	return &adminProjectListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+	return listAll[*models.Project](ctx, list, a, in.ListParams)
 }
 
 func adminProjectsPatchOwner(ctx context.Context, in *struct {

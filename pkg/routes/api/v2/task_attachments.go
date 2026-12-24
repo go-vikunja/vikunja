@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
@@ -32,11 +31,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 )
-
-// models.TaskAttachment.ReadAll returns []*models.TaskAttachment.
-type taskAttachmentListBody struct {
-	Body Paginated[*models.TaskAttachment]
-}
 
 type taskAttachmentUploadInput struct {
 	TaskID int64 `path:"task" doc:"The id of the task to attach the files to."`
@@ -143,16 +137,8 @@ func init() { AddRouteRegistrar(RegisterTaskAttachmentRoutes) }
 func taskAttachmentsList(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The id of the task whose attachments to list."`
 	ListParams
-}) (*taskAttachmentListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.TaskAttachment{TaskID: in.TaskID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.TaskAttachment)
-	if !ok {
-		return nil, fmt.Errorf("taskAttachments.ReadAll returned unexpected type %T (expected []*models.TaskAttachment)", result)
-	}
-	return &taskAttachmentListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.TaskAttachment], error) {
+	return listAll[*models.TaskAttachment](ctx, &models.TaskAttachment{TaskID: in.TaskID}, a, in.ListParams)
 }
 
 // taskAttachmentsUpload owns the session and the permission check because

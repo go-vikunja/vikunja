@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -27,12 +26,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// bucketListBody is the list-response envelope. models.Bucket.ReadAll returns
-// []*models.Bucket, so that's the element type.
-type bucketListBody struct {
-	Body Paginated[*models.Bucket]
-}
 
 // RegisterBucketRoutes wires the nested kanban-bucket CRUD onto the Huma API.
 // Buckets live under /projects/{project}/views/{view}/buckets; every operation
@@ -87,16 +80,8 @@ func bucketsList(ctx context.Context, a web.Auth, in *struct {
 	ViewID    int64  `path:"view"`
 	Expand    string `query:"expand" enum:"count" doc:"If set to \"count\", each bucket includes the number of tasks in it (count)."`
 	ListParams
-}) (*bucketListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.Bucket{ProjectID: in.ProjectID, ProjectViewID: in.ViewID, Expand: models.BucketExpandable(in.Expand)}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	buckets, ok := result.([]*models.Bucket)
-	if !ok {
-		return nil, fmt.Errorf("buckets.ReadAll returned unexpected type %T (expected []*models.Bucket)", result)
-	}
-	return &bucketListBody{Body: NewPaginated(buckets, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.Bucket], error) {
+	return listAll[*models.Bucket](ctx, &models.Bucket{ProjectID: in.ProjectID, ProjectViewID: in.ViewID, Expand: models.BucketExpandable(in.Expand)}, a, in.ListParams)
 }
 
 func bucketsCreate(ctx context.Context, a web.Auth, in *struct {

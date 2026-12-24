@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -28,12 +27,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-// projectViewListBody is the list-response envelope. models.ProjectView.ReadAll
-// returns []*models.ProjectView, so that's the element type.
-type projectViewListBody struct {
-	Body Paginated[*models.ProjectView]
-}
 
 // RegisterProjectViewRoutes wires the nested ProjectView CRUD onto the Huma API.
 // Every operation binds two path params: {project} → ProjectID and {view} → ID.
@@ -92,16 +85,8 @@ func init() { AddRouteRegistrar(RegisterProjectViewRoutes) }
 func projectViewsList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
-}) (*projectViewListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.ProjectView{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.ProjectView)
-	if !ok {
-		return nil, fmt.Errorf("projectViews.ReadAll returned unexpected type %T (expected []*models.ProjectView)", result)
-	}
-	return &projectViewListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.ProjectView], error) {
+	return listAll[*models.ProjectView](ctx, &models.ProjectView{ProjectID: in.ProjectID}, a, in.ListParams)
 }
 
 type projectViewReadBody struct {

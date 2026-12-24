@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
@@ -29,12 +28,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// Element type is the foreign notifications.DatabaseNotification — that's what
-// models.DatabaseNotifications.ReadAll returns directly, not a models wrapper.
-type notificationListBody struct {
-	Body Paginated[*notifications.DatabaseNotification]
-}
 
 // markAllReadBody mirrors v1's {"message":"success"}: the action has no
 // resource to return, so it confirms with a status body, not emptyBody.
@@ -89,16 +82,8 @@ func RegisterNotificationRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterNotificationRoutes) }
 
-func notificationsList(ctx context.Context, a web.Auth, in *ListParams) (*notificationListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.DatabaseNotifications{}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*notifications.DatabaseNotification)
-	if !ok {
-		return nil, fmt.Errorf("notifications.ReadAll returned unexpected type %T (expected []*notifications.DatabaseNotification)", result)
-	}
-	return &notificationListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+func notificationsList(ctx context.Context, a web.Auth, in *ListParams) (*listBody[*notifications.DatabaseNotification], error) {
+	return listAll[*notifications.DatabaseNotification](ctx, &models.DatabaseNotifications{}, a, *in)
 }
 
 func notificationsMarkRead(ctx context.Context, a web.Auth, in *struct {

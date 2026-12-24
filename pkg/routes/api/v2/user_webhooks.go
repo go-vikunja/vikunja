@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
@@ -28,11 +27,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// models.Webhook.ReadAll returns []*models.Webhook, so that's the element type.
-type userWebhookListBody struct {
-	Body Paginated[*models.Webhook]
-}
 
 type userWebhookEventsBody struct {
 	Body []string
@@ -110,16 +104,8 @@ func RegisterUserWebhookRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterUserWebhookRoutes) }
 
-func userWebhooksList(ctx context.Context, a web.Auth, in *ListParams) (*userWebhookListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.Webhook{UserID: a.GetID()}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.Webhook)
-	if !ok {
-		return nil, fmt.Errorf("webhooks.ReadAll returned unexpected type %T (expected []*models.Webhook)", result)
-	}
-	return &userWebhookListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+func userWebhooksList(ctx context.Context, a web.Auth, in *ListParams) (*listBody[*models.Webhook], error) {
+	return listAll[*models.Webhook](ctx, &models.Webhook{UserID: a.GetID()}, a, *in)
 }
 
 func userWebhooksEvents(_ context.Context, _ *struct{}) (*userWebhookEventsBody, error) {

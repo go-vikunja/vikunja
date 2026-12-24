@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -28,10 +27,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-type taskReferenceListBody struct {
-	Body Paginated[*models.TaskReference]
-}
 
 type taskReferenceReadBody struct {
 	models.TaskReference
@@ -89,16 +84,8 @@ func init() { AddRouteRegistrar(RegisterTaskReferenceRoutes) }
 func taskReferencesList(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The id of the task whose references to list."`
 	PageParams
-}) (*taskReferenceListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.TaskReference{TaskID: in.TaskID}, a, "", in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.TaskReference)
-	if !ok {
-		return nil, fmt.Errorf("taskReferences.ReadAll returned unexpected type %T (expected []*models.TaskReference)", result)
-	}
-	return &taskReferenceListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.TaskReference], error) {
+	return listAll[*models.TaskReference](ctx, &models.TaskReference{TaskID: in.TaskID}, a, ListParams{PageParams: in.PageParams})
 }
 
 func taskReferencesUpsert(ctx context.Context, a web.Auth, in *struct {

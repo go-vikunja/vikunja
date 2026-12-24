@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -28,11 +27,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-// models.Team.ReadAll returns []*models.Team, so that's the element type.
-type teamListBody struct {
-	Body Paginated[*models.Team]
-}
 
 // RegisterTeamRoutes wires Team CRUD onto the Huma API.
 func RegisterTeamRoutes(api huma.API) {
@@ -93,19 +87,15 @@ func teamsList(ctx context.Context, a web.Auth, in *struct {
 	// public-teams setting).
 	IncludePublic bool   `query:"include_public" doc:"Also include public teams the user is not a member of. Only honored when public teams are enabled on the instance."`
 	Format        string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-}) (*teamListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.Team{IncludePublic: in.IncludePublic}, a, in.Q, in.Page, in.PerPage)
+}) (*listBody[*models.Team], error) {
+	out, err := listAll[*models.Team](ctx, &models.Team{IncludePublic: in.IncludePublic}, a, in.ListParams)
 	if err != nil {
 		return nil, err
 	}
-	items, ok := result.([]*models.Team)
-	if !ok {
-		return nil, fmt.Errorf("teams.ReadAll returned unexpected type %T (expected []*models.Team)", result)
-	}
-	for _, team := range items {
+	for _, team := range out.Body.Items {
 		convertToMarkdown(ctx, &team.Description)
 	}
-	return &teamListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+	return out, nil
 }
 
 type teamReadBody struct {

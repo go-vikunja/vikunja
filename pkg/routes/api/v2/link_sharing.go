@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
@@ -29,10 +28,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-type linkShareListBody struct {
-	Body Paginated[*models.LinkSharing]
-}
 
 // RegisterLinkSharingRoutes wires the nested LinkSharing routes onto the Huma
 // API. There is no update operation — a share is created, read, listed or
@@ -90,16 +85,8 @@ func init() { AddRouteRegistrar(RegisterLinkSharingRoutes) }
 func linkSharesList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
-}) (*linkShareListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.LinkSharing{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.LinkSharing)
-	if !ok {
-		return nil, fmt.Errorf("linkShares.ReadAll returned unexpected type %T (expected []*models.LinkSharing)", result)
-	}
-	return &linkShareListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.LinkSharing], error) {
+	return listAll[*models.LinkSharing](ctx, &models.LinkSharing{ProjectID: in.ProjectID}, a, in.ListParams)
 }
 
 type linkShareReadBody struct {

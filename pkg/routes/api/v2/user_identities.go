@@ -28,10 +28,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-type userIdentityListBody struct {
-	Body Paginated[*openid.LinkedIdentity]
-}
-
 func init() { AddRouteRegistrar(RegisterUserIdentityRoutes) }
 
 func RegisterUserIdentityRoutes(api huma.API) {
@@ -80,7 +76,7 @@ func RegisterUserIdentityRoutes(api huma.API) {
 	}, userIdentitiesUnlink)
 }
 
-func userIdentitiesList(_ context.Context, a web.Auth, _ *struct{}) (*userIdentityListBody, error) {
+func userIdentitiesList(_ context.Context, a web.Auth, _ *struct{}) (*listBody[*openid.LinkedIdentity], error) {
 	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
@@ -92,7 +88,7 @@ func userIdentitiesList(_ context.Context, a web.Auth, _ *struct{}) (*userIdenti
 		return nil, err
 	}
 	total := int64(len(identities))
-	return &userIdentityListBody{Body: NewPaginated(identities, total, 1, max(len(identities), 1))}, nil
+	return &listBody[*openid.LinkedIdentity]{Body: NewPaginated(identities, total, 1, max(len(identities), 1))}, nil
 }
 
 func userIdentitiesLink(ctx context.Context, a web.Auth, in *struct {

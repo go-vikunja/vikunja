@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -29,10 +28,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-type botUserListBody struct {
-	Body Paginated[*models.BotUser]
-}
 
 // RegisterBotUserRoutes wires bot-user CRUD onto the Huma API.
 func RegisterBotUserRoutes(api huma.API) {
@@ -86,16 +81,8 @@ func RegisterBotUserRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterBotUserRoutes) }
 
-func botUsersList(ctx context.Context, a web.Auth, in *ListParams) (*botUserListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.BotUser{}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.BotUser)
-	if !ok {
-		return nil, fmt.Errorf("bots.ReadAll returned unexpected type %T (expected []*models.BotUser)", result)
-	}
-	return &botUserListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+func botUsersList(ctx context.Context, a web.Auth, in *ListParams) (*listBody[*models.BotUser], error) {
+	return listAll[*models.BotUser](ctx, &models.BotUser{}, a, *in)
 }
 
 type botUserReadBody struct {

@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
@@ -29,10 +28,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-type taskCommentListBody struct {
-	Body Paginated[*models.TaskComment]
-}
 
 // RegisterTaskCommentRoutes wires the nested TaskComment CRUD onto the Huma API.
 //
@@ -99,19 +94,15 @@ func taskCommentsList(ctx context.Context, a web.Auth, in *struct {
 	OrderBy string `query:"order_by" enum:"asc,desc" default:"asc" doc:"Sort order by creation time: 'asc' (oldest first, default) or 'desc' (newest first)."`
 	Format  string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	ListParams
-}) (*taskCommentListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.TaskComment{TaskID: in.TaskID, OrderBy: in.OrderBy}, a, in.Q, in.Page, in.PerPage)
+}) (*listBody[*models.TaskComment], error) {
+	out, err := listAll[*models.TaskComment](ctx, &models.TaskComment{TaskID: in.TaskID, OrderBy: in.OrderBy}, a, in.ListParams)
 	if err != nil {
 		return nil, err
 	}
-	items, ok := result.([]*models.TaskComment)
-	if !ok {
-		return nil, fmt.Errorf("taskComments.ReadAll returned unexpected type %T (expected []*models.TaskComment)", result)
-	}
-	for _, c := range items {
+	for _, c := range out.Body.Items {
 		convertToMarkdown(ctx, &c.Comment)
 	}
-	return &taskCommentListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+	return out, nil
 }
 
 type taskCommentReadBody struct {

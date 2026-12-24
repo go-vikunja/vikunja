@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -27,13 +26,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// Element type is *models.LabelWithTaskID because that's what
-// models.LabelTask.ReadAll returns; TaskID is json:"-", so the wire shape
-// matches plain Label.
-type labelTaskListBody struct {
-	Body Paginated[*models.LabelWithTaskID]
-}
 
 // RegisterLabelTaskRoutes wires the nested labels-on-a-task routes onto the
 // Huma API: list, attach and detach. There is no read-one or update — a
@@ -74,16 +66,8 @@ func init() { AddRouteRegistrar(RegisterLabelTaskRoutes) }
 func labelTasksList(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task"`
 	ListParams
-}) (*labelTaskListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.LabelTask{TaskID: in.TaskID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.LabelWithTaskID)
-	if !ok {
-		return nil, fmt.Errorf("labelTasks.ReadAll returned unexpected type %T (expected []*models.LabelWithTaskID)", result)
-	}
-	return &labelTaskListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.LabelWithTaskID], error) {
+	return listAll[*models.LabelWithTaskID](ctx, &models.LabelTask{TaskID: in.TaskID}, a, in.ListParams)
 }
 
 func labelTasksCreate(ctx context.Context, a web.Auth, in *struct {

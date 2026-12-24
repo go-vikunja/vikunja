@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -27,11 +26,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// ReadAll returns []*models.TeamWithPermission, not the bare relation.
-type projectTeamListBody struct {
-	Body Paginated[*models.TeamWithPermission]
-}
 
 // RegisterProjectTeamRoutes wires the team<->project share CRUD onto Huma.
 // There is no read-one operation (v1 has none either).
@@ -80,16 +74,8 @@ func init() { AddRouteRegistrar(RegisterProjectTeamRoutes) }
 func projectTeamsList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
-}) (*projectTeamListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.TeamProject{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.TeamWithPermission)
-	if !ok {
-		return nil, fmt.Errorf("projectTeams.ReadAll returned unexpected type %T (expected []*models.TeamWithPermission)", result)
-	}
-	return &projectTeamListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.TeamWithPermission], error) {
+	return listAll[*models.TeamWithPermission](ctx, &models.TeamProject{ProjectID: in.ProjectID}, a, in.ListParams)
 }
 
 func projectTeamsCreate(ctx context.Context, a web.Auth, in *struct {

@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -27,11 +26,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// ReadAll yields the shared users, not the join rows: []*models.UserWithPermission.
-type projectUserListBody struct {
-	Body Paginated[*models.UserWithPermission]
-}
 
 // RegisterProjectUserRoutes registers the project<->user share routes. {user} is
 // the username (a string), not a numeric id; there is no read-one.
@@ -80,16 +74,8 @@ func init() { AddRouteRegistrar(RegisterProjectUserRoutes) }
 func projectUsersList(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ListParams
-}) (*projectUserListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.ProjectUser{ProjectID: in.ProjectID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.UserWithPermission)
-	if !ok {
-		return nil, fmt.Errorf("projectUsers.ReadAll returned unexpected type %T (expected []*models.UserWithPermission)", result)
-	}
-	return &projectUserListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.UserWithPermission], error) {
+	return listAll[*models.UserWithPermission](ctx, &models.ProjectUser{ProjectID: in.ProjectID}, a, in.ListParams)
 }
 
 func projectUsersCreate(ctx context.Context, a web.Auth, in *struct {

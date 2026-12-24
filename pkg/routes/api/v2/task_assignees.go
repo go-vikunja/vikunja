@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -28,12 +27,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-// Assignees are returned as the assigned users, not the join rows:
-// models.TaskAssginee.ReadAll yields []*user.User, so that's the element type.
-type taskAssigneeListBody struct {
-	Body Paginated[*user.User]
-}
 
 // RegisterTaskAssigneeRoutes wires the nested TaskAssignee create/list/delete
 // onto the Huma API. There is no read-one or update, so no max_permission body.
@@ -73,16 +66,8 @@ func init() { AddRouteRegistrar(RegisterTaskAssigneeRoutes) }
 func taskAssigneesList(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task"`
 	ListParams
-}) (*taskAssigneeListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.TaskAssginee{TaskID: in.TaskID}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*user.User)
-	if !ok {
-		return nil, fmt.Errorf("taskAssignees.ReadAll returned unexpected type %T (expected []*user.User)", result)
-	}
-	return &taskAssigneeListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*user.User], error) {
+	return listAll[*user.User](ctx, &models.TaskAssginee{TaskID: in.TaskID}, a, in.ListParams)
 }
 
 func taskAssigneesCreate(ctx context.Context, a web.Auth, in *struct {

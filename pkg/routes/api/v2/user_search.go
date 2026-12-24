@@ -28,10 +28,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-type userListBody struct {
-	Body Paginated[*user.User]
-}
-
 // RegisterUserSearchRoutes wires the two user-search endpoints onto the Huma API:
 // a global search and a per-project search used for share autocomplete.
 func RegisterUserSearchRoutes(api huma.API) {
@@ -58,7 +54,7 @@ func init() { AddRouteRegistrar(RegisterUserSearchRoutes) }
 
 func usersSearch(_ context.Context, a web.Auth, in *struct {
 	Q string `query:"q" doc:"Search query matched against username, name or full email."`
-}) (*userListBody, error) {
+}) (*listBody[*user.User], error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -77,13 +73,13 @@ func usersSearch(_ context.Context, a web.Auth, in *struct {
 		return nil, err
 	}
 
-	return &userListBody{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil
+	return &listBody[*user.User]{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil
 }
 
 func projectUsersSearch(_ context.Context, a web.Auth, in *struct {
 	ProjectID int64  `path:"project"`
 	Q         string `query:"q" doc:"Search query matched against username and name."`
-}) (*userListBody, error) {
+}) (*listBody[*user.User], error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -107,5 +103,5 @@ func projectUsersSearch(_ context.Context, a web.Auth, in *struct {
 		return nil, err
 	}
 
-	return &userListBody{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil
+	return &listBody[*user.User]{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil
 }

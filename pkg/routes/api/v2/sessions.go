@@ -18,7 +18,6 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
@@ -27,10 +26,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-type sessionListBody struct {
-	Body Paginated[*models.Session]
-}
 
 // RegisterSessionRoutes wires the session list/delete operations onto the Huma API.
 // Sessions are created by the login flow, not by CRUD, so there is no create,
@@ -59,16 +54,8 @@ func RegisterSessionRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterSessionRoutes) }
 
-func sessionsList(ctx context.Context, a web.Auth, in *ListParams) (*sessionListBody, error) {
-	result, _, total, err := handler.DoReadAll(ctx, &models.Session{}, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, err
-	}
-	items, ok := result.([]*models.Session)
-	if !ok {
-		return nil, fmt.Errorf("sessions.ReadAll returned unexpected type %T (expected []*models.Session)", result)
-	}
-	return &sessionListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+func sessionsList(ctx context.Context, a web.Auth, in *ListParams) (*listBody[*models.Session], error) {
+	return listAll[*models.Session](ctx, &models.Session{}, a, *in)
 }
 
 // The session path param is a string UUID, not an int64 id.

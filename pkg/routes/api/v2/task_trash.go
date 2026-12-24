@@ -80,14 +80,10 @@ func RegisterTaskTrashRoutes(api huma.API) {
 	}, tasksTrashCount)
 }
 
-type trashedTaskListBody struct {
-	Body Paginated[*models.TrashedTask]
-}
-
 func tasksTrashList(ctx context.Context, a web.Auth, in *struct {
 	PageParams
 	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-}) (*trashedTaskListBody, error) {
+}) (*listBody[*models.TrashedTask], error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -100,7 +96,7 @@ func tasksTrashList(ctx context.Context, a web.Auth, in *struct {
 		plain = append(plain, &task.Task)
 	}
 	convertTasksToMarkdown(ctx, plain...)
-	return &trashedTaskListBody{Body: NewPaginated(tasks, total, in.Page, in.PerPage)}, nil
+	return &listBody[*models.TrashedTask]{Body: NewPaginated(tasks, total, in.Page, in.PerPage)}, nil
 }
 
 func tasksRestore(ctx context.Context, a web.Auth, in *struct {
