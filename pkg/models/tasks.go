@@ -478,19 +478,52 @@ func lockViewsAndTasksForWrite(s *xorm.Session, a web.Auth, taskIDs []int64, pro
 		return nil, nil, err
 	}
 
-	orderedIDs := slices.Clone(taskIDs)
-	slices.Sort(orderedIDs)
-	for _, id := range slices.Compact(orderedIDs) {
-		task, err := lockTaskForWrite(s, a, id)
-		if err != nil {
-			return nil, nil, err
-		}
+	locked, err := lockTasksForWrite(s, a, taskIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, task := range locked {
 		if task.ProjectID != tasks[id].ProjectID {
 			return nil, nil, ErrGenericForbidden{}
 		}
-		tasks[id] = task
 	}
-	return tasks, views, nil
+	return locked, views, nil
+}
+
+func lockTasksForWrite(s *xorm.Session, a web.Auth, taskIDs []int64) (map[int64]Task, error) {
+	// Ascending across and within batches, so concurrent requests can't deadlock.
+	orderedIDs := slices.Compact(slices.Sorted(slices.Values(taskIDs)))
+	tasks := make(map[int64]Task, len(orderedIDs))
+	for batch := range slices.Chunk(orderedIDs, idChunkSize) {
+		locked := make([]*Task, 0, len(batch))
+		if err := lockingSession(s).In("id", batch).OrderBy("id asc").Find(&locked); err != nil {
+			return nil, err
+		}
+		for _, task := range locked {
+			tasks[task.ID] = *task
+		}
+	}
+
+	writable := make(map[int64]bool)
+	for _, id := range orderedIDs {
+		task, exists := tasks[id]
+		if !exists {
+			return nil, ErrTaskDoesNotExist{ID: id}
+		}
+		db.Forget(s, taskMemoKey(id))
+		if writable[task.ProjectID] {
+			continue
+		}
+		can, err := (&Project{ID: task.ProjectID}).CanWrite(s, a)
+		if err != nil {
+			return nil, err
+		}
+		if !can {
+			return nil, ErrGenericForbidden{}
+		}
+		writable[task.ProjectID] = true
+	}
+	return tasks, nil
 }
 
 // GetTaskByIDSimple returns a raw task without extra data by the task ID
