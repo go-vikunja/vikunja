@@ -75,7 +75,7 @@ type Provider struct {
 	EndSessionURL  string `json:"-"`
 	openIDProvider *oidc.Provider
 	Oauth2Config   *oauth2.Config `json:"-"`
-}
+} // @name code_vikunja_io_api_pkg_modules_auth_openid.Provider
 
 // boolish decodes a JSON bool or the strings "true"/"false"/"1"/"0" — some
 // OIDC providers emit email_verified as a string.
