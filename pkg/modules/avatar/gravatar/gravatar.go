@@ -60,29 +60,13 @@ func (g *Provider) GetAvatar(ctx context.Context, user *user.User, size int64) (
 	sizeString := strconv.FormatInt(size, 10)
 	cacheKey := keyPrefix + user.Username + "_" + sizeString
 
-	var av avatar
-	exists, err := keyvalue.GetWithValue(cacheKey, &av)
-	if err != nil {
-		log.Errorf("Error retrieving gravatar from keyvalue store: %s", err)
-	}
-
-	if exists {
-		elapsed := time.Since(av.LoadedAt)
-		needsRefetch := elapsed > time.Duration(config.AvatarGravaterExpiration.GetInt64())*time.Second
-		if needsRefetch {
-			log.Debugf("Refetching avatar for user %d after %v", user.ID, elapsed)
-		} else {
-			log.Debugf("Serving avatar for user %d from cache", user.ID)
-			return av.Content, av.MimeType, nil
-		}
-	}
-
 	resultCh := gravatarFetchGroup.DoChan(cacheKey, func() (interface{}, error) {
-		cached, cacheErr := keyvalue.GetWithValue(cacheKey, &av)
-		if cacheErr != nil {
-			log.Errorf("Error retrieving gravatar from keyvalue store: %s", cacheErr)
+		var av avatar
+		exists, err := keyvalue.GetWithValue(cacheKey, &av)
+		if err != nil {
+			log.Errorf("Error retrieving gravatar from keyvalue store: %s", err)
 		}
-		if cached && !g.avatarExpired(av) {
+		if exists && time.Since(av.LoadedAt) <= time.Duration(config.AvatarGravaterExpiration.GetInt64())*time.Second {
 			log.Debugf("Serving avatar for user %d from cache", user.ID)
 			return av, nil
 		}
@@ -139,11 +123,7 @@ func (g *Provider) GetAvatar(ctx context.Context, user *user.User, size int64) (
 		if res.Err != nil {
 			return nil, "", res.Err
 		}
-		av = res.Val.(avatar)
+		av := res.Val.(avatar)
 		return av.Content, av.MimeType, nil
 	}
-}
-
-func (g *Provider) avatarExpired(av avatar) bool {
-	return time.Since(av.LoadedAt) > time.Duration(config.AvatarGravaterExpiration.GetInt64())*time.Second
 }
