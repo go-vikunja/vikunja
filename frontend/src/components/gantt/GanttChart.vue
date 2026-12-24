@@ -19,7 +19,7 @@
 			<GanttVerticalGridLines
 				:timeline-data="timelineData"
 				:total-width="totalWidth"
-				:height="ganttRows.length * 40"
+				:height="totalHeight"
 				:day-width-pixels="dayWidthPixels"
 			/>
 
@@ -27,7 +27,7 @@
 				class="gantt-rows-container"
 				role="grid"
 				tabindex="0"
-				:aria-rowcount="ganttRows.length"
+				:aria-rowcount="ganttBars.length"
 				:aria-colcount="timelineData.length"
 			>
 				<!-- Group background bands for parent-child visual grouping -->
@@ -44,27 +44,26 @@
 				/>
 				<div class="gantt-rows">
 					<GanttRow
-						v-for="(rowId, index) in ganttRows"
-						:id="rowId"
-						:key="rowId"
+						v-for="(bar, index) in ganttBars"
+						:id="`row-${index}`"
+						:key="bar.id"
 						:index="index"
 					>
 						<div class="gantt-row-content">
 							<GanttRowBars
-								:bars="ganttBars[index] ?? []"
-								:x="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.x ?? 0"
-								:width="barPositions.get(Number(ganttBars[index]?.[0]?.id))?.width ?? 0"
+								:bar="bar"
+								:x="barPositions.get(Number(bar.id))!.x"
+								:width="barPositions.get(Number(bar.id))!.width"
 								:total-width="totalWidth"
 								:date-from-date="dateFromDate"
 								:date-to-date="dateToDate"
-								:row-id="rowId"
-								:is-parent="ganttBars[index]?.[0]?.meta?.isParent ?? false"
-								:is-collapsed="collapsedTaskIds.has(Number(ganttBars[index]?.[0]?.id))"
+								:row-id="`row-${index}`"
+								:is-collapsed="collapsedTaskIds.has(Number(bar.id))"
 								@barPointerDown="handleBarPointerDown"
 								@startResize="startResize"
 								@updateTask="updateGanttTask"
 								@openTask="openTask"
-								@toggleCollapse="toggleCollapse(Number(ganttBars[index]?.[0]?.id))"
+								@toggleCollapse="toggleCollapse(Number(bar.id))"
 							/>
 						</div>
 					</GanttRow>
@@ -173,8 +172,7 @@ const timelineData = computed(() => {
 	return dates
 })
 
-const ganttBars = ref<GanttBarModel[][]>([])
-const ganttRows = ref<string[]>([])
+const ganttBars = ref<GanttBarModel[]>([])
 
 // Hierarchy state
 const collapsedTaskIds = ref(new Set<number>())
@@ -376,14 +374,13 @@ watch(
 	{deep: true, immediate: true},
 )
 
-// Derive bars and rows from visible nodes
+// Derive bars from visible nodes
 watch(
 	[visibleNodes, filters],
 	() => {
 		const bars: GanttBarModel[] = []
-		const rows: string[] = []
 
-		visibleNodes.value.forEach((node, index) => {
+		visibleNodes.value.forEach(node => {
 			const bar = transformTaskToGanttBar(node)
 
 			// Check if task is visible in the current date range
@@ -401,12 +398,9 @@ watch(
 			}
 
 			bars.push(bar)
-
-			rows.push(`row-${index}`)
 		})
 
-		ganttBars.value = bars.map(bar => [bar])
-		ganttRows.value = rows
+		ganttBars.value = bars
 	},
 	{deep: true, immediate: true},
 )
@@ -418,29 +412,27 @@ const barPositions = computed(() => {
 	const ds = dragState.value
 	const dragPixelOffset = ds ? ds.currentDays * dayWidthPixels.value : 0
 
-	ganttBars.value.forEach((rowBars, rowIndex) => {
-		for (const bar of rowBars) {
-			const taskId = Number(bar.id)
-			let x = computeBarX(bar.start)
-			let width = computeBarWidth(bar)
-			const y = rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2
+	ganttBars.value.forEach((bar, rowIndex) => {
+		const taskId = Number(bar.id)
+		let x = computeBarX(bar.start)
+		let width = computeBarWidth(bar)
+		const y = rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2
 
-			// Apply drag/resize offset for the active bar
-			if (ds && bar.id === ds.barId && dragPixelOffset !== 0) {
-				if (isDragging.value) {
+		// Apply drag/resize offset for the active bar
+		if (ds && bar.id === ds.barId && dragPixelOffset !== 0) {
+			if (isDragging.value) {
+				x += dragPixelOffset
+			} else if (isResizing.value) {
+				if (ds.edge === 'start') {
 					x += dragPixelOffset
-				} else if (isResizing.value) {
-					if (ds.edge === 'start') {
-						x += dragPixelOffset
-						width -= dragPixelOffset
-					} else {
-						width += dragPixelOffset
-					}
+					width -= dragPixelOffset
+				} else {
+					width += dragPixelOffset
 				}
 			}
-
-			positions.set(taskId, {x, y, width, rowIndex})
 		}
+
+		positions.set(taskId, {x, y, width, rowIndex})
 	})
 
 	return positions
@@ -459,7 +451,7 @@ const relationArrows = computed<GanttArrow[]>(() => {
 	return buildRelationArrows(tasks.value, barPositions.value, hiddenToAncestor.value)
 })
 
-const totalHeight = computed(() => ganttRows.value.length * ROW_HEIGHT)
+const totalHeight = computed(() => ganttBars.value.length * ROW_HEIGHT)
 
 // Compute parent-child group bands for visual grouping background
 const GROUP_BAND_PADDING = 12
@@ -470,16 +462,15 @@ const parentGroupBands = computed(() => {
 	const positions = barPositions.value
 
 	for (let i = 0; i < bars.length; i++) {
-		const bar = bars[i]?.[0]
-		if (!bar?.meta?.isParent) continue
+		const bar = bars[i]
+		if (!bar.meta?.isParent) continue
 
 		const parentLevel = bar.meta.indentLevel ?? 0
 		let endIndex = i
 
 		// Find last consecutive child with deeper indent
 		for (let j = i + 1; j < bars.length; j++) {
-			const childBar = bars[j]?.[0]
-			const childLevel = childBar?.meta?.indentLevel ?? 0
+			const childLevel = bars[j].meta?.indentLevel ?? 0
 			if (childLevel <= parentLevel) break
 			endIndex = j
 		}
@@ -491,21 +482,17 @@ const parentGroupBands = computed(() => {
 			let maxX = -Infinity
 
 			for (let k = i; k <= endIndex; k++) {
-				const taskId = Number(bars[k]?.[0]?.id)
-				const pos = positions.get(taskId)
-				if (!pos) continue
-				minX = Math.min(minX, pos.x)
-				maxX = Math.max(maxX, pos.x + pos.width)
+				const {x, width} = positions.get(Number(bars[k].id))!
+				minX = Math.min(minX, x)
+				maxX = Math.max(maxX, x + width)
 			}
 
-			if (minX < Infinity) {
-				bands.push({
-					startIndex: i,
-					endIndex,
-					left: minX - GROUP_BAND_PADDING,
-					width: maxX - minX + GROUP_BAND_PADDING * 2,
-				})
-			}
+			bands.push({
+				startIndex: i,
+				endIndex,
+				left: minX - GROUP_BAND_PADDING,
+				width: maxX - minX + GROUP_BAND_PADDING * 2,
+			})
 		}
 	}
 
@@ -570,10 +557,8 @@ const DRAG_THRESHOLD_PIXELS = 5
 function handleBarPointerDown(bar: GanttBarModel, event: PointerEvent) {
 	event.preventDefault()
 	
-	const barIndex = ganttBars.value.findIndex(barGroup => barGroup.some(b => b.id === bar.id))
-	if (barIndex !== -1 && ganttRows.value[barIndex]) {
-		focusTaskBar(ganttRows.value[barIndex])
-	}
+	const slider = (event.target as Element).closest<SVGElement>('[role="slider"]')
+	setTimeout(() => slider?.focus({preventScroll: true}))
 	
 	const currentTime = Date.now()
 	const timeDiff = currentTime - lastClickTime
@@ -768,15 +753,6 @@ function startResize(bar: GanttBarModel, edge: 'start' | 'end', event: PointerEv
 	
 	document.addEventListener('pointermove', handleMove)
 	document.addEventListener('pointerup', handleStop)
-}
-
-function focusTaskBar(rowId: string) {
-	setTimeout(() => {
-		const taskBarElement = document.querySelector(`[data-row-id="${rowId}"] [role="slider"]`) as HTMLElement
-		if (taskBarElement) {
-			taskBarElement.focus({preventScroll: true})
-		}
-	}, 0)
 }
 
 onUnmounted(() => {

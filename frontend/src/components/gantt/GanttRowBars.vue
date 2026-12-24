@@ -6,11 +6,8 @@
 		xmlns="http://www.w3.org/2000/svg"
 		role="img"
 		:aria-label="$t('project.gantt.taskBarsForRow', { rowId })"
-		:data-row-id="rowId"
 	>
 		<GanttBarPrimitive
-			v-for="bar in bars"
-			:key="bar.id"
 			:model="bar"
 			:timeline-start="dateFromDate"
 			:timeline-end="dateToDate"
@@ -178,13 +175,13 @@
 
 		<!-- Collapse/expand chevron for parent tasks — rendered after bars so it paints on top -->
 		<g
-			v-if="isParent && bars[0]"
+			v-if="bar.meta?.isParent"
 			class="gantt-collapse-toggle"
 			:transform="`translate(${Math.max(0, x - 14)}, 14)`"
 			role="button"
 			:aria-label="isCollapsed
-				? $t('project.gantt.expandGroup', { task: bars[0]?.meta?.label || '' })
-				: $t('project.gantt.collapseGroup', { task: bars[0]?.meta?.label || '' })"
+				? $t('project.gantt.expandGroup', { task: bar.meta?.label || '' })
+				: $t('project.gantt.collapseGroup', { task: bar.meta?.label || '' })"
 			tabindex="0"
 			@pointerdown.stop="emit('toggleCollapse')"
 			@keydown.enter.stop="emit('toggleCollapse')"
@@ -219,14 +216,13 @@ import {getTextColor, LIGHT} from '@/helpers/color/getTextColor'
 import GanttBarPrimitive from './primitives/GanttBarPrimitive.vue'
 
 const props = defineProps<{
-	bars: GanttBarModel[]
+	bar: GanttBarModel
 	x: number
 	width: number
 	totalWidth: number
 	dateFromDate: Date
 	dateToDate: Date
 	rowId: string
-	isParent: boolean
 	isCollapsed: boolean
 }>()
 
