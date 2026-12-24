@@ -62,17 +62,17 @@ type TeamWithPermission struct {
 	Permission Permission `json:"permission" readOnly:"true" doc:"The permission this team has on the project: 0 = Read only, 1 = Read & Write, 2 = Admin."`
 }
 
-func readableTeamSearchCond(a web.Auth) builder.Cond {
-	readableTeams := builder.In(
+func readableTeamsCond(a web.Auth, includePublic bool) builder.Cond {
+	isMember := builder.In(
 		"teams.id",
 		builder.Select("team_id").
 			From("team_members").
 			Where(builder.Eq{"user_id": a.GetID()}),
 	)
-	if config.ServiceEnablePublicTeams.GetBool() {
-		return builder.Or(readableTeams, builder.Eq{"teams.is_public": true})
+	if includePublic && config.ServiceEnablePublicTeams.GetBool() {
+		return builder.Or(isMember, builder.Eq{"teams.is_public": true})
 	}
-	return readableTeams
+	return isMember
 }
 
 // Create creates a new team <-> project relation
@@ -231,7 +231,7 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		Where(db.ILIKE("teams.name", search)).
 		OrderBy("team_projects.id")
 	if search != "" && !IsInstanceAdmin(s, a) {
-		query = query.Where(readableTeamSearchCond(a))
+		query = query.Where(readableTeamsCond(a, true))
 	}
 	if limit > 0 {
 		query = query.Limit(limit, start)
