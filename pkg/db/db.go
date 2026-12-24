@@ -565,22 +565,7 @@ func isSystemDirectory(path string) bool {
 			absPath = strings.ToLower(filepath.Clean(abs))
 		}
 
-		// Check common Windows system directories using prefix matching
-		// This prevents false positives like C:\myapp\windows\data
-		windowsSystemPrefixes := []string{
-			"c:\\windows\\system32",
-			"c:\\windows\\syswow64",
-			"c:\\windows\\winsxs",
-			"c:\\windows\\servicing",
-		}
-
-		for _, prefix := range windowsSystemPrefixes {
-			if strings.HasPrefix(absPath, prefix) {
-				return true
-			}
-		}
-
-		// Also check for direct C:\Windows (not subdirectories like C:\myapp\windows)
+		// Check for direct C:\Windows (not subdirectories like C:\myapp\windows)
 		// by ensuring it starts with the drive and windows directory
 		if absPath == "c:\\windows" || strings.HasPrefix(absPath, "c:\\windows\\") {
 			// Exclude some safe subdirectories under C:\Windows
