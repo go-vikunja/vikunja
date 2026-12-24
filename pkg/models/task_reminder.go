@@ -27,7 +27,6 @@ import (
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/user"
-	"code.vikunja.io/api/pkg/utils"
 
 	"xorm.io/builder"
 	"xorm.io/xorm"
@@ -150,19 +149,27 @@ func getTaskUsersForTasks(s *xorm.Session, taskIDs []int64, cond builder.Cond) (
 }
 
 func getTasksWithRemindersDueAndTheirUsers(s *xorm.Session, now time.Time) (reminderNotifications []*ReminderDueNotification, err error) {
-	now = utils.GetTimeWithoutNanoSeconds(now)
+	now = now.UTC().Truncate(time.Minute)
 	reminderNotifications = []*ReminderDueNotification{}
 
 	nextMinute := now.Add(1 * time.Minute)
 
 	log.Debugf("[Task Reminder Cron] Looking for reminders between %s and %s to send...", now, nextMinute)
 
+	due := builder.NewCond()
+	// SQLite compares dates as text, and dumps restored before 2.5.0 left a "T" in them.
+	for _, layout := range []string{dbTimeFormat, "2006-01-02T15:04:05"} {
+		due = due.Or(builder.And(
+			builder.Gte{"reminder": now.Format(layout)},
+			builder.Lt{"reminder": nextMinute.Format(layout)},
+		))
+	}
+
 	reminders := []*TaskReminder{}
 	err = s.
 		Join("INNER", "tasks", "tasks.id = task_reminders.task_id").
 		Join("INNER", "projects", "projects.id = tasks.project_id AND projects.deleted_at IS NULL").
-		// All reminders from -12h to +14h to include all time zones
-		Where("reminder >= ? and reminder < ?", now.Add(time.Hour*-12).Format(dbTimeFormat), nextMinute.Add(time.Hour*14).Format(dbTimeFormat)).
+		Where(due).
 		And("tasks.done = false").
 		And("tasks.deleted_at IS NULL").
 		Find(&reminders)
@@ -179,10 +186,6 @@ func getTasksWithRemindersDueAndTheirUsers(s *xorm.Session, now time.Time) (remi
 	var taskIDs []int64
 	for _, r := range reminders {
 		taskIDs = append(taskIDs, r.TaskID)
-	}
-
-	if len(taskIDs) == 0 {
-		return
 	}
 
 	usersWithReminders, err := getTaskUsersForTasks(s, taskIDs, nil)
@@ -202,9 +205,6 @@ func getTasksWithRemindersDueAndTheirUsers(s *xorm.Session, now time.Time) (remi
 		return
 	}
 
-	// Time zone cache per time zone string to avoid parsing the same time zone over and over again
-	tzs := make(map[string]*time.Location)
-	// Figure out which reminders are actually due in the time zone of the users
 	for _, r := range reminders {
 
 		for _, u := range usersPerTask[r.TaskID] {
@@ -217,35 +217,17 @@ func getTasksWithRemindersDueAndTheirUsers(s *xorm.Session, now time.Time) (remi
 			if _, exists := seen[r.TaskID][u.User.ID]; exists {
 				continue
 			}
+			seen[r.TaskID][u.User.ID] = true
 
-			if u.User.Timezone == "" {
-				u.User.Timezone = config.GetTimeZone().String()
-			}
+			project := projects[u.Task.ProjectID]
+			u.Task.setIdentifier(project)
 
-			// I think this will break once there's more reminders than what we can handle in one minute
-			tz, exists := tzs[u.User.Timezone]
-			if !exists {
-				tz, err = time.LoadLocation(u.User.Timezone)
-				if err != nil {
-					return
-				}
-				tzs[u.User.Timezone] = tz
-			}
-
-			actualReminder := r.Reminder.In(tz)
-			if (actualReminder.After(now) && actualReminder.Before(now.Add(time.Minute))) || actualReminder.Equal(now) {
-				seen[r.TaskID][u.User.ID] = true
-
-				project := projects[u.Task.ProjectID]
-				u.Task.setIdentifier(project)
-
-				reminderNotifications = append(reminderNotifications, &ReminderDueNotification{
-					User:         u.User,
-					Task:         u.Task,
-					Project:      project,
-					TaskReminder: r,
-				})
-			}
+			reminderNotifications = append(reminderNotifications, &ReminderDueNotification{
+				User:         u.User,
+				Task:         u.Task,
+				Project:      project,
+				TaskReminder: r,
+			})
 		}
 	}
 

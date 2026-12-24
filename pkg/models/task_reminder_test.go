@@ -29,6 +29,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/xorm/schemas"
 )
 
 func TestReminderGetTasksInTheNextMinute(t *testing.T) {
@@ -81,6 +82,98 @@ func TestReminderGetTasksInTheNextMinute(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, notifications, 1)
 		assert.Equal(t, int64(27), notifications[0].Task.ID)
+	})
+	t.Run("run that starts late", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		due := time.Date(2018, 12, 1, 1, 12, 0, 0, time.UTC)
+		_, err := s.ID(1).Cols("reminder").Update(&TaskReminder{Reminder: due})
+		require.NoError(t, err)
+
+		notifications, err := getTasksWithRemindersDueAndTheirUsers(s, due.Add(1500*time.Millisecond))
+		require.NoError(t, err)
+		require.Len(t, notifications, 1)
+		assert.Equal(t, int64(27), notifications[0].Task.ID)
+	})
+	t.Run("reminder of the next minute is left to the next run", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		due := time.Date(2018, 12, 1, 1, 12, 0, 0, time.UTC)
+		_, err := s.ID(1).Cols("reminder").Update(&TaskReminder{Reminder: due})
+		require.NoError(t, err)
+
+		notifications, err := getTasksWithRemindersDueAndTheirUsers(s, due.Add(-30*time.Second))
+		require.NoError(t, err)
+		assert.Empty(t, notifications)
+	})
+	t.Run("two reminders of a task in the same minute", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		now := time.Date(2018, 12, 1, 1, 12, 0, 0, time.UTC)
+		_, err := s.Insert(&TaskReminder{
+			TaskID:   27,
+			Reminder: now.Add(30 * time.Second),
+		})
+		require.NoError(t, err)
+
+		notifications, err := getTasksWithRemindersDueAndTheirUsers(s, now)
+		require.NoError(t, err)
+		assert.Len(t, notifications, 1)
+	})
+	t.Run("service time zone more than 12 hours ahead of UTC", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		orig := config.ServiceTimeZone.GetString()
+		config.ServiceTimeZone.Set("Pacific/Auckland")
+		defer config.ServiceTimeZone.Set(orig)
+
+		now := time.Date(2018, 12, 1, 14, 12, 0, 0, config.GetTimeZone())
+		notifications, err := getTasksWithRemindersDueAndTheirUsers(s, now)
+		require.NoError(t, err)
+		require.Len(t, notifications, 1)
+		assert.Equal(t, int64(27), notifications[0].Task.ID)
+	})
+	t.Run("user with an unknown time zone", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.ID(1).Cols("timezone").Update(&user.User{Timezone: "Mars/Olympus"})
+		require.NoError(t, err)
+
+		now := time.Date(2018, 12, 1, 1, 12, 0, 0, time.UTC)
+		notifications, err := getTasksWithRemindersDueAndTheirUsers(s, now)
+		require.NoError(t, err)
+		assert.Len(t, notifications, 1)
+	})
+	t.Run("date as restored from a dump before 2.5.0", func(t *testing.T) {
+		if db.Type() != schemas.SQLITE {
+			t.Skip("only SQLite keeps the text of a date")
+		}
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.Table("task_reminders").Where("id = ?", 1).Update(map[string]any{"reminder": "2018-12-01T01:12:00Z"})
+		require.NoError(t, err)
+
+		now := time.Date(2018, 12, 1, 1, 12, 0, 0, time.UTC)
+		notifications, err := getTasksWithRemindersDueAndTheirUsers(s, now)
+		require.NoError(t, err)
+		require.Len(t, notifications, 1)
+		assert.Equal(t, now.Unix(), notifications[0].TaskReminder.Reminder.Unix())
+
+		notifications, err = getTasksWithRemindersDueAndTheirUsers(s, now.Add(-time.Minute))
+		require.NoError(t, err)
+		assert.Empty(t, notifications)
 	})
 	t.Run("completed task is excluded", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
