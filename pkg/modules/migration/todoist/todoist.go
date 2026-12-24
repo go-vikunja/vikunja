@@ -383,10 +383,7 @@ func newAttachmentClient() *http.Client {
 		} else if strings.HasPrefix(req.URL.Path, "/auth/") {
 			return fmt.Errorf("%w: todoist redirected to its login page", migration.ErrRedirectRefused)
 		}
-		if len(via) >= 10 {
-			return fmt.Errorf("%w: too many redirects", migration.ErrRedirectRefused)
-		}
-		return nil
+		return migration.CheckHops(via)
 	}
 	return hc
 }

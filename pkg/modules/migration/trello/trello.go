@@ -19,7 +19,6 @@ package trello
 import (
 	"context"
 	"errors"
-	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -129,11 +128,8 @@ func (m *Migration) AuthURL(state string) string {
 func downloadAttachment(spool *migration.SpooledFiles, url, token, name, mime string) (*models.TaskAttachment, error) {
 	hc := utils.NewSSRFSafeHTTPClient()
 	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 10 {
-			return fmt.Errorf("%w: too many redirects", migration.ErrRedirectRefused)
-		}
 		req.Header.Del("Authorization")
-		return nil
+		return migration.CheckHops(via)
 	}
 	headers := http.Header{
 		"Authorization": {`OAuth oauth_consumer_key="` + config.MigrationTrelloKey.GetString() + `", oauth_token="` + token + `"`},
