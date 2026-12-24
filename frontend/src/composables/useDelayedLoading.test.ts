@@ -1,8 +1,7 @@
 import {effectScope, ref} from 'vue'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {useDelayedLoading} from './useDelayedLoading'
-import {LOADING_TIMEOUT} from '@/stores/helper'
+import {LOADING_TIMEOUT, useDelayedLoading} from './useDelayedLoading'
 
 describe('useDelayedLoading', () => {
 	beforeEach(() => vi.useFakeTimers())

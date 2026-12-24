@@ -1,7 +1,7 @@
 import {describe, it, expect, vi} from 'vitest'
 import {mount} from '@vue/test-utils'
 import Button from './Button.vue'
-import {LOADING_TIMEOUT} from '@/stores/helper'
+import {LOADING_TIMEOUT} from '@/composables/useDelayedLoading'
 
 describe('Button', () => {
 	it('wraps long labels by default', () => {

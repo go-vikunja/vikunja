@@ -1,7 +1,7 @@
 import {describe, it, expect, vi} from 'vitest'
 import {mount} from '@vue/test-utils'
 import FormSelect from './FormSelect.vue'
-import {LOADING_TIMEOUT} from '@/stores/helper'
+import {LOADING_TIMEOUT} from '@/composables/useDelayedLoading'
 
 describe('FormSelect', () => {
 	it('renders the Bulma select wrapper and a native select', () => {

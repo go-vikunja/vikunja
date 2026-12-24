@@ -32,7 +32,6 @@ import {MILLISECONDS_A_SECOND} from '@/constants/date'
 import {serverNowSeconds} from '@/helpers/serverClock'
 import {useWebSocket} from '@/composables/useWebSocket'
 import {redirectToLastVisited} from '@/composables/useRedirectToLastVisited'
-import {setModuleLoading} from '@/stores/helper'
 import {
 	getRedirectUrlFromCurrentFrontendPath,
 	redirectToProvider,
@@ -503,13 +502,13 @@ export const useAuthStore = defineStore('auth', () => {
 	 */
 	async function verifyEmail(token = localStorage.getItem('emailConfirmToken')): Promise<boolean> {
 		if (token) {
-			const stopLoading = setModuleLoading(setIsLoading)
+			setIsLoading(true)
 			try {
 				await authConfirmEmail({body: {token}})
 				return true
 			} finally {
 				localStorage.removeItem('emailConfirmToken')
-				stopLoading()
+				setIsLoading(false)
 			}
 		}
 		return false
