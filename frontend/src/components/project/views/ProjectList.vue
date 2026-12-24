@@ -57,7 +57,6 @@
 								tasks: true,
 								'dragging-disabled': !canDragTasks || !isPositionSorting
 							},
-							type: 'transition-group'
 						}"
 						:animation="100"
 						:handle="dragHandle"
@@ -261,8 +260,6 @@ async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement
 			return
 		}
 
-		// e.newIndex is a DOM index: it counts elements still leaving the transition group, so it can
-		// point past the last task. The list is already reordered here, so resolve the task by its id.
 		const movedTaskId = parseInt(e.item.dataset.taskId ?? '', 10)
 		const newIndex = tasks.value.findIndex(t => t.id === movedTaskId)
 

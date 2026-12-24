@@ -10,8 +10,6 @@
 		:disabled="!canEditOrder"
 		filter=".drag-disabled"
 		:component-data="{
-			type: 'transition-group',
-			name: !isDraggingProject ? 'flip-list' : null,
 			class: [
 				'menu-list can-be-hidden',
 				{ 'dragging-disabled': !canEditOrder }
@@ -119,13 +117,11 @@ async function saveProjectPosition(e: SortableEvent) {
 	const parentNode = e.to.parentNode as HTMLElement | null
 	const parentProjectIdFromDom = parentNode?.dataset?.projectId ? parseInt(parentNode.dataset.projectId) : 0
 	const parentProjectId = projectList.getEffectiveParentProjectId(project, parentProjectIdFromDom)
-	const projectBefore = projectsActive[newIndex - 1] ?? null
-	const projectAfter = projectsActive[newIndex + 1] ?? null
 	projectUpdating.value[project.id] = true
 
 	const position = calculateItemPosition(
-		projectBefore !== null ? projectBefore.position : null,
-		projectAfter !== null ? projectAfter.position : null,
+		projectsActive[newIndex - 1]?.position,
+		projectsActive[newIndex + 1]?.position,
 	)
 
 	try {
