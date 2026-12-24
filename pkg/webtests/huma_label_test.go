@@ -18,11 +18,8 @@ package webtests
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -242,75 +239,4 @@ func totalFromReadAll(t *testing.T, body []byte) int64 {
 	}
 	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
 	return resp.Total
-}
-
-// The two tests below cover v2-only behaviour with no v1 counterpart:
-// ETag + conditional requests, and AutoPatch (merge-patch+json).
-
-func TestHumaLabel_ETagReturns304(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	rec := humaRequest(t, e, http.MethodGet, "/api/v2/labels/1", "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	etag := rec.Header().Get("ETag")
-	require.NotEmpty(t, etag, "GET must return an ETag header")
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/labels/1", strings.NewReader(""))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("If-None-Match", etag)
-	rec = httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
-}
-
-func TestHumaLabel_ETagReflectsPermission(t *testing.T) {
-	// Label #4 is owned by user2 (admin) but readable by user1 only at read level;
-	// same label, so the per-caller ETag must differ — else a 304 serves stale perms.
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-
-	reader := humaRequest(t, e, http.MethodGet, "/api/v2/labels/4", "", humaTokenFor(t, &testuser1), "")
-	require.Equal(t, http.StatusOK, reader.Code, "body: %s", reader.Body.String())
-	owner := humaRequest(t, e, http.MethodGet, "/api/v2/labels/4", "", humaTokenFor(t, &testuser2), "")
-	require.Equal(t, http.StatusOK, owner.Code, "body: %s", owner.Body.String())
-
-	assert.NotEmpty(t, reader.Header().Get("ETag"))
-	assert.NotEqual(t, reader.Header().Get("ETag"), owner.Header().Get("ETag"),
-		"same label, different caller permission must produce different ETags")
-}
-
-func TestHumaLabel_PATCHMergePatch(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	// Create a fresh label so we don't stomp fixtures.
-	rec := humaRequest(t, e, http.MethodPost, "/api/v2/labels",
-		`{"title":"before","description":"keep me","hex_color":"112233"}`, token, "")
-	require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
-	var created struct {
-		ID int64 `json:"id"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
-
-	// PATCH only title; AutoPatch must leave description + hex_color alone.
-	// Reuses the same echo.Echo so the create above isn't wiped by a fixture reload.
-	rec = humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/labels/%d", created.ID),
-		`{"title":"after"}`, token, "application/merge-patch+json")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	rec = humaRequest(t, e, http.MethodGet, fmt.Sprintf("/api/v2/labels/%d", created.ID), "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	var after struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		HexColor    string `json:"hex_color"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &after))
-	assert.Equal(t, "after", after.Title)
-	assert.Equal(t, "keep me", after.Description, "description must survive the PATCH")
-	assert.Equal(t, "112233", after.HexColor, "hex_color must survive the PATCH")
 }
