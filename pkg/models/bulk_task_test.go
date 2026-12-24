@@ -133,8 +133,16 @@ func TestBulkTask_Update(t *testing.T) {
 		require.ErrorIs(t, err, ErrGenericForbidden{})
 		require.NoError(t, s.Commit())
 
-		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "title": "task #1", "project_id": 1}, false)
-		db.AssertExists(t, "tasks", map[string]interface{}{"id": 3, "title": "task #3 high prio", "project_id": 2}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":         1,
+			"title":      "task #1",
+			"project_id": 1,
+		}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":         3,
+			"title":      "task #3 high prio",
+			"project_id": 2,
+		}, false)
 	})
 
 	t.Run("duplicate ids update the task once", func(t *testing.T) {
