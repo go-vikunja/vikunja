@@ -95,7 +95,6 @@
 				entity="project"
 				:entity-id="project.id"
 				:model-value="project.subscription ?? null"
-				type="dropdown"
 				@toggle="subscribed => subscriptionMutation.mutateAsync({projectId: project.id, subscribed})"
 			/>
 			<DropdownItem

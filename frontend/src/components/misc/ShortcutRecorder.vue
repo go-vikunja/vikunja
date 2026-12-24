@@ -36,6 +36,7 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
 import BaseButton from '@/components/base/BaseButton.vue'
+import {isAppleDevice} from '@/helpers/isAppleDevice'
 
 const props = defineProps<{
 	modelValue: string,
@@ -47,7 +48,7 @@ const emit = defineEmits<{
 
 const recording = ref(false)
 
-const isMac = navigator.platform.toUpperCase().includes('MAC')
+const isMac = isAppleDevice()
 
 // Map KeyboardEvent properties to Electron accelerator format
 function eventToAccelerator(event: KeyboardEvent): string | null {

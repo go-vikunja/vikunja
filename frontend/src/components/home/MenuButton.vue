@@ -6,7 +6,6 @@
 		:aria-label="menuActive ? $t('misc.hideMenu') : $t('misc.showMenu')"
 		:aria-expanded="menuActive"
 		@click="baseStore.toggleMenu()"
-		@shortkey="() => baseStore.toggleMenu()"
 	/>
 </template>
 

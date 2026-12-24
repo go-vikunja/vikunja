@@ -441,8 +441,6 @@ const getTaskDraggableTaskComponentData = computed(() => (bucket: BucketResponse
 	return {
 		ref: (el: HTMLElement) => setTaskContainerRef(bucket.id, el),
 		onScroll: (event: Event) => handleTaskContainerScroll(bucket.id, event.target as HTMLElement),
-		type: 'transition-group',
-		name: !drag.value ? 'move-card' : null,
 		class: [
 			'tasks',
 			{'dragging-disabled': !canWrite.value},
@@ -451,8 +449,6 @@ const getTaskDraggableTaskComponentData = computed(() => (bucket: BucketResponse
 })
 
 const bucketDraggableComponentData = computed(() => ({
-	type: 'transition-group',
-	name: !dragBucket.value ? 'move-bucket' : null,
 	class: [
 		'kanban-bucket-container',
 		{'dragging-disabled': !canWrite.value},
@@ -784,8 +780,6 @@ async function updateBucketPosition(e: { item: HTMLElement }) {
 	const snapshot = board.dragBuckets.value
 	dragBucket.value = false
 
-	// Sortable reports a DOM index which can point past the last bucket, for example while a
-	// deleted bucket is still leaving the transition group. The buckets are already updated here.
 	const movedBucketId = parseInt(e.item.dataset.bucketId ?? '', 10)
 	const bucketIndex = buckets.value.findIndex(b => b.id === movedBucketId)
 
@@ -1041,10 +1035,6 @@ $filter-container-height: '1rem - #{$switch-view-height}';
 			}
 		}
 
-		.no-move {
-			transition: transform 0s;
-		}
-
 		h2 {
 			font-size: 1rem;
 			margin: 0;
@@ -1109,10 +1099,6 @@ $filter-container-height: '1rem - #{$switch-view-height}';
 		}
 	}
 
-	:deep(.dropdown-trigger) {
-		padding: .5rem;
-	}
-
 	.bucket-footer {
 		position: sticky;
 		inset-block-end: 0;
@@ -1140,16 +1126,5 @@ $filter-container-height: '1rem - #{$switch-view-height}';
 .task-dragging {
 	transform: rotateZ(3deg);
 	transition: transform 0.18s ease;
-}
-
-.move-card-move {
-	transform: rotateZ(3deg);
-	transition: transform $transition-duration;
-}
-
-.move-card-leave-from,
-.move-card-leave-to,
-.move-card-leave-active {
-	display: none;
 }
 </style>

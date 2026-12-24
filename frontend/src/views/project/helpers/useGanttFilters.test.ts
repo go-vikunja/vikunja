@@ -23,7 +23,6 @@ vi.mock('./useGanttTaskList', () => ({
 	useGanttTaskList: () => ({
 		tasks: ref(new Map()),
 		isLoading: ref(false),
-		loadTasks: vi.fn(),
 		addTask: vi.fn(),
 		updateTask: vi.fn(),
 	}),
