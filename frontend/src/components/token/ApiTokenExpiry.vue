@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {ref, watch} from 'vue'
-import {useIntervalFn, useNow} from '@vueuse/core'
 import Datepicker from '@/components/input/Datepicker.vue'
+import {useGlobalNow} from '@/composables/useGlobalNow'
 import {MILLISECONDS_A_DAY} from '@/constants/date'
 
 const DEFAULT_DAYS = 30
-const now = useNow({scheduler: cb => useIntervalFn(cb, 60_000)})
+const {now} = useGlobalNow()
 const preset = ref<30 | 60 | 90 | 'custom'>(DEFAULT_DAYS)
 const customDate = ref<Date | null>(null)
 const valid = ref(true)
