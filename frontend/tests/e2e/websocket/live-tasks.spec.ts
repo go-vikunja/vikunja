@@ -163,10 +163,9 @@ async function moveOpenTask(page: Page, projectTitle: string) {
 
 const listRows = (page: Page) => page.locator('.tasks .task')
 const listPath = (project: number) => `/projects/${project}/${(project - 1) * 4 + 1}`
-const sidebarLink = (page: Page, name: string) => page.locator('.menu-container').getByRole('link', {
-	name,
-	exact: true,
-})
+// The accessible name continues with "Shared with others".
+const sidebarLink = (page: Page, name: string) => page.locator('.menu-container')
+	.getByRole('link', {name: new RegExp(`^${name}`)})
 
 test.describe('Live task updates', () => {
 	test('a rename shows in the open task and its board without reading anything', async ({
@@ -368,7 +367,8 @@ test.describe('Live task updates', () => {
 		await settle(page, reads)
 		expect(listReads(reads, SHARED)).toHaveLength(1)
 		expect(listReads(reads, OTHER_SHARED)).toHaveLength(1)
-		expect(frames.filter(frame => frame.includes('project:'))).toEqual([
+		// The first project's list closes while the second project loads, so either may come first.
+		expect(frames.filter(frame => frame.includes('project:')).sort()).toEqual([
 			`+project:${SHARED}`,
 			`+project:${OTHER_SHARED}`,
 			`-project:${SHARED}`,
@@ -438,10 +438,14 @@ test.describe('Live task updates', () => {
 		for (const [page, reads] of readsOf) {
 			await expect(listRows(page).filter({hasText: /Imported \d+/}).first()).toBeVisible()
 			await settle(page, reads)
-			const overviewReads = pathsOf(reads).filter(path => path === '/api/v2/tasks')
-			expect(overviewReads.length).toBeGreaterThan(0)
-			expect(overviewReads.length)
-				.toBeLessThanOrEqual(Math.ceil((Date.now() - startedAt) / MIN_REFRESH_INTERVAL_MS) + 1)
+			const mostReads = Math.ceil((Date.now() - startedAt) / MIN_REFRESH_INTERVAL_MS) + 1
+			// The overview runs a second query to decide whether to suggest an import.
+			const readsByQuery = Map.groupBy(
+				reads.filter(({pathname}) => pathname === '/api/v2/tasks'),
+				({search}) => search,
+			)
+			expect(readsByQuery.size).toBeGreaterThan(0)
+			for (const [query, {length}] of readsByQuery) expect(length, query).toBeLessThanOrEqual(mostReads)
 		}
 	})
 })
