@@ -778,7 +778,9 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 	for _, p := range projects {
 		ownerIDs = append(ownerIDs, p.OwnerID)
 		projectIDs = append(projectIDs, p.ID)
-		fileIDs = append(fileIDs, p.BackgroundFileID)
+		if p.BackgroundFileID != 0 {
+			fileIDs = append(fileIDs, p.BackgroundFileID)
+		}
 	}
 
 	owners, err := user.GetUsersByIDs(s, ownerIDs)
