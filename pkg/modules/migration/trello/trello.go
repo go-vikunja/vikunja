@@ -543,6 +543,12 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		return
 	}
 
+	currentMember := &trello.Member{}
+	err = trelloGet(client, "members/me", nil, currentMember)
+	if err != nil {
+		return err
+	}
+
 	log.Debugf("[Trello Migration] Got all trello data for user %d", u.ID)
 
 	spool, err := migration.NewSpooledFiles(u)
@@ -581,11 +587,6 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 		log.Debugf("[Trello Migration] Start converting trello data for user %d for organization %s", u.ID, organizationID)
 
-		currentMember := &trello.Member{}
-		err = trelloGet(client, "members/me", nil, currentMember)
-		if err != nil {
-			return err
-		}
 		hierarchy, err := convertTrelloDataToVikunja(orgName, boards, client, currentMember, spool)
 		if err != nil {
 			return err
