@@ -75,6 +75,8 @@ const dropdown = ref<HTMLElement | null>(null)
 	display: inline-flex;
 
 	> :deep(.popup) {
+		// Otherwise the bucket limit input stretches the menu.
+		inline-size: min-content;
 		min-inline-size: 12rem;
 		background-color: var(--scheme-main);
 		border-radius: $radius;
