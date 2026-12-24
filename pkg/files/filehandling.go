@@ -141,7 +141,7 @@ func InitFileHandler(ctx context.Context) error {
 	return nil
 }
 
-// FileStat stats a file. This is an exported function to be able to test this from outside of the package
+// FileStat stats a file
 func FileStat(file *File) (os.FileInfo, error) {
 	return storage.Stat(file.fileID())
 }
