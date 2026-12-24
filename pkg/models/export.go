@@ -54,7 +54,17 @@ func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, 
 	defer dumpWriter.Close()
 
 	// Get the data
-	taskIDs, err := exportProjectsAndTasks(s, u, dumpWriter)
+	projects, _, _, err := getRawProjectsForUser(
+		s,
+		&projectOptions{
+			user:        u,
+			getArchived: true,
+		},
+	)
+	if err != nil {
+		return 0, err
+	}
+	taskIDs, err := exportProjectsAndTasks(s, u, projects, dumpWriter)
 	if err != nil {
 		return 0, err
 	}
@@ -69,7 +79,7 @@ func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, 
 		return 0, err
 	}
 	// Background files
-	err = exportProjectBackgrounds(s, u, dumpWriter)
+	err = exportProjectBackgrounds(projects, dumpWriter)
 	if err != nil {
 		return 0, err
 	}
@@ -286,22 +296,7 @@ func marshalExportProjects(s *xorm.Session, projects []*ProjectWithTasksAndBucke
 	return json.Marshal(toExportProjects(projects, refsByTask))
 }
 
-func exportProjectsAndTasks(s *xorm.Session, u *user.User, wr *zip.Writer) (taskIDs []int64, err error) {
-
-	// Get all projects
-	rawProjects, _, _, err := getRawProjectsForUser(
-		s,
-		&projectOptions{
-			search:      "",
-			user:        u,
-			page:        0,
-			perPage:     -1,
-			getArchived: true,
-		})
-	if err != nil {
-		return taskIDs, err
-	}
-
+func exportProjectsAndTasks(s *xorm.Session, u *user.User, rawProjects []*Project, wr *zip.Writer) (taskIDs []int64, err error) {
 	if len(rawProjects) == 0 {
 		return
 	}
@@ -457,18 +452,7 @@ func exportSavedFilters(s *xorm.Session, u *user.User, wr *zip.Writer) (err erro
 	return utils.WriteBytesToZip("filters.json", data, wr)
 }
 
-func exportProjectBackgrounds(s *xorm.Session, u *user.User, wr *zip.Writer) (err error) {
-	projects, _, _, err := getRawProjectsForUser(
-		s,
-		&projectOptions{
-			user: u,
-			page: -1,
-		},
-	)
-	if err != nil {
-		return err
-	}
-
+func exportProjectBackgrounds(projects []*Project, wr *zip.Writer) (err error) {
 	backgroundFiles := make(map[int64]io.ReadCloser)
 	for _, l := range projects {
 		if l.BackgroundFileID == 0 {
