@@ -17,6 +17,7 @@
 package models
 
 import (
+	"maps"
 	"slices"
 
 	"code.vikunja.io/api/pkg/events"
@@ -36,27 +37,42 @@ func liveSubtreesCond(projectIDs []int64) builder.Cond {
 	)
 }
 
-// Covers the live sub-projects too. Call it while the projects are live: before trashing, after restoring.
+func liveSubtreeIDs(s *xorm.Session, projectIDs []int64) ([]int64, error) {
+	ids := []int64{}
+	err := s.Table("projects").
+		Where(liveSubtreesCond(projectIDs)).
+		Cols("id").
+		OrderBy("id").
+		Find(&ids)
+	return ids, err
+}
+
+// Only for users who gain or lose access to every given project, and with it to the live sub-projects.
 func dispatchProjectAccessChanged(s *xorm.Session, userIDs, projectIDs []int64) error {
 	if len(userIDs) == 0 || len(projectIDs) == 0 {
 		return nil
 	}
 
-	affectedIDs := []int64{}
-	err := s.Table("projects").
-		Where(liveSubtreesCond(projectIDs)).
-		Cols("id").
-		OrderBy("id").
-		Find(&affectedIDs)
+	affectedIDs, err := liveSubtreeIDs(s, projectIDs)
 	if err != nil || len(affectedIDs) == 0 {
 		return err
 	}
 
 	events.DispatchOnCommit(s, &ProjectAccessChangedEvent{
-		UserIDs:    slices.Compact(slices.Sorted(slices.Values(userIDs))),
-		ProjectIDs: affectedIDs,
+		Changes: []*ProjectAccessChange{
+			{
+				UserIDs:    sortedUniqueIDs(userIDs),
+				ProjectIDs: affectedIDs,
+			},
+		},
 	})
 	return nil
+}
+
+func sortedUniqueIDs(ids ...[]int64) []int64 {
+	all := slices.Concat(ids...)
+	slices.Sort(all)
+	return slices.Compact(all)
 }
 
 func dispatchTeamProjectAccessChanged(s *xorm.Session, userID int64, teamIDs ...int64) error {
@@ -70,66 +86,144 @@ func dispatchTeamProjectAccessChanged(s *xorm.Session, userID int64, teamIDs ...
 	return dispatchProjectAccessChanged(s, []int64{userID}, projectIDs)
 }
 
-// Everyone who can read at least one of the projects or their live sub-projects, except through instance admin rights.
-func projectReaderIDs(s *xorm.Session, projectIDs ...int64) ([]int64, error) {
-	grantingIDs := builder.Select("ancestor_id").
-		From("project_ancestors").
-		Where(builder.In("project_id", builder.Select("id").
-			From("projects").
-			Where(liveSubtreesCond(projectIDs))))
+// The sorted ids of the projects each user can read.
+type projectReaders map[int64][]int64
 
-	ownerIDs := []int64{}
-	err := s.Table("projects").
-		Where(builder.In("id", grantingIDs)).
-		Distinct("owner_id").
-		Find(&ownerIDs)
-	if err != nil {
-		return nil, err
+func (readers projectReaders) dispatchAccessChanged(s *xorm.Session) {
+	changes := []*ProjectAccessChange{}
+	for _, userID := range slices.Sorted(maps.Keys(readers)) {
+		i := slices.IndexFunc(changes, func(change *ProjectAccessChange) bool {
+			return slices.Equal(change.ProjectIDs, readers[userID])
+		})
+		if i >= 0 {
+			changes[i].UserIDs = append(changes[i].UserIDs, userID)
+			continue
+		}
+		changes = append(changes, &ProjectAccessChange{
+			UserIDs:    []int64{userID},
+			ProjectIDs: readers[userID],
+		})
 	}
-
-	sharedWithIDs := []int64{}
-	err = s.Table("users_projects").
-		Where(builder.In("project_id", grantingIDs)).
-		Distinct("user_id").
-		Find(&sharedWithIDs)
-	if err != nil {
-		return nil, err
+	if len(changes) == 0 {
+		return
 	}
-
-	memberIDs := []int64{}
-	err = s.Table("team_members").
-		Where(builder.In("team_id", builder.Select("team_id").
-			From("team_projects").
-			Where(builder.In("project_id", grantingIDs)))).
-		Distinct("user_id").
-		Find(&memberIDs)
-	if err != nil {
-		return nil, err
-	}
-
-	readerIDs := slices.Concat(ownerIDs, sharedWithIDs, memberIDs)
-	slices.Sort(readerIDs)
-	return slices.Compact(readerIDs), nil
+	events.DispatchOnCommit(s, &ProjectAccessChangedEvent{Changes: changes})
 }
 
+type projectGrant struct {
+	UserID    int64
+	ProjectID int64
+}
+
+func grantsOnProjects(s *xorm.Session, projectIDs *builder.Builder) ([]*projectGrant, error) {
+	validPermissions := []Permission{
+		PermissionRead,
+		PermissionWrite,
+		PermissionAdmin,
+	}
+
+	owners := []*projectGrant{}
+	err := s.Table("projects").
+		Select("owner_id AS user_id, id AS project_id").
+		Where(builder.In("id", projectIDs)).
+		Find(&owners)
+	if err != nil {
+		return nil, err
+	}
+
+	userShares := []*projectGrant{}
+	err = s.Table("users_projects").
+		Cols("user_id", "project_id").
+		Where(builder.And(
+			builder.In("project_id", projectIDs),
+			builder.In("permission", validPermissions),
+		)).
+		Find(&userShares)
+	if err != nil {
+		return nil, err
+	}
+
+	teamShares := []*projectGrant{}
+	err = s.Table("team_projects").
+		Join("INNER", "team_members", "team_members.team_id = team_projects.team_id").
+		Cols("team_members.user_id", "team_projects.project_id").
+		Where(builder.And(
+			builder.In("team_projects.project_id", projectIDs),
+			builder.In("team_projects.permission", validPermissions),
+		)).
+		Find(&teamShares)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.Concat(owners, userShares, teamShares), nil
+}
+
+// Covers the live sub-projects of the given projects. Instance admin rights don't count.
+func getProjectReaders(s *xorm.Session, projectIDs ...int64) (projectReaders, error) {
+	inSubtrees := builder.In("project_id", builder.Select("id").
+		From("projects").
+		Where(liveSubtreesCond(projectIDs)))
+
+	links := []*ProjectAncestor{}
+	err := s.Where(inSubtrees).Find(&links)
+	if err != nil {
+		return nil, err
+	}
+	reachableFrom := make(map[int64][]int64)
+	for _, link := range links {
+		reachableFrom[link.AncestorID] = append(reachableFrom[link.AncestorID], link.ProjectID)
+	}
+
+	grants, err := grantsOnProjects(s, builder.Select("ancestor_id").From("project_ancestors").Where(inSubtrees))
+	if err != nil {
+		return nil, err
+	}
+	reachable := make(map[int64][][]int64)
+	for _, grant := range grants {
+		reachable[grant.UserID] = append(reachable[grant.UserID], reachableFrom[grant.ProjectID])
+	}
+
+	readers := make(projectReaders, len(reachable))
+	for userID, ids := range reachable {
+		readers[userID] = sortedUniqueIDs(ids...)
+	}
+	return readers, nil
+}
+
+// Call it while the project is live: before trashing, after restoring.
 func dispatchProjectTrashChanged(s *xorm.Session, projectID int64) error {
-	userIDs, err := projectReaderIDs(s, projectID)
+	readers, err := getProjectReaders(s, projectID)
 	if err != nil {
 		return err
 	}
 
 	// Not even instance admins can read a trashed project.
 	if license.IsFeatureEnabled(license.FeatureAdminPanel) {
-		adminIDs := []int64{}
-		err = s.Table("users").
-			Where(builder.Eq{"is_admin": true}).
-			Cols("id").
-			Find(&adminIDs)
-		if err != nil {
+		if err := addInstanceAdmins(s, readers, projectID); err != nil {
 			return err
 		}
-		userIDs = append(userIDs, adminIDs...)
 	}
 
-	return dispatchProjectAccessChanged(s, userIDs, []int64{projectID})
+	readers.dispatchAccessChanged(s)
+	return nil
+}
+
+func addInstanceAdmins(s *xorm.Session, readers projectReaders, projectID int64) error {
+	adminIDs := []int64{}
+	err := s.Table("users").
+		Where(builder.Eq{"is_admin": true}).
+		Cols("id").
+		Find(&adminIDs)
+	if err != nil {
+		return err
+	}
+	allIDs, err := liveSubtreeIDs(s, []int64{projectID})
+	if err != nil {
+		return err
+	}
+	for _, id := range adminIDs {
+		readers[id] = allIDs
+	}
+	return nil
 }

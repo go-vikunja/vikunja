@@ -1169,15 +1169,16 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 		Doer:    doerFromAuth(s, auth),
 	})
 
-	readerIDs, err := projectReaderIDs(s, project.ID)
+	readers, err := getProjectReaders(s, project.ID)
 	if err != nil {
 		return err
 	}
-	onlyCreatorCanRead := len(readerIDs) < 2
+	onlyCreatorCanRead := len(readers) < 2
 	if onlyCreatorCanRead {
 		return nil
 	}
-	return dispatchProjectAccessChanged(s, readerIDs, []int64{project.ID})
+	readers.dispatchAccessChanged(s)
+	return nil
 }
 
 // CreateNewProjectForUser creates a new inbox project for a user. To prevent import cycles, we can't do that

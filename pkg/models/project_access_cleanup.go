@@ -337,7 +337,7 @@ func moveProjectWithAccessCleanup(s *xorm.Session, doer web.Auth, project *Proje
 	if err != nil {
 		return err
 	}
-	previousReaderIDs, err := projectReaderIDs(s, project.ID)
+	previousReaders, err := getProjectReaders(s, project.ID)
 	if err != nil {
 		return err
 	}
@@ -352,11 +352,15 @@ func moveProjectWithAccessCleanup(s *xorm.Session, doer web.Auth, project *Proje
 		return err
 	}
 
-	readerIDs, err := projectReaderIDs(s, project.ID)
+	readers, err := getProjectReaders(s, project.ID)
 	if err != nil {
 		return err
 	}
-	return dispatchProjectAccessChanged(s, slices.Concat(previousReaderIDs, readerIDs), []int64{project.ID})
+	for userID, projectIDs := range previousReaders {
+		readers[userID] = sortedUniqueIDs(readers[userID], projectIDs)
+	}
+	readers.dispatchAccessChanged(s)
+	return nil
 }
 
 // Keep in sync with ProjectAccessCleanupList.vue.

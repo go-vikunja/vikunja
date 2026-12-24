@@ -52,12 +52,22 @@ func projectAccessChanges(t *testing.T, s *xorm.Session, change func() error) []
 
 func assertProjectAccessChanged(t *testing.T, s *xorm.Session, userIDs, projectIDs []int64, change func() error) {
 	t.Helper()
-	assert.Equal(t, []*ProjectAccessChangedEvent{
+	assert.Equal(t, accessChangedFor(userIDs, projectIDs), projectAccessChanges(t, s, change))
+}
+
+func accessChangedFor(userIDs, projectIDs []int64) []*ProjectAccessChangedEvent {
+	return accessChanged(&ProjectAccessChange{
+		UserIDs:    userIDs,
+		ProjectIDs: projectIDs,
+	})
+}
+
+func accessChanged(changes ...*ProjectAccessChange) []*ProjectAccessChangedEvent {
+	return []*ProjectAccessChangedEvent{
 		{
-			UserIDs:    userIDs,
-			ProjectIDs: projectIDs,
+			Changes: changes,
 		},
-	}, projectAccessChanges(t, s, change))
+	}
 }
 
 func (f *accessLossFixture) subtree() []int64 {
@@ -199,14 +209,39 @@ func TestProjectAccessChanged_Moved(t *testing.T) {
 		25,
 		26,
 	}
+	subProjectReader := &ProjectAccessChange{
+		UserIDs:    []int64{15},
+		ProjectIDs: []int64{26},
+	}
 
 	t.Run("readers who lose inherited access", func(t *testing.T) {
 		s := newFixtureSession(t)
-		assertProjectAccessChanged(t, s, []int64{1, 6, 15}, subtree, move(s, 12, 0))
+		assert.Equal(t, accessChanged(
+			&ProjectAccessChange{
+				UserIDs:    []int64{1, 6},
+				ProjectIDs: subtree,
+			},
+			subProjectReader,
+		), projectAccessChanges(t, s, move(s, 12, 0)))
 	})
 	t.Run("readers of the old and the new parent", func(t *testing.T) {
 		s := newFixtureSession(t)
 		// Through 29: users 1, 11, 12 and 13 directly, 8, 9 and 10 by team.
+		assert.Equal(t, accessChanged(
+			&ProjectAccessChange{
+				UserIDs:    []int64{1, 6, 8, 9, 10, 11, 12, 13},
+				ProjectIDs: subtree,
+			},
+			subProjectReader,
+		), projectAccessChanges(t, s, move(s, 12, 29)))
+	})
+	t.Run("sub-project reader who gains the parent", func(t *testing.T) {
+		s := newFixtureSession(t)
+		_, err := s.Insert(&ProjectUser{
+			ProjectID: 29,
+			UserID:    15,
+		})
+		require.NoError(t, err)
 		assertProjectAccessChanged(t, s, []int64{1, 6, 8, 9, 10, 11, 12, 13, 15}, subtree, move(s, 12, 29))
 	})
 	t.Run("plain edit", func(t *testing.T) {
@@ -339,6 +374,10 @@ func TestProjectAccessChanged_Trash(t *testing.T) {
 		25,
 		26,
 	}
+	subProjectReader := &ProjectAccessChange{
+		UserIDs:    []int64{15},
+		ProjectIDs: []int64{26},
+	}
 	trash := func(s *xorm.Session, projectID int64) func() error {
 		return func() error {
 			return (&Project{ID: projectID}).Delete(s, u6)
@@ -356,7 +395,13 @@ func TestProjectAccessChanged_Trash(t *testing.T) {
 
 	t.Run("trashed with sub-projects", func(t *testing.T) {
 		s := newFixtureSession(t)
-		assertProjectAccessChanged(t, s, []int64{1, 6, 15}, subtree, trash(s, 12))
+		assert.Equal(t, accessChanged(
+			&ProjectAccessChange{
+				UserIDs:    []int64{1, 6},
+				ProjectIDs: subtree,
+			},
+			subProjectReader,
+		), projectAccessChanges(t, s, trash(s, 12)))
 	})
 	t.Run("trashed after a sub-project", func(t *testing.T) {
 		s := newFixtureSession(t)
@@ -366,7 +411,34 @@ func TestProjectAccessChanged_Trash(t *testing.T) {
 	t.Run("restored with sub-projects", func(t *testing.T) {
 		s := newFixtureSession(t)
 		require.NoError(t, trash(s, 12)())
-		assertProjectAccessChanged(t, s, []int64{1, 6, 15}, subtree, restore(s, 12))
+		assert.Equal(t, accessChanged(
+			&ProjectAccessChange{
+				UserIDs:    []int64{1, 6},
+				ProjectIDs: subtree,
+			},
+			subProjectReader,
+		), projectAccessChanges(t, s, restore(s, 12)))
+	})
+	t.Run("ignores grants outside the permission enum", func(t *testing.T) {
+		s := newFixtureSession(t)
+		_, err := s.Where("project_id = ? AND user_id = ?", 27, 1).
+			Cols("permission").
+			Update(&ProjectUser{Permission: 9})
+		require.NoError(t, err)
+		_, err = s.Insert(&TeamProject{
+			TeamID:     14,
+			ProjectID:  27,
+			Permission: 9,
+		})
+		require.NoError(t, err)
+
+		assert.Equal(t, accessChanged(
+			&ProjectAccessChange{
+				UserIDs:    []int64{6},
+				ProjectIDs: subtree,
+			},
+			subProjectReader,
+		), projectAccessChanges(t, s, trash(s, 12)))
 	})
 	t.Run("includes instance admins", func(t *testing.T) {
 		license.SetForTests([]license.Feature{license.FeatureAdminPanel})
@@ -375,7 +447,13 @@ func TestProjectAccessChanged_Trash(t *testing.T) {
 		_, err := s.ID(7).Cols("is_admin").Update(&user.User{IsAdmin: true})
 		require.NoError(t, err)
 
-		assertProjectAccessChanged(t, s, []int64{1, 6, 7, 15}, subtree, trash(s, 12))
+		assert.Equal(t, accessChanged(
+			&ProjectAccessChange{
+				UserIDs:    []int64{1, 6, 7},
+				ProjectIDs: subtree,
+			},
+			subProjectReader,
+		), projectAccessChanges(t, s, trash(s, 12)))
 	})
 	t.Run("purged from the trash", func(t *testing.T) {
 		s := newFixtureSession(t)
@@ -411,12 +489,7 @@ func TestProjectAccessChanged_Created(t *testing.T) {
 		changes := projectAccessChanges(t, s, func() error {
 			return project.Create(s, &user.User{ID: 6})
 		})
-		assert.Equal(t, []*ProjectAccessChangedEvent{
-			{
-				UserIDs:    []int64{1, 6},
-				ProjectIDs: []int64{project.ID},
-			},
-		}, changes)
+		assert.Equal(t, accessChangedFor([]int64{1, 6}, []int64{project.ID}), changes)
 	})
 	t.Run("private", func(t *testing.T) {
 		s := newFixtureSession(t)
@@ -434,12 +507,7 @@ func TestProjectAccessChanged_Created(t *testing.T) {
 				BotOwnerID: 21,
 			})
 		})
-		assert.Equal(t, []*ProjectAccessChangedEvent{
-			{
-				UserIDs:    []int64{21, 23},
-				ProjectIDs: []int64{project.ID},
-			},
-		}, changes)
+		assert.Equal(t, accessChangedFor([]int64{21, 23}, []int64{project.ID}), changes)
 	})
 	t.Run("duplicated with its shares", func(t *testing.T) {
 		f := setupAccessLoss(t)
@@ -454,12 +522,7 @@ func TestProjectAccessChanged_Created(t *testing.T) {
 			}
 			return duplicate.Create(f.s, f.owner)
 		})
-		assert.Equal(t, []*ProjectAccessChangedEvent{
-			{
-				UserIDs:    []int64{f.owner.ID, f.member.ID},
-				ProjectIDs: []int64{duplicate.Project.ID},
-			},
-		}, changes)
+		assert.Equal(t, accessChangedFor([]int64{f.owner.ID, f.member.ID}, []int64{duplicate.Project.ID}), changes)
 	})
 }
 
@@ -480,7 +543,7 @@ func TestProjectAccessChanged_UserDeleted(t *testing.T) {
 		_, err = f.s.ID(19).Cols("owner_id").Update(&Project{OwnerID: 6})
 		require.NoError(t, err)
 
-		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, append([]int64{18}, f.subtree()...), func() error {
+		assertProjectAccessChanged(t, f.s, []int64{f.member.ID}, []int64{f.child.ID}, func() error {
 			return DeleteUser(f.s, &user.User{ID: 7})
 		})
 		_, err = GetProjectSimpleByID(f.s, f.child.ID)
