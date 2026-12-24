@@ -143,12 +143,16 @@ type Write = {request: string, body: {
 	values?: Record<string, unknown>
 }}
 
-function recordWrites(page: Page) {
+// Chromium only exposes the body of the client's Request objects to an intercepted request.
+async function recordWrites(page: Page) {
 	const writes: Write[] = []
-	page.on('request', request => {
-		const path = new URL(request.url()).pathname.split('/api/v2')[1]
-		if (!path || !/^\/(tasks|projects)\//.test(path) || ['GET', 'OPTIONS'].includes(request.method())) return
-		writes.push({request: `${request.method()} ${path}`, body: request.postDataJSON()})
+	await page.route(/\/api\/v2\/(tasks|projects)\//, route => {
+		const request = route.request()
+		if (request.method() !== 'GET') {
+			const path = new URL(request.url()).pathname.split('/api/v2')[1]
+			writes.push({request: `${request.method()} ${path}`, body: request.postDataJSON()})
+		}
+		return route.continue()
 	})
 	return writes
 }
@@ -220,7 +224,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		await seedBoard()
 		await openBoard(page)
 		await select(page, [FOXTROT, CHARLIE, ALPHA])
-		const writes = recordWrites(page)
+		const writes = await recordWrites(page)
 
 		await pickUp(page, CHARLIE)
 		await dragTo(page, CHARLIE, {to: REVIEW, after: GOLF})
@@ -251,7 +255,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 			await seedBoard()
 			await openBoard(page)
 			await select(page, [ECHO, BRAVO])
-			const writes = recordWrites(page)
+			const writes = await recordWrites(page)
 
 			await pickUp(page, ECHO)
 			await dragTo(page, ECHO, {to})
@@ -292,7 +296,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 			await seedBoard()
 			await openBoard(page)
 			await select(page, selected)
-			const writes = recordWrites(page)
+			const writes = await recordWrites(page)
 
 			await pickUp(page, dragged)
 			await dragTo(page, dragged, {to: BACKLOG, after: dropAfter})
@@ -349,7 +353,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		await seedBoard({limits: {[REVIEW]: 4}})
 		await openBoard(page)
 		await select(page, [ALPHA, ECHO])
-		const writes = recordWrites(page)
+		const writes = await recordWrites(page)
 
 		// Echo is next to the first card of Review: the pointer crosses no other bucket.
 		await pickUp(page, ECHO)
@@ -368,27 +372,37 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		expect(writes).toEqual([])
 	})
 
-	test('A bucket without room refuses a group dropped back into it with cards from elsewhere', async ({
-		authenticatedPage: page,
-		apiContext,
-		userToken,
-	}) => {
-		await seedBoard({limits: {[DOING]: 3}})
-		await openBoard(page)
-		await select(page, [CHARLIE, ECHO, ALPHA])
-		const writes = recordWrites(page)
+	for (const {name, visited} of [
+		{name: 'directly', visited: []},
+		{name: 'after visiting another bucket', visited: [REVIEW]},
+	]) {
+		test(`A bucket without room refuses a group dropped back into it ${name}`, async ({
+			authenticatedPage: page,
+			apiContext,
+			userToken,
+		}) => {
+			await seedBoard({limits: {[DOING]: 3}})
+			await openBoard(page)
+			await select(page, [CHARLIE, ECHO, ALPHA])
+			const writes = await recordWrites(page)
+			const belowFoxtrot = await pointOn(page, FOXTROT)
 
-		await pickUp(page, ECHO)
-		await dragTo(page, ECHO, {to: DOING, after: FOXTROT})
-		await drop(page)
+			await pickUp(page, ECHO)
+			for (const to of visited) {
+				await dragTo(page, ECHO, {to, after: GOLF})
+			}
+			await page.mouse.move(belowFoxtrot.x, belowFoxtrot.y, {steps: 10})
+			await page.mouse.move(belowFoxtrot.x + 1, belowFoxtrot.y + 1)
+			await drop(page)
 
-		await expectShown(page, START)
-		await expectSelected(page, [ALPHA, CHARLIE, ECHO])
-		expect(await storedLayout(apiContext, userToken)).toEqual(START)
-		await page.reload()
-		await expectShown(page, START)
-		expect(writes).toEqual([])
-	})
+			await expectShown(page, START)
+			await expectSelected(page, [ALPHA, CHARLIE, ECHO])
+			expect(await storedLayout(apiContext, userToken)).toEqual(START)
+			await page.reload()
+			await expectShown(page, START)
+			expect(writes).toEqual([])
+		})
+	}
 
 	test('A failed move puts every card back', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await seedBoard()
@@ -426,7 +440,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		await seedBoard()
 		await openBoard(page)
 		await select(page, [FOXTROT, CHARLIE, ALPHA])
-		const writes = recordWrites(page)
+		const writes = await recordWrites(page)
 
 		await pickUp(page, FOXTROT)
 		const target = (await page.locator('li[data-project-id="2"] .list-menu-link').boundingBox())!
@@ -455,7 +469,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		await seedBoard()
 		await openBoard(page)
 		await select(page, [ALPHA, FOXTROT])
-		const writes = recordWrites(page)
+		const writes = await recordWrites(page)
 
 		await pickUp(page, CHARLIE)
 		await dragTo(page, CHARLIE, {to: REVIEW, after: GOLF})
@@ -493,7 +507,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		await seedBoard({repeating: {id: ECHO, dueDate}})
 		await openBoard(page)
 		await select(page, [GOLF, ECHO, BRAVO])
-		const writes = recordWrites(page)
+		const writes = await recordWrites(page)
 
 		await pickUp(page, GOLF)
 		await dragTo(page, GOLF, {to: DONE})
@@ -566,7 +580,7 @@ test.describe('Dragging selected cards on the kanban board', () => {
 		await seedBoard()
 		await openBoard(page)
 		await select(page, [FOXTROT, BRAVO])
-		const writes = recordWrites(page)
+		const writes = await recordWrites(page)
 
 		await pickUp(page, BRAVO)
 		await dragTo(page, BRAVO, {to: REVIEW, after: GOLF})
