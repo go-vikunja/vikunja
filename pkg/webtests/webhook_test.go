@@ -17,12 +17,15 @@
 package webtests
 
 import (
+	"net/http"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	apiv1 "code.vikunja.io/api/pkg/routes/api/v1"
 	"code.vikunja.io/api/pkg/web/handler"
 
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,4 +80,42 @@ func TestWebhook(t *testing.T) {
 		require.Error(t, err)
 		db.AssertExists(t, "webhooks", map[string]interface{}{"id": 8}, false)
 	})
+}
+
+func TestUserWebhook(t *testing.T) {
+	models.RegisterUserDirectedEventForWebhook(&models.TaskReminderFiredEvent{})
+
+	t.Run("list", func(t *testing.T) {
+		rec, err := newTestRequestWithUser(t, http.MethodGet, apiv1.GetUserWebhooks, &testuser6, "", nil, nil)
+		require.NoError(t, err)
+		assert.Contains(t, rec.Body.String(), `"id":6,"target_url"`)
+		assert.Contains(t, rec.Body.String(), `"id":7,"target_url"`)
+		assert.NotContains(t, rec.Body.String(), `"id":8,"target_url"`)
+		assert.NotContains(t, rec.Body.String(), "uwh-")
+	})
+	t.Run("create ignores the id", func(t *testing.T) {
+		rec, err := newTestRequestWithUser(t, http.MethodPut, apiv1.CreateUserWebhook, &testuser6,
+			`{"id":8,"target_url":"https://example.com/new","events":["task.reminder.fired"]}`, nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), `"user_id":6`)
+	})
+
+	for _, tc := range []struct {
+		method  string
+		handler echo.HandlerFunc
+	}{
+		{method: http.MethodPost, handler: apiv1.UpdateUserWebhook},
+		{method: http.MethodDelete, handler: apiv1.DeleteUserWebhook},
+	} {
+		t.Run(tc.method+" own", func(t *testing.T) {
+			rec, err := newTestRequestWithUser(t, tc.method, tc.handler, &testuser6, `{"events":[]}`, nil, map[string]string{"webhook": "6"})
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusOK, rec.Code)
+		})
+		t.Run(tc.method+" of another user", func(t *testing.T) {
+			_, err := newTestRequestWithUser(t, tc.method, tc.handler, &testuser6, `{"events":[]}`, nil, map[string]string{"webhook": "8"})
+			require.ErrorIs(t, err, echo.ErrNotFound)
+		})
+	}
 }
