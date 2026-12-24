@@ -500,18 +500,19 @@ export function moveTaskGroupMutationOptions() {
 		},
 		onSuccess: (tasks, {project, view, bucket, afterTaskId}, client) => {
 			tasks.forEach(task => replaceTaskEverywhere(client, task))
-			const moved = tasks.map(normalizeTask).map(task => ({
-				id: task.id,
-				bucket: task.bucket_id || bucket,
-				position: task.position,
-			}))
+			const moved = tasks.map(normalizeTask)
 			client.setQueriesData<BoardData>(
 				{queryKey: kanbanKeys.view(project, view)},
 				current => current
 					? {...current, buckets: settleTaskGroup(current.buckets, moved, {bucket, afterTaskId})}
 					: current,
 			)
-			moved.forEach(task => reconcileTaskBuckets(client, {project, view, bucket: task.bucket, task: task.id}))
+			moved.forEach(({id, bucket_id}) => reconcileTaskBuckets(client, {
+				project,
+				view,
+				bucket: bucket_id,
+				task: id,
+			}))
 		},
 		onSettled: ({taskIds}, client) => Promise.all([
 			invalidateTaskMembership(client),

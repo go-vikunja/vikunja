@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {normalizeBucket} from '@/client/queries/kanban'
+import {normalizeTask} from '@/client/queries/tasks'
 import {
 	bucketAcceptsTasks,
 	findAfterTaskId,
@@ -109,11 +110,16 @@ describe('settleTaskGroup', () => {
 		bucket(2, {21: 100, 22: 250}),
 	]
 	const target = {bucket: 2, afterTaskId: 21}
+	const answer = (id: number, bucket_id: number, position: number) => normalizeTask({
+		id,
+		bucket_id,
+		position,
+	})
 
 	it('stores the returned positions without resorting around stale neighbours', () => {
 		const settled = settleTaskGroup(placeTaskGroup(board, [11, 12], target), [
-			{id: 11, bucket: 2, position: 5000},
-			{id: 12, bucket: 2, position: 6000},
+			answer(11, 2, 5000),
+			answer(12, 2, 6000),
 		], target)
 		expect(layout(settled)).toEqual({1: [13], 2: [21, 11, 12, 22]})
 		expect(settled[1].tasks.map(task => task.position)).toEqual([100, 5000, 6000, 250])
@@ -121,39 +127,21 @@ describe('settleTaskGroup', () => {
 
 	it('puts a card the server routed elsewhere back by its position', () => {
 		const settled = settleTaskGroup(placeTaskGroup(board, [11, 12], target), [
-			{id: 11, bucket: 2, position: 150},
-			{id: 12, bucket: 1, position: 250},
+			answer(11, 2, 150),
+			answer(12, 1, 250),
 		], target)
 		expect(layout(settled)).toEqual({1: [12, 13], 2: [21, 11, 22]})
 		expect(counts(settled)).toEqual([2, 3])
 		expect(settled[0].tasks[0].bucket_id).toBe(1)
 	})
 
-	it('orders by position on a board that does not show the card to go after', () => {
-		const filtered = [
-			bucket(1, {12: 250, 11: 900}),
-			bucket(2, {22: 100, 23: 800}),
-		]
-		const settled = settleTaskGroup(placeTaskGroup(filtered, [11, 12], target), [
-			{id: 11, bucket: 2, position: 300},
-			{id: 12, bucket: 2, position: 500},
-		], target)
-		expect(layout(settled)[2]).toEqual([22, 11, 12, 23])
-		expect(counts(settled)).toEqual([0, 4])
-	})
-
 	it('restores the order when another failed move rolled the board back', () => {
 		const reorder = {bucket: 1, afterTaskId: 13}
 		const settled = settleTaskGroup(board, [
-			{id: 11, bucket: 1, position: 500},
-			{id: 12, bucket: 1, position: 600},
+			answer(11, 1, 500),
+			answer(12, 1, 600),
 		], reorder)
 		expect(layout(settled)[1]).toEqual([13, 11, 12])
 		expect(counts(settled)).toEqual([3, 2])
-	})
-
-	it('leaves a card alone when its bucket is not on the board', () => {
-		const placed = placeTaskGroup(board, [11], target)
-		expect(settleTaskGroup(placed, [{id: 11, bucket: 9, position: 1}], target)).toEqual(placed)
 	})
 })

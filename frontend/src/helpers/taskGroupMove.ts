@@ -6,12 +6,6 @@ export type TaskGroupTarget = {
 	afterTaskId?: number
 }
 
-export type MovedTask = {
-	id: number
-	bucket: number
-	position?: number
-}
-
 export function bucketAcceptsTasks(bucket: BucketResponse, taskIds: readonly number[]): boolean {
 	const present = new Set(bucket.tasks.map(({id}) => id))
 	const incoming = taskIds.filter(id => !present.has(id)).length
@@ -53,42 +47,30 @@ export function placeTaskGroup(
 	})
 }
 
-function insertByPosition(tasks: readonly TaskResponse[], card: TaskResponse): TaskResponse[] {
-	const index = tasks.findIndex(({position}) => position > card.position)
-	return index === -1 ? [...tasks, card] : [...tasks.slice(0, index), card, ...tasks.slice(index)]
-}
-
 // Applies the server's answer, whether or not the board still has the optimistic arrangement.
 export function settleTaskGroup(
 	buckets: BucketResponse[],
-	moved: readonly MovedTask[],
+	moved: readonly TaskResponse[],
 	target: TaskGroupTarget,
 ): BucketResponse[] {
-	const known = new Set(buckets.map(({id}) => id))
-	const results = new Map(moved.filter(({bucket}) => known.has(bucket)).map(task => [task.id, task]))
-	const landed = moved.filter(({bucket}) => bucket === target.bucket).map(({id}) => id)
-	const isAnchored = !target.afterTaskId || buckets.some(({id, tasks}) =>
-		id === target.bucket && tasks.some(task => task.id === target.afterTaskId))
+	const positions = new Map(moved.map(({id, position}) => [id, position]))
+	const positioned = buckets.map(bucket => ({
+		...bucket,
+		tasks: bucket.tasks.map(task => ({...task, position: positions.get(task.id) ?? task.position})),
+	}))
+	const landed = moved.filter(({bucket_id}) => bucket_id === target.bucket).map(({id}) => id)
 	// Placed by neighbour, not position: after a recalculation the neighbours' cached positions are stale.
-	const arranged = isAnchored ? placeTaskGroup(buckets, landed, target) : buckets
-	const displaced: TaskResponse[] = []
-	const remaining = arranged.map(bucket => {
-		const tasks = bucket.tasks.flatMap(task => {
-			const result = results.get(task.id)
-			if (!result) return [task]
-			const card = {...task, bucket_id: result.bucket, position: result.position ?? task.position}
-			if (result.bucket === bucket.id && isAnchored) return [card]
-			displaced.push(card)
-			return []
+	let settled = placeTaskGroup(positioned, landed, target)
+	for (const {id, bucket_id, position} of moved.filter(task => task.bucket_id !== target.bucket)) {
+		const above = settled
+			.find(bucket => bucket.id === bucket_id)
+			?.tasks
+			.filter(task => task.id !== id && task.position < position)
+			.at(-1)
+		settled = placeTaskGroup(settled, [id], {
+			bucket: bucket_id,
+			afterTaskId: above?.id,
 		})
-		return {...bucket, tasks, count: Math.max(0, bucket.count - (bucket.tasks.length - tasks.length))}
-	})
-	return remaining.map(bucket => {
-		const incoming = displaced.filter(({bucket_id}) => bucket_id === bucket.id)
-		return {
-			...bucket,
-			tasks: incoming.reduce(insertByPosition, bucket.tasks),
-			count: bucket.count + incoming.length,
-		}
-	})
+	}
+	return settled
 }
