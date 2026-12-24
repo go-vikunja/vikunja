@@ -4,7 +4,7 @@ import {contextMutationOptions} from './contextMutation'
 import {BUCKET_TASK_PARAMS, bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {normalizeTask, type TaskFilterParams} from './tasks'
 import {invalidateTaskMembership} from './taskCache'
-import {projectKeys} from './projects'
+import {getCachedProject, projectKeys} from './projects'
 
 type BucketDraft = Required<Pick<Bucket, 'title'>>
 // The update is a PUT, so a partial body would reset limit and position.
@@ -110,10 +110,13 @@ export function loadBucketPageMutationOptions() {
 			current => {
 				const target = current?.buckets.find(item => item.id === bucket)
 				if (!current || !target) return current
+				const viewConfig = getCachedProject(project, client)?.views?.find(item => item.id === view)
+				// Only filter buckets can share a task.
+				const holders = viewConfig?.bucket_configuration_mode === 'filter' ? [target] : current.buckets
 				// Pages overlap with loaded tasks after moves, so only the unseen ones are appended.
 				const added = (data.items ?? [])
 					.map(normalizeTask)
-					.filter(task => !target.tasks.some(old => old.id === task.id))
+					.filter(task => !holders.some(({tasks}) => tasks.some(old => old.id === task.id)))
 				if (added.length === 0) return current
 				return {
 					...current,

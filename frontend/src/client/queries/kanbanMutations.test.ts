@@ -58,6 +58,29 @@ describe('board mutations', () => {
 		expect(client.getQueryData<BoardData>(key)!.buckets[0].tasks.map(task => task.id)).toEqual([1, 2, 3])
 	})
 
+	it('skips cards of a late page that were moved to another bucket in the meantime', async () => {
+		const client = new QueryClient()
+		const key = kanbanKeys.board(1, 2)
+		client.setQueryData(key, {
+			buckets: [
+				{id: 3, count: 2, tasks: [{id: 1}]},
+				{id: 4, count: 1, tasks: [{id: 2}]},
+			],
+		})
+		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 1}, {id: 2}, {id: 3}]}})
+		await client.getMutationCache()
+			.build(client, loadBucketPageMutationOptions())
+			.execute({
+				project: 1,
+				view: 2,
+				params: {},
+				bucket: 3,
+				page: 1,
+			})
+		expect(client.getQueryData<BoardData>(key)!.buckets.map(bucket => bucket.tasks.map(task => task.id)))
+			.toEqual([[1, 3], [2]])
+	})
+
 	it('keeps the board when a page holds no unseen tasks', async () => {
 		const client = new QueryClient()
 		const key = kanbanKeys.board(-1, 2)
