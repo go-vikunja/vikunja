@@ -326,6 +326,7 @@ defineExpose({
 			border-radius: $radius;
 			padding: 0.125em 0.25em;
 			cursor: pointer;
+			transition: background-color $transition;
 			
 			&:hover {
 				background-color: var(--primary-dark);

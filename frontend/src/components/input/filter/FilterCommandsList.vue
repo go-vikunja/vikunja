@@ -130,7 +130,7 @@ defineExpose({
 	border-radius: $radius;
 	border: 0;
 	padding: 0.375rem 0.5rem;
-	transition: background-color var(--transition);
+	transition: background-color $transition;
 	cursor: pointer;
 
 	&.is-selected,

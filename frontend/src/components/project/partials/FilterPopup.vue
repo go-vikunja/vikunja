@@ -110,10 +110,6 @@ const filterFromView = computed(() => props.view?.filter?.filter)
 <style scoped lang="scss">
 .filter-popup {
 	margin: 0;
-
-	&.is-open {
-		margin: 2rem 0 1rem;
-	}
 }
 
 $filter-bubble-size: .75rem;

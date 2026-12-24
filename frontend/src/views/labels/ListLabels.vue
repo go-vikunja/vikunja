@@ -194,6 +194,17 @@ function showDeleteDialoge(label: Label) {
 </script>
 
 <style lang="scss" scoped>
+.labels-list {
+	a, a:hover {
+		text-decoration: none;
+	}
+
+	.tag {
+		margin: .5rem 0 .5rem .5rem;
+		background: var(--grey-200);
+	}
+}
+
 .label-edit-button {
 	border-radius: 100%;
 	background-color: rgba(0,0,0,0.2);

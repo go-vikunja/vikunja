@@ -150,13 +150,10 @@ const project = computed(() => projectList.projects[props.task.project_id ?? 0])
 	text-overflow: ellipsis;
 	word-wrap: break-word;
 	word-break: break-word;
-	//display: -webkit-box;
 	hyphens: auto;
 	-webkit-line-clamp: 4;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
-
-	//flex: 1 0 50%;
 
 	.dueDate {
 		display: inline-block;
@@ -174,14 +171,6 @@ const project = computed(() => projectList.projects[props.task.project_id ?? 0])
 		white-space: nowrap;
 	}
 
-	.avatar {
-		border-radius: 50%;
-		vertical-align: bottom;
-		margin-inline-start: .5rem;
-		block-size: 21px;
-		inline-size: 21px;
-	}
-
 	.project-task-icon {
 		margin-inline-start: 6px;
 
@@ -189,20 +178,6 @@ const project = computed(() => projectList.projects[props.task.project_id ?? 0])
 			margin-inline-start: 8px;
 		}
 
-	}
-
-	a {
-		color: var(--text);
-		transition: color ease $transition-duration;
-
-		&:hover {
-			color: var(--grey-900);
-		}
-	}
-
-	.tasktext.done {
-		text-decoration: line-through;
-		color: var(--grey-500);
 	}
 
 	span.parent-tasks {

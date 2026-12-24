@@ -3,7 +3,6 @@
 		<div
 			v-for="(r, index) in reminders"
 			:key="index"
-			:data-is-overdue="isOverdue(r) || undefined"
 			class="reminder-input"
 		>
 			<OverdueIndicator
@@ -107,7 +106,6 @@ function removeReminderByIndex(index: number) {
 	display: flex;
 	align-items: center;
 
-	&[data-is-overdue] :deep(.datepicker .show),
 	.reminder-overdue {
 		color: var(--danger-text);
 	}

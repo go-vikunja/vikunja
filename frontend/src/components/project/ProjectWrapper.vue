@@ -1,10 +1,7 @@
 <template>
 	<div
 		class="loader-container"
-		:class="{
-			'is-loading': isLoadingProject,
-			'is-archived': currentProject.is_archived,
-		}"
+		:class="{'is-loading': isLoadingProject}"
 	>
 		<h1 class="project-title-print">
 			{{ getProjectTitle(currentProject) }}
@@ -219,11 +216,6 @@ function getViewRoute(view: ProjectView) {
 
 .dropdown-icon {
 	font-size: .6rem;
-}
-
-// FIXME: this should be in notification and set via a prop
-.is-archived .notification.is-warning {
-	margin-block-end: 1rem;
 }
 
 .project-title-print {

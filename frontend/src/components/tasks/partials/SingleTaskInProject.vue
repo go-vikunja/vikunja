@@ -37,7 +37,7 @@
 			/>
 
 			<div
-				:class="{ 'done': task.done, 'show-project': showProject && project}"
+				:class="{ 'done': task.done}"
 				class="tasktext"
 			>
 				<span>
@@ -401,8 +401,7 @@ defineExpose({
 		}
 	}
 
-	.tasktext,
-	&.tasktext {
+	.tasktext {
 		text-overflow: ellipsis;
 		word-wrap: break-word;
 		word-break: break-word;
@@ -446,14 +445,6 @@ defineExpose({
 	.tasktext :deep(.labels .tag) {
 		vertical-align: middle;
 		transform: translateY(-2px);
-	}
-
-	.avatar {
-		border-radius: 50%;
-		vertical-align: bottom;
-		margin-inline-start: 5px;
-		block-size: 27px;
-		inline-size: 27px;
 	}
 
 	.project-task-icon {
@@ -535,29 +526,6 @@ defineExpose({
 	.tasktext.done {
 		text-decoration: line-through;
 		color: var(--grey-500);
-	}
-
-	span.parent-tasks {
-		color: var(--grey-500);
-		inline-size: auto;
-	}
-
-	.show-project .parent-tasks {
-		padding-inline-start: .25rem;
-	}
-
-	.remove {
-		color: var(--danger);
-	}
-
-	input[type='checkbox'] {
-		vertical-align: middle;
-	}
-
-	.settings {
-		float: inline-end;
-		inline-size: 24px;
-		cursor: pointer;
 	}
 
 	&.loader-container.is-loading:after {

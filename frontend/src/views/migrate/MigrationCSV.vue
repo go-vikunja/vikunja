@@ -398,7 +398,7 @@ function resetToUpload() {
 
 .card {
 	background: var(--white);
-	border-radius: var(--border-radius);
+	border-radius: $radius;
 	padding: 1.5rem;
 	margin-block-end: 1.5rem;
 	box-shadow: var(--shadow-sm);
@@ -406,10 +406,6 @@ function resetToUpload() {
 
 .mapping-header {
 	margin-block-end: 1.5rem;
-
-	h2 {
-		margin-block-end: 0.5rem;
-	}
 }
 
 .parsing-options {
@@ -453,7 +449,7 @@ function resetToUpload() {
 	align-items: center;
 	padding: 0.75rem;
 	background: var(--grey-100);
-	border-radius: var(--border-radius);
+	border-radius: $radius;
 
 	@media (width <= 600px) {
 		grid-template-columns: 1fr;

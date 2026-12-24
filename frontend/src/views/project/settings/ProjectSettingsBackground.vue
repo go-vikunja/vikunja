@@ -234,9 +234,6 @@ async function removeBackground() {
 		--items-per-row: 2;
 	}
 	@media screen and (min-width: $tablet) {
-		--items-per-row: 4;
-	}
-	@media screen and (min-width: $tablet) {
 		--items-per-row: 5;
 	}
 }
