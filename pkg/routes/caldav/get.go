@@ -64,7 +64,8 @@ func getTask(c *echo.Context, u *user.User, t taskTarget) error {
 	if err != nil {
 		return err
 	}
-	return writeCalendar(c, contentTypeTask, caldavpkg.TaskETag(task), task.Updated, caldavpkg.RenderTask(task))
+	content := caldavpkg.RenderTask(task)
+	return writeCalendar(c, contentTypeTask, caldavpkg.RenderedETag(content), task.Updated, content)
 }
 
 func writeCalendar(c *echo.Context, contentType, etag string, modified time.Time, body string) error {
