@@ -392,6 +392,70 @@ it.each([
 	expect(isStale(taskQuery(42))).toBe(stale)
 })
 
+it('keeps a closed task detail fresh while its project is followed', async () => {
+	sdk.tasksRead.mockImplementation(respond({
+		id: 42,
+		project_id: 12,
+	}))
+	start()
+	observe(list(12))
+	const detail = observe(taskQuery(42))
+	acknowledge('project:12', 'task:42')
+	await tick(LATENCY)
+	detail.leave()
+	await tick()
+	expect(frames()).toEqual(['+project:12', '+task:42', '-task:42'])
+	expect(isStale(taskQuery(42))).toBe(false)
+})
+
+it('keeps a task detail covered when its project opens as it closes', async () => {
+	sdk.tasksRead.mockImplementation(respond({
+		id: 42,
+		project_id: 12,
+	}))
+	start()
+	const detail = observe(taskQuery(42))
+	acknowledge('task:42')
+	await tick(LATENCY)
+	observe(list(12))
+	detail.leave()
+	await tick(1)
+	acknowledge('project:12')
+	expect(isStale(taskQuery(42))).toBe(false)
+	expect(refresh).not.toHaveBeenCalled()
+})
+
+it('refreshes a closed task detail once its project is followed after a gap', async () => {
+	sdk.tasksRead.mockImplementation(respond({
+		id: 42,
+		project_id: 12,
+	}))
+	start()
+	const detail = observe(taskQuery(42))
+	acknowledge('task:42')
+	await tick(LATENCY)
+	detail.leave()
+	await tick(1)
+	expect(isStale(taskQuery(42))).toBe(true)
+	observe(list(12))
+	acknowledge('project:12')
+	expect(refresh.mock.calls.map(([, key]) => key)).toEqual([taskQuery(42).queryKey])
+})
+
+it('does not refresh queries covered throughout when too many scopes collapse into all tasks', async () => {
+	seedProjects(...Array.from({length: 30}, (_, index) => ({id: index + 1})))
+	start()
+	for (let id = 1; id <= 20; id++) observe(list(id))
+	await tick()
+	acknowledge(...frames().map(frame => frame.slice(1)))
+	await tick(LATENCY + 1)
+	for (let id = 21; id <= 30; id++) observe(list(id))
+	await tick(LATENCY + 1)
+	const late = Array.from({length: 10}, (_, index) => list(index + 21).queryKey)
+	acknowledge('tasks')
+	expect(refresh.mock.calls.map(([, key]) => key)).toEqual(late)
+})
+
 it('marks covered queries stale without fetching when the last observer leaves, and reconciles once on return', async () => {
 	start()
 	const observer = observe(list(12))
@@ -608,6 +672,24 @@ it('marks covered queries stale when the connection drops and refreshes them aft
 		list(12, 2).queryKey,
 	])
 	expect(requests()).toBe(1)
+})
+
+it('waits for every scope to be acknowledged again after a reconnect', async () => {
+	seedProjects({id: 12}, {
+		id: 13,
+		parent_project_id: 12,
+	})
+	start()
+	observe(listWithSubprojects(12))
+	acknowledge('project:12', 'project:13')
+	await tick(LATENCY)
+	socket().onclose?.()
+	await tick(1)
+	connect()
+	acknowledge('project:12')
+	expect(refresh).not.toHaveBeenCalled()
+	acknowledge('project:13')
+	expect(refresh).toHaveBeenCalledTimes(1)
 })
 
 it('releases its scopes and marks what they covered stale when it stops', async () => {

@@ -31,8 +31,7 @@ const MAX_HELD_SCOPES = 46
 
 interface HeldScope {
 	release: () => void
-	since?: number
-	inherited: boolean
+	isAcknowledged: boolean
 }
 
 function projectScopes(
@@ -70,13 +69,15 @@ function projectIdOf(client: QueryClient, scope: LiveScope): number | undefined 
 		.find(([, task]) => task)?.[1]?.project_id
 }
 
-// The project index leaves out projects only readable as an instance admin, as all tasks does.
-function isCoveredByAllTasks(client: QueryClient, scope: LiveScope): boolean {
-	if (scope === 'projects') return false
-	if (scope === 'tasks') return true
+// The scopes that each deliver every change `scope` stands for.
+function scopesCovering(client: QueryClient, scope: LiveScope): LiveScope[] {
+	if (scope === 'projects' || scope === 'tasks') return [scope]
 	const projectId = projectIdOf(client, scope)
-	return client.getQueryData<ProjectListResult>(projectKeys.list())
-		?.projects.some(({id}) => id === projectId) ?? false
+	if (!projectId) return [scope]
+	// The project index leaves out projects only readable as an instance admin, as all tasks does.
+	const isInIndex = client.getQueryData<ProjectListResult>(projectKeys.list())
+		?.projects.some(({id}) => id === projectId)
+	return [scope, `project:${projectId}`, ...(isInIndex ? ['tasks' as const] : [])]
 }
 
 // Over the limit, all tasks stands in for subprojects, then for open tasks and projects that do not fit.
@@ -98,58 +99,51 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 	const cache = client.getQueryCache()
 	const socket = useWebSocket()
 	const held = new Map<LiveScope, HeldScope>()
+	// Queries whose changes have reached this connection without a gap.
+	const covered = new WeakSet<Query>()
 	let reconcileQueued = false
 
 	const scopesOf = (query: Query) => resolveScopes(client, query.meta?.liveScopes)
 
-	function allTasksSince(scope: LiveScope): number | undefined {
-		const since = held.get('tasks')?.since
-		return since !== undefined && isCoveredByAllTasks(client, scope) ? since : undefined
+	function isFollowed(query: Query, counts: (scope: HeldScope) => boolean = () => true): boolean {
+		const scopes = scopesOf(query)
+		return scopes.length > 0 && scopes.every(scope => scopesCovering(client, scope).some(candidate => {
+			const entry = held.get(candidate)
+			return entry !== undefined && counts(entry)
+		}))
 	}
+	const isAcknowledged = (query: Query) => isFollowed(query, entry => entry.isAcknowledged)
 
 	function hold(scope: LiveScope) {
 		if (held.has(scope) || held.size >= MAX_HELD_SCOPES) return
-		const since = allTasksSince(scope)
+		// A project that joined a list brings tasks nothing covered so far.
+		coveredQueries().filter(query => !isFollowed(query)).forEach(query => covered.delete(query))
 		held.set(scope, {
 			release: socket.subscribeScope(scope),
-			since,
-			inherited: since !== undefined,
+			isAcknowledged: false,
 		})
 	}
 
-	function coveredSince(scopes: LiveScope[]): number | undefined {
-		if (scopes.length === 0) return undefined
-		let latest = 0
-		for (const scope of scopes) {
-			const candidates = [held.get(scope)?.since, allTasksSince(scope)]
-			const since = Math.min(...candidates.filter(value => value !== undefined))
-			if (since === Infinity) return undefined
-			latest = Math.max(latest, since)
-		}
-		return latest
-	}
-
-	const isCovered = (query: Query) => coveredSince(scopesOf(query)) !== undefined
-
-	function endCoverage(end: () => void) {
-		const covered = cache.getAll().filter(isCovered)
-		end()
-		const uncovered = new Set(covered.filter(query => !isCovered(query)))
-		if (uncovered.size === 0) return
+	function endCoverage(queries: Query[]) {
+		if (queries.length === 0) return
+		const uncovered = new Set(queries)
+		uncovered.forEach(query => covered.delete(query))
 		void client.invalidateQueries({
 			predicate: query => uncovered.has(query),
 			refetchType: 'none',
 		})
 	}
 
+	const coveredQueries = () => cache.getAll().filter(query => covered.has(query))
+
+	// The server handles frames in order, so scopes held before this take over without a gap.
 	function release(scopes: LiveScope[]) {
 		if (scopes.length === 0) return
-		endCoverage(() => {
-			for (const scope of scopes) {
-				held.get(scope)?.release()
-				held.delete(scope)
-			}
-		})
+		for (const scope of scopes) {
+			held.get(scope)?.release()
+			held.delete(scope)
+		}
+		endCoverage(coveredQueries().filter(query => !isFollowed(query)))
 	}
 
 	function reconcile() {
@@ -183,6 +177,7 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 			if (query.isActive()) {
 				scopesOf(query).forEach(scope => hold(held.size < 2 * MAX_SCOPES ? scope : 'tasks'))
 			}
+			if (isAcknowledged(query)) covered.add(query)
 			queueReconcile()
 		}
 		if (event.type === 'observerRemoved') queueReconcile()
@@ -190,24 +185,23 @@ export function useLiveScopes(refresh: (client: QueryClient, queryKey: QueryKey)
 
 	const stopAcknowledging = socket.onScopeAcknowledged((scope, acknowledgedAt) => {
 		const entry = held.get(scope)
-		if (!entry || entry.inherited) return
-		entry.since = acknowledgedAt
+		if (!entry) return
+		entry.isAcknowledged = true
 		for (const query of cache.getAll()) {
-			const scopes = scopesOf(query)
-			if (!scopes.includes(scope) && scope !== 'tasks') continue
-			const since = coveredSince(scopes)
+			if (covered.has(query) || !isAcknowledged(query)) continue
+			covered.add(query)
 			const {dataUpdatedAt, fetchStatus} = query.state
-			if (since === undefined || dataUpdatedAt === 0 || dataUpdatedAt >= since) continue
-			if (fetchStatus === 'idle') refresh(client, query.queryKey)
+			if (dataUpdatedAt === 0 || dataUpdatedAt >= acknowledgedAt || fetchStatus !== 'idle') continue
+			refresh(client, query.queryKey)
 		}
 	})
 
 	watch(socket.authenticated, authenticated => {
 		if (authenticated) return
-		endCoverage(() => held.forEach(entry => {
-			entry.since = undefined
-			entry.inherited = false
-		}))
+		held.forEach(entry => {
+			entry.isAcknowledged = false
+		})
+		endCoverage(coveredQueries())
 	}, {flush: 'sync'})
 
 	reconcile()
