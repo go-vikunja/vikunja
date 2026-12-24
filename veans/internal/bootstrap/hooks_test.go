@@ -18,6 +18,7 @@ package bootstrap
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -190,43 +191,39 @@ func TestInstallClaudeCodeHook_MergesWithUserSettings(t *testing.T) {
 	}
 }
 
-func TestOfferAgentHooks_NoHooks(t *testing.T) {
-	choices, err := offerAgentHooks(nil, nil, AgentHookChoice{}, false, true)
+func TestOfferClaudeCodeHook_NoHooks(t *testing.T) {
+	p := &queuePrompter{}
+	install, err := offerClaudeCodeHook(p, &Options{NoHooks: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if choices.ClaudeCode {
-		t.Errorf("NoHooks should return empty: %+v", choices)
+	if install || p.calls != 0 {
+		t.Errorf("--no-hooks: got %v after %d prompts", install, p.calls)
 	}
 }
 
-func TestOfferAgentHooks_FlagBypassesPrompt(t *testing.T) {
+func TestOfferClaudeCodeHook_FlagBypassesPrompt(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		p := &queuePrompter{}
-		choices, err := offerAgentHooks(p, nopWriter{}, AgentHookChoice{ClaudeCode: want}, true, false)
+		install, err := offerClaudeCodeHook(p, &Options{InstallClaudeCode: want, ClaudeCodeFlagSet: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if choices.ClaudeCode != want || p.calls != 0 {
-			t.Errorf("--install-claude=%v: got %+v after %d prompts", want, choices, p.calls)
+		if install != want || p.calls != 0 {
+			t.Errorf("--install-claude=%v: got %v after %d prompts", want, install, p.calls)
 		}
 	}
 }
 
-func TestOfferAgentHooks_PromptsWhenFlagUnset(t *testing.T) {
+func TestOfferClaudeCodeHook_PromptsWhenFlagUnset(t *testing.T) {
 	for answer, want := range map[string]bool{"": true, "y": true, "n": false} {
-		p := &scriptedPrompter{answers: []string{answer}}
-		choices, err := offerAgentHooks(p, nopWriter{}, AgentHookChoice{}, false, false)
+		p := &queuePrompter{answers: []string{answer}}
+		install, err := offerClaudeCodeHook(p, &Options{Out: io.Discard})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if choices.ClaudeCode != want {
-			t.Errorf("answer %q: got %+v, want %v", answer, choices, want)
+		if install != want {
+			t.Errorf("answer %q: got %v, want %v", answer, install, want)
 		}
 	}
 }
-
-// nopWriter discards everything; lets tests run prompts without console noise.
-type nopWriter struct{}
-
-func (nopWriter) Write(p []byte) (int, error) { return len(p), nil }

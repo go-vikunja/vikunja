@@ -99,9 +99,10 @@ type Options struct {
 
 // Result is returned on success — just the bits printPostInitSummary reads.
 type Result struct {
-	Config       *config.Config
-	BotUser      *client.BotUser
-	AgentChoices AgentHookChoice
+	Config  *config.Config
+	BotUser *client.BotUser
+	// InstallHook is what the user chose; when false, init prints the snippet.
+	InstallHook bool
 }
 
 // Init runs the full onboarding flow. Steps are deliberately sequential and
@@ -269,23 +270,25 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	}
 	progress(opts.Out, "Wrote %s", opts.ConfigPath)
 
-	// 13. Offer to install agent hooks. Pre-seeded from flags; the rest
-	// is prompted unless --no-hooks. Failures here are non-fatal — the
-	// repo is already configured; the user can install hooks by hand.
-	choices := AgentHookChoice{ClaudeCode: opts.InstallClaudeCode}
-	choices, err = offerAgentHooks(prompter, opts.Out, choices, opts.ClaudeCodeFlagSet, opts.NoHooks)
+	// 13. Offer to install the Claude Code hook. Failures here are non-fatal —
+	// the repo is already configured; the user can install the hook by hand.
+	installHook, err := offerClaudeCodeHook(prompter, opts)
 	if err != nil {
 		return nil, err
 	}
-	if err := installAgentHooks(root, choices, opts.Out); err != nil {
-		// Log but don't abort — the repo is configured.
-		fmt.Fprintf(opts.Out, "  ! hook install failed: %v (you can paste the snippet manually)\n", err)
+	if installHook {
+		path, action, err := installClaudeCodeHook(root)
+		if err != nil {
+			fmt.Fprintf(opts.Out, "  ! hook install failed: %v (you can paste the snippet manually)\n", err)
+		} else {
+			progress(opts.Out, "%s Claude Code hook in %s", action, path)
+		}
 	}
 
 	return &Result{
-		Config:       cfg,
-		BotUser:      bot,
-		AgentChoices: choices,
+		Config:      cfg,
+		BotUser:     bot,
+		InstallHook: installHook,
 	}, nil
 }
 

@@ -124,32 +124,14 @@ func printPostInitSummary(w io.Writer, res *bootstrap.Result) {
 	fmt.Fprintf(w, "Config:    %s\n", res.Config.Path())
 	fmt.Fprintf(w, "Project:   #%d %s\n", res.Config.ProjectID, identOrFallback(res.Config.ProjectIdentifier))
 
-	// Only fall back to printing the snippet when the user declined or
-	// skipped the install offer. Otherwise the install routine already
-	// logged what it did to stderr.
-	if res.AgentChoices.ClaudeCode {
+	if res.InstallHook {
 		return
 	}
 	fmt.Fprintf(w, `
 To wire veans into Claude Code later, paste this snippet into %s:
 
-%s
-`, bootstrap.ClaudeCodeSettingsRelPath, indent(bootstrap.ClaudeCodeHookSnippet(), "  "))
-}
-
-// indent prefixes every line of s with prefix.
-func indent(s, prefix string) string {
-	if s == "" {
-		return s
-	}
-	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	for i, line := range lines {
-		if line == "" {
-			continue
-		}
-		lines[i] = prefix + line
-	}
-	return strings.Join(lines, "\n")
+  %s
+`, bootstrap.ClaudeCodeSettingsRelPath, strings.ReplaceAll(bootstrap.ClaudeCodeHookSnippet(), "\n", "\n  "))
 }
 
 func identOrFallback(s string) string {

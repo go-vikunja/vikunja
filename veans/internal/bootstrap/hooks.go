@@ -26,7 +26,6 @@ import (
 	"strings"
 
 	"code.vikunja.io/veans/internal/auth"
-	"code.vikunja.io/veans/internal/output"
 )
 
 // veansPrimeCommand is the literal command line every hook ends up invoking.
@@ -51,48 +50,22 @@ func ClaudeCodeHookSnippet() string {
 	return string(buf)
 }
 
-// AgentHookChoice captures the user's per-agent install decision so the
-// orchestration in bootstrap.Init can hand the per-repo set of choices
-// off to the install routines below.
-type AgentHookChoice struct {
-	ClaudeCode bool
-}
-
-// offerAgentHooks asks the user whether veans should wire up Claude Code,
-// unless --install-claude already said so. When `noHooks` is true we skip
-// everything and return the empty choice, so init just prints the snippet.
-func offerAgentHooks(p auth.Prompter, w io.Writer, choices AgentHookChoice, claudeFlagSet, noHooks bool) (AgentHookChoice, error) {
-	if noHooks {
-		return AgentHookChoice{}, nil
+// offerClaudeCodeHook asks whether to install the hook, unless --no-hooks or
+// --install-claude already decided.
+func offerClaudeCodeHook(p auth.Prompter, opts *Options) (bool, error) {
+	switch {
+	case opts.NoHooks:
+		return false, nil
+	case opts.ClaudeCodeFlagSet:
+		return opts.InstallClaudeCode, nil
 	}
-	if !claudeFlagSet {
-		yes, err := promptYesNo(p, w,
-			"Wire `veans prime` into Claude Code (.claude/settings.json)?", true)
-		if err != nil {
-			return choices, err
-		}
-		choices.ClaudeCode = yes
-	}
-	return choices, nil
-}
-
-// installAgentHooks writes inside root so repo symlinks can't redirect the
-// hooks to e.g. ~/.claude. Each install is idempotent: if the hook entry is
-// already there, it's left alone; if the settings file is missing, it's
-// created with a fresh skeleton.
-func installAgentHooks(root *os.Root, choices AgentHookChoice, w io.Writer) error {
-	if choices.ClaudeCode {
-		path, action, err := installClaudeCodeHook(root)
-		if err != nil {
-			return output.Wrap(output.CodeUnknown, err, "install Claude Code hook: %v", err)
-		}
-		progress(w, "%s Claude Code hook in %s", action, path)
-	}
-	return nil
+	return promptYesNo(p, opts.Out,
+		"Wire `veans prime` into Claude Code (.claude/settings.json)?", true)
 }
 
 // installClaudeCodeHook merges (or creates) `<repoRoot>/.claude/settings.json`
-// so SessionStart invokes `veans prime`. Returns the path, a human verb
+// so SessionStart invokes `veans prime`. It writes inside root so repo symlinks
+// can't redirect the hook to e.g. ~/.claude. Returns the path, a human verb
 // describing what happened ("Wrote", "Updated", "Already configured"), and any
 // error.
 func installClaudeCodeHook(root *os.Root) (string, string, error) {
