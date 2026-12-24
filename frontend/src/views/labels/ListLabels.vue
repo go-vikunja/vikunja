@@ -68,7 +68,7 @@
 						/>
 						<FormField :label="$t('label.attributes.description')">
 							<Editor
-								v-if="editorActive"
+								:key="labelEditLabel.id"
 								v-model="labelEditLabel.description"
 								:placeholder="$t('label.attributes.description')"
 							/>
@@ -120,7 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, ref} from 'vue'
+import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -145,7 +145,6 @@ const {t} = useI18n({useScope: 'global'})
 
 const labelEditLabel = ref<Required<UpdateLabelInput>>({id: 0, title: '', description: '', hex_color: ''})
 const isLabelEdit = ref(false)
-const editorActive = ref(false)
 const showDeleteModal = ref(false)
 const labelToDelete = ref<Label | undefined>(undefined)
 
@@ -186,14 +185,6 @@ function editLabel(label: Label) {
 		hex_color: label.hex_color ?? '',
 	}
 	isLabelEdit.value = true
-
-	// This makes the editor trigger its mounted function again which makes it forget every input
-	// it currently has in its textarea. This is a counter-hack to a hack inside of vue-easymde
-	// which made it impossible to detect change from the outside. Therefore the component would
-	// not update if new content from the outside was made available.
-	// See https://github.com/NikulinIlya/vue-easymde/issues/3
-	editorActive.value = false
-	nextTick(() => editorActive.value = true)
 }
 
 function showDeleteDialoge(label: Label) {
