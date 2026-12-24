@@ -63,40 +63,14 @@ func (m *model) recompute() {
 	// first match. Keeping the old cursor could leave it on the trailing create
 	// row after the list narrows, making Enter create a project instead of
 	// picking the visible match.
-	m.cursor = 0
+	m.cursor = slices.IndexFunc(m.rows, row.selectable)
 	m.offset = 0
-	m.clampCursor()
 	m.ensureVisible()
 }
 
 func (r row) isCreate() bool { return r.project == nil }
 
 func (r row) selectable() bool { return r.isCreate() || !r.dimmed }
-
-func (m *model) clampCursor() {
-	if m.cursor >= len(m.rows) {
-		m.cursor = len(m.rows) - 1
-	}
-	if m.cursor < 0 {
-		m.cursor = 0
-	}
-	if m.rows[m.cursor].selectable() {
-		return
-	}
-	// Snap to the nearest selectable row, preferring downward.
-	for i := m.cursor; i < len(m.rows); i++ {
-		if m.rows[i].selectable() {
-			m.cursor = i
-			return
-		}
-	}
-	for i := m.cursor; i >= 0; i-- {
-		if m.rows[i].selectable() {
-			m.cursor = i
-			return
-		}
-	}
-}
 
 func (m *model) moveCursor(delta int) {
 	i := m.cursor
@@ -119,9 +93,6 @@ func (m *model) ensureVisible() {
 	}
 	if m.cursor >= m.offset+maxVisibleRows {
 		m.offset = m.cursor - maxVisibleRows + 1
-	}
-	if m.offset < 0 {
-		m.offset = 0
 	}
 }
 
