@@ -744,7 +744,6 @@ async function saveBucketTitle(bucketId: number, bucketTitle: string) {
 }
 
 function updateBuckets(value: BucketResponse[]) {
-	// (1) buckets get updated in store and tasks positions get invalidated
 	board.dragBuckets.value = value
 }
 
@@ -772,7 +771,6 @@ function handleBucketDragStart() {
 
 // TODO: fix type
 async function updateBucketPosition(e: { item: HTMLElement }) {
-	// (2) bucket positon is changed
 	const snapshot = board.dragBuckets.value
 	dragBucket.value = false
 

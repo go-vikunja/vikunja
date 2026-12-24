@@ -103,14 +103,6 @@ const showLoading = useDelayedLoading(loading)
 const createRelationMutation = useCreateTaskRelationMutation()
 const router = useRouter()
 
-// enable only if we don't have a modal
-// onStartTyping(() => {
-// 	if (newTaskInput.value === null || document.activeElement === newTaskInput.value) {
-// 		return
-// 	}
-// 	newTaskInput.value.focus()
-// })
-
 const taskAdd = ref<HTMLElement | null>(null)
 const taskAddHovered = useElementHover(taskAdd)
 
