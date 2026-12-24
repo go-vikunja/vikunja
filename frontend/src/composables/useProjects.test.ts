@@ -122,7 +122,6 @@ describe('useProjects', () => {
 
 		expect(projectList.searchProject('NEST').map(project => project.id)).toEqual([2])
 		expect(projectList.searchProject('archived')).toEqual([])
-		expect(projectList.searchProject('archived', true).map(project => project.id)).toEqual([4])
 		expect(projectList.searchProject('')).toEqual([])
 		expect(projectList.searchSavedFilter('nest').map(project => project.id)).toEqual([-2])
 		expect(projectList.searchProjectAndFilter('nest').map(project => project.id)).toEqual([2, -2])

@@ -121,7 +121,7 @@ export function normalizeProject(project: Project): ProjectResponse {
 	}
 }
 
-function sortProjects(projects: ProjectResponse[]): ProjectResponse[] {
+export function sortProjects(projects: ProjectResponse[]): ProjectResponse[] {
 	return [...projects].sort((a, b) => a.position - b.position)
 }
 

@@ -6,13 +6,10 @@ import {
 	ensureProject,
 	findProjectByExactTitle,
 	projectsQuery,
+	sortProjects,
 } from '@/client/queries/projects'
 import type {ProjectResponse} from '@/client/queries/projects'
 import {queryClient} from '@/client/queryClient'
-
-function sortByPosition(projects: ProjectResponse[]): ProjectResponse[] {
-	return [...projects].sort((a, b) => a.position - b.position)
-}
 
 function isOrphaned(projects: readonly ProjectResponse[], project: ProjectResponse): boolean {
 	return project.parent_project_id !== 0 && !projects.some(parent => parent.id === project.parent_project_id)
@@ -29,20 +26,20 @@ function getAncestors(projects: readonly ProjectResponse[], project: ProjectResp
 	return [...getAncestors(projects, parent), project]
 }
 
-function search(projects: readonly ProjectResponse[], value: string, includeArchived: boolean): ProjectResponse[] {
+function search(projects: readonly ProjectResponse[], value: string): ProjectResponse[] {
 	if (value === '') {
 		return []
 	}
 	const normalized = value.toLowerCase()
 	return projects.filter(project =>
-		project.is_archived === includeArchived &&
+		!project.is_archived &&
 		(project.title.toLowerCase().includes(normalized) ||
 			project.description.toLowerCase().includes(normalized)),
 	)
 }
 
 // One observer and one derived list set for the dozens of consumers.
-const useSharedProjects = createSharedComposable(() => {
+export const useProjects = createSharedComposable(() => {
 	// The explicit client keeps this usable outside a Vue injection context.
 	const query = useQuery(projectsQuery(), queryClient)
 	const realProjects = computed(() => query.data.value?.projects ?? [])
@@ -56,67 +53,36 @@ const useSharedProjects = createSharedComposable(() => {
 	const projects = computed(() => Object.fromEntries(
 		projectsArray.value.map(project => [project.id, project]),
 	))
-	const rootProjects = computed(() => sortByPosition(realProjects.value.filter(project =>
+	const notArchivedRootProjects = computed(() => sortProjects(realProjects.value.filter(project =>
 		!project.is_archived && (project.parent_project_id === 0 || isOrphaned(realProjects.value, project)),
 	)))
 	const favoriteProjects = computed(() => [
 		...(favoriteProject.value ? [favoriteProject.value] : []),
 		...savedFilterProjects.value.filter(project => !project.is_archived && project.is_favorite),
-		...sortByPosition(realProjects.value.filter(project => !project.is_archived && project.is_favorite)),
+		...sortProjects(realProjects.value.filter(project => !project.is_archived && project.is_favorite)),
 	])
 	const hasProjects = computed(() => projectsArray.value.length > 0)
 
-	return {
-		query,
-		realProjects,
-		favoriteProject,
-		savedFilterProjects,
-		projectsArray,
-		projects,
-		rootProjects,
-		favoriteProjects,
-		hasProjects,
-	}
-})
-
-export function useProjects() {
-	const {
-		query,
-		realProjects,
-		favoriteProject,
-		savedFilterProjects,
-		projectsArray,
-		projects,
-		rootProjects,
-		favoriteProjects,
-		hasProjects,
-	} = useSharedProjects()
-
-	const state = reactive({
+	return reactive({
 		projects,
 		projectsArray,
-		notArchivedRootProjects: rootProjects,
+		notArchivedRootProjects,
 		favoriteProject,
 		savedFilterProjects,
 		favoriteProjects,
 		hasProjects,
 		isLoading: query.isPending,
 		getChildProjects: (id: number) =>
-			sortByPosition(realProjects.value.filter(project => project.parent_project_id === id)),
+			sortProjects(realProjects.value.filter(project => project.parent_project_id === id)),
 		getAncestors: (project: ProjectResponse) => getAncestors(realProjects.value, project),
 		getEffectiveParentProjectId: (project: ProjectResponse, parentProjectIdFromDom: number) =>
 			parentProjectIdFromDom === 0 && isOrphaned(realProjects.value, project)
 				? project.parent_project_id
 				: parentProjectIdFromDom,
 		findProjectByExactname: (title: string) => findProjectByExactTitle(realProjects.value, title),
-		searchProject: (value: string, includeArchived = false) =>
-			search(realProjects.value, value, includeArchived),
-		searchSavedFilter: (value: string, includeArchived = false) =>
-			search(savedFilterProjects.value, value, includeArchived),
-		searchProjectAndFilter: (value: string, includeArchived = false) =>
-			search(projectsArray.value, value, includeArchived),
+		searchProject: (value: string) => search(realProjects.value, value),
+		searchSavedFilter: (value: string) => search(savedFilterProjects.value, value),
+		searchProjectAndFilter: (value: string) => search(projectsArray.value, value),
 		loadProject: ensureProject,
 	})
-
-	return state
-}
+})
