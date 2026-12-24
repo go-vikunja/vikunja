@@ -62,9 +62,6 @@ func (move *BulkTaskBucketMove) canMove(s *xorm.Session, a web.Auth, taskIDs []i
 }
 
 func (bt *BulkTaskUpdate) moveToBucket(s *xorm.Session, a web.Auth) error {
-	if err := bt.validateBucketMove(); err != nil {
-		return err
-	}
 	bucket, view, tasks, err := bt.lockBucketMove(s, a)
 	if err != nil {
 		return err
