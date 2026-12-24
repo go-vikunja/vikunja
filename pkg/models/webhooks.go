@@ -26,8 +26,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -110,15 +111,11 @@ func (w *Webhook) maskCredentials() {
 	w.BasicAuthPassword = ""
 }
 
-var availableWebhookEvents map[string]bool
-var availableWebhookEventsLock *sync.Mutex
-var userDirectedWebhookEvents map[string]bool
-
-func init() {
-	availableWebhookEvents = make(map[string]bool)
-	availableWebhookEventsLock = &sync.Mutex{}
-	userDirectedWebhookEvents = make(map[string]bool)
-}
+var (
+	availableWebhookEvents     = make(map[string]bool)
+	userDirectedWebhookEvents  = make(map[string]bool)
+	availableWebhookEventsLock sync.Mutex
+)
 
 func RegisterEventForWebhook(event events.Event) {
 	availableWebhookEventsLock.Lock()
@@ -131,14 +128,7 @@ func RegisterEventForWebhook(event events.Event) {
 }
 
 func GetAvailableWebhookEvents() []string {
-	evts := []string{}
-	for e := range availableWebhookEvents {
-		evts = append(evts, e)
-	}
-
-	sort.Strings(evts)
-
-	return evts
+	return sortedWebhookEvents(availableWebhookEvents)
 }
 
 // RegisterUserDirectedEventForWebhook registers an event as both a webhook event and a user-directed event
@@ -158,24 +148,25 @@ func IsUserDirectedEvent(eventName string) bool {
 
 // GetUserDirectedWebhookEvents returns a sorted list of user-directed webhook event names
 func GetUserDirectedWebhookEvents() []string {
+	return sortedWebhookEvents(userDirectedWebhookEvents)
+}
+
+func sortedWebhookEvents(registered map[string]bool) []string {
 	availableWebhookEventsLock.Lock()
 	defer availableWebhookEventsLock.Unlock()
 
-	evts := []string{}
-	for e := range userDirectedWebhookEvents {
-		evts = append(evts, e)
-	}
-	sort.Strings(evts)
-	return evts
+	names := slices.AppendSeq([]string{}, maps.Keys(registered))
+	slices.Sort(names)
+	return names
 }
 
 func (w *Webhook) validateEvents() error {
+	availableWebhookEventsLock.Lock()
+	defer availableWebhookEventsLock.Unlock()
+
 	for _, event := range w.Events {
-		if _, has := availableWebhookEvents[event]; !has {
-			return InvalidFieldError([]string{"events"})
-		}
 		// User-level webhooks can only subscribe to user-directed events
-		if w.UserID != 0 && !IsUserDirectedEvent(event) {
+		if !availableWebhookEvents[event] || (w.UserID != 0 && !userDirectedWebhookEvents[event]) {
 			return InvalidFieldError([]string{"events"})
 		}
 	}
