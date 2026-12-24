@@ -19,7 +19,7 @@ export interface SuggestionProps {
 	event?: KeyboardEvent
 }
 
-const SHORTCODE_RE = /^[a-zA-Z0-9_]*$/
+const SHORTCODE_RE = /^[a-zA-Z0-9_]+$/
 
 export default function emojiSuggestionSetup() {
 	return {
@@ -36,7 +36,6 @@ export default function emojiSuggestionSetup() {
 		},
 
 		items: async ({query}: {query: string}): Promise<EmojiEntry[]> => {
-			if (query === '') return []
 			try {
 				const index = await loadEmojis()
 				return filterEmojis(index, query)
@@ -87,14 +86,11 @@ export default function emojiSuggestionSetup() {
 			}
 
 			return {
-				onStart: (props: SuggestionProps) => {
-					if (!props.items.length && props.query === '') return
-					mount(props)
-				},
+				onStart: mount,
 
 				onUpdate(props: SuggestionProps) {
 					if (!popup) {
-						if (props.items.length || props.query !== '') mount(props)
+						mount(props)
 						return
 					}
 					component?.updateProps(props)
