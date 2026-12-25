@@ -149,7 +149,7 @@
     "postcss-preset-env": "11.6.3",
     "rollup": "catalog:",
     "rollup-plugin-visualizer": "7.3.0",
-    "sass-embedded": "1.109.0",
+    "sass-embedded": "2.3.0",
     "stylelint": "18.2.0",
     "stylelint-config-property-sort-order-smacss": "12.0.0",
     "stylelint-config-recommended-vue": "2.0.0",
