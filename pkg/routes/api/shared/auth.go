@@ -166,15 +166,6 @@ func resolveLoginUser(ctx context.Context, s *xorm.Session, login *user.Login) (
 	return u, nil, err
 }
 
-// DeleteSession removes the session with the given id, logging the user out
-// server-side. An empty sid is a no-op (the token carried no session, e.g. an
-// API token or a link share), matching v1. Shared by v1 and v2; the caller is
-// responsible for clearing the refresh cookie.
-func DeleteSession(sid string) error {
-	_, err := LogoutSession(sid)
-	return err
-}
-
 // LogoutSession deletes the session and returns its OIDC RP-Initiated Logout URL
 // for the frontend to redirect to (empty for non-OIDC sessions or when no logout
 // endpoint is configured). An empty sid is a no-op. The caller clears the refresh

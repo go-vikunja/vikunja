@@ -128,7 +128,7 @@ func listedAccess(s *xorm.Session, cal Calendar, u *user.User, instanceAdmin boo
 	}
 	p := project.project
 	canWrite := instanceAdmin ||
-		(p.MaxPermission != nil && *p.MaxPermission >= models.PermissionWrite && !p.IsArchived)
+		(p.MaxPermission != nil && *p.MaxPermission >= models.PermissionWrite)
 	return Access{
 		WriteObjects:  canWrite,
 		CreateObjects: canWrite,

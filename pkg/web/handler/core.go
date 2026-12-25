@@ -69,8 +69,7 @@ func DoCreate(ctx context.Context, obj CObject, a web.Auth) error {
 
 // DoReadOne runs the permission check + model ReadOne + commit pipeline for a
 // CObject. obj should have its identifying fields set before call. On success,
-// obj is fully populated. maxPermission is exposed via the x-max-permission
-// header in the Echo wrapper; Huma wrapper may ignore it.
+// obj is fully populated.
 func DoReadOne(ctx context.Context, obj CObject, a web.Auth) (maxPermission int, err error) {
 	s := db.NewReadSession()
 	defer func() {
