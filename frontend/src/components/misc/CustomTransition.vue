@@ -7,37 +7,13 @@
 
 <script setup lang="ts">
 withDefaults(defineProps<{
-	name?: 'fade' | 'flash-background' | 'width'
+	name?: 'fade' | 'width'
 }>(), {
 	name: 'fade',
 })
 </script>
 
 <style scoped lang="scss">
-$flash-background-duration: 750ms;
-
-.flash-background-enter-from,
-.flash-background-enter-active {
-  animation: flash-background $flash-background-duration ease 1;
-}
-
-@keyframes flash-background {
-  0% {
-    background: var(--primary-light);
-  }
-  100% {
-    background: transparent;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-	@keyframes flash-background {
-		0% {
-			background: transparent;
-		}
-	}
-}
-
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity $transition-duration;

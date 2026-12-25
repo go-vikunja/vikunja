@@ -22,11 +22,9 @@ import ProjectCard from './ProjectCard.vue'
 const props = withDefaults(defineProps<{
 	projects: ProjectResponse[],
 	showArchived?: boolean,
-	itemLimit?: boolean,
 	showEvenNumberOfProjects?: boolean,
 }>(), {
 	showArchived: false,
-	itemLimit: false,
 	showEvenNumberOfProjects: false,
 })
 

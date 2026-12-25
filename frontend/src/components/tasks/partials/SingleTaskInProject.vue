@@ -23,7 +23,7 @@
 			>
 				<FancyCheckbox
 					:model-value="task.done ?? false"
-					:disabled="isArchived || disabled || !canMarkAsDone"
+					:disabled="disabled || !canMarkAsDone"
 					:aria-label="$t('task.detail.markAsDone', {task: task.title})"
 					@update:modelValue="markAsDone"
 					@click.stop
@@ -246,14 +246,12 @@ import type {TaskSelection} from '@/composables/useTaskSelection'
 
 const props = withDefaults(defineProps<{
 	theTask: ITask,
-	isArchived?: boolean,
 	showProject?: boolean,
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
 	subtasks?: ListViewTaskNode[],
 	selection?: Pick<TaskSelection, 'isSelected' | 'rowListeners'>,
 }>(), {
-	isArchived: false,
 	showProject: false,
 	disabled: false,
 	canMarkAsDone: true,

@@ -10,8 +10,6 @@
 		:disabled="!canEditOrder"
 		filter=".drag-disabled"
 		:component-data="{
-			type: 'transition-group',
-			name: !isDraggingProject ? 'flip-list' : null,
 			class: [
 				'menu-list can-be-hidden',
 				{ 'dragging-disabled': !canEditOrder }
@@ -60,10 +58,6 @@ const props = defineProps<{
 	canCollapse?: boolean,
 }>()
 
-const emit = defineEmits<{
-	(e: 'update:modelValue', projects: ProjectResponse[]): void
-}>()
-
 const draggable = draggableFor<ProjectResponse>()
 
 const {isDraggingProject} = useProjectDragState()
@@ -78,8 +72,6 @@ const {
 	cancel: cancelAccessLoss,
 } = useAccessLossConfirmation()
 
-// Vue draggable will modify the projects list as it changes their position which will not work on a prop.
-// Hence, we'll clone the prop and work on the clone.
 const availableProjects = ref<ProjectResponse[]>([])
 // Mid-drag, Sortable has moved the dragged item's DOM node, possibly into another list. Patching
 // the list then anchors on that node, throws NotFoundError and leaves the sidebar half patched.
@@ -125,13 +117,11 @@ async function saveProjectPosition(e: SortableEvent) {
 	const parentNode = e.to.parentNode as HTMLElement | null
 	const parentProjectIdFromDom = parentNode?.dataset?.projectId ? parseInt(parentNode.dataset.projectId) : 0
 	const parentProjectId = projectList.getEffectiveParentProjectId(project, parentProjectIdFromDom)
-	const projectBefore = projectsActive[newIndex - 1] ?? null
-	const projectAfter = projectsActive[newIndex + 1] ?? null
 	projectUpdating.value[project.id] = true
 
 	const position = calculateItemPosition(
-		projectBefore !== null ? projectBefore.position : null,
-		projectAfter !== null ? projectAfter.position : null,
+		projectsActive[newIndex - 1]?.position,
+		projectsActive[newIndex + 1]?.position,
 	)
 
 	try {
@@ -143,9 +133,7 @@ async function saveProjectPosition(e: SortableEvent) {
 		}))
 		if (!moved) {
 			availableProjects.value = props.modelValue || []
-			return
 		}
-		emit('update:modelValue', availableProjects.value)
 	} finally {
 		projectUpdating.value[project.id] = false
 	}

@@ -666,7 +666,6 @@ function setModeAndValue(value: string) {
 
 // Replace the editor content with a reply draft (prefilled blockquote + empty
 // paragraph) and enter edit mode immediately so the user can start typing.
-// Returns synchronously after the next tick to let DOM updates settle.
 async function setReplyContent(value: string) {
 	if (!editor.value) return
 	editor.value.commands.setContent(parseEditorHTML(editor.value, value), {

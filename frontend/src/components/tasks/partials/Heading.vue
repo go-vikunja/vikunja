@@ -40,14 +40,14 @@
 		</h1>
 		<CustomTransition name="fade">
 			<span
-				v-if="loading && saving"
+				v-if="loading"
 				class="save-status is-inline-flex is-align-items-center"
 			>
 				<span class="loader is-inline-block mie-2" />
 				{{ $t('misc.saving') }}
 			</span>
 			<span
-				v-else-if="!loading && showSavedMessage"
+				v-else-if="showSavedMessage"
 				class="save-status has-text-success is-inline-flex is-align-content-center"
 			>
 				<Icon
@@ -84,8 +84,7 @@ const props = defineProps<{
 	hasClose: boolean,
 }>()
 
-const emit = defineEmits<{
-	'update:task': [task: ITask],
+defineEmits<{
 	'close': [],
 }>()
 
@@ -104,9 +103,6 @@ const updateTask = useUpdateTaskMutation()
 const loading = useDelayedLoading(updateTask.isPending)
 
 const textIdentifier = computed(() => getTaskIdentifier(props.task))
-
-// Since loading is global state, this variable ensures we're only showing the saving icon when saving the description.
-const saving = ref(false)
 
 const showSavedMessage = ref(false)
 
@@ -157,21 +153,15 @@ async function save(element: HTMLElement) {
 		return
 	}
 
-	try {
-		saving.value = true
-		const newTask = await updateTask.mutateAsync({
-			id: props.task.id!,
-			title,
-		})
-		emit('update:task', newTask)
-		titleHasChanges.value = false
-		showSavedMessage.value = true
-		setTimeout(() => {
-			showSavedMessage.value = false
-		}, 2000)
-	} finally {
-		saving.value = false
-	}
+	await updateTask.mutateAsync({
+		id: props.task.id!,
+		title,
+	})
+	titleHasChanges.value = false
+	showSavedMessage.value = true
+	setTimeout(() => {
+		showSavedMessage.value = false
+	}, 2000)
 }
 
 async function cancel(element: HTMLInputElement) {

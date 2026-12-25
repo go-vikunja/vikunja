@@ -1,32 +1,38 @@
 <template>
-	<BaseCheckbox
-		class="fancy-checkbox"
+	<div
+		v-cy="'checkbox'"
+		class="base-checkbox fancy-checkbox"
 		:class="{
 			'is-disabled': disabled,
 			'is-block': isBlock,
 		}"
-		:disabled="disabled"
-		:model-value="modelValue"
-		:indeterminate="indeterminate"
-		:aria-label="ariaLabel"
-		@update:modelValue="value => emit('update:modelValue', value)"
 	>
-		<CheckboxIcon
-			class="fancy-checkbox__icon"
-			:aria-hidden="Boolean(ariaLabel || $slots.default)"
-		/>
-		<span
-			v-if="$slots.default"
-			class="fancy-checkbox__content"
-		>
-			<slot />
-		</span>
-	</BaseCheckbox>
+		<label class="base-checkbox__label">
+			<input
+				type="checkbox"
+				class="is-sr-only"
+				:checked="modelValue"
+				:indeterminate="indeterminate"
+				:disabled="disabled || undefined"
+				:aria-label="ariaLabel"
+				@change="emit('update:modelValue', ($event.target as HTMLInputElement).checked)"
+			>
+			<CheckboxIcon
+				class="fancy-checkbox__icon"
+				:aria-hidden="Boolean(ariaLabel || $slots.default)"
+			/>
+			<span
+				v-if="$slots.default"
+				class="fancy-checkbox__content"
+			>
+				<slot />
+			</span>
+		</label>
+	</div>
 </template>
 
 <script setup lang="ts">
 import CheckboxIcon from '@/assets/checkbox.svg?component'
-import BaseCheckbox from '@/components/base/BaseCheckbox.vue'
 
 withDefaults(defineProps<{
 	modelValue: boolean,
@@ -46,6 +52,18 @@ const emit = defineEmits<{
 </script>
 
 <style lang="scss" scoped>
+.base-checkbox__label {
+	cursor: pointer;
+	user-select: none;
+	-webkit-tap-highlight-color: transparent;
+	display: inline-flex;
+}
+
+.base-checkbox:has(input:disabled) .base-checkbox__label {
+	cursor: not-allowed;
+	pointer-events: none;
+}
+
 .fancy-checkbox {
   display: inline-block;
   padding-inline-end: 5px;
