@@ -74,6 +74,61 @@ func TestTaskLimits(t *testing.T) {
 		assertInvalidField(t, task.Create(s, u), "title")
 	})
 
+	t.Run("create with blank title", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		for _, title := range []string{"   ", "\t \n ", "\u00a0"} {
+			err := (&Task{Title: title, ProjectID: 1}).Create(s, u)
+			require.ErrorIs(t, err, ErrTaskCannotBeEmpty{}, "title %q", title)
+		}
+	})
+
+	t.Run("bulk create with blank title", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		btc := &BulkTaskCreation{ProjectID: 1, Tasks: []*Task{{Title: "ok"}, {Title: "\t\t"}}}
+		err := btc.Create(s, u)
+		var berr ErrInvalidTaskInBulkCreation
+		require.ErrorAs(t, err, &berr)
+		assert.Equal(t, 1, berr.Index)
+		require.ErrorIs(t, err, ErrTaskCannotBeEmpty{})
+	})
+
+	t.Run("update to blank title", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		err := (&Task{ID: 1, Title: " \t", ProjectID: 1}).Update(s, u)
+		require.ErrorIs(t, err, ErrTaskCannotBeEmpty{})
+	})
+
+	t.Run("update without a title keeps the stored one", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{ID: 1, ProjectID: 1, Done: true}
+		require.NoError(t, task.Update(s, u))
+		assert.Equal(t, "task #1", task.Title)
+	})
+
+	t.Run("update keeps an existing blank title", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.ID(1).Cols("title").Update(&Task{Title: "   "})
+		require.NoError(t, err)
+
+		task := &Task{ID: 1, Title: "   ", ProjectID: 1, Done: true}
+		require.NoError(t, task.Update(s, u))
+	})
+
 	t.Run("title length counts characters", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

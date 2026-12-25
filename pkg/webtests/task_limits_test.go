@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web/handler"
 
@@ -82,4 +83,30 @@ func TestTaskLimits(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), errCode)
 		})
 	})
+}
+
+func TestTaskBlankTitle(t *testing.T) {
+	h := webHandlerTestV2{user: &testuser1, t: t}
+	require.NoError(t, h.ensureEnv())
+	token := humaTokenFor(t, &testuser1)
+
+	for _, tc := range []struct {
+		name, method, path, body, contentType string
+		code                                  int
+	}{
+		{"create", http.MethodPost, "/projects/1/tasks", `{"title":"   "}`, "", models.ErrCodeTaskCannotBeEmpty},
+		{"bulk create", http.MethodPost, "/projects/1/tasks/bulk", `{"tasks":[{"title":"rolled back"},{"title":"\t \n "}]}`, "", models.ErrCodeInvalidTaskInBulkCreation},
+		{"put", http.MethodPut, "/tasks/1", `{"title":"   "}`, "", models.ErrCodeTaskCannotBeEmpty},
+		{"patch", http.MethodPatch, "/tasks/1", `{"title":"\t\n "}`, "", models.ErrCodeTaskCannotBeEmpty},
+		{"json patch", http.MethodPatch, "/tasks/1", `[{"op":"add","path":"/title","value":"   "}]`, "application/json-patch+json", models.ErrCodeTaskCannotBeEmpty},
+		{"bulk update", http.MethodPut, "/tasks/bulk", `{"task_ids":[1],"fields":["title"],"values":{"title":"   "}}`, "", models.ErrCodeTaskCannotBeEmpty},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := humaRequest(t, h.e, tc.method, "/api/v2"+tc.path, tc.body, token, tc.contentType)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, tc.code))
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "title": "task #1"}, false)
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "rolled back"})
+		})
+	}
 }
