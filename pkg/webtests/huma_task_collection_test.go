@@ -148,6 +148,13 @@ func TestHumaTaskCollection(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 	})
 
+	t.Run("prefer_project lists that project's tasks first", func(t *testing.T) {
+		// task #15 is the only task in project 6; the default id sort would start with task #1.
+		rec := get("/api/v2/tasks?prefer_project=6")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert.Regexp(t, `"items":\[\{"id":15,`, rec.Body.String())
+	})
+
 	t.Run("cross-project", func(t *testing.T) {
 		// /tasks returns tasks from every project the user can see, including
 		// shared ones, but not tasks in projects they have no access to.
