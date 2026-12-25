@@ -52,7 +52,7 @@ export interface ExtraSettingsLink {
 	url: string
 }
 
-export interface ExtraSettingsLinks {
+interface ExtraSettingsLinks {
 	[key: string]: ExtraSettingsLink
 }
 

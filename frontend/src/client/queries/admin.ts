@@ -129,7 +129,7 @@ function invalidateUsers(client: QueryClient) {
 	])
 }
 
-export function createAdminUserMutationOptions() {
+function createAdminUserMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (body: CreateUserBodyWritable) => (await adminUsersCreate({body})).data,
 		onSettled: (_body, client) => invalidateUsers(client),
@@ -157,7 +157,7 @@ export function updateAdminUserMutationOptions() {
 	})
 }
 
-export function setAdminUserPasswordMutationOptions() {
+function setAdminUserPasswordMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({id, password}: {id: number, password: string}) => (await adminUsersSetPassword({
 			path: {id},
@@ -183,7 +183,7 @@ export function updateAdminUserSettingsMutationOptions() {
 	})
 }
 
-export function resetAdminUserPasswordMutationOptions() {
+function resetAdminUserPasswordMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({id}: {id: number, username?: string}) => (await adminUsersPasswordResetEmail({path: {id}})).data,
 		successMessage: (_data, {username}) => i18n.global.t('admin.users.sendResetEmailSuccess', {username}),
@@ -207,7 +207,7 @@ export function deleteAdminUserMutationOptions() {
 	})
 }
 
-export function reassignAdminProjectMutationOptions() {
+function reassignAdminProjectMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({id, ownerId}: {id: number, ownerId: number}) => (await adminProjectsPatchOwner({
 			path: {id},
@@ -221,14 +221,14 @@ export function reassignAdminProjectMutationOptions() {
 	})
 }
 
-export function createAdminInviteMutationOptions() {
+function createAdminInviteMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (body: CreateInviteLinkBodyWritable) => (await adminInviteLinksCreate({body})).data,
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: adminKeys.invites}),
 	})
 }
 
-export function deleteAdminInviteMutationOptions() {
+function deleteAdminInviteMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (id: number) => (await adminInviteLinksDelete({path: {id}})).data,
 		onSettled: (_input, client) => client.invalidateQueries({queryKey: adminKeys.invites}),

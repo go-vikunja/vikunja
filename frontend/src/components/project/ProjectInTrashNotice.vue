@@ -16,7 +16,8 @@ import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import InTrashNotice from '@/components/misc/InTrashNotice.vue'
-import {useRestoreProjectMutation, type ProjectInTrash} from '@/client/queries/trash'
+import {useRestoreProjectMutation} from '@/client/queries/trash'
+import type {ProjectInTrash} from '@/client/queries/trashErrors'
 import {useDeletedLabel} from '@/composables/useDeletedLabel'
 
 const props = defineProps<{
