@@ -156,7 +156,7 @@ const projectId = toRef(props, 'projectId')
 defineOptions({name: 'List'})
 
 const baseStore = useBaseStore()
-const {setDraggedTask} = useTaskDragState()
+const {setDraggedTasks} = useTaskDragState()
 const {handleTaskDropToProject} = useTaskDragToProject()
 const {currentProject: project} = useCurrentProject()
 
@@ -243,7 +243,7 @@ function handleDragStart(e: { item: HTMLElement }) {
 	const task = tasks.value.find(t => t.id === taskId)
 
 	if (task) {
-		setDraggedTask(task)
+		setDraggedTasks([task])
 	}
 }
 
