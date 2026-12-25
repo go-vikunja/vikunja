@@ -313,30 +313,17 @@ func TestDownloadFollowsCrossHostRedirectsWithoutCredentials(t *testing.T) {
 	}
 }
 
-func TestRedirectPolicy(t *testing.T) {
+func TestDownloadRedirectPolicy(t *testing.T) {
 	newReq := func(target string) *http.Request {
 		req, err := http.NewRequest(http.MethodGet, target, nil) //nolint:noctx // no request is sent
 		require.NoError(t, err)
 		return req
 	}
 
-	origin := func(target string) *url.URL {
-		u, err := url.Parse(target)
-		require.NoError(t, err)
-		return u
-	}
+	origin, err := url.Parse("https://planka.example.com")
+	require.NoError(t, err)
 
-	policy := redirectPolicy(origin("https://planka.example.com"))
-	require.NoError(t, policy(newReq("https://PLANKA.example.com/api/users/me"), nil), "the host compare is case insensitive")
-	require.NoError(t, policy(newReq("https://planka.example.com:443/api/users/me"), nil), "the default port is not a different host")
-	require.ErrorIs(t, policy(newReq("http://planka.example.com/api/users/me"), nil), migration.ErrRedirectRefused, "https must not be downgraded")
-	require.ErrorIs(t, policy(newReq("https://evil.example.com/api/users/me"), nil), migration.ErrRedirectRefused)
-	require.ErrorIs(t, policy(newReq("https://planka.example.com/"), make([]*http.Request, 10)), migration.ErrRedirectRefused)
-
-	policy = redirectPolicy(origin("http://planka.example.com:80"))
-	require.NoError(t, policy(newReq("http://planka.example.com/api/users/me"), nil))
-
-	downloads := downloadRedirectPolicy(origin("https://planka.example.com"))
+	downloads := downloadRedirectPolicy(origin)
 	req := newReq("https://bucket.example.com/attachments/1")
 	req.Header.Set("X-Api-Key", "key")
 	req.Header.Set("Cookie", "accessToken=jwt")
@@ -377,10 +364,10 @@ func TestCheckCredentialsIsSSRFSafe(t *testing.T) {
 
 	m := &Migrator{URL: srv.URL, Token: "key"}
 	var errNotAllowed *ErrPlankaHostNotAllowed
-	require.ErrorAs(t, m.CheckCredentials(), &errNotAllowed)
+	require.ErrorAs(t, m.CheckCredentials(t.Context()), &errNotAllowed)
 
 	m = &Migrator{URL: srv.URL, Username: "user@example.com", Password: "secret"}
-	require.ErrorAs(t, m.CheckCredentials(), &errNotAllowed)
+	require.ErrorAs(t, m.CheckCredentials(t.Context()), &errNotAllowed)
 }
 
 func TestLoginWithAPIKey(t *testing.T) {
@@ -618,4 +605,27 @@ func TestDownloadCapsSize(t *testing.T) {
 	reqs := f.requestsTo("/attachments/8/download/small.bin")
 	require.Len(t, reqs, 1)
 	assert.Equal(t, "key", reqs[0].Header.Get("X-Api-Key"))
+}
+
+func TestPlankaIncompletePageConsumesBudget(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		assert.Equal(t, "key", r.Header.Get("X-Api-Key"))
+		if calls == 1 {
+			_, _ = w.Write([]byte(`{"items":[`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := newClient(srv.URL)
+	require.NoError(t, err)
+	c.apiKey = "key"
+	c.decodeBudget = migration.NewImportBudget(20, 20, 100)
+	err = c.get("/api/projects", nil, &projectsResponse{})
+	var budget *migration.ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budget)
+	require.Equal(t, "aggregate response bytes", budget.Exceeded)
+	require.Equal(t, 2, calls)
 }

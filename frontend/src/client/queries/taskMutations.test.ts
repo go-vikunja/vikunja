@@ -11,6 +11,7 @@ import {
 import {
 	addTaskAssigneeMutationOptions,
 	bulkCreateTasksMutationOptions,
+	bulkUpdateTasksMutationOptions,
 	createTaskMutationOptions,
 	deleteTaskMutationOptions,
 	duplicateTaskMutationOptions,
@@ -22,6 +23,7 @@ import {
 import {trashKeys} from './trash'
 import {timeEntryKeys} from './timeEntries'
 import type {Task, PaginatedTask} from '@/client/generated'
+import {success} from '@/message'
 
 const sdk = vi.hoisted(() => ({
 	bucketsList: vi.fn(),
@@ -31,6 +33,7 @@ const sdk = vi.hoisted(() => ({
 	taskAssigneesCreate: vi.fn(),
 	taskBucketUpdate: vi.fn(),
 	tasksBulkCreate: vi.fn(),
+	tasksBulkUpdate: vi.fn(),
 	tasksCreate: vi.fn(),
 	tasksDelete: vi.fn(),
 	tasksDuplicate: vi.fn(),
@@ -76,7 +79,6 @@ async function seedScrolledBoard() {
 		expect(client.getQueryData(board.queryKey)).toBeDefined()
 		expect(client.getQueryData(list.queryKey)).toBeDefined()
 	})
-	client.setQueryData<BoardData>(board.queryKey, current => current && {...current, pages: {3: 2}})
 	return {client, board, list, unsubscribe: () => observers.forEach(stop => stop())}
 }
 
@@ -95,11 +97,9 @@ async function seedDefaultBucketBoards() {
 			normalizeBucket({id: 3, count: 0, tasks: []}),
 			normalizeBucket({id: 4, count: 0, tasks: []}),
 		],
-		pages: {3: 1, 4: 1},
 	})
 	client.setQueryData(kanbanKeys.board(1, 5), {
 		buckets: [normalizeBucket({id: 6, count: 0, tasks: []})],
-		pages: {6: 1},
 	})
 	return client
 }
@@ -149,7 +149,6 @@ describe('task mutations', () => {
 				normalizeBucket({id: 3, count: 1, tasks: [{id: 1, bucket_id: 3}]}),
 				normalizeBucket({id: 4, count: 0, tasks: []}),
 			],
-			pages: {3: 1, 4: 1},
 		}
 		client.setQueryData(key, original)
 		sdk.taskBucketUpdate.mockImplementation(() => {
@@ -212,6 +211,60 @@ describe('task mutations', () => {
 		expect(result.error).toBeInstanceOf(Error)
 	})
 
+	it('sends label edits and task fields in one bulk request', async () => {
+		const client = new QueryClient()
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
+		const labelChanges = {add: [2, 3], remove: [1]}
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({target: {kind: 'ids', taskIds: [1, 2]}, values: {priority: 3}, labelChanges})
+		expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
+			task_ids: [1, 2], fields: ['priority'], values: {priority: 3}, label_changes: labelChanges,
+		}})
+	})
+
+	it('refreshes cached tasks and lists after a bulk update', async () => {
+		const client = new QueryClient()
+		const key = taskKeys.list({project: 1})
+		client.setQueryData(taskKeys.detail(1), {id: 1, title: 'a', priority: 0})
+		client.setQueryData(taskKeys.detail(2), {id: 2, title: 'b', priority: 0})
+		client.setQueryData(key, {items: [{id: 1, title: 'a'}, {id: 2, title: 'b'}], total: 2})
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [
+			{id: 1, project_id: 1, title: 'a', priority: 3},
+			{id: 2, project_id: 1, title: 'b', priority: 3},
+		]}})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({target: {kind: 'ids', taskIds: [1, 2]}, values: {priority: 3}})
+		expect(client.getQueryData<Task>(taskKeys.detail(1))?.priority).toBe(3)
+		expect(client.getQueryData<Task>(taskKeys.detail(2))?.priority).toBe(3)
+		expect(client.getQueryData<PaginatedTask>(key)?.items).toMatchObject([{priority: 3}, {priority: 3}])
+		expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
+	})
+
+	it('reports the updated count and invalidates every cached detail for a query target', async () => {
+		const client = new QueryClient()
+		const key = taskKeys.list({project: 1})
+		for (const id of [1, 2, 3, 4]) {
+			client.setQueryData(taskKeys.detail(id), {id, project_id: 1, title: `t${id}`})
+		}
+		client.setQueryData(key, {
+			items: [1, 2, 3, 4].map(id => ({id, project_id: 1, title: `t${id}`})),
+			total: 4,
+		})
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [1, 2, 3].map(id => ({id, project_id: 9, title: `t${id}`}))}})
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({
+				target: {kind: 'query', selector: {project_id: 1, project_view_id: 2}, total: 412},
+				values: {project_id: 9},
+			})
+		expect(success).toHaveBeenCalledWith({message: '3 tasks updated.'})
+		// Not in the response, so only the blanket detail invalidation can mark it.
+		expect(client.getQueryState(taskKeys.detail(4))?.isInvalidated).toBe(true)
+	})
+
 	it('stops a bulk write before the next batch when the identity changes', async () => {
 		const {assertClientRequestContext, isClientRequestContextCurrent} = await import('@/client/requestContext')
 		const client = new QueryClient()
@@ -237,7 +290,6 @@ describe('task mutations', () => {
 				{id: 3, count: 1, tasks: [{id: 1, position: 42, bucket_id: 3}]},
 				{id: 4, count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		sdk.taskBucketUpdate.mockResolvedValue({data: {bucket_id: 4, task: {id: 1, position: 0}}})
 		await client.getMutationCache()
@@ -262,7 +314,6 @@ describe('task mutations', () => {
 				{id: 3, project_view_id: 2, title: 'To-Do', count: 1, tasks: [{id: 1}]},
 				{id: 4, project_view_id: 2, title: 'Done', count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		sdk.taskBucketUpdate.mockResolvedValue({data: {bucket_id: 4, task: {id: 1}}})
 		await client.getMutationCache()
@@ -366,7 +417,6 @@ describe('task mutations', () => {
 				normalizeBucket({id: 6, count: 0, tasks: []}),
 				normalizeBucket({id: 7, count: 0, tasks: []}),
 			],
-			pages: {6: 1, 7: 1},
 		}
 		client.setQueryData(projectKeys.detail(1), {
 			id: 1,
@@ -377,7 +427,6 @@ describe('task mutations', () => {
 				{id: 3, count: 1, tasks: [{id: 1, done: false}]},
 				{id: 4, count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		client.setQueryData(otherKey, otherBoard)
 		sdk.patchTasksRead.mockResolvedValue({data: {id: 1, project_id: 1, done: true}})
@@ -399,7 +448,6 @@ describe('task mutations', () => {
 		expect(data.buckets[0].tasks[0]).toMatchObject({id: 99, bucket_id: 3})
 		expect(data.buckets[0].tasks).toHaveLength(31)
 		expect(data.buckets[0].count).toBe(31)
-		expect(data.pages).toEqual({3: 2})
 		expect(sdk.projectViewBucketsTasksList).toHaveBeenCalledOnce()
 		expect(sdk.projectTasksList).toHaveBeenCalledTimes(2)
 		expect(client.getQueryState(board.queryKey)?.isInvalidated).toBe(true)
@@ -416,7 +464,6 @@ describe('task mutations', () => {
 		const data = client.getQueryData<BoardData>(board.queryKey)!
 		expect(data.buckets[0].tasks.map(task => task.id)).not.toContain(1)
 		expect(data.buckets[0].count).toBe(29)
-		expect(data.pages).toEqual({3: 2})
 		expect(sdk.projectViewBucketsTasksList).toHaveBeenCalledOnce()
 		expect(sdk.projectTasksList).toHaveBeenCalledTimes(2)
 		unsubscribe()
@@ -535,7 +582,7 @@ describe('task mutations', () => {
 		const client = new QueryClient()
 		const filtered = kanbanKeys.board(1, 2)
 		const manual = kanbanKeys.board(1, 5)
-		const board = {buckets: [normalizeBucket({id: 3, count: 0, tasks: []})], pages: {3: 1}}
+		const board = {buckets: [normalizeBucket({id: 3, count: 0, tasks: []})]}
 		client.setQueryData(projectKeys.detail(1), {
 			id: 1,
 			views: [
@@ -546,7 +593,6 @@ describe('task mutations', () => {
 		client.setQueryData(filtered, board)
 		client.setQueryData(manual, {
 			buckets: [normalizeBucket({id: 6, count: 0, tasks: []})],
-			pages: {6: 1},
 		})
 		sdk.tasksCreate.mockResolvedValue({data: {id: 99, project_id: 1}})
 		await client.getMutationCache()
@@ -580,7 +626,6 @@ describe('task mutations', () => {
 				count: 0,
 				tasks: [],
 			})],
-			pages: {6: 1},
 		})
 		const readFilterView = vi.fn(emptyBoard)
 		const readSearched = vi.fn(emptyBoard)
@@ -634,7 +679,6 @@ describe('task mutations', () => {
 				{id: 3, project_view_id: 2, title: 'To-Do', count: 1, tasks: [{id: 1, done: false}]},
 				{id: 4, project_view_id: 2, title: 'Done', count: 0, tasks: []},
 			],
-			pages: {3: 1, 4: 1},
 		})
 		client.setQueryData(detail, {
 			id: 1,

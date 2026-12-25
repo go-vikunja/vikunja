@@ -15,8 +15,28 @@
   "schedule": [
     "before 6am on monday"
   ],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 0,
   "osvVulnerabilityAlerts": true,
   "packageRules": [
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["frontend/package.json"],
+      "matchPackageNames": ["emoji-picker-element-data"],
+      "postUpgradeTasks": {
+        "executionMode": "branch",
+        "workingDirTemplate": "frontend",
+        "installTools": {
+          "node": {},
+          "pnpm": {}
+        },
+        "commands": [
+          "pnpm install --prod --frozen-lockfile --ignore-scripts",
+          "node scripts/generate-emoji-search.mjs"
+        ],
+        "fileFilters": ["frontend/src/assets/emoji-search/index.bin"]
+      }
+    },
     {
       "groupName": "caniuse-and-related",
       "matchPackageNames": [
@@ -51,6 +71,13 @@
       "groupName": "dev-dependencies"
     },
     {
+      "description": "vue-tsc, typescript-eslint and the client generator don't support the native TS 7 compiler yet",
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<7"
+    },
+    {
       "groupName": "playwright",
       "matchPackageNames": [
         "@playwright/{/,}**",
@@ -60,13 +87,25 @@
     {
       "description": "Transitive pins exist for security only; alerts bypass the schedule",
       "matchDepTypes": [
-        "pnpm.overrides",
-        "overrides"
+        "pnpm-workspace.overrides"
       ],
       "groupName": "overrides",
       "extends": [
         "schedule:monthly"
       ]
+    },
+    {
+      "description": "Never push a scoped override (pkg@N) across majors",
+      "matchDepTypes": [
+        "pnpm-workspace.overrides"
+      ],
+      "matchDepNames": [
+        "/^.+@/"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     },
     {
       "matchManagers": [
@@ -76,6 +115,14 @@
         "action"
       ],
       "groupName": "github-actions",
+      "extends": [
+        "schedule:monthly"
+      ]
+    },
+    {
+      "matchUpdateTypes": [
+        "digest"
+      ],
       "extends": [
         "schedule:monthly"
       ]
@@ -145,6 +192,16 @@
         "ghcr.io/techknowlogick/xgo"
       ],
       "versioning": "regex:^go-(?<major>\\d+)\\.(?<minor>\\d+)\\.x$"
+    },
+    {
+      "description": "yaegi v2 is experimental upstream and needs a plugin loader rewrite",
+      "matchPackageNames": [
+        "github.com/traefik/yaegi"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ]
 }

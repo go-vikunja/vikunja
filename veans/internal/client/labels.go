@@ -26,9 +26,7 @@ import (
 // ListLabels paginates GET /labels and returns every label visible to the
 // authenticated user (labels are global per user, not scoped to a project).
 func (c *Client) ListLabels(ctx context.Context, search string) ([]*Label, error) {
-	var all []*Label
-	page := 1
-	for {
+	return pageAll(func(page int) ([]*Label, int, error) {
 		q := url.Values{}
 		q.Set("page", strconv.Itoa(page))
 		q.Set("per_page", "50")
@@ -36,16 +34,8 @@ func (c *Client) ListLabels(ctx context.Context, search string) ([]*Label, error
 			// v2's list search param is `q` (v1 used `s`).
 			q.Set("q", search)
 		}
-		batch, totalPages, err := doList[*Label](ctx, c, "/labels", q)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, batch...)
-		if page >= totalPages {
-			return all, nil
-		}
-		page++
-	}
+		return doList[*Label](ctx, c, "/labels", q)
+	})
 }
 
 // CreateLabel creates a new label owned by the authenticated user.

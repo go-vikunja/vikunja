@@ -10,6 +10,7 @@
 				type="checkbox"
 				class="is-sr-only"
 				:checked="modelValue"
+				:indeterminate="indeterminate"
 				:disabled="disabled || undefined"
 				:aria-label="ariaLabel"
 				@change="(event) => emit('update:modelValue', (event.target as HTMLInputElement).checked)"
@@ -22,6 +23,7 @@
 <script setup lang="ts">
 withDefaults(defineProps<{
 	modelValue?: boolean,
+	indeterminate?: boolean,
 	disabled: boolean,
 	ariaLabel?: string,
 }>(), {

@@ -31,7 +31,8 @@ func RemoveEmptySSOTeams(s *xorm.Session) (err error) {
 	err = s.
 		Where(
 			builder.NotIn("id", builder.Expr("select team_members.team_id from team_members")),
-			builder.Or(builder.Neq{"external_id": ""}, builder.NotNull{"external_id"}),
+			builder.Neq{"external_id": ""},
+			builder.NotNull{"external_id"},
 		).
 		Find(&teams)
 	if err != nil {
@@ -49,8 +50,11 @@ func RemoveEmptySSOTeams(s *xorm.Session) (err error) {
 
 	log.Debugf("Deleting empty teams: %v", teamIDs)
 
-	_, err = s.In("id", teamIDs).Delete(&models.Team{})
-	return err
+	if _, err = s.In("id", teamIDs).Delete(&models.Team{}); err != nil {
+		return err
+	}
+
+	return models.DeleteTeamShares(s, teamIDs)
 }
 
 func RegisterEmptyOpenIDTeamCleanupCron() {

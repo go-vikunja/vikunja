@@ -27,10 +27,12 @@ import (
 // title for highlighting; dimmed rows are kept only as context for a matching
 // descendant and are skipped by the cursor.
 type row struct {
-	project *client.Project
-	depth   int
-	dimmed  bool
-	matches []int
+	project    *client.Project
+	title      string
+	identifier string
+	depth      int
+	dimmed     bool
+	matches    []int
 }
 
 // flatten walks the forest depth-first into a render list. An empty query
@@ -43,7 +45,7 @@ func flatten(forest []*node, query string) []row {
 		var walk func(nodes []*node)
 		walk = func(nodes []*node) {
 			for _, n := range nodes {
-				rows = append(rows, row{project: n.project, depth: n.depth})
+				rows = append(rows, row{project: n.project, title: n.title, identifier: n.identifier, depth: n.depth})
 				walk(n.children)
 			}
 		}
@@ -54,7 +56,7 @@ func flatten(forest []*node, query string) []row {
 	var rows []row
 	var walk func(n *node) bool
 	walk = func(n *node) bool {
-		matches, matched := matchTitle(query, n.project.Title)
+		matches, matched := matchTitle(query, n.title)
 
 		start := len(rows)
 		rows = append(rows, row{}) // placeholder; finalized only if kept
@@ -71,10 +73,12 @@ func flatten(forest []*node, query string) []row {
 			return false
 		}
 		rows[start] = row{
-			project: n.project,
-			depth:   n.depth,
-			dimmed:  !matched,
-			matches: matches,
+			project:    n.project,
+			title:      n.title,
+			identifier: n.identifier,
+			depth:      n.depth,
+			dimmed:     !matched,
+			matches:    matches,
 		}
 		return true
 	}

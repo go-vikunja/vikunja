@@ -21,6 +21,7 @@ import (
 
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/license"
+	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/ThreeDotsLabs/watermill/message"
 )
@@ -62,10 +63,16 @@ func RegisterEventForAudit[T any, PT interface {
 	}})
 }
 
+// Client-controlled values stored in entries are bounded so one request cannot bloat the log.
+const (
+	MaxRequestIDLength = 128
+	MaxPathLength      = 512
+)
+
 func enrichFromMetadata(entry *Entry, meta message.Metadata) {
 	entry.Source.IP = meta.Get(events.MetadataKeyIP)
 	entry.Source.UserAgent = meta.Get(events.MetadataKeyUserAgent)
-	entry.RequestID = meta.Get(events.MetadataKeyRequestID)
+	entry.RequestID = utils.TruncateUTF8(meta.Get(events.MetadataKeyRequestID), MaxRequestIDLength)
 	if entry.Source.Type == "" {
 		if entry.Source.IP != "" || entry.Source.UserAgent != "" {
 			entry.Source.Type = SourceHTTP

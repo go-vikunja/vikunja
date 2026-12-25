@@ -619,3 +619,36 @@ func TestTaskRelation_CanCreate(t *testing.T) {
 		assert.False(t, can)
 	})
 }
+
+// The bump must be part of the request's transaction: an async write after commit
+// breaks the next request's read-then-write on SQLite (#4512).
+func TestTaskRelation_BumpsUpdatedInTransaction(t *testing.T) {
+	for name, change := range map[string]func(s *xorm.Session) error{
+		"create": func(s *xorm.Session) error {
+			return (&TaskRelation{TaskID: 1, OtherTaskID: 2, RelationKind: RelationKindSubtask}).Create(s, &user.User{ID: 1})
+		},
+		"delete": func(s *xorm.Session) error {
+			return (&TaskRelation{TaskID: 1, OtherTaskID: 29, RelationKind: RelationKindSubtask}).Delete(s, &user.User{ID: 1})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			taskBefore, err := GetTaskByIDSimple(s, 1)
+			require.NoError(t, err)
+			projectBefore, err := GetProjectSimpleByID(s, 1)
+			require.NoError(t, err)
+
+			require.NoError(t, change(s))
+
+			taskAfter, err := GetTaskByIDSimple(s, 1)
+			require.NoError(t, err)
+			projectAfter, err := GetProjectSimpleByID(s, 1)
+			require.NoError(t, err)
+			assert.True(t, taskAfter.Updated.After(taskBefore.Updated), "task updated time must advance")
+			assert.True(t, projectAfter.Updated.After(projectBefore.Updated), "project updated time must advance")
+		})
+	}
+}

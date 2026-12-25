@@ -4,10 +4,12 @@ import {
 	createTaskDraft,
 	createReminderDraft,
 	getTaskIdentifier,
+	parseTaskRef,
 	getHexColor,
 	parseRepeatAfter,
 	repeatAfterToSeconds,
 	mergeTask,
+	shouldInitEndDateFromDueDate,
 	mapTasksDeep,
 	removeTask,
 	moveTaskToBucket,
@@ -56,6 +58,15 @@ describe('task domain helpers', () => {
 		expect(getHexColor('aabbcc')).toBe('#aabbcc')
 		expect(getHexColor('#aabbcc')).toBe('#aabbcc')
 		expect(getHexColor('#')).toBeUndefined()
+	})
+	it('parses task refs at the last dash', () => {
+		expect(parseTaskRef('PROJ-12')).toEqual({project: 'PROJ', index: 12})
+		expect(parseTaskRef('42-12')).toEqual({project: '42', index: 12})
+		expect(parseTaskRef('A-B-3')).toEqual({project: 'A-B', index: 3})
+		expect(parseTaskRef('PROJ-0')).toBeNull()
+		expect(parseTaskRef('PROJ-')).toBeNull()
+		expect(parseTaskRef('-12')).toBeNull()
+		expect(parseTaskRef('PROJ')).toBeNull()
 	})
 	it('converts repeat periods at the form boundary', () => {
 		expect(parseRepeatAfter(604800)).toEqual({type: 'weeks', amount: 1})
@@ -229,5 +240,79 @@ describe('task domain helpers', () => {
 				assignees: null,
 			}))[0],
 		).toMatchObject({...task, title: 'new'})
+	})
+})
+
+describe('shouldInitEndDateFromDueDate', () => {
+	const start = '2026-09-01T12:00:00Z'
+	const due = '2026-09-17T12:00:00Z'
+	const end = '2026-09-20T12:00:00Z'
+	const zero = '0001-01-01T00:00:00Z'
+
+	it('fills when a start date is added to a task with a due date', () => {
+		expect(shouldInitEndDateFromDueDate(
+			{
+				start_date: start,
+				due_date: due,
+				end_date: '',
+			},
+			{
+				start_date: zero,
+				due_date: due,
+				end_date: zero,
+			},
+		)).toBe(true)
+	})
+	it('fills when a due date is added to a task with a start date', () => {
+		expect(shouldInitEndDateFromDueDate(
+			{
+				start_date: start,
+				due_date: due,
+			},
+			{start_date: start},
+		)).toBe(true)
+	})
+	it('keeps a cleared end date empty when start and due date were already saved', () => {
+		expect(shouldInitEndDateFromDueDate(
+			{
+				start_date: start,
+				due_date: due,
+				end_date: '',
+			},
+			{
+				start_date: start,
+				due_date: due,
+				end_date: end,
+			},
+		)).toBe(false)
+	})
+	it('does not fill on later saves of a task with start and due date', () => {
+		const saved = {
+			start_date: start,
+			due_date: due,
+			end_date: zero,
+		}
+		expect(shouldInitEndDateFromDueDate({...saved}, saved)).toBe(false)
+		expect(shouldInitEndDateFromDueDate(
+			{
+				...saved,
+				due_date: end,
+			},
+			saved,
+		)).toBe(false)
+	})
+	it('never overwrites an explicit end date', () => {
+		expect(shouldInitEndDateFromDueDate(
+			{
+				start_date: start,
+				due_date: due,
+				end_date: end,
+			},
+			{due_date: due},
+		)).toBe(false)
+	})
+	it('does not fill without both a start and a due date', () => {
+		expect(shouldInitEndDateFromDueDate({start_date: start}, {})).toBe(false)
+		expect(shouldInitEndDateFromDueDate({due_date: due}, {})).toBe(false)
 	})
 })

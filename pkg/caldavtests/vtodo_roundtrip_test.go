@@ -213,19 +213,14 @@ func TestVTodoRoundTrip(t *testing.T) {
 	})
 
 	t.Run("COLOR via X-APPLE-CALENDAR-COLOR round-trips", func(t *testing.T) {
-		t.Skip("Known bug: Color field is not included in CalDAV export — Color: t.HexColor missing in parsing.go")
 		vtodo := NewVTodo("rt-color", "Color Test").
 			Color("#ff0000FF").
 			Build()
 		result := putAndGet(t, "rt-color", "/dav/projects/36/rt-color.ics", vtodo)
 
 		body := result.Serialize(&ics.SerializationConfiguration{MaxLength: 75, PropertyMaxLength: 75, NewLine: "\r\n"})
-		// Vikunja should preserve the color in at least one of the color properties
-		colorFound := strings.Contains(body, "ff0000") ||
-			strings.Contains(body, "FF0000") ||
-			strings.Contains(body, "#ff0000")
-		assert.True(t, colorFound,
-			"Color should be preserved in some form. Got:\n%s", body)
+		assert.Contains(t, body, "\r\nCOLOR:#ff0000FF\r\n")
+		assert.Contains(t, body, "\r\nX-APPLE-CALENDAR-COLOR:#ff0000FF\r\n")
 	})
 }
 
@@ -368,7 +363,6 @@ func TestVTodoDurationRoundTrip(t *testing.T) {
 	}
 
 	t.Run("DTSTART + DURATION computes end date", func(t *testing.T) {
-		t.Skip("Known limitation: Vikunja does not export DTEND or DURATION for VTODOs")
 		// When DTSTART and DURATION are specified, Vikunja should compute
 		// EndDate = DTSTART + DURATION (pkg/caldav/parsing.go:412-414)
 		vtodo := NewVTodo("rt-duration", "Duration Test").
@@ -378,11 +372,9 @@ func TestVTodoDurationRoundTrip(t *testing.T) {
 		result := putAndGet(t, "rt-duration", vtodo)
 
 		// Vikunja stores DTSTART and EndDate (DTSTART+DURATION)
-		// On export, it may output DTSTART and DTEND, or DTSTART and DURATION
 		body := result.Serialize(&ics.SerializationConfiguration{MaxLength: 75, PropertyMaxLength: 75, NewLine: "\r\n"})
-		hasEnd := strings.Contains(body, "DTEND") || strings.Contains(body, "DURATION")
-		assert.True(t, hasEnd,
-			"Should preserve end time information (via DTEND or DURATION). Got:\n%s", body)
+		assert.Contains(t, body, "DURATION:PT2H0M0S")
+		assert.NotContains(t, body, "DTEND", "RFC 5545 has no DTEND in a VTODO")
 	})
 
 	t.Run("DTSTART + DUE are both preserved", func(t *testing.T) {

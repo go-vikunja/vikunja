@@ -18,7 +18,9 @@ package mcp
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -122,15 +124,31 @@ func describe(oapi *huma.OpenAPI, op *huma.Operation, spec *toolSpec) string {
 	if src.Description != "" {
 		s += ". " + src.Description
 	}
+	if op.OperationID == "task-references-upsert" {
+		s += " After opening a pull or merge request for a task, link it here using its URL and title (e.g. provider github, kind pull_request)."
+	}
 	if op.Method == http.MethodPatch {
 		s += " Only fields present in the arguments are changed."
 	}
 	if spec.hasFormatArg() {
 		s += " " + formatArgHint
 	}
+	for _, name := range slices.Sorted(maps.Keys(spec.unwritable)) {
+		s += " " + unwritableMessage(name, spec.unwritable[name]) + "."
+	}
 	return s
 }
 
 func (m *Module) authorized(t *tool, token *models.APIToken) bool {
 	return m.authorize(token, t.echoPath, t.op.Method)
+}
+
+func (m *Module) authorizedNames(token *models.APIToken) []string {
+	var names []string
+	for _, t := range m.tools().order {
+		if m.authorized(t, token) {
+			names = append(names, t.name)
+		}
+	}
+	return names
 }

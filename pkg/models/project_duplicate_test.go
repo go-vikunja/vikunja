@@ -43,6 +43,8 @@ func TestProjectDuplicate(t *testing.T) {
 		u := &user.User{ID: 1}
 		original, err := GetProjectSimpleByID(s, 1)
 		require.NoError(t, err)
+		_, err = s.ID(1).Cols("cover_image_attachment_id").Update(&Task{CoverImageAttachmentID: 1})
+		require.NoError(t, err)
 		original.IsArchived = true
 		require.NoError(t, UpdateProject(s, original, u, false))
 
@@ -68,8 +70,9 @@ func TestProjectDuplicate(t *testing.T) {
 		attachments := []*TaskAttachment{}
 		require.NoError(t, saved.Where("task_id = ?", task.ID).Find(&attachments))
 		require.Len(t, attachments, 2)
+		assert.Contains(t, []int64{attachments[0].ID, attachments[1].ID}, task.CoverImageAttachmentID)
 		for _, attachment := range attachments {
-			assert.NotEqual(t, int64(1), attachment.FileID)
+			assert.Equal(t, int64(1), attachment.FileID)
 			file := &files.File{ID: attachment.FileID}
 			require.NoError(t, file.LoadFileMetaByID(saved))
 			require.NoError(t, file.LoadFileByID())

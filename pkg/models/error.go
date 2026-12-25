@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -776,6 +777,41 @@ func (err *ErrProjectMoveTooLarge) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrAccessLossNeedsConfirmation represents an error where moving a project would make users lose access to their webhooks or link shares
+type ErrAccessLossNeedsConfirmation struct {
+	Webhooks   int64
+	LinkShares int64
+}
+
+// IsErrAccessLossNeedsConfirmation checks if an error is ErrAccessLossNeedsConfirmation.
+func IsErrAccessLossNeedsConfirmation(err error) bool {
+	var e *ErrAccessLossNeedsConfirmation
+	return errors.As(err, &e)
+}
+
+func (err *ErrAccessLossNeedsConfirmation) Error() string {
+	return fmt.Sprintf("Users would lose access to projects holding their webhooks or link shares [Webhooks: %d, LinkShares: %d]", err.Webhooks, err.LinkShares)
+}
+
+// ErrCodeAccessLossNeedsConfirmation holds the unique world-error code of this error
+const ErrCodeAccessLossNeedsConfirmation = 3022
+
+// HTTPError holds the http error description
+func (err *ErrAccessLossNeedsConfirmation) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeAccessLossNeedsConfirmation,
+		Message: fmt.Sprintf(
+			"Users would lose access to projects holding webhooks they own or link shares they created (webhooks: %d, link shares: %d). Set delete_webhooks and revoke_link_shares to choose what happens to them and resend without ask_before_access_loss.",
+			err.Webhooks, err.LinkShares,
+		),
+		I18nParams: map[string]string{
+			"webhooks":    strconv.FormatInt(err.Webhooks, 10),
+			"link_shares": strconv.FormatInt(err.LinkShares, 10),
+		},
+	}
+}
+
 // ==============
 // Task errors
 // ==============
@@ -1019,6 +1055,34 @@ func (err ErrBulkTasksNeedAtLeastOne) HTTPError() web.HTTPError {
 	return web.HTTPError{HTTPCode: http.StatusBadRequest, Code: ErrCodeBulkTasksNeedAtLeastOne, Message: "Need at least one tasks to do bulk editing."}
 }
 
+// ErrBulkTaskUpdateTooManyTasks represents an error where a bulk task update names more tasks than allowed.
+type ErrBulkTaskUpdateTooManyTasks struct {
+	Count int
+	Max   int
+}
+
+// IsErrBulkTaskUpdateTooManyTasks checks if an error is ErrBulkTaskUpdateTooManyTasks.
+func IsErrBulkTaskUpdateTooManyTasks(err error) bool {
+	_, ok := err.(ErrBulkTaskUpdateTooManyTasks)
+	return ok
+}
+
+func (err ErrBulkTaskUpdateTooManyTasks) Error() string {
+	return fmt.Sprintf("Too many tasks in bulk update. [Count: %d]", err.Count)
+}
+
+// ErrCodeBulkTaskUpdateTooManyTasks holds the unique world-error code of this error.
+const ErrCodeBulkTaskUpdateTooManyTasks = 4043
+
+// HTTPError holds the http error description.
+func (err ErrBulkTaskUpdateTooManyTasks) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBulkTaskUpdateTooManyTasks,
+		Message:  fmt.Sprintf("A bulk task update can contain at most %d tasks, got %d.", err.Max, err.Count),
+	}
+}
+
 // ErrBulkTaskFieldsRequired represents an error where a bulk task update names no fields to update.
 type ErrBulkTaskFieldsRequired struct{}
 
@@ -1038,6 +1102,31 @@ const ErrCodeBulkTaskFieldsRequired = 4036
 // HTTPError holds the http error description
 func (err ErrBulkTaskFieldsRequired) HTTPError() web.HTTPError {
 	return web.HTTPError{HTTPCode: http.StatusBadRequest, Code: ErrCodeBulkTaskFieldsRequired, Message: "Need at least one field to do bulk editing."}
+}
+
+// ErrBulkTaskSelectionConflict represents an error where a bulk task update names both task ids and a selector.
+type ErrBulkTaskSelectionConflict struct{}
+
+// IsErrBulkTaskSelectionConflict checks if an error is a ErrBulkTaskSelectionConflict.
+func IsErrBulkTaskSelectionConflict(err error) bool {
+	_, ok := err.(ErrBulkTaskSelectionConflict)
+	return ok
+}
+
+func (err ErrBulkTaskSelectionConflict) Error() string {
+	return "Bulk editing takes either task ids or a selector, not both"
+}
+
+// ErrCodeBulkTaskSelectionConflict holds the unique world-error code of this error
+const ErrCodeBulkTaskSelectionConflict = 4045
+
+// HTTPError holds the http error description
+func (err ErrBulkTaskSelectionConflict) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBulkTaskSelectionConflict,
+		Message:  "Provide either task ids or a selector to do bulk editing, not both.",
+	}
 }
 
 // ErrNoPermissionToSeeTask represents an error where a user does not have the permission to see a task
@@ -1260,7 +1349,7 @@ func (err ErrTaskAttachmentIsTooLarge) HTTPError() web.HTTPError {
 	return web.HTTPError{
 		HTTPCode: http.StatusBadRequest,
 		Code:     ErrCodeTaskAttachmentIsTooLarge,
-		Message:  fmt.Sprintf("The task attachment exceeds the configured file size of %d bytes, filesize was %d", config.FilesMaxSize.GetInt64(), err.Size),
+		Message:  fmt.Sprintf("The task attachment exceeds the configured file size of %d bytes, filesize was %d", config.GetMaxFileSizeInBytes(), err.Size),
 	}
 }
 
@@ -1399,6 +1488,34 @@ func (err ErrTaskCommentDoesNotExist) HTTPError() web.HTTPError {
 		HTTPCode: http.StatusNotFound,
 		Code:     ErrCodeTaskCommentDoesNotExist,
 		Message:  "This task comment does not exist",
+	}
+}
+
+// ErrTaskReferenceDoesNotExist represents an error where a task reference does not exist
+type ErrTaskReferenceDoesNotExist struct {
+	ID     int64
+	TaskID int64
+}
+
+// IsErrTaskReferenceDoesNotExist checks if an error is ErrTaskReferenceDoesNotExist.
+func IsErrTaskReferenceDoesNotExist(err error) bool {
+	_, ok := err.(ErrTaskReferenceDoesNotExist)
+	return ok
+}
+
+func (err ErrTaskReferenceDoesNotExist) Error() string {
+	return fmt.Sprintf("Task reference does not exist [ID: %d, TaskID: %d]", err.ID, err.TaskID)
+}
+
+// ErrCodeTaskReferenceDoesNotExist holds the unique world-error code of this error
+const ErrCodeTaskReferenceDoesNotExist = 4044
+
+// HTTPError holds the http error description
+func (err ErrTaskReferenceDoesNotExist) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusNotFound,
+		Code:     ErrCodeTaskReferenceDoesNotExist,
+		Message:  "This task reference does not exist",
 	}
 }
 
@@ -2401,6 +2518,34 @@ func (err ErrTooManyBuckets) HTTPError() web.HTTPError {
 		HTTPCode: http.StatusPreconditionFailed,
 		Code:     ErrCodeTooManyBuckets,
 		Message:  fmt.Sprintf("A project view can have at most %d buckets.", err.Max),
+	}
+}
+
+// ErrBucketNotInManualKanbanView represents an error where a bucket is requested whose view is not a kanban view with manual buckets.
+type ErrBucketNotInManualKanbanView struct {
+	BucketID      int64
+	ProjectViewID int64
+}
+
+// IsErrBucketNotInManualKanbanView checks if an error is ErrBucketNotInManualKanbanView.
+func IsErrBucketNotInManualKanbanView(err error) bool {
+	_, ok := err.(ErrBucketNotInManualKanbanView)
+	return ok
+}
+
+func (err ErrBucketNotInManualKanbanView) Error() string {
+	return fmt.Sprintf("Bucket is not in a kanban view with manual buckets [BucketID: %d, ProjectViewID: %d]", err.BucketID, err.ProjectViewID)
+}
+
+// ErrCodeBucketNotInManualKanbanView holds the unique world-error code of this error
+const ErrCodeBucketNotInManualKanbanView = 10008
+
+// HTTPError holds the http error description
+func (err ErrBucketNotInManualKanbanView) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBucketNotInManualKanbanView,
+		Message:  "This bucket is not in a kanban view with manual buckets.",
 	}
 }
 

@@ -81,6 +81,9 @@ func confirmEmailWithToken(s *xorm.Session, token *Token, user *User) (err error
 		if err := checkEmailNotTaken(s, user.PendingEmail); err != nil {
 			return err
 		}
+		if err := InvalidatePasswordResets(s, user); err != nil {
+			return err
+		}
 		user.Email = user.PendingEmail
 		user.PendingEmail = ""
 		cols = append(cols, "email", "pending_email")

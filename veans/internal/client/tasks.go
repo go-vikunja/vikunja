@@ -62,22 +62,12 @@ func (c *Client) ListProjectTasks(ctx context.Context, projectID int64, opts *Ta
 		per = 50
 	}
 	path := fmt.Sprintf("/projects/%d/tasks", projectID)
-	var all []*Task
-	page := 1
-	for {
+	return pageAll(func(page int) ([]*Task, int, error) {
 		o := *opts
 		o.Page = page
 		o.PerPage = per
-		batch, totalPages, err := doList[*Task](ctx, c, path, o.values())
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, batch...)
-		if page >= totalPages {
-			return all, nil
-		}
-		page++
-	}
+		return doList[*Task](ctx, c, path, o.values())
+	})
 }
 
 // GetTask fetches a single task by numeric ID. expand=buckets is requested
@@ -134,6 +124,14 @@ func (c *Client) CreateTask(ctx context.Context, projectID int64, t *Task) (*Tas
 func (c *Client) UpdateTask(ctx context.Context, id int64, patch *TaskPatch) (*Task, error) {
 	var out Task
 	if err := c.DoMerge(ctx, "PATCH", fmt.Sprintf("/tasks/%d", id), nil, patch, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpsertTaskReference(ctx context.Context, taskID int64, ref *TaskReference) (*TaskReference, error) {
+	var out TaskReference
+	if err := c.Do(ctx, "PUT", fmt.Sprintf("/tasks/%d/references", taskID), nil, ref, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

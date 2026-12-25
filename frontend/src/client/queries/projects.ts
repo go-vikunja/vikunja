@@ -19,6 +19,7 @@ import {PERMISSIONS} from '@/constants/permissions'
 import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {i18n} from '@/i18n'
 
+import {invalidateAccessLossCleanup, type AccessLossChoice} from './accessLossCleanup'
 import {contextMutationOptions} from './contextMutation'
 import {fetchAllPages} from './fetchAllPages'
 import {setSubscription} from './subscriptionRequests'
@@ -66,7 +67,10 @@ type ProjectDraft = Required<Pick<ProjectWritable,
 	'position'
 >>
 
-type UpdateProjectInput = ProjectDraft & {id: number}
+type UpdateProjectInput = ProjectDraft & {
+	id: number,
+	accessLoss?: AccessLossChoice,
+}
 
 type DuplicateProjectInput = {
 	projectId: number
@@ -227,6 +231,12 @@ export function getProjectIdFromSavedFilterId(savedFilterId: number): number {
 	return savedFilterId > 0 ? savedFilterId * -1 - 1 : 0
 }
 
+export const FAVORITES_PSEUDO_PROJECT_ID = -1
+
+export function isFavoritesPseudoProject(project: Pick<Project, 'id'> | null | undefined): boolean {
+	return project?.id === FAVORITES_PSEUDO_PROJECT_ID
+}
+
 export function isSavedFilterProject(project: Pick<Project, 'id'> | null | undefined): boolean {
 	return getSavedFilterIdFromProjectId(project?.id ?? 0) > 0
 }
@@ -300,27 +310,29 @@ export function createProjectMutationOptions() {
 
 export function updateProjectMutationOptions(successMessage?: string) {
 	return contextMutationOptions({
-		mutationFn: async ({id, ...project}: UpdateProjectInput) => {
+		mutationFn: async ({id, accessLoss, ...project}: UpdateProjectInput) => {
 			const {data} = await projectsUpdate({
 				path: {id},
-				body: projectBody(project),
+				body: {
+					...projectBody(project),
+					...accessLoss,
+				},
 			})
 			return normalizeProject({...project, ...data})
 		},
 		optimistic: {
 			queryKeys: ({id}) => [projectKeys.list(), projectKeys.detail(id)],
-			update: ({id, ...project}, client) => {
+			update: ({id, accessLoss: _accessLoss, ...project}, client) => {
 				const previous = getCachedProject(id, client)
-				const refetchList = !previous
-					|| previous.is_archived !== project.is_archived
-					|| previous.parent_project_id !== project.parent_project_id
+				const parentChanged = !previous || previous.parent_project_id !== project.parent_project_id
+				const refetchList = parentChanged || previous.is_archived !== project.is_archived
 				client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
 					current ? mapProjectNavigationItem(current, id, existing => normalizeProject({...existing, ...project})) : current,
 				)
 				client.setQueryData<ProjectResponse>(projectKeys.detail(id), current =>
 					current ? normalizeProject({...current, ...project}) : current,
 				)
-				return {refetchList}
+				return {refetchList, parentChanged}
 			},
 		},
 		onSuccess: (updated, input, client, context) => {
@@ -336,6 +348,7 @@ export function updateProjectMutationOptions(successMessage?: string) {
 			)
 		},
 		onSettled: ({id}, client, context) => Promise.all([
+			context.parentChanged && invalidateAccessLossCleanup(client),
 			// Archive and parent changes affect descendants beyond the patched project.
 			client.invalidateQueries({
 				queryKey: projectKeys.list(),

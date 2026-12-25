@@ -562,6 +562,8 @@ func TestOverdueEventsWithListeners(t *testing.T) {
 			Events:      []string{"task.updated", (&TasksOverdueEvent{}).Name()},
 			UserID:      1,
 			CreatedByID: 1,
+			OwnerID:     1,
+			IsEnabled:   true,
 		})
 		require.NoError(t, err)
 

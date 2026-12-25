@@ -17,6 +17,7 @@
 package webtests
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"testing"
@@ -125,6 +126,16 @@ func TestLinkSharing(t *testing.T) {
 				require.NoError(t, err)
 				assert.Contains(t, req.Body.String(), `"hash":`)
 			})
+		})
+		t.Run("Short password", func(t *testing.T) {
+			_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "11"}, `{"permission":0,"password":"short77"}`)
+			var validationErr models.ValidationHTTPError
+			require.ErrorAs(t, err, &validationErr)
+			assert.Equal(t, http.StatusPreconditionFailed, validationErr.HTTPCode)
+			assert.Equal(t, models.ErrCodeInvalidData, validationErr.Code)
+			require.Len(t, validationErr.InvalidFields, 1)
+			assert.Contains(t, validationErr.InvalidFields[0], "password:")
+			assert.NotContains(t, validationErr.InvalidFields[0], "short77")
 		})
 		t.Run("ReadOne requires project admin", func(t *testing.T) {
 			// A by-ID read discloses the access-bearing hash (GHSA-qfwc-vx6f-3g6g).
@@ -258,7 +269,7 @@ func TestLinkSharing(t *testing.T) {
 			t.Run("Nonexisting", func(t *testing.T) {
 				_, err := testHandlerProjectReadOnly.testDeleteWithLinkShare(nil, map[string]string{"project": "9999999"})
 				require.Error(t, err)
-				assertHandlerErrorCode(t, err, models.ErrCodeProjectDoesNotExist)
+				assert.Contains(t, getHTTPErrorMessage(err), "Forbidden")
 			})
 			t.Run("Permissions check", func(t *testing.T) {
 				t.Run("Forbidden", func(t *testing.T) {
@@ -277,9 +288,9 @@ func TestLinkSharing(t *testing.T) {
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared admin", func(t *testing.T) {
-					rec, err := testHandlerProjectAdmin.testDeleteWithLinkShare(nil, map[string]string{"project": "3"})
-					require.NoError(t, err)
-					assert.Contains(t, rec.Body.String(), `"message":"Successfully deleted."`)
+					_, err := testHandlerProjectAdmin.testDeleteWithLinkShare(nil, map[string]string{"project": "3"})
+					require.Error(t, err)
+					assert.Contains(t, getHTTPErrorMessage(err), "Forbidden")
 				})
 			})
 		})
@@ -953,4 +964,41 @@ func TestLinkSharingDelete(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, del(e, userJWT(t, 1), "1", "2"))
 		db.AssertExists(t, "link_shares", map[string]interface{}{"id": 2}, false)
 	})
+}
+
+func TestLinkShareProjectChanges(t *testing.T) {
+	for version, method := range map[string]string{"v1": http.MethodPost, "v2": http.MethodPut} {
+		for id, permission := range map[int64]models.Permission{2: models.PermissionWrite, 3: models.PermissionAdmin} {
+			t.Run(fmt.Sprintf("%s/%d", version, id), func(t *testing.T) {
+				e, err := setupTestEnv()
+				require.NoError(t, err)
+				token := linkShareToken(t, id, fmt.Sprintf("test%d", id), id, permission)
+				path := fmt.Sprintf("/api/%s/projects/%d", version, id)
+				update := func(archive bool, want int) {
+					rec := humaRequest(t, e, method, path, fmt.Sprintf(`{"title":"edited","is_archived":%t}`, archive), token, "")
+					require.Equal(t, want, rec.Code, rec.Body.String())
+				}
+				update(false, http.StatusOK)
+				update(true, http.StatusForbidden)
+				rec := humaRequest(t, e, http.MethodDelete, path, "", token, "")
+				require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				s := db.NewSession()
+				defer s.Close()
+				_, err = s.ID(id).Cols("is_archived").Update(&models.Project{IsArchived: true})
+				require.NoError(t, err)
+				require.NoError(t, s.Commit())
+				update(false, http.StatusForbidden)
+			})
+		}
+	}
+}
+
+func TestShareReadRequiresProject(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+	rec := humaRequest(t, e, http.MethodGet, "/api/v1/projects/0/shares/2", `{"hash":"test"}`, token, "application/json")
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeProjectDoesNotExist))
+	require.NotContains(t, rec.Body.String(), "test2")
 }

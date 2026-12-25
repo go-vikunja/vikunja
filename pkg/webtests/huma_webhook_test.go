@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/routes"
 
 	"github.com/stretchr/testify/assert"
@@ -399,4 +400,88 @@ func webhookIDsFromReadAll(t *testing.T, body []byte) []int64 {
 		ids = append(ids, it.ID)
 	}
 	return ids
+}
+
+func disableWebhook(t *testing.T, id int64) {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.ID(id).Cols("is_enabled").Update(&models.Webhook{IsEnabled: false})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+}
+
+func TestHumaWebhook_Enable(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
+
+	t.Run("adopts the caller as owner and keeps creator and destination", func(t *testing.T) {
+		// Webhook 3 was created by user 6 in project 10, which user 1 can write.
+		disableWebhook(t, 3)
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/10/webhooks/3/enable", "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var body struct {
+			IsEnabled bool   `json:"is_enabled"`
+			TargetURL string `json:"target_url"`
+			Owner     struct {
+				ID int64 `json:"id"`
+			} `json:"owner"`
+			CreatedBy struct {
+				ID int64 `json:"id"`
+			} `json:"created_by"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		assert.True(t, body.IsEnabled)
+		assert.Equal(t, "https://example.com/webhook-write-share", body.TargetURL)
+		assert.Equal(t, int64(1), body.Owner.ID)
+		assert.Equal(t, int64(6), body.CreatedBy.ID)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            3,
+			"is_enabled":    true,
+			"owner_id":      1,
+			"created_by_id": 6,
+			"target_url":    "https://example.com/webhook-write-share",
+		}, false)
+	})
+	t.Run("already enabled keeps its owner", func(t *testing.T) {
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/11/webhooks/4/enable", "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         4,
+			"is_enabled": true,
+			"owner_id":   6,
+		}, false)
+	})
+	for _, tc := range []struct {
+		name string
+		id   int64
+		path string
+	}{
+		{name: "read-only share", id: 2, path: "/api/v2/projects/9/webhooks/2/enable"},
+		{name: "no project access", id: 5, path: "/api/v2/projects/2/webhooks/5/enable"},
+		{name: "webhook of another project", id: 2, path: "/api/v2/projects/1/webhooks/2/enable"},
+		{name: "user webhook via a project", id: 8, path: "/api/v2/projects/1/webhooks/8/enable"},
+	} {
+		t.Run(tc.name+" is forbidden", func(t *testing.T) {
+			disableWebhook(t, tc.id)
+			rec := humaRequest(t, e, http.MethodPost, tc.path, "", token, "")
+			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":         tc.id,
+				"is_enabled": false,
+			}, false)
+		})
+	}
+	t.Run("link share is forbidden", func(t *testing.T) {
+		disableWebhook(t, 5)
+		shareToken, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{ID: 2, Hash: "test2", ProjectID: 2, Permission: models.PermissionWrite})
+		require.NoError(t, err)
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/2/webhooks/5/enable", "", shareToken, "")
+		assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         5,
+			"is_enabled": false,
+		}, false)
+	})
 }

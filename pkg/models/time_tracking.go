@@ -18,6 +18,8 @@ package models
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"time"
 
 	"code.vikunja.io/api/pkg/db"
@@ -37,6 +39,7 @@ type TimeEntry struct {
 	User   *user.User `xorm:"-" json:"user" readOnly:"true" doc:"The user who logged this time entry. Set by the server."`
 
 	TaskID    int64 `xorm:"bigint null INDEX" json:"task_id" doc:"The task this entry is attached to; 0 means none. At most one of task_id / project_id may be set. On update, omitting both keeps the current container; sending either replaces it."`
+	Task      *Task `xorm:"-" json:"task,omitempty" readOnly:"true" doc:"The attached task with its details. Omitted when there is no task or the caller cannot read it."`
 	ProjectID int64 `xorm:"bigint null INDEX" json:"project_id" doc:"The project this entry is attached to directly; 0 means none. At most one of task_id / project_id may be set. Entries without task and project are only visible to their author."`
 
 	StartTime time.Time  `xorm:"not null INDEX" json:"start_time" doc:"When the tracked time started."`
@@ -113,7 +116,7 @@ func (te *TimeEntry) Create(s *xorm.Session, a web.Auth) (err error) {
 	if err != nil {
 		return err
 	}
-	if err = addUsersToTimeEntries(s, []*TimeEntry{te}); err != nil {
+	if err = loadTimeEntryDetails(s, doer, []*TimeEntry{te}); err != nil {
 		return err
 	}
 	events.DispatchOnCommit(s, &TimeEntryCreatedEvent{TimeEntry: te, Doer: doer})
@@ -154,7 +157,7 @@ func endEntriesSpanning(s *xorm.Session, userID int64, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	if err = addUsersToTimeEntries(s, spanning); err != nil {
+	if err = loadTimeEntryDetails(s, doer, spanning); err != nil {
 		return err
 	}
 	for _, entry := range spanning {
@@ -182,7 +185,7 @@ func stopRunningTimerForUser(s *xorm.Session, userID int64) (*TimeEntry, error) 
 	if err != nil {
 		return nil, err
 	}
-	if err := addUsersToTimeEntries(s, []*TimeEntry{running}); err != nil {
+	if err := loadTimeEntryDetails(s, doer, []*TimeEntry{running}); err != nil {
 		return nil, err
 	}
 	events.DispatchOnCommit(s, &TimeEntryUpdatedEvent{TimeEntry: running, Doer: doer})
@@ -313,13 +316,57 @@ func (te *TimeEntry) ReadAll(s *xorm.Session, a web.Auth, search string, page in
 		return nil, 0, 0, err
 	}
 
-	if err = addUsersToTimeEntries(s, entries); err != nil {
+	if err = loadTimeEntryDetails(s, a, entries); err != nil {
 		return nil, 0, 0, err
 	}
 	if err = markTimeEntriesInTrash(s, entries); err != nil {
 		return nil, 0, 0, err
 	}
 	return entries, len(entries), total, nil
+}
+
+func loadTimeEntryDetails(s *xorm.Session, a web.Auth, entries []*TimeEntry) error {
+	if err := addUsersToTimeEntries(s, entries); err != nil {
+		return err
+	}
+	taskIDs := make(map[int64]struct{})
+	for _, entry := range entries {
+		entry.Task = nil
+		if entry.TaskID != 0 {
+			taskIDs[entry.TaskID] = struct{}{}
+		}
+	}
+	if len(taskIDs) == 0 {
+		return nil
+	}
+	u, err := user.GetFromAuth(a)
+	if err != nil {
+		return err
+	}
+	accessible, err := accessibleProjectIDsCond(s, u, "project_id")
+	if err != nil {
+		return err
+	}
+	tasks := make(map[int64]*Task)
+	if err := s.In("id", slices.Collect(maps.Keys(taskIDs))).And(accessible).Find(&tasks); err != nil || len(tasks) == 0 {
+		return err
+	}
+	if err := addMoreInfoToTasks(s, tasks, u, nil, nil); err != nil {
+		return err
+	}
+	subs, err := GetSubscriptionsForEntitiesAndUser(s, SubscriptionEntityTask, slices.Collect(maps.Keys(tasks)), u)
+	if err != nil {
+		return err
+	}
+	for id, subscriptions := range subs {
+		if len(subscriptions) > 0 {
+			tasks[id].Subscription = &subscriptions[0].Subscription
+		}
+	}
+	for _, entry := range entries {
+		entry.Task = tasks[entry.TaskID]
+	}
+	return nil
 }
 
 func addUsersToTimeEntries(s *xorm.Session, entries []*TimeEntry) error {
@@ -373,7 +420,7 @@ func (te *TimeEntry) Update(s *xorm.Session, a web.Auth) (err error) {
 	if err != nil {
 		return err
 	}
-	if err = addUsersToTimeEntries(s, []*TimeEntry{te}); err != nil {
+	if err = loadTimeEntryDetails(s, doer, []*TimeEntry{te}); err != nil {
 		return err
 	}
 	events.DispatchOnCommit(s, &TimeEntryUpdatedEvent{TimeEntry: te, Doer: doer})
@@ -478,7 +525,7 @@ func (te *TimeEntry) CanRead(s *xorm.Session, a web.Auth) (bool, int, error) {
 		return false, maxPerm, err
 	}
 	if can {
-		if err = addUsersToTimeEntries(s, []*TimeEntry{entry}); err != nil {
+		if err = loadTimeEntryDetails(s, a, []*TimeEntry{entry}); err != nil {
 			return false, maxPerm, err
 		}
 	}

@@ -44,3 +44,7 @@ test-results/
 package-lock.json
 # Sentry Config File
 .env.sentry-build-plugin
+
+# Stryker
+reports/
+.stryker-tmp/

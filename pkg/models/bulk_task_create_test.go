@@ -353,3 +353,30 @@ func TestBulkTaskCreation_CanCreate(t *testing.T) {
 		assert.False(t, can)
 	})
 }
+
+func TestBulkTaskCreation_DoesNotEchoReadOnlyRelations(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	task := &Task{
+		Title: "readonly relations",
+		Labels: []*Label{
+			{ID: 1, Title: "Label #1"},
+			{Title: "brandnew"},
+		},
+		RelatedTasks: RelatedTaskMap{RelationKindSubtask: {{ID: 2}}},
+		Attachments:  []*TaskAttachment{{ID: 1}},
+		Comments:     []*TaskComment{{Comment: "ghost"}},
+		Reactions:    ReactionMap{"👍": {{ID: 1}}},
+	}
+	btc := &BulkTaskCreation{ProjectID: 1, Tasks: []*Task{task}}
+	require.NoError(t, btc.Create(s, &user.User{ID: 1}))
+
+	created := btc.Tasks[0]
+	assert.Empty(t, created.Labels)
+	assert.Empty(t, created.RelatedTasks)
+	assert.Empty(t, created.Attachments)
+	assert.Empty(t, created.Comments)
+	assert.Empty(t, created.Reactions)
+}

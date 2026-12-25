@@ -180,14 +180,13 @@ func (la *TaskAssginee) Delete(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 
-	err = updateProjectByTaskID(s, la.TaskID)
+	doer := doerFromAuth(s, a)
+	task, err := GetTaskByIDSimple(s, la.TaskID)
 	if err != nil {
 		return err
 	}
 
-	doer := doerFromAuth(s, a)
-	task, err := GetTaskByIDSimple(s, la.TaskID)
-	if err != nil {
+	if err = touchTaskAndProject(s, &task); err != nil {
 		return err
 	}
 
@@ -276,6 +275,10 @@ func (t *Task) addNewAssigneeByID(s *xorm.Session, newAssigneeID int64, project 
 	if err != nil {
 		return err
 	}
+	if err = touchTaskAndProject(s, &task); err != nil {
+		return err
+	}
+
 	events.DispatchOnCommit(s, &TaskAssigneeCreatedEvent{
 		Task:     &task,
 		Assignee: newAssignee,
@@ -285,9 +288,7 @@ func (t *Task) addNewAssigneeByID(s *xorm.Session, newAssigneeID int64, project 
 		Task: &task,
 		Doer: doer,
 	})
-
-	err = updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
-	return
+	return nil
 }
 
 // ReadAll gets all assignees for a task

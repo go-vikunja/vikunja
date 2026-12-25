@@ -582,6 +582,8 @@ func TestWebhookListener_ParentReceivesChildPurged(t *testing.T) {
 			Events:      []string{"project.purged"},
 			ProjectID:   25,
 			CreatedByID: createdByID,
+			OwnerID:     createdByID,
+			IsEnabled:   true,
 		}
 		_, err := s.Insert(w)
 		require.NoError(t, err)
@@ -998,7 +1000,7 @@ func TestCleanupAfterProjectAccessLoss_KeepsTrashedProjectsWithAccess(t *testing
 	require.NoError(t, err)
 
 	// User 1 still owns trashed project 45 and its child 46
-	require.NoError(t, cleanupAfterProjectAccessLossForUsers(s, []int64{1}, []int64{45}))
+	require.NoError(t, cleanupAfterProjectAccessLossForUsers(s, nil, []int64{1}, []int64{45}, AccessLossCleanup{}))
 	require.NoError(t, s.Commit())
 
 	db.AssertExists(t, "task_assignees", map[string]interface{}{

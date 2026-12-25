@@ -42,6 +42,13 @@ Humans skim tasks. Every description and comment must be short:
 - Files worth keeping (screenshots, logs): `--attach PATH` on `create` or
   `update`, repeatable. To show screenshots in a comment, see "Images".
 - Sub-work that could be assigned separately: a subtask via `--parent`.
+{{- if .CanSetTaskReferences }}
+- Immediately after opening a pull or merge request, add a reference to each
+  task it addresses. Use the actual URL and title, e.g.
+  `veans reference "{{ .TaskIDExample }}" --url "$pr_url" --title "$pr_title" --provider github --kind pull_request --status open --tone info`.
+  For GitLab use `--provider gitlab --kind merge_request`. Reusing the URL
+  replaces the reference, so repeat all fields you want to keep.
+{{- end }}
 - Done: `veans update {{ .TaskIDExample }} -s in-review --comment '<ul><li>…</li></ul>'`.
   **Never close tasks yourself** — humans or the merge hook do.
 - Abandoned: `veans update {{ .TaskIDExample }} -s scrapped --reason "obsolete: <why>"`.

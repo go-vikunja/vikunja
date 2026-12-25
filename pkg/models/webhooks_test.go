@@ -111,7 +111,7 @@ func TestWebhook_ProjectReadNeedsWrite(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		_, err := s.Insert(&Webhook{TargetURL: "https://example.com/archived", Events: []string{"task.updated"}, ProjectID: 22, CreatedByID: 1})
+		_, err := s.Insert(&Webhook{TargetURL: "https://example.com/archived", Events: []string{"task.updated"}, ProjectID: 22, CreatedByID: 1, OwnerID: 1, IsEnabled: true})
 		require.NoError(t, err)
 		result, _, _, err := (&Webhook{ProjectID: 22}).ReadAll(s, u, "", 1, 50)
 		require.NoError(t, err)
@@ -162,4 +162,95 @@ func TestWebhook_CanUpdateAndDeleteRouteClass(t *testing.T) {
 			assert.Equal(t, tc.can, can, "CanDelete")
 		})
 	}
+}
+
+func TestWebhook_CanCreate(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	for _, tc := range []struct {
+		name    string
+		webhook Webhook
+		can     bool
+	}{
+		{name: "own project", webhook: Webhook{ProjectID: 1}, can: true},
+		{name: "write share", webhook: Webhook{ProjectID: 10}, can: true},
+		{name: "read share", webhook: Webhook{ProjectID: 9}, can: false},
+		{name: "no access", webhook: Webhook{ProjectID: 2}, can: false},
+		{name: "own user webhook", webhook: Webhook{UserID: 1}, can: true},
+		{name: "another user's user webhook", webhook: Webhook{UserID: 6}, can: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			w := tc.webhook
+			can, err := w.CanCreate(s, u)
+			require.NoError(t, err)
+			assert.Equal(t, tc.can, can)
+		})
+	}
+}
+
+func TestWebhook_Enable(t *testing.T) {
+	t.Run("adopts the doer as owner", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.ID(1).Cols("is_enabled", "owner_id").Update(&Webhook{IsEnabled: false, OwnerID: 6})
+		require.NoError(t, err)
+
+		w := &Webhook{ID: 1, ProjectID: 1}
+		require.NoError(t, w.Enable(s, &user.User{ID: 1}))
+		require.NoError(t, s.Commit())
+
+		assert.True(t, w.IsEnabled)
+		assert.Equal(t, int64(1), w.Owner.ID)
+		assert.Equal(t, int64(1), w.CreatedBy.ID)
+		assert.Equal(t, "https://example.com/webhook-fixture", w.TargetURL)
+		assert.Empty(t, w.Secret)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            1,
+			"is_enabled":    true,
+			"owner_id":      1,
+			"created_by_id": 1,
+			"target_url":    "https://example.com/webhook-fixture",
+			"secret":        "webhook-secret-fixture",
+		}, false)
+	})
+	t.Run("keeps the owner of an enabled webhook", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		w := &Webhook{ID: 3, ProjectID: 10}
+		require.NoError(t, w.Enable(s, &user.User{ID: 1}))
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, int64(6), w.Owner.ID)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         3,
+			"is_enabled": true,
+			"owner_id":   6,
+		}, false)
+	})
+}
+
+func TestWebhook_CreateSetsOwner(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	RegisterEventForWebhook(&TaskUpdatedEvent{})
+
+	w := &Webhook{ProjectID: 1, TargetURL: "https://example.com/new", Events: []string{"task.updated"}}
+	require.NoError(t, w.Create(s, &user.User{ID: 1}))
+	require.NoError(t, s.Commit())
+
+	assert.Equal(t, int64(1), w.Owner.ID)
+	db.AssertExists(t, "webhooks", map[string]interface{}{
+		"id":            w.ID,
+		"is_enabled":    true,
+		"owner_id":      1,
+		"created_by_id": 1,
+	}, false)
 }

@@ -32,7 +32,7 @@
 						:component-data="bucketDraggableComponentData"
 						@update:modelValue="updateBuckets"
 						@end="updateBucketPosition"
-						@start="() => dragBucket = true"
+						@start="handleBucketDragStart"
 					>
 						<template #item="{element: bucket, index: bucketIndex }">
 							<li
@@ -164,7 +164,7 @@
 									:handle="taskDragHandle"
 									:delay="isTouchDevice ? 300 : 1000"
 									:model-value="bucket.tasks"
-									:group="{name: 'tasks', put: shouldAcceptDrop(bucket) && !dragBucket}"
+									:group="{name: 'tasks', put: shouldAcceptDrop(bucket) ? ['tasks'] : false}"
 									:disabled="!canWrite"
 									:data-bucket-index="bucketIndex"
 									tag="ul"
@@ -302,7 +302,7 @@
 
 <script setup lang="ts">
 import {useKanban} from '@/composables/useKanban'
-import {bucketHasMore, kanbanKeys, type BucketResponse} from '@/client/queries/kanban'
+import {bucketHasMore, kanbanKeys, nextBucketPage, type BucketResponse} from '@/client/queries/kanban'
 import {removeTaskFromBoard} from '@/client/queries/taskCache'
 import {useUpdateTaskPositionMutation, useMoveTaskMutation} from '@/client/queries/taskMutations'
 import {
@@ -314,7 +314,6 @@ import {
 import {computed, nextTick, ref, watch, toRef} from 'vue'
 import {useQuery, useQueryClient} from '@tanstack/vue-query'
 import {useRouter} from 'vue-router'
-import {useRouteQuery} from '@vueuse/router'
 import {useI18n} from 'vue-i18n'
 import {draggableFor} from '@/components/base/Draggable'
 import type {SortableEvent} from 'sortablejs'
@@ -324,6 +323,7 @@ import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useTaskDragState} from '@/composables/useTaskDragState'
+import {useViewRouteQuery} from '@/composables/useViewRouteQuery'
 import {useAuthStore} from '@/stores/auth'
 
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
@@ -412,8 +412,8 @@ const collapsedBuckets = ref<CollapsedBuckets>({})
 const dragExpandedBuckets = ref(new Set<number>())
 
 // URL-synchronized filter parameters
-const filter = useRouteQuery('filter')
-const s = useRouteQuery('s')
+const filter = useViewRouteQuery('filter')
+const s = useViewRouteQuery('s')
 
 const params = ref<TaskFilterParams>({
 	sort_by: [],
@@ -555,18 +555,54 @@ function handleTaskContainerScroll(id: number, el: HTMLElement) {
 	if (scrollTopMax > threshold) {
 		return
 	}
+	loadNextBucketPage(id)?.catch(() => { /* Mutation reports the error. */ })
+}
 
+function loadNextBucketPage(id: number) {
 	// Mid-drag the copy in `buckets` is one task short, which would look like a missing page.
 	const bucket = board.data.value?.buckets.find(item => item.id === id)
 	if (bucketPageMutation.isPending.value || !bucket || !bucketHasMore(bucket)) return
-	bucketPageMutation.mutate({
+	return bucketPageMutation.mutateAsync({
 		project: projectId.value,
 		view: props.viewId,
 		params: boardParams.value,
-		bucket: id!,
-		page: (board.data.value?.pages[id!] ?? 1) + 1,
+		bucket: id,
+		page: nextBucketPage(bucket),
 	})
 }
+
+const loadedTaskCount = (id: number) => board.data.value?.buckets.find(bucket => bucket.id === id)?.tasks.length ?? 0
+
+// A bucket without a scrollbar, e.g. after moving its tasks out, never fires the scroll that loads more.
+let fillingBuckets = false
+async function fillUnderfilledBuckets() {
+	if (fillingBuckets) return
+	fillingBuckets = true
+	// A count the server can't satisfy would otherwise load forever.
+	const exhausted = new Set<number>()
+	try {
+		while (!drag.value) {
+			await nextTick()
+			const bucket = board.data.value?.buckets.find(item => {
+				const el = taskContainerRefs.value[item.id]
+				return el
+					&& !exhausted.has(item.id)
+					&& !collapsedBuckets.value[item.id]
+					&& bucketHasMore(item)
+					&& el.scrollHeight <= el.clientHeight
+			})
+			if (!bucket) return
+			const before = loadedTaskCount(bucket.id)
+			const load = loadNextBucketPage(bucket.id)
+			if (!load) return
+			await load
+			if (loadedTaskCount(bucket.id) <= before) exhausted.add(bucket.id)
+		}
+	} catch { /* Mutation reports the error. */ } finally {
+		fillingBuckets = false
+	}
+}
+watch([() => board.data.value, drag], fillUnderfilledBuckets, {flush: 'post'})
 
 function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 	if (!board.dragBuckets.value) board.startDrag()
@@ -578,6 +614,7 @@ function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent}) {
 	const project = projectId.value
 	const view = props.viewId
+	const snapshot = board.dragBuckets.value
 	drag.value = false
 	dragExpandedBuckets.value.clear()
 	try {
@@ -614,7 +651,7 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 			})
 		}
 	} catch { return } finally {
-		board.endDrag()
+		board.endDrag(snapshot)
 	}
 }
 
@@ -736,9 +773,15 @@ function handleRecurringTaskCompletion() {
 	}
 }
 
+function handleBucketDragStart() {
+	board.startDrag()
+	dragBucket.value = true
+}
+
 // TODO: fix type
 async function updateBucketPosition(e: { item: HTMLElement }) {
 	// (2) bucket positon is changed
+	const snapshot = board.dragBuckets.value
 	dragBucket.value = false
 
 	// Sortable reports a DOM index which can point past the last bucket, for example while a
@@ -747,7 +790,7 @@ async function updateBucketPosition(e: { item: HTMLElement }) {
 	const bucketIndex = buckets.value.findIndex(b => b.id === movedBucketId)
 
 	if (bucketIndex === -1) {
-		board.endDrag()
+		board.endDrag(snapshot)
 		return
 	}
 
@@ -762,7 +805,7 @@ async function updateBucketPosition(e: { item: HTMLElement }) {
 				bucketAfter !== null ? bucketAfter.position : null,
 			),
 		})
-	} catch { /* Mutation reports the error. */ } finally { board.endDrag() }
+	} catch { /* Mutation reports the error. */ } finally { board.endDrag(snapshot) }
 }
 
 async function saveBucketLimit(bucketId: number, limit: number) {

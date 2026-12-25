@@ -3,6 +3,11 @@
 		ref="stack"
 		class="bottom-banners"
 	>
+		<!-- First, so it sits above the persistent banners. -->
+		<div
+			id="bottom-banners-actions"
+			class="bottom-banners__actions"
+		/>
 		<AddToHomeScreen />
 		<UpdateNotification />
 		<DemoMode class="bottom-banners__bar" />
@@ -71,6 +76,10 @@ onScopeDispose(() => document.documentElement.style.removeProperty('--bottom-ban
 	@media print {
 		display: none;
 	}
+}
+
+.bottom-banners__actions {
+	max-inline-size: 100%;
 }
 
 .bottom-banners__bar {

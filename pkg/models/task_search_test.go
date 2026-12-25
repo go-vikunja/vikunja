@@ -417,3 +417,70 @@ func TestTaskSearchByNumber(t *testing.T) {
 		assert.Contains(t, found, indexHit.ID, "the task mentioning that index in its title")
 	})
 }
+
+// TestTaskSearchShortTokens guards against one- and two-character words turning a
+// fuzzy ParadeDB search into "match everything".
+func TestTaskSearchShortTokens(t *testing.T) {
+	if !db.ParadeDBAvailable() {
+		t.Skip("requires ParadeDB") //nolint:forbidigo // fuzzy short-token behaviour is ParadeDB-specific
+	}
+
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	usr := &user.User{ID: 1}
+
+	nope := &Task{Title: "nope list", ProjectID: 1}
+	require.NoError(t, nope.Create(s, usr))
+	typo := &Task{Title: "nopee list", ProjectID: 1}
+	require.NoError(t, typo.Create(s, usr))
+	exactShort := &Task{Title: "ticket x 1 follow-up", ProjectID: 1}
+	require.NoError(t, exactShort.Create(s, usr))
+	unrelated := &Task{Title: "gardening shed", Description: "tools and soil", ProjectID: 1}
+	require.NoError(t, unrelated.Create(s, usr))
+	prefixHit := &Task{Title: "taxonomy review", ProjectID: 1}
+	require.NoError(t, prefixHit.Create(s, usr))
+	numberHit := &Task{Title: "123 report", ProjectID: 1}
+	require.NoError(t, numberHit.Create(s, usr))
+
+	all := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "")
+
+	t.Run("word with a trailing single character", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "NOPE-1")
+		assert.Contains(t, pos, nope.ID)
+		assert.Contains(t, pos, typo.ID, "long words keep their typo tolerance")
+		assert.NotContains(t, pos, unrelated.ID)
+		assert.Less(t, len(pos), len(all), "the search must not return every task")
+	})
+
+	t.Run("only short words", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "x 1")
+		assert.Contains(t, pos, exactShort.ID)
+		assert.NotContains(t, pos, unrelated.ID)
+		assert.NotContains(t, pos, nope.ID)
+		assert.Less(t, len(pos), len(all), "the search must not return every task")
+	})
+
+	t.Run("two characters prefix-match a longer word", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "ta")
+		assert.Contains(t, pos, prefixHit.ID)
+		assert.NotContains(t, pos, unrelated.ID)
+		assert.NotContains(t, pos, nope.ID)
+		assert.Less(t, len(pos), len(all), "the search must not return every task")
+	})
+
+	t.Run("one character prefix-matches without matching unrelated tasks", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "1")
+		assert.Contains(t, pos, numberHit.ID)
+		assert.Contains(t, pos, exactShort.ID)
+		assert.NotContains(t, pos, unrelated.ID)
+		assert.NotContains(t, pos, nope.ID)
+		assert.Less(t, len(pos), len(all), "the search must not return every task")
+	})
+
+	t.Run("short words are case-insensitive", func(t *testing.T) {
+		pos := searchTaskPositions(t, s, usr, &TaskCollection{ProjectID: 1}, "TA")
+		assert.Contains(t, pos, prefixHit.ID)
+	})
+}

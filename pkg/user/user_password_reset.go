@@ -65,20 +65,23 @@ func ResetPassword(s *xorm.Session, reset *PasswordReset) (userID int64, err err
 		return
 	}
 
-	err = removeTokens(s, user, TokenPasswordReset)
+	consumed, err := s.Where("id = ? AND user_id = ? AND kind = ?", token.ID, user.ID, TokenPasswordReset).Delete(&Token{})
 	if err != nil {
-		return
+		return 0, err
+	}
+	if consumed != 1 {
+		return 0, ErrInvalidPasswordResetToken{Token: reset.Token}
+	}
+	if err := savePassword(s, user, user.Password); err != nil {
+		return 0, err
 	}
 
+	// Conditional on the status we read, so a concurrent admin disable stays.
 	if user.Status == StatusAccountLocked || user.Status == StatusEmailConfirmationRequired {
-		user.Status = StatusActive
-	}
-	_, err = s.
-		Cols("password", "status").
-		Where("id = ?", user.ID).
-		Update(user)
-	if err != nil {
-		return
+		_, err = user.setStatusIf(s, user.Status, StatusActive)
+		if err != nil {
+			return
+		}
 	}
 
 	// Dont send a mail if no mailer is configured
@@ -117,6 +120,11 @@ func RequestUserPasswordResetTokenByEmail(s *xorm.Session, tr *PasswordTokenRequ
 
 // RequestUserPasswordResetToken sends a user a password reset email.
 func RequestUserPasswordResetToken(s *xorm.Session, user *User) (err error) {
+	err = removeTokens(s, user, TokenPasswordReset)
+	if err != nil {
+		return err
+	}
+
 	token, err := generateToken(s, user, TokenPasswordReset)
 	if err != nil {
 		return

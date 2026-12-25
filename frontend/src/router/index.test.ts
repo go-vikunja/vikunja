@@ -42,6 +42,23 @@ describe('settings route matching', () => {
 	})
 })
 
+describe('task routes', () => {
+	it('routes numeric ids to the task detail and anything else to the ref resolver', () => {
+		expect(router.resolve('/tasks/12').name).toBe('task.detail')
+		expect(router.resolve('/tasks/PROJ-12').name).toBe('task.by-ref')
+		expect(router.resolve('/tasks/42-12').name).toBe('task.by-ref')
+		expect(router.resolve('/tasks/by/upcoming').name).toBe('tasks.range')
+	})
+})
+
+describe('legacy list routes', () => {
+	it('matches old list urls so they redirect to projects', () => {
+		for (const path of ['/lists', '/lists/5', '/lists/5/1']) {
+			expect(router.resolve(path).name).toBe('lists')
+		}
+	})
+})
+
 function route(query: RouteLocation['query'] = {}, hash = '', name = 'home') {
 	return {
 		name,

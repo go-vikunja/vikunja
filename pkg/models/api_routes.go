@@ -213,6 +213,7 @@ func isStandardCRUDRoute(routeGroupName string, routeParts []string, _ string) b
 		"tasks_assignees":      true,
 		"tasks_labels":         true,
 		"tasks_comments":       true,
+		"tasks_references":     true,
 		"tasks_relations":      true,
 		"teams_members":        true,
 		"projects_views_tasks": true,
@@ -261,6 +262,7 @@ func CollectRoutesForAPITokenUsage(route echo.RouteInfo, requiresJWT bool) {
 	if routeGroupName == "token_test" ||
 		routeGroupName == "subscriptions" ||
 		routeGroupName == "tokens" ||
+		strings.HasPrefix(routeGroupName, "tokens_") ||
 		routeGroupName == "*" ||
 		routeGroupName == "oauth_authorize" ||
 		routeGroupName == "mcp" ||
@@ -633,9 +635,11 @@ func expandScopesSatisfied(c *echo.Context, token *APIToken, path, method string
 		return true
 	}
 
-	rawExpands, has := c.Request().URL.Query()["expand"]
-	if !has {
-		return true
+	var rawExpands []string
+	for key, values := range c.Request().URL.Query() {
+		if strings.EqualFold(key, "expand") {
+			rawExpands = append(rawExpands, values...)
+		}
 	}
 
 	for _, raw := range rawExpands {

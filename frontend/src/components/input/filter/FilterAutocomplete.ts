@@ -111,7 +111,8 @@ export default Extension.create<FilterAutocompleteOptions>({
 		let cleanupFloating: (() => void) | null = null
 		let suppressNextAutocomplete = false
 		let clickOutsideHandler: ((event: MouseEvent) => void) | null = null
-		let debounceTimer: NodeJS.Timeout | null = null
+		let debounceTimer: NodeJS.Timeout | undefined
+		let updateTimer: NodeJS.Timeout | undefined
 		let lastSelectionPosition = -1
 		let lastSelectionTime = 0
 
@@ -222,10 +223,6 @@ export default Extension.create<FilterAutocompleteOptions>({
 
 				if (fieldType === 'users') {
 
-					if (debounceTimer) {
-						clearTimeout(debounceTimer)
-					}
-
 					return new Promise((resolve) => {
 						debounceTimer = setTimeout(async () => {
 							let userSuggestions: SuggestionItem[]
@@ -279,7 +276,13 @@ export default Extension.create<FilterAutocompleteOptions>({
 			})
 		}
 
-		const updateAutocomplete = async (view: EditorView, force: boolean = false) => {
+		const cancelAutocomplete = () => {
+			currentAutocompleteContext = null
+			clearTimeout(updateTimer)
+			clearTimeout(debounceTimer)
+		}
+
+		const updateAutocomplete = async (view: EditorView) => {
 			const {from} = view.state.selection
 
 			if (suppressNextAutocomplete) {
@@ -344,19 +347,16 @@ export default Extension.create<FilterAutocompleteOptions>({
 				}
 			}
 
-			// If no autocomplete context or same context, and not forced, return
-			if (!force && currentAutocompleteContext === autocompleteContext) {
-				return
-			}
-
-			currentAutocompleteContext = autocompleteContext
-
 			if (!autocompleteContext || !fieldType || autocompleteContext.isComplete) {
 				hidePopup()
 				return
 			}
 
+			currentAutocompleteContext = autocompleteContext
 			const suggestions = await fetchSuggestions(autocompleteContext, fieldType)
+			if (currentAutocompleteContext !== autocompleteContext) {
+				return
+			}
 
 			const items = suggestions.map(item => ({
 				id: item.id,
@@ -487,7 +487,8 @@ export default Extension.create<FilterAutocompleteOptions>({
 								!view.state.doc.eq(prevState.doc) ||
 								!view.state.selection.eq(prevState.selection)
 							) {
-								setTimeout(() => updateAutocomplete(view), 0)
+								cancelAutocomplete()
+								updateTimer = setTimeout(() => updateAutocomplete(view), 0)
 							}
 						},
 						destroy() {
@@ -498,16 +499,12 @@ export default Extension.create<FilterAutocompleteOptions>({
 								document.removeEventListener('mousedown', clickOutsideHandler)
 								clickOutsideHandler = null
 							}
-							if (debounceTimer) {
-								clearTimeout(debounceTimer)
-								debounceTimer = null
-							}
+							cancelAutocomplete()
 							if (popupElement && popupElement.parentNode) {
 								popupElement.parentNode.removeChild(popupElement)
 							}
 							popupElement = null
 							suppressNextAutocomplete = false
-							currentAutocompleteContext = null
 							lastSelectionPosition = -1
 							lastSelectionTime = 0
 							if (component) {

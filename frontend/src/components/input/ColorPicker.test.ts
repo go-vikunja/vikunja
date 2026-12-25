@@ -22,6 +22,22 @@ describe('ColorPicker', () => {
 		expect(emitted).toEqual(['#00ff00'])
 	})
 
+	it('emits change only once the user has picked a color', async () => {
+		const {wrapper, emitted} = mountPicker('')
+		const input = wrapper.find<HTMLInputElement>('input[type="color"]')
+
+		// Dragging in the native picker fires only input events
+		for (const value of ['#000011', '#000022']) {
+			input.element.value = value
+			await input.trigger('input')
+		}
+		expect(emitted).toEqual(['#000011', '#000022'])
+		expect(wrapper.emitted('change')).toBeUndefined()
+
+		await input.trigger('change')
+		expect(wrapper.emitted('change')).toEqual([['#000022']])
+	})
+
 	it('does not echo external model changes back as updates', async () => {
 		const {wrapper, emitted} = mountPicker('ff0000')
 		await nextTick()
@@ -38,5 +54,6 @@ describe('ColorPicker', () => {
 		const {wrapper, emitted} = mountPicker('ff0000')
 		await wrapper.find('button').trigger('click')
 		expect(emitted).toEqual([''])
+		expect(wrapper.emitted('change')).toEqual([['']])
 	})
 })

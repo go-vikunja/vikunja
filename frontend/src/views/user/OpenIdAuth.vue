@@ -92,7 +92,7 @@ const configStore = useConfigStore()
 
 const loading = computed(() => authStore.isLoading)
 const errorMessage = ref('')
-const errorMessageFromQuery = computed(() => route.query.error)
+const errorMessageFromQuery = ref('')
 // vue-router parses a bare `?state` as null.
 const queryState = computed(() => typeof route.query.state === 'string' ? route.query.state : '')
 
@@ -116,9 +116,15 @@ async function authenticateWithCode() {
 
 	if (typeof route.query.error !== 'undefined') {
 		sessionStorage.removeItem(pendingTotpKey(providerKey))
-		errorMessage.value = typeof route.query.message !== 'undefined'
-			? route.query.message as string
+		// Query text is attacker-controllable, show it only for our own flow.
+		const storedErrorState = localStorage.getItem('state')
+		const stateMatches = Boolean(storedErrorState) && queryState.value === storedErrorState
+		errorMessage.value = stateMatches && typeof route.query.message === 'string'
+			? route.query.message
 			: t('user.auth.openIdGeneralError')
+		errorMessageFromQuery.value = stateMatches && typeof route.query.error === 'string'
+			? route.query.error
+			: ''
 		if (isLinkingIdentity(queryState.value)) {
 			linking.value = true
 			return

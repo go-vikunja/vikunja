@@ -82,15 +82,16 @@ func RegisterBucketRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterBucketRoutes) }
 
 func bucketsList(ctx context.Context, in *struct {
-	ProjectID int64 `path:"project"`
-	ViewID    int64 `path:"view"`
+	ProjectID int64  `path:"project"`
+	ViewID    int64  `path:"view"`
+	Expand    string `query:"expand" enum:"count" doc:"If set to \"count\", each bucket includes the number of tasks in it (count)."`
 	ListParams
 }) (*bucketListBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	result, _, total, err := handler.DoReadAll(ctx, &models.Bucket{ProjectID: in.ProjectID, ProjectViewID: in.ViewID}, a, in.Q, in.Page, in.PerPage)
+	result, _, total, err := handler.DoReadAll(ctx, &models.Bucket{ProjectID: in.ProjectID, ProjectViewID: in.ViewID, Expand: models.BucketExpandable(in.Expand)}, a, in.Q, in.Page, in.PerPage)
 	if err != nil {
 		return nil, translateDomainError(err)
 	}

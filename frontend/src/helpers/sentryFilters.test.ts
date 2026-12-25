@@ -2,7 +2,7 @@ import {afterEach, describe, it, expect} from 'vitest'
 import {reactive} from 'vue'
 
 import {ApiError} from '@/client/problem'
-import {isReportableResourceUrl, redactSensitiveParams, shouldDropEvent, stripNavigationFragment} from './sentryFilters'
+import {isReportableResourceUrl, redactSensitiveParams, shouldDropEvent, stripSpanNavigationFragment} from './sentryFilters'
 
 // Object.assign instead of `new Error(msg, {cause})`: the vitest tsconfig
 // targets a lib without the two-argument Error constructor.
@@ -269,6 +269,18 @@ describe('shouldDropEvent on a machine-translated page', () => {
 		expect(shouldDropEvent(new TypeError(message))).toBe(true)
 	})
 
+	it('drops insertBefore when a translator replaced the reference node', () => {
+		translatePage()
+		const message = "Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node."
+		expect(shouldDropEvent(browserDomException(message, 'NotFoundError', 8))).toBe(true)
+	})
+
+	it('keeps other DOM exceptions on a translated page', () => {
+		translatePage()
+		expect(shouldDropEvent(browserDomException("Failed to execute 'insertBefore' on 'Node'", 'HierarchyRequestError', 3))).toBe(false)
+		expect(shouldDropEvent(browserDomException('File not found', 'NotFoundError', 8))).toBe(false)
+	})
+
 	it('keeps the same error on an untranslated page', () => {
 		document.body.innerHTML = '<span>Done</span>'
 		expect(shouldDropEvent(new TypeError('Cannot read properties of null (reading \'nextSibling\')'))).toBe(false)
@@ -285,15 +297,19 @@ describe('shouldDropEvent on a machine-translated page', () => {
 	})
 })
 
-describe('stripNavigationFragment', () => {
-	it.each(['browser.request', 'browser.domContentLoadedEvent', 'navigation.navigate', 'navigation.reload', 'navigation.back_forward'])('removes the original fragment from %s while preserving timing data', op => {
-		const span = {op, description: 'https://example.com/register?lang=en#invite-link=secret', startTimestamp: 1, endTimestamp: 2}
-		expect(stripNavigationFragment(span)).toEqual({...span, description: 'https://example.com/register?lang=en'})
-		expect(span.description).toContain('#invite-link=secret')
+describe('stripSpanNavigationFragment', () => {
+	it.each(['browser.request', 'browser.response', 'browser.dom_content_loaded_event'])('removes the original fragment from url.full of %s', op => {
+		const span = {name: 'Request', attributes: {'sentry.op': op, 'url.full': 'https://example.com/register?lang=en#invite-link=secret'}}
+		expect(stripSpanNavigationFragment(span)).toEqual({name: 'Request', attributes: {'sentry.op': op, 'url.full': 'https://example.com/register?lang=en'}})
+		expect(span.attributes['url.full']).toContain('#invite-link=secret')
 	})
 
-	it.each([null, undefined, {op: 'navigation.navigate'}, {op: 'resource.script', description: 'https://example.com/app.js#hash'}])('preserves other recording data: %j', span => {
-		expect(stripNavigationFragment(span)).toBe(span)
+	it.each([
+		{attributes: {'sentry.op': 'resource.img', 'url.full': 'https://example.com/sprite.svg#icon'}},
+		{attributes: {'sentry.op': 'browser.request'}},
+		{name: 'Pageload'},
+	])('preserves other spans: %j', span => {
+		expect(stripSpanNavigationFragment(span)).toBe(span)
 	})
 })
 
@@ -355,6 +371,17 @@ describe('redactSensitiveParams', () => {
 		['userPasswordReset=abc123', 'userPasswordReset=[Filtered]'],
 		['/login%3FuserPasswordReset%3Dabc123', '/login%3FuserPasswordReset%3D[Filtered]'],
 		['/tasks/1?view=list', '/tasks/1?view=list'],
+		['/share/secret/auth', '/share/[Filtered]/auth'],
+		['POST /api/v2/shares/secret/auth', 'POST /api/v2/shares/[Filtered]/auth'],
+		['%2Fshare%2Fsecret%2Fauth', '%2Fshare%2F[Filtered]%2Fauth'],
+		['%2Fshares%2Fsecret%2Fauth', '%2Fshares%2F[Filtered]%2Fauth'],
+		['#share-auth-token=secret', '#share-auth-token=[Filtered]'],
+		['%23share-auth-token%3Dsecret', '%23share-auth-token%3D[Filtered]'],
+		['/projects/12/shares/34', '/projects/12/shares/34'],
+		['/auth/openid/keycloak?code=c0de&state=5tate&redirectToProvider=true', '/auth/openid/keycloak?code=[Filtered]&state=[Filtered]&redirectToProvider=true'],
+		['/migrate/trello?state=5tate#token=t0ken', '/migrate/trello?state=[Filtered]#token=[Filtered]'],
+		['/login#redirect=%2Fmigrate%2Ftodoist%3Fcode%3Dc0de%26state%3D5tate', '/login#redirect=%2Fmigrate%2Ftodoist%3Fcode%3D[Filtered]'],
+		['/tasks/1?error_code=abc&postal_code=abc&estate=abc&code_challenge=abc', '/tasks/1?error_code=abc&postal_code=abc&estate=abc&code_challenge=abc'],
 	])('redacts %s', (input, expected) => {
 		expect(redactSensitiveParams(input)).toBe(expected)
 	})
@@ -398,6 +425,37 @@ describe('redactSensitiveParams', () => {
 
 		expect(redacted.extra.project.title).toBe('/?accountDeletionConfirm=[Filtered]')
 		expect((redacted.extra.project.childProjects as {parentProject: unknown}[])[0].parentProject).toBe(redacted.extra.project)
+	})
+
+	it('redacts router params and query values copied into span attributes', () => {
+		const routerAttributes = {
+			'sentry.op': 'navigation',
+			'url.path.parameter.share': 'a1b2c3d4e5',
+			'params.share': 'a1b2c3d4e5',
+			'query.userPasswordReset': 'a1b2c3d4e5',
+			'query.userEmailConfirm': 'a1b2c3d4e5',
+			'query.accountDeletionConfirm': 'a1b2c3d4e5',
+			'query.code': 'a1b2c3d4e5',
+			'query.state': 'a1b2c3d4e5',
+			'query.token': 'a1b2c3d4e5',
+			'params.projectId': '12',
+		}
+		const span = redactSensitiveParams(stripSpanNavigationFragment({name: 'link-share.auth', attributes: routerAttributes}))
+		const transaction = redactSensitiveParams({
+			type: 'transaction',
+			contexts: {trace: {data: routerAttributes}},
+			spans: [{data: routerAttributes}],
+		})
+
+		expect(JSON.stringify([span, transaction])).not.toContain('a1b2c3d4e5')
+		for (const data of [span.attributes, transaction.contexts.trace.data, transaction.spans[0].data]) {
+			expect(data['params.share']).toBe('[Filtered]')
+			expect(data['url.path.parameter.share']).toBe('[Filtered]')
+			expect(data['query.userPasswordReset']).toBe('[Filtered]')
+			expect(data['query.code']).toBe('[Filtered]')
+			expect(data['query.token']).toBe('[Filtered]')
+			expect(data['params.projectId']).toBe('12')
+		}
 	})
 })
 

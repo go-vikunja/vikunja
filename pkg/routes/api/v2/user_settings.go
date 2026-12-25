@@ -169,7 +169,7 @@ func userShow(ctx context.Context, _ *struct{}) (*singleBody[userInfoBody], erro
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := models.GetUserOrLinkShareUser(s, a)
+	u, err := models.GetUserOrLinkShareUserWithEmail(s, a)
 	if err != nil {
 		return nil, translateDomainError(err)
 	}
@@ -183,7 +183,7 @@ func userShow(ctx context.Context, _ *struct{}) (*singleBody[userInfoBody], erro
 		PendingEmail:        u.PendingEmail,
 	}
 
-	// nolint:contextcheck // openid.GetAllProviders/Issuer (called via shared) take
+	//nolint:contextcheck // openid.GetAllProviders/Issuer (called via shared) take
 	// no context; threading one would change those signatures across both APIs.
 	info.AuthProvider, err = shared.GetAuthProviderName(u)
 	if err != nil {

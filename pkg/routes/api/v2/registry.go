@@ -43,7 +43,6 @@ func RegisterAll(api huma.API) {
 	}
 	EnableAutoPatch(api)
 	requireMultipartBodies(api)
-	stripPatchFormatQuery(api)
 }
 
 func requireMultipartBodies(api huma.API) {

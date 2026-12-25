@@ -19,6 +19,7 @@ package richtext
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -126,4 +127,16 @@ func TestMarkdownToHTMLTableBudget(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, got, "<table>")
 	})
+}
+
+func TestMarkdownInputLimit(t *testing.T) {
+	large := strings.Repeat("x", MaxMarkdownBytes+1)
+	_, err := MarkdownToHTMLWithMentions(nil, nil, nil, large)
+	require.ErrorIs(t, err, ErrMarkdownTooLarge)
+	_, err = MarkdownToHTML(large)
+	require.NoError(t, err)
+
+	start := time.Now()
+	_, _ = MarkdownToHTML(strings.Repeat("- ", 160000) + "a")
+	require.Less(t, time.Since(start), 5*time.Second)
 }

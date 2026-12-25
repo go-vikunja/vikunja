@@ -653,7 +653,6 @@
 		"custom": "自定義",
 		"id": "ID",
 		"created": "建立於",
-		"createdBy": "由 {0} 建立",
 		"actions": "操作",
 		"cannotBeUndone": "此操作無法復原！",
 		"avatarOfUser": "{user} 頭像",

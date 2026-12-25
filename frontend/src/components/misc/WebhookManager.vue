@@ -1,13 +1,14 @@
 <script lang="ts" setup>
-import {computed, ref, watch} from 'vue'
+import {computed, nextTick, ref, watch, type ComponentPublicInstance} from 'vue'
 
-import type {WebhookWritable} from '@/client/generated'
+import type {Webhook, WebhookWritable} from '@/client/generated'
 import {useQuery} from '@tanstack/vue-query'
 import {
 	webhooksQuery,
 	webhookEventsQuery,
 	useCreateWebhookMutation,
 	useDeleteWebhookMutation,
+	useEnableWebhookMutation,
 	type WebhookScope,
 } from '@/client/queries/webhooks'
 import {useClampedPage} from '@/composables/useClampedPage'
@@ -37,7 +38,13 @@ useClampedPage(currentPage, {data: webhookData, isPlaceholderData})
 const availableEvents = computed(() => eventData.value ?? [])
 const createMutation = useCreateWebhookMutation()
 const deleteMutation = useDeleteWebhookMutation()
-const loading = computed(() => isFetching.value || createMutation.isPending.value || deleteMutation.isPending.value)
+const enableMutation = useEnableWebhookMutation()
+const loading = computed(() =>
+	isFetching.value
+	|| createMutation.isPending.value
+	|| deleteMutation.isPending.value
+	|| enableMutation.isPending.value,
+)
 function emptyDraft(): WebhookWritable & {target_url: string} {
 	return {target_url: '', secret: '', basic_auth_user: '', basic_auth_password: '', events: []}
 }
@@ -127,6 +134,29 @@ async function create() {
 function confirmDelete(webhookId: number) {
 	webhookIdToDelete.value = webhookId
 	showDeleteModal.value = true
+}
+
+const deleteButtons = new Map<number, HTMLElement>()
+
+function setDeleteButton(id: number | undefined, el: Element | ComponentPublicInstance | null) {
+	if (!id) return
+	const element = (el as ComponentPublicInstance | null)?.$el
+	if (element) {
+		deleteButtons.set(id, element)
+	} else {
+		deleteButtons.delete(id)
+	}
+}
+
+async function enable(webhook: Webhook) {
+	if (!webhook.id) return
+	try {
+		await enableMutation.mutateAsync({scope: props.scope, id: webhook.id})
+	} catch {
+		return
+	}
+	await nextTick()
+	deleteButtons.get(webhook.id)?.focus()
 }
 
 function doDelete() {
@@ -274,7 +304,7 @@ function doDelete() {
 					<th>{{ $t('project.webhooks.targetUrl') }}</th>
 					<th>{{ $t('project.webhooks.events') }}</th>
 					<th>{{ $t('misc.created') }}</th>
-					<th>{{ $t('misc.createdBy') }}</th>
+					<th>{{ $t('misc.owner') }}</th>
 					<th />
 				</tr>
 			</thead>
@@ -285,18 +315,32 @@ function doDelete() {
 				>
 					<td class="webhook-target-url">
 						{{ w.target_url }}
+						<template v-if="w.is_enabled === false">
+							<p class="help">
+								{{ $t('project.webhooks.disabledWarning') }}
+							</p>
+							<XButton
+								class="enable-webhook"
+								icon="play"
+								:loading="enableMutation.isPending.value"
+								@click="enable(w)"
+							>
+								{{ $t('project.webhooks.enable') }}
+							</XButton>
+						</template>
 					</td>
 					<td>{{ (w.events ?? []).join(', ') }}</td>
 					<td>{{ formatDateShort(w.created) }}</td>
 					<td>
 						<User
 							:avatar-size="25"
-							:user="w.created_by ?? {}"
+							:user="w.owner ?? {}"
 						/>
 					</td>
 
 					<td class="actions">
 						<XButton
+							:ref="el => setDeleteButton(w.id, el)"
 							danger
 							icon="trash-alt"
 							:aria-label="$t('project.webhooks.delete')"
@@ -338,5 +382,9 @@ function doDelete() {
 // width forces the whole table wider than its container.
 .webhook-target-url {
 	overflow-wrap: anywhere;
+}
+
+.enable-webhook {
+	margin-block-start: .5rem;
 }
 </style>

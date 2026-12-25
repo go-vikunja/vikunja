@@ -2,14 +2,16 @@ import {shallowMount, flushPromises} from '@vue/test-utils'
 import {describe, expect, it, vi, beforeEach} from 'vitest'
 import {createPinia} from 'pinia'
 import {nextTick} from 'vue'
-import draggable from 'zhyswan-vuedraggable'
+import {draggableFor} from '@/components/base/Draggable'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
+import Sortable from 'sortablejs'
 
 const sdk = vi.hoisted(() => ({
 	projectViewBucketsTasksList: vi.fn(),
 	projectViewTasksList: vi.fn(),
 	bucketsUpdate: vi.fn(),
 	tasksCreate: vi.fn(),
+	tasksPositionUpdate: vi.fn(),
 }))
 const {projectViewBucketsTasksList: loadBoard, projectViewTasksList: loadBucketPage, bucketsUpdate: updateBucket} = sdk
 
@@ -76,6 +78,7 @@ vi.mock('@vueuse/router', () => ({
 }))
 
 vi.mock('vue-router', () => ({
+	useRoute: () => ({fullPath: '/', query: {}}),
 	useRouter: () => ({push: vi.fn(), currentRoute: {value: {fullPath: '/', params: {}}}}),
 }))
 
@@ -86,6 +89,8 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 import ProjectKanban from './ProjectKanban.vue'
 import {projectKeys} from '@/client/queries/projects'
+
+const draggable = draggableFor()
 
 let queryClient: QueryClient
 
@@ -196,6 +201,77 @@ describe('ProjectKanban', () => {
 		await flushPromises()
 
 		expect(loadBucketPage).not.toHaveBeenCalled()
+	})
+
+	it('only accepts tasks from other buckets, never projects from the sidebar', async () => {
+		const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
+		const target = new Sortable(document.createElement('ul'), {
+			group: taskDraggable(wrapper).vm.$attrs.group as Sortable.GroupOptions,
+		})
+		const source = new Sortable(document.createElement('ul'), {group: 'tasks'})
+		const sidebar = new Sortable(document.createElement('menu'), {group: 'projects'})
+		const group = target.option('group') as Sortable.GroupOptions
+		const item = document.createElement('li')
+		const event = new Event('dragover') as Sortable.SortableEvent
+		try {
+			expect(group.checkPut!(target, source, item, event)).toBe(true)
+			expect(group.checkPut!(target, sidebar, item, event)).toBe(false)
+		} finally {
+			target.destroy()
+			source.destroy()
+			sidebar.destroy()
+			wrapper.unmount()
+		}
+	})
+
+	it('keeps the displayed card order when another drag starts before a position save finishes', async () => {
+		const tasks = [{id: 11, position: 100}, {id: 12, position: 200}]
+		loadBoard.mockResolvedValue({data: {items: [{...buckets[0], count: 2, tasks}, buckets[1]]}})
+		const save = Promise.withResolvers<unknown>()
+		sdk.tasksPositionUpdate.mockReturnValueOnce(save.promise)
+		const wrapper = await mountKanban({BucketDraggable: false, TaskDraggable: false})
+		const list = taskDraggable(wrapper)
+		const first = taskDragEndEvent(12)
+		list.vm.$emit('start', first)
+		list.vm.$emit('update:modelValue', [tasks[1], tasks[0]])
+		list.vm.$emit('end', first)
+		await flushPromises()
+		expect(sdk.tasksPositionUpdate).toHaveBeenCalledWith(expect.objectContaining({path: {task: 12}}))
+
+		list.vm.$emit('start', taskDragEndEvent(11))
+		await nextTick()
+		const order = wrapper.findAll('[data-task-id]').map(card => card.attributes('data-task-id'))
+
+		// Sortable moves the dragged node before it emits the model update.
+		const card = wrapper.get('[data-task-id="11"]').element
+		wrapper.findAll('ul.tasks')[1].element.append(card)
+		save.resolve({data: {position: 50}})
+		await flushPromises()
+		expect(order).toEqual(['12', '11'])
+		expect(wrapper.findAll('ul.tasks')[1].element.contains(card)).toBe(true)
+		wrapper.unmount()
+	})
+
+	it('keeps the next bucket drag isolated from a failed save', async () => {
+		const save = Promise.withResolvers<unknown>()
+		updateBucket.mockReturnValueOnce(save.promise)
+		const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
+		const list = wrapper.findComponent(draggable)
+		list.vm.$emit('start')
+		list.vm.$emit('update:modelValue', [buckets[1], buckets[0], buckets[2]])
+		list.vm.$emit('end', dragEndEvent('2'))
+		await flushPromises()
+
+		list.vm.$emit('start')
+		save.reject(new Error('save failed'))
+		await flushPromises()
+		const order = () => wrapper.findAll('[data-bucket-id]').map(bucket => bucket.attributes('data-bucket-id'))
+		expect(order()).toEqual(['2', '1', '3'])
+
+		list.vm.$emit('end', dragEndEvent('42'))
+		await flushPromises()
+		expect(order()).toEqual(['1', '2', '3'])
+		wrapper.unmount()
 	})
 
 	it('marks the board as dragging while a task is dragged', async () => {

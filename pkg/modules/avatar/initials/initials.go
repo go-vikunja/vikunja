@@ -22,7 +22,8 @@ import (
 	"fmt"
 	"html"
 	"strconv"
-	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"code.vikunja.io/api/pkg/user"
 )
@@ -63,9 +64,8 @@ func (p *Provider) GetAvatar(_ context.Context, u *user.User, size int64) (avata
 		return nil, "", fmt.Errorf("user has no name or username")
 	}
 
-	// Get the first character and convert to uppercase
-	firstRune := []rune(strings.ToUpper(avatarText))[0]
-	initial := html.EscapeString(string(firstRune))
+	firstRune, _ := utf8.DecodeRuneInString(avatarText)
+	initial := html.EscapeString(string(unicode.ToUpper(firstRune)))
 
 	// Select background and text colors based on user ID
 	colorIndex := int(u.ID) % len(avatarBgColors)

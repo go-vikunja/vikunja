@@ -1,3 +1,4 @@
+import {clearRuntimeCache} from '@/helpers/runtimeCache'
 import {CancelledError, useQuery} from '@tanstack/vue-query'
 import {currentUserQuery, normalizeUserSettings, refreshCurrentUser} from '@/client/queries/account'
 import {computed, readonly, ref, watch} from 'vue'
@@ -49,6 +50,7 @@ import router from '@/router'
 import {navigableUrl, useConfigStore} from '@/stores/config'
 import type {IProvider} from '@/types/IProvider'
 import {queryClient} from '@/client/queryClient'
+import {isRequestContextAbort} from '@/client/requestContext'
 
 const ACCOUNT_GONE_ERROR_CODES: readonly number[] = [
 	ERROR_CODE_USER_DOES_NOT_EXIST,
@@ -516,7 +518,7 @@ export const useAuthStore = defineStore('auth', () => {
 
 			return newUser
 		} catch (e) {
-			if (e instanceof CancelledError) return
+			if (e instanceof CancelledError || isRequestContextAbort(e)) return
 
 			const problem = e as VikunjaErrorModel
 			if (
@@ -608,6 +610,7 @@ export const useAuthStore = defineStore('auth', () => {
 		window.localStorage.clear() // Clear all settings and history we might have saved in local storage.
 
 		sessionStorage.setItem(JUST_LOGGED_OUT_KEY, 'true')
+		await clearRuntimeCache()
 
 		// Redirect to the OIDC provider to end its session too. Prefer the
 		// server-built RP-Initiated Logout URL, falling back to the static one.

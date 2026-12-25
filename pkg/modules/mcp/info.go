@@ -17,6 +17,7 @@
 package mcp
 
 import (
+	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -32,10 +33,12 @@ func (m *Module) ConnectionInfo() apiv2.ConnectionSettings {
 		"mcp": {"access": {Path: RoutePrefix, Method: "ANY"}},
 	}
 	typed := models.APIPermissions{}
+	// "*" covers CRUD reads only; GETs filed under named permissions (e.g. other.user) need listing.
+	readOnly := map[string][]string{}
 	for group, permissions := range models.GetAPITokenRoutes() {
 		for permission := range permissions {
 			token := &models.APIToken{APIPermissions: models.APIPermissions{group: {permission}}}
-			for _, t := range m.order {
+			for _, t := range m.tools().order {
 				if !token.CanUseRoute(t.echoPath, t.op.Method) {
 					continue
 				}
@@ -49,17 +52,25 @@ func (m *Module) ConnectionInfo() apiv2.ConnectionSettings {
 				if t.typed && !slices.Contains(typed[group], permission) {
 					typed[group] = append(typed[group], permission)
 				}
+				if t.op.Method == http.MethodGet && permission != "read_one" && permission != "read_all" &&
+					!slices.Contains(readOnly[group], permission) {
+					readOnly[group] = append(readOnly[group], permission)
+				}
 			}
 		}
 	}
 	for _, permissions := range typed {
 		sort.Strings(permissions)
 	}
+	for _, permissions := range readOnly {
+		sort.Strings(permissions)
+	}
+	readOnly["*"] = []string{"read_one", "read_all"}
 	return apiv2.ConnectionSettings{
 		Endpoint: strings.TrimRight(config.ServicePublicURL.GetString(), "/") + RoutePrefix,
 		Routes:   routes,
 		Presets: apiv2.TokenPresets{
-			ReadOnly: map[string][]string{"*": {"read_one", "read_all"}},
+			ReadOnly: readOnly,
 			Typed:    typed,
 			Full:     map[string]string{"*": "*"},
 		},

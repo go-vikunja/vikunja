@@ -20,13 +20,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"sync"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/humabridge"
 	"code.vikunja.io/api/pkg/richtext"
+	"code.vikunja.io/api/pkg/web"
+	"code.vikunja.io/api/pkg/web/handler"
 
-	"github.com/danielgtaylor/huma/v2"
+	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 const (
@@ -54,8 +60,8 @@ func requestWantsMarkdown(ctx context.Context) bool {
 const richTextFormatAPIDescription = "## Rich-text fields\n\n" +
 	"Descriptions (task, project, label, team, saved filter) and task comments are stored as HTML. " +
 	"Add `?format=markdown` to read and write them as GFM Markdown instead; on write it is converted " +
-	"to HTML and `@mentions` resolved to existing users. On `PATCH`, send the `X-Vikunja-Format: markdown` " +
-	"header instead (merge-patch drops query parameters). CalDAV always exchanges task descriptions as " +
+	"to HTML and `@mentions` resolved to existing users. The `X-Vikunja-Format: markdown` header works the " +
+	"same way. CalDAV always exchanges task descriptions as " +
 	"Markdown.\n\n" +
 	"Writing is lossy: Markdown can't express every HTML construct (e.g. underline), so a field you send " +
 	"as Markdown is stored as its converted HTML — formatting Markdown can't represent is dropped. Omit a " +
@@ -63,23 +69,19 @@ const richTextFormatAPIDescription = "## Rich-text fields\n\n" +
 	"whole resource, so send `format=html` unless you actually edited the rich-text fields). Unknown " +
 	"`@mentions` stay as plain text."
 
-// stripPatchFormatQuery removes the `format` query param AutoPatch copies onto
-// each synthesised PATCH. The query doesn't survive AutoPatch's re-dispatch, so
-// advertising it on PATCH would be a trap (markdown silently stored as HTML);
-// PATCH uses the X-Vikunja-Format header instead. Call after EnableAutoPatch.
-func stripPatchFormatQuery(api huma.API) {
-	for _, item := range api.OpenAPI().Paths {
-		if item == nil || item.Patch == nil {
-			continue
-		}
-		kept := item.Patch.Parameters[:0]
-		for _, p := range item.Patch.Parameters {
-			if p.Name == richTextFormatQuery && p.In == "query" {
-				continue
+// PatchFormatQueryAsHeader copies `?format` onto the X-Vikunja-Format header for
+// PATCH: AutoPatch drops the query on its internal GET/PUT but forwards headers.
+func PatchFormatQueryAsHeader() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			req := c.Request()
+			if req.Method == http.MethodPatch && req.Header.Get(RichTextFormatHeader) == "" {
+				if format := c.QueryParam(richTextFormatQuery); format != "" {
+					req.Header.Set(RichTextFormatHeader, format)
+				}
 			}
-			kept = append(kept, p)
+			return next(c)
 		}
-		item.Patch.Parameters = kept
 	}
 }
 
@@ -142,27 +144,52 @@ func convertTasksToMarkdown(ctx context.Context, tasks ...*models.Task) {
 	}
 }
 
-// convertToHTML converts the given Markdown fields to canonical HTML in place,
-// rebuilding @mentions, when the request asked for markdown (no-op otherwise).
-// Write handlers call it on the request body before persisting.
-func convertToHTML(ctx context.Context, fields ...*string) error {
-	if !requestWantsMarkdown(ctx) {
-		return nil
-	}
+// The handler checks permissions on the embedded model before calling Create or Update.
+type markdownWrite struct {
+	handler.CObject
+	scope  richtext.MentionScope
+	fields []*string
+}
 
-	a, err := authFromCtx(ctx)
-	if err != nil {
+func withMarkdown(ctx context.Context, obj handler.CObject, scope richtext.MentionScope, fields ...*string) handler.CObject {
+	if !requestWantsMarkdown(ctx) {
+		return obj
+	}
+	return &markdownWrite{CObject: obj, scope: scope, fields: fields}
+}
+
+func (w *markdownWrite) Create(s *xorm.Session, a web.Auth) error {
+	if err := w.convertToHTML(s, a); err != nil {
 		return err
 	}
+	return w.CObject.Create(s, a)
+}
 
-	s := db.NewSession()
-	defer s.Close()
+func (w *markdownWrite) Update(s *xorm.Session, a web.Auth) error {
+	if err := w.convertToHTML(s, a); err != nil {
+		return err
+	}
+	return w.CObject.Update(s, a)
+}
 
-	for _, field := range fields {
+func (w *markdownWrite) convertToHTML(s *xorm.Session, a web.Auth) error {
+	scope := w.scope
+	if inner := scope; inner != nil {
+		once := sync.OnceValues(func() ([]int64, error) { return inner(s) })
+		scope = func(*xorm.Session) ([]int64, error) { return once() }
+	}
+
+	for _, field := range w.fields {
 		if field == nil {
 			continue
 		}
-		htmlDesc, err := richtext.MarkdownToHTMLWithMentions(s, a, *field)
+		htmlDesc, err := richtext.MarkdownToHTMLWithMentions(s, a, scope, *field)
+		if errors.Is(err, richtext.ErrMarkdownTooLarge) {
+			return models.ErrInvalidData{Message: richtext.ErrMarkdownTooLarge.Error()}
+		}
+		if errors.Is(err, richtext.ErrInvalidMarkdown) {
+			return models.ErrInvalidData{Message: richtext.ErrInvalidMarkdown.Error()}
+		}
 		if errors.Is(err, richtext.ErrTooManyTableCells) {
 			return models.ErrInvalidData{Message: fmt.Sprintf("Tables may have at most %d cells in total.", richtext.MaxTableCells)}
 		}
@@ -172,4 +199,54 @@ func convertToHTML(ctx context.Context, fields ...*string) error {
 		*field = htmlDesc
 	}
 	return nil
+}
+
+func projectMentionScope(a web.Auth, projectID int64) richtext.MentionScope {
+	return func(s *xorm.Session) ([]int64, error) {
+		return models.VisibleProjectUserIDs(s, projectID, a)
+	}
+}
+
+func taskMentionScope(a web.Auth, taskID int64) richtext.MentionScope {
+	return func(s *xorm.Session) ([]int64, error) {
+		task, err := models.GetTaskByIDSimple(s, taskID)
+		if err != nil {
+			return nil, err
+		}
+		return models.VisibleProjectUserIDs(s, task.ProjectID, a)
+	}
+}
+
+// Intersects the projects' scopes so nobody is resolved in a task they can't see.
+func bulkMentionScope(a web.Auth, bt *models.BulkTaskUpdate) richtext.MentionScope {
+	// A selector's tasks resolve later; its project (not subprojects or pseudo projects) scopes them.
+	if sel := bt.Selector; sel != nil && sel.ProjectID > 0 {
+		return projectMentionScope(a, sel.ProjectID)
+	}
+	return func(s *xorm.Session) ([]int64, error) {
+		tasks, err := models.GetTasksSimpleByIDs(s, bt.TaskIDs)
+		if err != nil {
+			return nil, err
+		}
+		var allowed map[int64]bool
+		done := make(map[int64]bool)
+		for _, task := range tasks {
+			if done[task.ProjectID] {
+				continue
+			}
+			done[task.ProjectID] = true
+			ids, err := models.VisibleProjectUserIDs(s, task.ProjectID, a)
+			if err != nil {
+				return nil, err
+			}
+			next := make(map[int64]bool, len(ids))
+			for _, id := range ids {
+				if allowed == nil || allowed[id] {
+					next[id] = true
+				}
+			}
+			allowed = next
+		}
+		return slices.Collect(maps.Keys(allowed)), nil
+	}
 }

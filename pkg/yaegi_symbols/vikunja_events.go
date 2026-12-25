@@ -55,9 +55,7 @@ type _code_vikunja_io_api_pkg_events_Event struct {
 	WName  func() string
 }
 
-func (W _code_vikunja_io_api_pkg_events_Event) Name() string {
-	return W.WName()
-}
+func (W _code_vikunja_io_api_pkg_events_Event) Name() string { return W.WName() }
 
 // _code_vikunja_io_api_pkg_events_Listener is an interface wrapper for Listener type
 type _code_vikunja_io_api_pkg_events_Listener struct {
@@ -69,6 +67,4 @@ type _code_vikunja_io_api_pkg_events_Listener struct {
 func (W _code_vikunja_io_api_pkg_events_Listener) Handle(msg *message.Message) error {
 	return W.WHandle(msg)
 }
-func (W _code_vikunja_io_api_pkg_events_Listener) Name() string {
-	return W.WName()
-}
+func (W _code_vikunja_io_api_pkg_events_Listener) Name() string { return W.WName() }

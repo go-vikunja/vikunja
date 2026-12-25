@@ -40,7 +40,7 @@ import (
 
 // authorizeRequestBody builds a JSON body for the authorize endpoint.
 func authorizeRequestBody(responseType, clientID, redirectURI, codeChallenge, codeChallengeMethod, state string) []byte {
-	body, _ := json.Marshal(map[string]string{ //nolint:errchkjson
+	body, _ := json.Marshal(map[string]string{ //nolint:errchkjson // marshalling a map[string]string cannot fail
 		"response_type":         responseType,
 		"client_id":             clientID,
 		"redirect_uri":          redirectURI,
@@ -91,7 +91,7 @@ func insertLegacyOAuthScopedToken(t *testing.T) string {
 
 // doTokenRequest performs a JSON POST to /api/v1/oauth/token and returns the recorder.
 func doTokenRequest(e http.Handler, params map[string]string) *httptest.ResponseRecorder {
-	body, _ := json.Marshal(params) //nolint:errchkjson
+	body, _ := json.Marshal(params) //nolint:errchkjson // marshalling a map[string]string cannot fail
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/oauth/token", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

@@ -21,12 +21,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -146,6 +148,20 @@ func TestBasicAuthUsernameEnumeration(t *testing.T) {
 func TestBasicAuthCredentials(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 
+	t.Run("tokens still work without local password login", func(t *testing.T) {
+		defer config.AuthLocalEnabled.Set(config.AuthLocalEnabled.GetBool())
+		config.AuthLocalEnabled.Set(false)
+		ok, err := BasicAuth(newAuthContext(), "user1", "12345678")
+		require.NoError(t, err)
+		require.False(t, ok)
+		ok, err = BasicAuth(newAuthContext(), "user10", "caldavtesttoken")
+		require.NoError(t, err)
+		require.True(t, ok)
+		ok, err = BasicAuth(newAuthContext(), "user15", caldavTokenUser15Valid)
+		require.NoError(t, err)
+		require.True(t, ok)
+	})
+
 	t.Run("accepts valid password", func(t *testing.T) {
 		c := newAuthContext()
 		ok, err := BasicAuth(c, "user1", "12345678")
@@ -203,5 +219,36 @@ func TestBasicAuthEmailUnconfirmedUser(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, ok)
 		assert.Nil(t, c.Get("userBasicAuth"))
+	})
+}
+
+func TestBasicAuthCaldavTokenLoginLimit(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	hash, err := bcrypt.GenerateFromPassword([]byte("newesttoken"), bcrypt.MinCost)
+	require.NoError(t, err)
+	s := db.NewSession()
+	defer s.Close()
+	for range 20 {
+		_, err = s.Insert(&user.Token{UserID: 10, Kind: user.TokenCaldavAuth, Token: string(hash)})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Commit())
+
+	t.Run("older token beyond the newest 20 is refused", func(t *testing.T) {
+		c := newAuthContext()
+		ok, err := BasicAuth(c, "user10", "caldavtesttoken")
+		require.NoError(t, err)
+		assert.False(t, ok)
+		assert.Nil(t, c.Get("userBasicAuth"))
+	})
+
+	t.Run("newest token is accepted", func(t *testing.T) {
+		c := newAuthContext()
+		ok, err := BasicAuth(c, "user10", "newesttoken")
+		require.NoError(t, err)
+		assert.True(t, ok)
+		u, is := c.Get("userBasicAuth").(*user.User)
+		require.True(t, is)
+		assert.Equal(t, int64(10), u.ID)
 	})
 }

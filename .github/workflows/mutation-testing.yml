@@ -1,0 +1,100 @@
+name: Mutation testing
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    if: github.repository == 'go-vikunja/vikunja'
+    name: ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    # Roughly twice the local wall-clock time, never less than measured + 30 min.
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {group: go-permissions, timeout: 60}
+          - {group: go-permissions-webtests, timeout: 150}
+          - {group: go-task-rules, timeout: 70}
+          - {group: go-task-filters, timeout: 60}
+          - {group: go-task-positions, timeout: 50}
+          - {group: go-user-auth, timeout: 40}
+          - {group: go-auth-modules, timeout: 40}
+          - {group: go-caldav, timeout: 45}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Every mutant leaves a few dozen MB in the Go build cache.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: ./.github/actions/setup-go
+      - name: Mutation tests
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/index.html
+          go tool mage test:mutation "$GROUP"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report-${{ matrix.group }}
+          path: dist/mutation/${{ matrix.group }}
+          if-no-files-found: ignore
+
+  frontend:
+    if: github.repository == 'go-vikunja/vikunja'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-frontend
+      - name: Mutation tests
+        working-directory: frontend
+        run: pnpm test:mutation
+      - name: Summarize report
+        if: always()
+        run: |
+          if [ -f frontend/reports/mutation/mutation.json ]; then
+            .github/scripts/summarize-stryker.sh
+          fi
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report-frontend
+          path: frontend/reports/mutation
+          if-no-files-found: ignore
+
+  notify:
+    needs: [go, frontend]
+    # A job that hits timeout-minutes may report failure or cancelled; the
+    # workflow itself is not cancelled then, so !cancelled() only excludes a manual cancel.
+    if: >-
+      always() && !cancelled() &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-report-*
+          path: reports
+      - name: Notify
+        env:
+          HOOK_URL: ${{ secrets.ZWEIGWERK_HOOK_URL }}
+          HOOK_SECRET: ${{ secrets.ZWEIGWERK_HOOK_SECRET }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/notify-mutation-failure.sh

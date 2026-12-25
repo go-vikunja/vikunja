@@ -31,9 +31,7 @@
 				"warning": "**Als je dit niet zelf was, kent iemand je wachtwoord. Je moet meteen een nieuwe instellen!**"
 			},
 			"account_locked": {
-				"subject": "We hebben je account op Vikunja uitgeschakeld",
 				"message": "Iemand probeerde in te loggen met jouw inloggegevens maar kon geen geldige TOTP-code opgeven.",
-				"disabled": "Na 10 mislukte pogingen hebben we je account uitgeschakeld en je wachtwoord gereset. Om een nieuwe in te stellen, volg de instructies in de reset e-mail die zojuist is verstuurd.",
 				"reset_instructions": "Als je geen mail hebt ontvangen met instructies om te resetten, kun je altijd een nieuwe aanvragen via [%[1]s](%[2]s)."
 			}
 		},

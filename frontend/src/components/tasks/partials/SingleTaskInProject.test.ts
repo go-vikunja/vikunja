@@ -1,10 +1,12 @@
 import {describe, it, expect, vi, beforeEach} from 'vitest'
+import {ref} from 'vue'
 import {mount, shallowMount, flushPromises} from '@vue/test-utils'
 import {createPinia, setActivePinia} from 'pinia'
 import {createRouter, createMemoryHistory} from 'vue-router'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 
 import type {Task as ITask} from '@/client/generated'
+import type {TaskResponse} from '@/client/queries/tasks'
 
 const sdk = vi.hoisted(() => ({
 	patchTasksRead: vi.fn(),
@@ -21,6 +23,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 }))
 
 import SingleTaskInProject from './SingleTaskInProject.vue'
+import {useTaskSelection} from '@/composables/useTaskSelection'
 
 const theTask = {id: 7, project_id: 1, title: 'Water the plants', done: true, is_favorite: false} as ITask
 
@@ -40,9 +43,13 @@ function createTestRouter() {
 	})
 }
 
-function globalOptions() {
+function globalOptions(router = createTestRouter()) {
 	return {
-		plugins: [createPinia(), createTestRouter(), [VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}]] as never[],
+		plugins: [
+			createPinia(),
+			router,
+			[VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}],
+		] as never[],
 		directives: {tooltip: {}},
 		mocks: {$t: (key: string) => key},
 		stubs: {TaskGlanceTooltip: true, CommentCount: true, ChecklistSummary: true, FancyCheckbox: true},
@@ -98,64 +105,66 @@ describe('SingleTaskInProject', () => {
 		expect(wrapper.get('.task').classes()).not.toContain('is-loading')
 	})
 
-	describe('subtask rendering', () => {
-		function task(id: number, subtaskIds: number[] = []): ITask {
-			return {
-				id,
-				project_id: 1,
-				title: `Task ${id}`,
-				done: false,
-				is_favorite: false,
-				related_tasks: {subtask: subtaskIds.map(subId => ({id: subId}))},
-			} as ITask
-		}
-
-		function mountTree(tasks: ITask[]) {
-			return mount(SingleTaskInProject, {
-				props: {theTask: tasks[0], allTasks: tasks},
-				global: globalOptions(),
+	describe('selection clicks', () => {
+		async function mountSelectable(selection: ReturnType<typeof useTaskSelection>) {
+			const router = createTestRouter()
+			await router.push('/projects/1')
+			const global = globalOptions(router)
+			const wrapper = mount(SingleTaskInProject, {
+				props: {theTask, selection},
+				global: {
+					...global,
+					stubs: {
+						...global.stubs,
+						TaskGlanceTooltip: {template: '<slot />'},
+					},
+				},
 			})
+			return {wrapper, router}
 		}
 
-		function renderedTaskIds(wrapper: ReturnType<typeof mountTree>) {
-			return wrapper.findAll('[data-task-id]').map(el => Number(el.attributes('data-task-id')))
-		}
+		it('opens the task on a plain click', async () => {
+			const selection = useTaskSelection(ref([theTask as TaskResponse]))
+			const {wrapper, router} = await mountSelectable(selection)
 
-		it('renders each task of a diamond graph a bounded number of times', () => {
-			// Every task of a level is a subtask of every task of the level above.
-			const levels = 4
-			const width = 4
-			const ids = Array.from({length: levels}, (_, level) =>
-				Array.from({length: width}, (_, i) => 2 + level * width + i))
-			const tasks = [
-				task(1, ids[0]),
-				...ids.flatMap((levelIds, level) => levelIds.map(id => task(id, ids[level + 1] ?? []))),
-			]
+			await wrapper.get('.task').trigger('click')
+			await flushPromises()
 
-			const rendered = renderedTaskIds(mountTree(tasks))
-
-			expect(new Set(rendered)).toEqual(new Set(tasks.map(t => t.id)))
-			const edgeCount = tasks.reduce((sum, t) => sum + (t.related_tasks?.subtask?.length ?? 0), 0)
-			expect(rendered.length).toBeLessThanOrEqual(edgeCount + 1)
+			expect(selection.hasSelection.value).toBe(false)
+			expect(router.currentRoute.value.name).toBe('task.detail')
 		})
 
-		it('renders a plain tree completely', () => {
-			const tasks = [
-				task(1, [2, 3]),
-				task(2, [4, 5]),
-				task(3, [6]),
-				task(4),
-				task(5),
-				task(6),
-			]
+		it('opens the task on ctrl-click when the row is not selectable', async () => {
+			const {wrapper, router} = await mountSelectable(useTaskSelection(ref([])))
 
-			expect(renderedTaskIds(mountTree(tasks))).toEqual([1, 2, 4, 5, 3, 6])
+			await wrapper.get('.task').trigger('click', {ctrlKey: true})
+			await flushPromises()
+
+			expect(router.currentRoute.value.name).toBe('task.detail')
+		})
+	})
+
+	it('renders the nested subtasks it is given', () => {
+		const task = (id: number) => ({
+			id,
+			project_id: 1,
+			title: `Task ${id}`,
+			done: false,
+			is_favorite: false,
+		}) as TaskResponse
+		const wrapper = mount(SingleTaskInProject, {
+			props: {
+				theTask: task(1),
+				subtasks: [
+					{task: task(2), subtasks: [{task: task(3), subtasks: []}]},
+					{task: task(4), subtasks: []},
+				],
+			},
+			global: globalOptions(),
 		})
 
-		it('stops nesting subtasks after five levels', () => {
-			const tasks = Array.from({length: 10}, (_, i) => task(i + 1, i < 9 ? [i + 2] : []))
-
-			expect(renderedTaskIds(mountTree(tasks))).toEqual([1, 2, 3, 4, 5, 6])
-		})
+		const idsOf = (selector: string) => wrapper.findAll(selector).map(el => Number(el.attributes('data-task-id')))
+		expect(idsOf('[data-task-id]')).toEqual([1, 2, 3, 4])
+		expect(idsOf('.subtask-nested .subtask-nested')).toEqual([3])
 	})
 })

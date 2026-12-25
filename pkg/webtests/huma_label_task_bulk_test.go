@@ -114,4 +114,10 @@ func TestLabelTaskBulk_V2(t *testing.T) {
 		require.NotNil(t, p)
 		assert.Equal(t, models.ErrCodeUserHasNoAccessToLabel, p.Code)
 	})
+	t.Run("Label without id is rejected", func(t *testing.T) {
+		p, _, code := put("1", `{"labels":[{"title":"brandnew"}]}`)
+		assert.Equal(t, http.StatusNotFound, code)
+		require.NotNil(t, p)
+		assert.Equal(t, models.ErrCodeLabelDoesNotExist, p.Code)
+	})
 }

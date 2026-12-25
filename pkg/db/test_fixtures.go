@@ -20,7 +20,10 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"io/fs"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +33,7 @@ import (
 
 	"github.com/go-testfixtures/testfixtures/v3"
 	"github.com/stretchr/testify/require"
+	"xorm.io/builder"
 	"xorm.io/xorm/contexts"
 	"xorm.io/xorm/schemas"
 )
@@ -53,31 +57,40 @@ func InitFixtures(tablenames ...string) (err error) {
 		return nil
 	}
 
-	var testfiles func(loader *testfixtures.Loader) error
 	dir := "fixtures"
 
-	// If fixture table names are specified, load them
-	// Otherwise, load all fixtures
-	if len(tablenames) > 0 {
-		paths := make([]string, len(tablenames))
-		for i, name := range tablenames {
-			paths[i] = filepath.Join(dir, name+".yml")
+	// Without table names, load all fixtures
+	if len(tablenames) == 0 {
+		entries, err := fixturesFS.ReadDir(dir)
+		if err != nil {
+			return err
 		}
-		testfiles = testfixtures.Files(paths...)
-	} else {
-		testfiles = testfixtures.Directory(dir)
+		for _, entry := range entries {
+			tablenames = append(tablenames, strings.TrimSuffix(entry.Name(), ".yml"))
+		}
+	}
+
+	files := schemaQualifiedFS{FS: fixturesFS}
+	if GetDialect() == "postgres" {
+		files.prefix = config.DatabaseSchema.GetString() + "."
+	}
+	paths := make([]string, len(tablenames))
+	for i, name := range tablenames {
+		paths[i] = filepath.Join(dir, files.prefix+name+".yml")
 	}
 
 	loaderOptions := []func(loader *testfixtures.Loader) error{
-		testfixtures.FS(fixturesFS),
+		testfixtures.FS(files),
 		testfixtures.Database(x.DB().DB),
 		testfixtures.Dialect(GetDialect()),
 		testfixtures.DangerousSkipTestDatabaseCheck(),
 		testfixtures.Location(config.GetTimeZone()),
-		testfiles,
+		testfixtures.Files(paths...),
 	}
 
-	if GetDialect() == "postgres" {
+	// testfixtures would reset every table's counter after each load, one ALTER TABLE per
+	// table on MySQL. LoadFixtures resets only the ones that need it.
+	if GetDialect() != builder.SQLITE {
 		loaderOptions = append(loaderOptions, testfixtures.SkipResetSequences())
 	}
 
@@ -90,12 +103,37 @@ func InitFixtures(tablenames ...string) (err error) {
 	return nil
 }
 
+// testfixtures only reloads tables whose checksum changed, but on Postgres it keys
+// the checksums by schema.table. Fixtures named after the bare table never match
+// and every table is reloaded on every load, so they are served schema-qualified.
+type schemaQualifiedFS struct {
+	fs.FS
+	prefix string
+}
+
+func (f schemaQualifiedFS) Open(name string) (fs.File, error) {
+	dir, file := path.Split(name)
+	return f.FS.Open(dir + strings.TrimPrefix(file, f.prefix))
+}
+
 // Bumped at statement time, so rolled-back writes count too.
 var writeGeneration atomic.Uint64
+
+// Tables inserted into since the last load: on MySQL their id counters moved.
+var (
+	insertedTablesMu sync.Mutex
+	insertedTables   = map[string]struct{}{}
+	insertTarget     = regexp.MustCompile("(?i)^\\s*(?:insert|replace)\\s+(?:ignore\\s+)?(?:into\\s+)?(?:`?[a-z0-9_]+`?\\.)?`?([a-z0-9_]+)`?")
+)
 
 type writeCountingHook struct{}
 
 func (writeCountingHook) BeforeProcess(c *contexts.ContextHook) (context.Context, error) {
+	if m := insertTarget.FindStringSubmatch(c.SQL); m != nil {
+		insertedTablesMu.Lock()
+		insertedTables[m[1]] = struct{}{}
+		insertedTablesMu.Unlock()
+	}
 	if isWriteStatement(c.SQL) || advancesSequence(c.SQL) {
 		writeGeneration.Add(1)
 	}
@@ -157,7 +195,52 @@ func LoadFixtures() error {
 		}
 	}
 
+	if x.Dialect().URI().DBType == schemas.MYSQL {
+		if err := resetMySQLAutoIncrement(); err != nil {
+			return err
+		}
+	}
+
 	loadedFixtures, loadedWriteCount = fixtures, gen
+	return nil
+}
+
+// Tests insert rows with fixed low ids and expect generated ids to stay clear of them.
+const mysqlFirstGeneratedID = 10000
+
+var mysqlCountersKnown bool
+
+func resetMySQLAutoIncrement() error {
+	insertedTablesMu.Lock()
+	tables := insertedTables
+	insertedTables = map[string]struct{}{}
+	insertedTablesMu.Unlock()
+
+	// A previous run against this database may have left any counter anywhere.
+	if !mysqlCountersKnown {
+		all, err := x.DB().DB.Query("SHOW TABLES")
+		if err != nil {
+			return err
+		}
+		defer all.Close()
+		for all.Next() {
+			var table string
+			if err := all.Scan(&table); err != nil {
+				return err
+			}
+			tables[table] = struct{}{}
+		}
+		if err := all.Err(); err != nil {
+			return err
+		}
+	}
+
+	for table := range tables {
+		if _, err := x.DB().Exec(fmt.Sprintf("ALTER TABLE `%s` AUTO_INCREMENT = %d", table, mysqlFirstGeneratedID)); err != nil {
+			return fmt.Errorf("could not reset the id counter of %s: %w", table, err)
+		}
+	}
+	mysqlCountersKnown = true
 	return nil
 }
 

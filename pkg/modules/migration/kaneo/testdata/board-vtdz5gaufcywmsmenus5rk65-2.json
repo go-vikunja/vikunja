@@ -1,0 +1,180 @@
+{
+  "data": {
+    "id": "vtdz5gaufcywmsmenus5rk65",
+    "name": "Website",
+    "slug": "WEB",
+    "icon": "Layout",
+    "description": null,
+    "descriptionDeferred": false,
+    "isPublic": false,
+    "includeSubtasks": true,
+    "workspaceId": "b2D7jgtPdgvTtJVUOM6LWVwW9Rodi7DF",
+    "backgroundVersion": null,
+    "columns": [
+      {
+        "id": "to-do",
+        "slug": "to-do",
+        "name": "To Do",
+        "position": 0,
+        "icon": null,
+        "isFinal": false,
+        "tasks": [
+          {
+            "id": "ciofph74mhatdnrzofat64qx",
+            "isSubtask": false,
+            "title": "UI upload task",
+            "number": 4,
+            "description": "Before attachments Before attachments  X  \n\n\n<kaneo-attachment url=\"https://5173-peppy-clam.zweigwerk.page/api/asset/io1mo7fst16kzbm73gojyyyk\" filename=\"doc.pdf\" mime-type=\"application/pdf\" size=\"13\" />\n\n\n![img](https://5173-peppy-clam.zweigwerk.page/api/asset/jtz3w4v956v6lc9d1j0c0lvq)",
+            "descriptionDeferred": false,
+            "status": "to-do",
+            "priority": "low",
+            "startDate": null,
+            "dueDate": null,
+            "recurrence": null,
+            "position": 2,
+            "createdAt": "2026-12-01T08:24:17.294Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [],
+            "externalLinks": []
+          },
+          {
+            "id": "y19f2b2c8wdiwf1a2f5nvsdx",
+            "isSubtask": false,
+            "title": "monthly 1",
+            "number": 8,
+            "description": "",
+            "descriptionDeferred": false,
+            "status": "to-do",
+            "priority": "medium",
+            "startDate": null,
+            "dueDate": "2027-01-02T09:00:00.000Z",
+            "recurrence": {
+              "interval": 1,
+              "timeZone": "UTC",
+              "frequency": "monthly"
+            },
+            "position": 3,
+            "createdAt": "2026-12-01T08:50:55.966Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [],
+            "externalLinks": []
+          },
+          {
+            "id": "fltj45g1nyo5q555brypzrum",
+            "isSubtask": false,
+            "title": "monthly 2",
+            "number": 9,
+            "description": "",
+            "descriptionDeferred": false,
+            "status": "to-do",
+            "priority": "low",
+            "startDate": null,
+            "dueDate": "2027-01-02T09:00:00.000Z",
+            "recurrence": {
+              "interval": 2,
+              "timeZone": "UTC",
+              "frequency": "monthly"
+            },
+            "position": 4,
+            "createdAt": "2026-12-01T08:50:56.062Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [],
+            "externalLinks": []
+          },
+          {
+            "id": "ao0qqhlo68viir05zrd7b8o5",
+            "isSubtask": false,
+            "title": "yearly 1",
+            "number": 10,
+            "description": "",
+            "descriptionDeferred": false,
+            "status": "to-do",
+            "priority": "medium",
+            "startDate": null,
+            "dueDate": "2027-01-02T09:00:00.000Z",
+            "recurrence": {
+              "interval": 1,
+              "timeZone": "UTC",
+              "frequency": "yearly"
+            },
+            "position": 5,
+            "createdAt": "2026-12-01T08:50:56.146Z",
+            "userId": null,
+            "assigneeName": null,
+            "assigneeId": null,
+            "assigneeImage": null,
+            "projectId": "vtdz5gaufcywmsmenus5rk65",
+            "subtaskCounts": {
+              "completed": 0,
+              "total": 0
+            },
+            "labels": [],
+            "externalLinks": []
+          }
+        ]
+      },
+      {
+        "id": "in-progress",
+        "slug": "in-progress",
+        "name": "In Progress",
+        "position": 1,
+        "icon": null,
+        "isFinal": false,
+        "tasks": []
+      },
+      {
+        "id": "in-review",
+        "slug": "in-review",
+        "name": "In Review",
+        "position": 2,
+        "icon": null,
+        "isFinal": false,
+        "tasks": []
+      },
+      {
+        "id": "done",
+        "slug": "done",
+        "name": "Done",
+        "position": 3,
+        "icon": null,
+        "isFinal": true,
+        "tasks": []
+      }
+    ],
+    "archivedTasks": [],
+    "plannedTasks": []
+  },
+  "pagination": {
+    "total": 10,
+    "page": 2,
+    "pageSize": 6,
+    "totalPages": 2,
+    "relatedPage": 1,
+    "relatedPageSize": 100,
+    "relatedTotalPages": 1
+  }
+}

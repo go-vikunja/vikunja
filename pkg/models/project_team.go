@@ -25,7 +25,6 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
-	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -45,6 +44,8 @@ type TeamProject struct {
 	// A timestamp when this relation was last updated. You cannot change this value.
 	Updated time.Time `xorm:"updated not null" json:"updated" readOnly:"true" doc:"A timestamp when this relation was last updated. You cannot change this value."`
 
+	AccessLossCleanup AccessLossCleanup `xorm:"-" json:"-"`
+
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
 }
@@ -58,19 +59,6 @@ func (*TeamProject) TableName() string {
 type TeamWithPermission struct {
 	Team       `xorm:"extends"`
 	Permission Permission `json:"permission" readOnly:"true" doc:"The permission this team has on the project: 0 = Read only, 1 = Read & Write, 2 = Admin."`
-}
-
-func readableTeamSearchCond(a web.Auth) builder.Cond {
-	readableTeams := builder.In(
-		"teams.id",
-		builder.Select("team_id").
-			From("team_members").
-			Where(builder.Eq{"user_id": a.GetID()}),
-	)
-	if config.ServiceEnablePublicTeams.GetBool() {
-		return builder.Or(readableTeams, builder.Eq{"teams.is_public": true})
-	}
-	return readableTeams
 }
 
 // Create creates a new team <-> project relation
@@ -148,7 +136,7 @@ func (tl *TeamProject) Create(s *xorm.Session, a web.Auth) (err error) {
 // @Failure 404 {object} web.HTTPError "Team or project does not exist."
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{projectID}/teams/{teamID} [delete]
-func (tl *TeamProject) Delete(s *xorm.Session, _ web.Auth) (err error) {
+func (tl *TeamProject) Delete(s *xorm.Session, a web.Auth) (err error) {
 
 	// Check if the team exists
 	_, err = GetTeamByID(s, tl.TeamID)
@@ -179,7 +167,7 @@ func (tl *TeamProject) Delete(s *xorm.Session, _ web.Auth) (err error) {
 	if err != nil {
 		return err
 	}
-	err = cleanupAfterProjectAccessLossForUsers(s, memberIDs, []int64{tl.ProjectID})
+	err = cleanupAfterProjectAccessLossForUsers(s, a, memberIDs, []int64{tl.ProjectID}, tl.AccessLossCleanup)
 	if err != nil {
 		return err
 	}
@@ -227,10 +215,6 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		Join("INNER", "team_projects", "team_id = teams.id").
 		Where("team_projects.project_id = ?", tl.ProjectID).
 		Where(db.ILIKE("teams.name", search))
-	searchReadableTeamsOnly := search != "" && !isInstanceAdmin(s, a)
-	if searchReadableTeamsOnly {
-		query = query.Where(readableTeamSearchCond(a))
-	}
 	if limit > 0 {
 		query = query.Limit(limit, start)
 	}
@@ -239,7 +223,7 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		return nil, 0, 0, err
 	}
 
-	// Keep legacy relations visible while scrubbing unreadable team details.
+	// Everyone who can read the project may see which teams it is shared with, but not their details.
 	teams := []*Team{}
 	for i := range all {
 		canRead, _, readErr := all[i].CanRead(s, a)
@@ -253,10 +237,9 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 			teams = append(teams, &all[i].Team)
 			continue
 		}
-		permission := all[i].Permission
 		all[i] = &TeamWithPermission{
-			Team:       Team{ID: all[i].ID},
-			Permission: permission,
+			Team:       Team{ID: all[i].ID, Name: all[i].Name},
+			Permission: all[i].Permission,
 		}
 	}
 
@@ -265,15 +248,12 @@ func (tl *TeamProject) ReadAll(s *xorm.Session, a web.Auth, search string, page 
 		return
 	}
 
-	countQuery := s.
+	totalItems, err = s.
 		Table("teams").
 		Join("INNER", "team_projects", "team_id = teams.id").
 		Where("team_projects.project_id = ?", tl.ProjectID).
-		Where(db.ILIKE("teams.name", search))
-	if searchReadableTeamsOnly {
-		countQuery = countQuery.Where(readableTeamSearchCond(a))
-	}
-	totalItems, err = countQuery.Count(&TeamWithPermission{})
+		Where(db.ILIKE("teams.name", search)).
+		Count(&TeamWithPermission{})
 	if err != nil {
 		return nil, 0, 0, err
 	}

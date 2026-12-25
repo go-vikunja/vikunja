@@ -78,7 +78,7 @@ func (pd *ProjectDuplicate) CanCreate(s *xorm.Session, a web.Auth) (canCreate bo
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{projectID}/duplicate [put]
 //
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func (pd *ProjectDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 
 	log.Debugf("Duplicating project %d", pd.ProjectID)
@@ -370,8 +370,13 @@ func duplicateTasks(s *xorm.Session, doer web.Auth, ld *ProjectDuplicate) (newTa
 	// It is used to map old task items to new ones.
 	newTaskIDs = make(map[int64]int64, len(tasks))
 	oldTaskIDs := make([]int64, 0, len(tasks))
+	covers := make(map[int64]int64)
 	for _, t := range tasks {
 		oldTaskIDs = append(oldTaskIDs, t.ID)
+		if t.CoverImageAttachmentID != 0 {
+			covers[t.ID] = t.CoverImageAttachmentID
+			t.CoverImageAttachmentID = 0
+		}
 		t.ID = 0
 		t.ProjectID = ld.Project.ID
 		t.UID = ""
@@ -387,52 +392,9 @@ func duplicateTasks(s *xorm.Session, doer web.Auth, ld *ProjectDuplicate) (newTa
 
 	log.Debugf("Duplicated all tasks from project %d into %d", ld.ProjectID, ld.Project.ID)
 
-	// Save all attachments
-	// We also duplicate all underlying files since they could be modified in one project which would result in
-	// file changes in the other project which is not something we want.
-	attachments, err := getTaskAttachmentsByTaskIDs(s, oldTaskIDs)
-	if err != nil {
+	if err := duplicateTaskAttachments(s, newTaskIDs, covers, doer); err != nil {
 		return nil, err
 	}
-
-	for _, attachment := range attachments {
-		oldAttachmentID := attachment.ID
-		attachment.ID = 0
-		var exists bool
-		attachment.TaskID, exists = newTaskIDs[attachment.TaskID]
-		if !exists {
-			log.Debugf("Error duplicating attachment %d from old task %d to new task: Old task <-> new task does not seem to exist.", oldAttachmentID, attachment.TaskID)
-			continue
-		}
-		attachment.File = &files.File{ID: attachment.FileID}
-		if err := attachment.File.LoadFileMetaByID(s); err != nil {
-			if files.IsErrFileDoesNotExist(err) {
-				log.Debugf("Not duplicating attachment %d (file %d) because it does not exist from project %d into %d", oldAttachmentID, attachment.FileID, ld.ProjectID, ld.Project.ID)
-				continue
-			}
-			return nil, err
-		}
-		if err := attachment.File.LoadFileByID(); err != nil {
-			return nil, err
-		}
-
-		buf, err := io.ReadAll(attachment.File.File)
-		if err != nil {
-			return nil, err
-		}
-		if attachment.File.File != nil {
-			_ = attachment.File.File.Close()
-		}
-
-		err = attachment.NewAttachment(s, bytes.NewReader(buf), attachment.File.Name, uint64(len(buf)), doer)
-		if err != nil {
-			return nil, err
-		}
-
-		log.Debugf("Duplicated attachment %d into %d from project %d into %d", oldAttachmentID, attachment.ID, ld.ProjectID, ld.Project.ID)
-	}
-
-	log.Debugf("Duplicated all attachments from project %d into %d", ld.ProjectID, ld.Project.ID)
 
 	// Copy label tasks (not the labels)
 	labelTasks := []*LabelTask{}
@@ -488,6 +450,10 @@ func duplicateTasks(s *xorm.Session, doer web.Auth, ld *ProjectDuplicate) (newTa
 	}
 
 	log.Debugf("Duplicated all comments from project %d into %d", ld.ProjectID, ld.Project.ID)
+
+	if err := copyTaskReferences(s, newTaskIDs); err != nil {
+		return nil, err
+	}
 
 	// Relations in that project
 	// Low-Effort: Only copy those relations which are between tasks in the same project

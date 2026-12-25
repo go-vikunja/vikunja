@@ -46,6 +46,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/google/uuid"
+	"xorm.io/xorm"
 )
 
 func init() {
@@ -150,10 +151,12 @@ func Init() {
 
 	// Load or generate instance ID
 	var err error
-	instanceID, err = loadOrCreateInstanceID()
+	instanceID, err = InstanceID()
 	if err != nil {
 		log.Fatalf("Could not initialize license system: %s", err)
 	}
+
+	log.Infof("Instance ID: %s", instanceID)
 
 	// No license key configured — free mode. Clear any state persisted by a
 	// previous run (e.g. via Redis) so a removed key can't leave stale
@@ -161,6 +164,11 @@ func Init() {
 	if key == "" {
 		log.Debugf("No license key configured.")
 		degradeToFree("No license key configured.")
+		return
+	}
+
+	if isOfflineToken(key) {
+		initOffline(key)
 		return
 	}
 
@@ -242,7 +250,8 @@ type Info struct {
 }
 
 // CurrentInfo returns a snapshot of the current license state; on DB errors it omits the cache-backed fields rather than failing.
-func CurrentInfo() Info {
+// It reads through s so a caller inside a transaction doesn't need a second pooled connection.
+func CurrentInfo(s *xorm.Session) Info {
 	st := loadState()
 	info := Info{
 		Licensed:        st.Licensed,
@@ -260,7 +269,7 @@ func CurrentInfo() Info {
 	}
 	sort.Strings(info.Features)
 
-	if cached, err := loadCachedStatus(); err == nil && cached != nil {
+	if cached, err := loadCachedStatusWith(s); err == nil && cached != nil {
 		info.ValidatedAt = cached.ValidatedAt
 	}
 	return info
@@ -345,7 +354,8 @@ func saveState(st state) {
 	}
 }
 
-func loadOrCreateInstanceID() (string, error) {
+// InstanceID returns this instance's ID, creating it if missing.
+func InstanceID() (string, error) {
 	s := db.NewSession()
 	defer s.Close()
 
@@ -378,7 +388,10 @@ func loadOrCreateInstanceID() (string, error) {
 func loadCachedStatus() (*Status, error) {
 	s := db.NewSession()
 	defer s.Close()
+	return loadCachedStatusWith(s)
+}
 
+func loadCachedStatusWith(s *xorm.Session) (*Status, error) {
 	status := &Status{}
 	has, err := s.Get(status)
 	if err != nil {

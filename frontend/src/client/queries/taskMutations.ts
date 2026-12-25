@@ -4,6 +4,7 @@ import {
 	patchTasksRead,
 	tasksDelete,
 	tasksBulkCreate,
+	tasksBulkUpdate,
 	tasksDuplicate,
 	tasksMarkRead,
 	taskAssigneesCreate,
@@ -16,6 +17,8 @@ import {
 	taskBucketUpdate,
 	type Task,
 	type TaskWritable,
+	type BulkTaskLabelChanges,
+	type BulkTaskSelector,
 	type User,
 	type Label,
 	type TaskRelationWritable,
@@ -37,10 +40,12 @@ import {
 	taskQueryKeys,
 } from './taskCache'
 import {getCachedProject, projectKeys} from './projects'
+import {labelKeys} from './labels'
 import {invalidateAfterTrashChange} from './trash'
 import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
 import {translatedError} from '@/message'
+import {i18n} from '@/i18n'
 
 const API_ZERO_DATE = '0001-01-01T00:00:00Z'
 
@@ -220,6 +225,49 @@ export function bulkCreateTasksMutationOptions() {
 			if (task) insertTaskIntoBoards(client, task)
 		}),
 		onSettled: (_input, client) => invalidateTaskMembership(client, undefined, 'active'),
+	})
+}
+
+export type TaskSelectionTarget =
+	| {kind: 'ids', taskIds: number[]}
+	| {kind: 'query', selector: BulkTaskSelector, total: number}
+
+export type BulkUpdateTasksInput = {
+	target: TaskSelectionTarget
+	values: TaskWritable & {assignees?: User[]}
+	labelChanges?: BulkTaskLabelChanges
+}
+
+export function bulkUpdateTasksMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({target, values, labelChanges}: BulkUpdateTasksInput): Promise<Task[]> => {
+			const {assignees} = values
+			const body = {
+				...(target.kind === 'ids' ? {task_ids: target.taskIds} : {selector: target.selector}),
+				fields: Object.keys(values),
+				label_changes: labelChanges,
+				values: {...taskWriteBody(values), ...(assignees && {assignees})},
+			}
+			return (await tasksBulkUpdate({body})).data.tasks ?? []
+		},
+		onSuccess: (tasks, _input, client) => tasks.forEach(task => {
+			replaceTaskEverywhere(client, task)
+			reconcileDoneBuckets(client, normalizeTask(task))
+		}),
+		onSettled: async ({target, values, labelChanges}, client) => {
+			await invalidateTaskMembership(client, undefined, 'active')
+			// A selector does not name the tasks it touched, so any cached detail may be stale.
+			const detailKeys = target.kind === 'ids'
+				? target.taskIds.map(id => [...taskKeys.details, id])
+				: [taskKeys.details]
+			await Promise.all(detailKeys.map(queryKey => client.invalidateQueries({queryKey})))
+			if (labelChanges?.remove?.length) await client.invalidateQueries({queryKey: labelKeys.all})
+			if ('is_favorite' in values) await client.invalidateQueries({queryKey: projectKeys.list()})
+		},
+		successMessage: (tasks, {target}) => {
+			const count = target.kind === 'ids' ? target.taskIds.length : tasks.length
+			return i18n.global.t('task.bulkEdit.success', {count}, count)
+		},
 	})
 }
 
@@ -439,6 +487,10 @@ export function useDeleteTaskMutation() {
 
 export function useBulkCreateTasksMutation() {
 	return useMutation(bulkCreateTasksMutationOptions())
+}
+
+export function useBulkUpdateTasksMutation() {
+	return useMutation(bulkUpdateTasksMutationOptions())
 }
 
 export function useDuplicateTaskMutation() {

@@ -37,7 +37,7 @@ describe('task cache reconciliation', () => {
 		const list = taskKeys.list({project: 1})
 		const board = kanbanKeys.board(1, 8)
 		client.setQueryData(list, {items: [task], total: 4, page: 1, per_page: 25, total_pages: 1})
-		client.setQueryData(board, {buckets: [normalizeBucket({id: 5, count: 7, tasks: [task]})], pages: {5: 2}})
+		client.setQueryData(board, {buckets: [normalizeBucket({id: 5, count: 7, tasks: [task]})]})
 		removeTaskEverywhere(client, 3)
 		expect(client.getQueryData<PaginatedTaskResponse>(list)?.total).toBe(3)
 		expect(client.getQueryData<BoardData>(board)?.buckets[0].count).toBe(6)
@@ -52,7 +52,7 @@ describe('task cache reconciliation', () => {
 		const keys = [all, list, board, detail]
 		client.setQueryData(all, [other])
 		client.setQueryData(list, {items: [other], total: 1})
-		client.setQueryData(board, {buckets: [normalizeBucket({id: 3, count: 1, tasks: [other]})], pages: {3: 1}})
+		client.setQueryData(board, {buckets: [normalizeBucket({id: 3, count: 1, tasks: [other]})]})
 		client.setQueryData(detail, other)
 		await client.invalidateQueries({queryKey: list, refetchType: 'none'})
 		const before = keys.map(key => client.getQueryState(key)?.dataUpdateCount)
@@ -96,7 +96,6 @@ describe('task cache reconciliation', () => {
 		client.setQueryData(list, {items: [parent, child], total: 2})
 		client.setQueryData(board, {
 			buckets: [normalizeBucket({id: 3, count: 2, tasks: [parent, child]})],
-			pages: {3: 1},
 		})
 		replaceTaskEverywhere(client, {id: 2, project_id: 2})
 		const moved = normalizeTask({id: 2, project_id: 2, title: 'child'})
@@ -104,7 +103,6 @@ describe('task cache reconciliation', () => {
 		expect(client.getQueryData<PaginatedTaskResponse>(list)).toEqual({items: [kept], total: 1})
 		expect(client.getQueryData<BoardData>(board)).toEqual({
 			buckets: [normalizeBucket({id: 3, count: 1, tasks: [kept]})],
-			pages: {3: 1},
 		})
 	})
 	it('updates a parent and its subtask one after the other without recursing forever', () => {
@@ -129,7 +127,6 @@ describe('task cache reconciliation', () => {
 		const otherBoard = kanbanKeys.board(1, 5)
 		const seed = (): BoardData => ({
 			buckets: [normalizeBucket({id: 3, count: 9, tasks: [parent, dragged]})],
-			pages: {3: 1},
 		})
 		client.setQueryData(source, seed())
 		client.setQueryData(otherBoard, seed())
@@ -219,10 +216,6 @@ describe('task cache reconciliation', () => {
 					tasks: [],
 				}),
 			],
-			pages: {
-				3: 1,
-				4: 1,
-			},
 		})
 		insertTaskIntoBoards(client, {
 			id: 9,

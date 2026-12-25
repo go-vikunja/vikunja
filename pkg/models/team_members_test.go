@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -207,4 +208,20 @@ func TestTeamMember_CanDelete(t *testing.T) {
 			assert.Equal(t, tt.want, can)
 		})
 	}
+}
+
+func TestTeamMember_CanDelete_InstanceAdminSelfRemoval(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+	defer license.ResetForTests()
+	s := db.NewSession()
+	defer s.Close()
+
+	_, err := s.ID(int64(3)).Cols("is_admin").Update(&user.User{IsAdmin: true})
+	require.NoError(t, err)
+
+	// User 3 is not in team 1; the self-removal shortcut must not override the admin bypass.
+	can, err := (&TeamMember{TeamID: 1, Username: "user3"}).CanDelete(s, &user.User{ID: 3})
+	require.NoError(t, err)
+	assert.True(t, can)
 }

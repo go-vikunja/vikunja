@@ -4,6 +4,12 @@
 
 - Before adding a file, function, or helper, `rg` for existing code that does the same thing, in Go and in `frontend/src/`. Extend it rather than duplicate.
 
+## Complexity budgets
+
+- `mage lint:budget` (`.golangci.budget.yml`) checks only code changed since `origin/main`: gocognit 30, funlen 100 lines / 60 statements, nestif 6, dupl 150 tokens, no `t.Skip` (nolint with a reason for real environment gates). Funlen and dupl skip tests and `pkg/migration/`. Growing an already-over-limit function without touching its declaration line is not caught.
+- Every `//nolint` needs the linter name and a reason: `//nolint:gosec // why`.
+- Frontend `complexity` (20) and `max-depth` (3) existing violations are baselined in `frontend/eslint-suppressions.json`. New ones fail `pnpm lint`; after fixing one, run `pnpm exec eslint 'src/**/*.{js,ts,vue}' --prune-suppressions` and commit the file. Never regenerate with `--suppress-all`.
+
 ## Go
 
 - Write struct literals with multiple fields and slice/map literals with multiple entries across multiple lines, one field or entry per line, with trailing commas. Apply this to nested literals and tests too; do not pack fields or entries together just because `gofmt` permits it.

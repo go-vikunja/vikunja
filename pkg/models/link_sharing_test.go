@@ -128,6 +128,22 @@ func TestLinkSharing_ReadAll(t *testing.T) {
 			assert.Empty(t, sharing.SharedBy.Email)
 		}
 	})
+	t.Run("paginated", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		share := &LinkSharing{
+			ProjectID: 1,
+		}
+		all, _, _, err := share.ReadAll(s, doer, "", 0, 0)
+		require.NoError(t, err)
+		require.Len(t, all, 2)
+		page, _, _, err := share.ReadAll(s, doer, "", 2, 1)
+		require.NoError(t, err)
+		require.Len(t, page, 1)
+		assert.Contains(t, []int64{1, 4}, page.([]*LinkSharing)[0].ID)
+	})
 	t.Run("search", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -180,7 +196,7 @@ func TestLinkSharing_ReadOne(t *testing.T) {
 		defer s.Close()
 
 		share := &LinkSharing{
-			ID: 1,
+			ID: 1, ProjectID: 1,
 		}
 		err := share.ReadOne(s, doer)
 
@@ -194,7 +210,7 @@ func TestLinkSharing_ReadOne(t *testing.T) {
 		defer s.Close()
 
 		share := &LinkSharing{
-			ID: 4,
+			ID: 4, ProjectID: 1,
 		}
 		err := share.ReadOne(s, doer)
 
@@ -228,11 +244,11 @@ func TestLinkSharing_CanReadAdminOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, can, "a project admin may read link shares")
 
-	// Public authentication resolves shares by hash without a ProjectID.
 	byHash := &LinkSharing{ID: 1, Hash: "test"}
 	can, _, err = byHash.CanRead(s, u1)
-	require.NoError(t, err)
-	require.True(t, can, "resolving a share purely by its public hash must keep working")
+	require.True(t, IsErrProjectDoesNotExist(err), "got %v", err)
+	require.False(t, can)
+	require.Error(t, (&LinkSharing{ID: 1}).ReadOne(s, u1))
 }
 
 // A link share id must never be mistaken for a users.id at a permission check.

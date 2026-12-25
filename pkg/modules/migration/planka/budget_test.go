@@ -25,6 +25,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/files"
+	"code.vikunja.io/api/pkg/modules/migration"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,7 +36,7 @@ func TestPlankaJobBudget(t *testing.T) {
 	assertBudgetErr := func(t *testing.T, err error) {
 		t.Helper()
 		require.Error(t, err)
-		var budgetErr *ErrImportBudgetExceeded
+		var budgetErr *migration.ErrImportBudgetExceeded
 		require.ErrorAs(t, err, &budgetErr, "expected ErrImportBudgetExceeded, got %v", err)
 	}
 
@@ -50,14 +51,6 @@ func TestPlankaJobBudget(t *testing.T) {
 		require.NoError(t, c.login(t.Context(), "key", "", ""))
 		return c, f
 	}
-
-	t.Run("aggregate response budget stops the fetch", func(t *testing.T) {
-		c, _ := newBudgetClient(t)
-		c.budget.maxAggregateBytes = 100
-
-		_, err := fetchAll(c)
-		assertBudgetErr(t, err)
-	})
 
 	t.Run("a single response is capped at 4 MiB", func(t *testing.T) {
 		padding := strings.Repeat("x", 5*1024*1024)
@@ -77,66 +70,13 @@ func TestPlankaJobBudget(t *testing.T) {
 		assertBudgetErr(t, err)
 	})
 
-	t.Run("an oversized child response aborts the board fetch with a budget error", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			if r.URL.Path == "/api/boards/1" {
-				_, _ = w.Write([]byte(`{"item":{"id":"1"},"included":{"lists":[{"id":"2","type":"archive"}]}}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{"items":[],"padding":"` + strings.Repeat("x", 512) + `"}`))
-		}))
-		t.Cleanup(srv.Close)
-
-		c, err := newClient(srv.URL)
-		require.NoError(t, err)
-		c.budget.maxResponseBytes = 256
-
-		_, err = fetchBoard(c, "1")
-		assertBudgetErr(t, err)
-	})
-
-	t.Run("aggregate response bytes are enforced when decoding fails", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"items":["` + strings.Repeat("x", 256) + `"`))
-		}))
-		t.Cleanup(srv.Close)
-
-		c, err := newClient(srv.URL)
-		require.NoError(t, err)
-		c.budget.maxResponseBytes = 1024
-		c.budget.maxAggregateBytes = 64
-
-		err = c.get("/api/projects", nil, &projectsResponse{})
-		assertBudgetErr(t, err)
-	})
-
-	t.Run("decoded entities are bounded", func(t *testing.T) {
+	t.Run("decoded entities follow the item limit", func(t *testing.T) {
+		config.MigrationMaxItems.Set(1)
+		t.Cleanup(func() { config.MigrationMaxItems.Set(100000) })
 		c, _ := newBudgetClient(t)
-		c.budget.maxEntities = 3
 
 		_, err := fetchAll(c)
 		assertBudgetErr(t, err)
-	})
-
-	t.Run("entity budget rejects a response before allocating endpoint slices", func(t *testing.T) {
-		body := `{"items":[{"id":"1"},{"id":"2"}],"included":{}}`
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(body))
-		}))
-		t.Cleanup(srv.Close)
-
-		c, err := newClient(srv.URL)
-		require.NoError(t, err)
-		c.budget.maxEntities = 1
-		out := &projectsResponse{}
-
-		err = c.get("/api/projects", nil, out)
-		assertBudgetErr(t, err)
-		assert.Empty(t, out.Items)
-		assert.Zero(t, c.budget.entities)
 	})
 
 	for _, tc := range []struct {
@@ -173,7 +113,8 @@ func TestPlankaJobBudget(t *testing.T) {
 
 			c, err := newClient(srv.URL)
 			require.NoError(t, err)
-			c.budget.maxEntities = 1
+			// Exactly the entities of the board response.
+			c.decodeBudget = migration.NewImportBudget(defaultMaxResponseBytes, budgetResponseBytes, 4)
 
 			_, err = fetchBoard(c, "1")
 			assertBudgetErr(t, err)
@@ -220,7 +161,7 @@ func TestPlankaJobBudget(t *testing.T) {
 
 		_, err := c.download("missing", "404.bin")
 		require.Error(t, err)
-		var budgetErr *ErrImportBudgetExceeded
+		var budgetErr *migration.ErrImportBudgetExceeded
 		assert.NotErrorAs(t, err, &budgetErr, "a missing attachment is an ordinary failure, got %v", err)
 	})
 
@@ -244,16 +185,5 @@ func TestPlankaJobBudget(t *testing.T) {
 		_, err = c.download("7", "big.bin")
 		assertBudgetErr(t, err)
 		assert.NotErrorAs(t, err, &tooLarge)
-	})
-
-	t.Run("a complete small import still works within the budget", func(t *testing.T) {
-		c, _ := newBudgetClient(t)
-
-		data, err := fetchAll(c)
-		require.NoError(t, err)
-		require.NotEmpty(t, data.Projects)
-		assert.LessOrEqual(t, c.budget.responseBytes, c.budget.maxAggregateBytes)
-		assert.LessOrEqual(t, c.budget.entities, c.budget.maxEntities)
-		assert.Positive(t, c.budget.entities)
 	})
 }

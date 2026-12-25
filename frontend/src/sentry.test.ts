@@ -3,18 +3,24 @@ import type {App} from 'vue'
 import type {Router} from 'vue-router'
 
 const captureMessage = vi.fn()
+const sentryInit = vi.fn()
 
 vi.mock('@sentry/vue', () => ({
-	init: vi.fn(),
+	init: sentryInit,
 	addEventProcessor: vi.fn(),
 	captureMessage,
 	makeBrowserOfflineTransport: vi.fn(),
 	makeFetchTransport: vi.fn(),
-	browserTracingIntegration: vi.fn(),
-	replayIntegration: vi.fn(),
+	browserTracingIntegration: vi.fn(() => ({name: 'BrowserTracing'})),
 }))
 
 import setupSentry from './sentry'
+
+let initOptions: {
+	beforeSendSpan: (span: object) => {attributes: Record<string, unknown>}
+	dataCollection: {userInfo: boolean}
+	integrations: {name: string}[]
+}
 
 function failImage(src: string | null, parent: HTMLElement = document.body) {
 	const img = document.createElement('img')
@@ -28,6 +34,7 @@ function failImage(src: string | null, parent: HTMLElement = document.body) {
 
 beforeAll(async () => {
 	await setupSentry({} as App, {} as Router)
+	initOptions = sentryInit.mock.calls[0][0]
 })
 
 beforeEach(() => {
@@ -117,5 +124,26 @@ describe('sentry css load errors', () => {
 		failStylesheet('blob:https://app.vikunja.cloud/47479b89-bed9-427b-a859-a447f21d5034')
 
 		expect(captureMessage).not.toHaveBeenCalled()
+	})
+})
+
+describe('sentry init', () => {
+	it('strips the invite token from streamed navigation timing spans', () => {
+		const span = initOptions.beforeSendSpan({
+			name: 'Request',
+			attributes: {'sentry.op': 'browser.request', 'url.full': 'https://example.com/register#invite-link=secret'},
+		})
+
+		expect(span.attributes['url.full']).toBe('https://example.com/register')
+	})
+
+	it('does not collect user IPs', () => {
+		expect(initOptions.dataCollection.userInfo).toBe(false)
+	})
+
+	it('does not record session replays', () => {
+		expect(initOptions.integrations.map(integration => integration.name)).toEqual(['BrowserTracing'])
+		expect(initOptions).not.toHaveProperty('replaysSessionSampleRate')
+		expect(initOptions).not.toHaveProperty('replaysOnErrorSampleRate')
 	})
 })

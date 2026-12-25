@@ -20,6 +20,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -37,7 +38,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// These are the test users, the same way they are in the test database
 var (
 	testuser1 = user.User{ //nolint:gosec // test fixture credentials
 		ID:       1,
@@ -55,7 +55,6 @@ var (
 	}
 )
 
-// fixturePassword is the plaintext password for all test fixture users
 const fixturePassword = "12345678"
 
 func setupTestEnv(t *testing.T) *echo.Echo {
@@ -79,19 +78,16 @@ func setupTestEnv(t *testing.T) *echo.Echo {
 	return e
 }
 
-// basicAuthHeader returns the Authorization header value for HTTP Basic Auth.
 func basicAuthHeader(username, password string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password))
 }
 
-// caldavRequest sends an HTTP request through the full Echo router and returns the response.
 func caldavRequest(t *testing.T, e *echo.Echo, method, path, body string, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/xml; charset=utf-8")
 
-	// Default to testuser15 basic auth (the caldav test user) unless overridden
 	if _, hasAuth := headers["Authorization"]; !hasAuth {
 		req.Header.Set("Authorization", basicAuthHeader(testuser15.Username, fixturePassword))
 	}
@@ -105,7 +101,6 @@ func caldavRequest(t *testing.T, e *echo.Echo, method, path, body string, header
 	return rec
 }
 
-// caldavPROPFIND sends a PROPFIND request.
 func caldavPROPFIND(t *testing.T, e *echo.Echo, path, depth, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	return caldavRequest(t, e, "PROPFIND", path, body, map[string]string{
@@ -113,19 +108,16 @@ func caldavPROPFIND(t *testing.T, e *echo.Echo, path, depth, body string) *httpt
 	})
 }
 
-// caldavREPORT sends a REPORT request.
 func caldavREPORT(t *testing.T, e *echo.Echo, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	return caldavRequest(t, e, "REPORT", path, body, nil)
 }
 
-// caldavGET sends a GET request.
 func caldavGET(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	return caldavRequest(t, e, http.MethodGet, path, "", nil)
 }
 
-// caldavPUT sends a PUT request with iCalendar content.
 func caldavPUT(t *testing.T, e *echo.Echo, path, vcalendar string) *httptest.ResponseRecorder {
 	t.Helper()
 	return caldavRequest(t, e, http.MethodPut, path, vcalendar, map[string]string{
@@ -133,14 +125,34 @@ func caldavPUT(t *testing.T, e *echo.Echo, path, vcalendar string) *httptest.Res
 	})
 }
 
-// caldavDELETE sends a DELETE request.
+func caldavPUTWith(t *testing.T, e *echo.Echo, path, vcalendar string, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	all := map[string]string{"Content-Type": "text/calendar; charset=utf-8"}
+	for k, v := range headers {
+		all[k] = v
+	}
+	return caldavRequest(t, e, http.MethodPut, path, vcalendar, all)
+}
+
 func caldavDELETE(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	return caldavRequest(t, e, http.MethodDelete, path, "", nil)
 }
 
-// caldavOPTIONS sends an OPTIONS request.
 func caldavOPTIONS(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	return caldavRequest(t, e, http.MethodOptions, path, "", nil)
+}
+
+func savedFilter(t *testing.T, u *user.User, filter string) string {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	sf := &models.SavedFilter{
+		Title:   "caldav filter",
+		Filters: &models.TaskCollection{Filter: filter},
+	}
+	require.NoError(t, sf.Create(s, u))
+	require.NoError(t, s.Commit())
+	return "/dav/projects/" + strconv.FormatInt(-sf.ID-1, 10)
 }

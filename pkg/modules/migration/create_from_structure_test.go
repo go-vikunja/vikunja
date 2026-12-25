@@ -750,6 +750,20 @@ func TestInsertFromStructureFileProvider(t *testing.T) {
 		db.AssertMissing(t, "projects", map[string]interface{}{"title": "provider error"})
 	})
 
+	t.Run("skips a background that is not an image", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		background := &trackedReadSeekCloser{Reader: bytes.NewReader([]byte("not an image"))}
+		provider := &testFileProvider{background: background}
+		structure := []*models.ProjectWithTasksAndBuckets{{Project: models.Project{Title: "undecodable background"}}}
+
+		require.NoError(t, InsertFromStructureWithFileProvider(structure, u, provider))
+		assert.True(t, background.closed, "the background reader must be closed")
+		db.AssertExists(t, "projects", map[string]interface{}{
+			"title":              "undecodable background",
+			"background_file_id": 0,
+		}, false)
+	})
+
 	t.Run("rollback preserves colliding blobs and removes the new background", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 
@@ -786,6 +800,83 @@ func TestInsertFromStructureFileProvider(t *testing.T) {
 		_, err = files.FileStat(replacement)
 		require.NoError(t, err, "replacement blob must remain after cleanup")
 	})
+}
+
+type contentAttachmentProvider struct {
+	testFileProvider
+}
+
+func (p *contentAttachmentProvider) OpenAttachment(_ *models.TaskAttachment) (io.ReadSeekCloser, int64, error) {
+	return &trackedReadSeekCloser{Reader: bytes.NewReader([]byte{1, 2, 3, 4})}, 4, nil
+}
+
+func TestInsertFromStructureCoverImage(t *testing.T) {
+	u := &user.User{ID: 1}
+	attachment := func(id int64) []*models.TaskAttachment {
+		return []*models.TaskAttachment{
+			{
+				ID: id,
+				File: &files.File{
+					Name:        "file.png",
+					Size:        4,
+					FileContent: []byte{1, 2, 3, 4},
+				},
+			},
+		}
+	}
+
+	for name, insert := range map[string]func([]*models.ProjectWithTasksAndBuckets) error{
+		"in-memory": func(str []*models.ProjectWithTasksAndBuckets) error {
+			return InsertFromStructure(str, u)
+		},
+		"file provider": func(str []*models.ProjectWithTasksAndBuckets) error {
+			return InsertFromStructureWithFileProvider(str, u, &contentAttachmentProvider{})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			noCover := &models.TaskWithComments{
+				Task: models.Task{
+					Title:       "without cover",
+					Attachments: attachment(0),
+				},
+			}
+			withCover := &models.TaskWithComments{
+				Task: models.Task{
+					Title:                  "with cover",
+					Attachments:            attachment(42),
+					CoverImageAttachmentID: 42,
+				},
+			}
+			structure := []*models.ProjectWithTasksAndBuckets{
+				{
+					Project: models.Project{Title: "cover import"},
+					Tasks: []*models.TaskWithComments{
+						noCover,
+						withCover,
+					},
+				},
+			}
+
+			require.NoError(t, insert(structure))
+
+			db.AssertExists(t, "task_attachments", map[string]interface{}{
+				"task_id": noCover.ID,
+			}, false)
+			db.AssertExists(t, "tasks", map[string]interface{}{
+				"id":                        noCover.ID,
+				"cover_image_attachment_id": 0,
+			}, false)
+			db.AssertExists(t, "task_attachments", map[string]interface{}{
+				"id":      withCover.Attachments[0].ID,
+				"task_id": withCover.ID,
+			}, false)
+			db.AssertExists(t, "tasks", map[string]interface{}{
+				"id":                        withCover.ID,
+				"cover_image_attachment_id": withCover.Attachments[0].ID,
+			}, false)
+		})
+	}
 }
 
 type panickingAttachmentProvider struct {
@@ -863,4 +954,14 @@ func TestInsertFromStructureRejectsViewTaskFanOut(t *testing.T) {
 	var limitErr *ErrImportItemLimitExceeded
 	require.ErrorAs(t, err, &limitErr)
 	db.AssertMissing(t, "projects", map[string]interface{}{"title": "view fan-out project"})
+}
+
+func TestImportKanbanBucketReferences(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	view := &models.ProjectView{ID: 40, Title: "Workflow", ViewKind: models.ProjectViewKindKanban, DefaultBucketID: 60, DoneBucketID: 70}
+	first := &models.Bucket{ID: 60, Title: "Open", ProjectViewID: 40}
+	last := &models.Bucket{ID: 70, Title: "Shipped", ProjectViewID: 40}
+	p := &models.ProjectWithTasksAndBuckets{Project: models.Project{Title: "Workflow", Views: []*models.ProjectView{view}}, Buckets: []*models.Bucket{first, last}}
+	require.NoError(t, InsertFromStructure([]*models.ProjectWithTasksAndBuckets{p}, &user.User{ID: 1}))
+	db.AssertExists(t, "project_views", map[string]any{"id": view.ID, "default_bucket_id": first.ID, "done_bucket_id": last.ID}, false)
 }

@@ -131,7 +131,6 @@ import Datepicker from '@/components/input/Datepicker.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 
 import {useTasks} from '@/composables/useTasks'
-import {ensureTask} from '@/client/queries/tasks'
 import {smartFillStart} from '@/helpers/time/smartFillStart'
 import {formatDayTime} from '@/helpers/time/formatTimeRange'
 import {useTimeEntries, useTimeTracking} from '@/composables/useTimeTracking'
@@ -309,16 +308,8 @@ watch(() => props.entry, async (entry, _previous, onCleanup) => {
 	}
 	if (entry.task_id > 0) {
 		selectedProject.value = null
-		selectedTask.value = null
-		try {
-			const task = await ensureTask(entry.task_id)
-			if (active && selectedProject.value === null && selectedTask.value === null) {
-				selectedTask.value = task
-				containerLoaded.value = true
-			}
-		} catch {
-			return
-		}
+		selectedTask.value = entry.task ?? null
+		containerLoaded.value = selectedTask.value !== null
 	} else if (entry.project_id > 0) {
 		selectedTask.value = null
 		selectedProject.value = projectList.projects[entry.project_id] ?? null

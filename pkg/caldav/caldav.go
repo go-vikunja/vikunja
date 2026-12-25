@@ -26,6 +26,8 @@ import (
 	"code.vikunja.io/api/pkg/richtext"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/utils"
+
+	"github.com/asaskevich/govalidator"
 )
 
 // DateFormat is the caldav date format
@@ -63,13 +65,84 @@ type Todo struct {
 	Start       time.Time
 	End         time.Time
 	DueDate     time.Time
-	Duration    time.Duration
 	RepeatAfter int64
 	RepeatMode  models.TaskRepeatMode
 	Alarms      []Alarm
 
 	Created time.Time
 	Updated time.Time // last-mod
+}
+
+// TodoDates are shared with the time-range filter, so a query matches what clients see.
+type TodoDates struct {
+	Start     time.Time
+	End       time.Time
+	Due       time.Time
+	Completed time.Time
+	Created   time.Time
+	Repeats   bool
+}
+
+// Duration is how a VTODO carries the end: it has no DTEND, and DURATION excludes DUE.
+func (d TodoDates) Duration() time.Duration {
+	if d.Start.IsZero() || !d.Due.IsZero() || !d.End.After(d.Start) {
+		return 0
+	}
+	return d.End.Sub(d.Start)
+}
+
+func TaskDates(t *models.Task) TodoDates {
+	return todoDates(taskTodo(t))
+}
+
+func todoDates(t *Todo) TodoDates {
+	rendered := func(at time.Time) time.Time {
+		if at.Unix() > 0 {
+			return at
+		}
+		return time.Time{}
+	}
+	dates := TodoDates{
+		Start:   rendered(t.Start),
+		End:     rendered(t.End),
+		Due:     rendered(t.DueDate),
+		Created: rendered(t.Created),
+		Repeats: t.RepeatAfter > 0 || t.RepeatMode == models.TaskRepeatModeMonth,
+	}
+	// A reopened repeating task keeps done_at; a COMPLETED would have clients complete it again.
+	if t.Done {
+		dates.Completed = rendered(t.Completed)
+	}
+	return dates
+}
+
+// Overlaps is RFC 4791 §9.9's VTODO table; an end after the start stands in for DTSTART+DURATION.
+func (d TodoDates) Overlaps(start, end time.Time) bool {
+	if d.Repeats {
+		// Not expanded: a series matches every range ending after its first instance, a superset the client narrows down.
+		start = time.Time{}
+	}
+	atMost := func(a, b time.Time) bool { return !a.After(b) }
+	hasStart, hasDue := !d.Start.IsZero(), !d.Due.IsZero()
+	hasCompleted, hasCreated := !d.Completed.IsZero(), !d.Created.IsZero()
+
+	switch {
+	case d.Duration() > 0:
+		return atMost(start, d.End) && (end.After(d.Start) || atMost(d.End, end))
+	case hasStart && hasDue:
+		return (start.Before(d.Due) || atMost(start, d.Start)) && (end.After(d.Start) || atMost(d.Due, end))
+	case hasStart:
+		return atMost(start, d.Start) && end.After(d.Start)
+	case hasDue:
+		return start.Before(d.Due) && atMost(d.Due, end)
+	case hasCompleted && hasCreated:
+		return (atMost(start, d.Created) || atMost(start, d.Completed)) && (atMost(d.Created, end) || atMost(d.Completed, end))
+	case hasCompleted:
+		return atMost(start, d.Completed) && atMost(d.Completed, end)
+	case hasCreated:
+		return end.After(d.Created)
+	}
+	return true
 }
 
 // Alarm holds infos about an alarm from a caldav event
@@ -92,10 +165,9 @@ type Config struct {
 	Color  string
 }
 
-// getCaldavColor sanitizes color at the output boundary (non-hex chars
-// dropped) so upstream HexColor validation gaps cannot lead to iCal
-// property injection via CR/LF in a crafted color string.
-func getCaldavColor(color string) (caldavcolor string) {
+// AppleColor returns #RRGGBBFF, or "". Non-hex chars are dropped so a crafted
+// color cannot inject iCal properties via CR/LF.
+func AppleColor(color string) string {
 	color = strings.TrimPrefix(color, "#")
 
 	var b strings.Builder
@@ -110,7 +182,23 @@ func getCaldavColor(color string) (caldavcolor string) {
 		return ""
 	}
 
-	color = "#" + color + "FF"
+	return "#" + color + "FF"
+}
+
+// ParseAppleColor reads #RRGGBB or #RRGGBBAA as six hex digits.
+func ParseAppleColor(value string) (hex string, ok bool) {
+	hex = strings.TrimPrefix(strings.TrimSpace(value), "#")
+	if (len(hex) != 6 && len(hex) != 8) || !govalidator.IsHexadecimal(hex) {
+		return "", false
+	}
+	return hex[:6], true
+}
+
+func getCaldavColor(color string) (caldavcolor string) {
+	color = AppleColor(color)
+	if color == "" {
+		return ""
+	}
 
 	return `
 X-APPLE-CALENDAR-COLOR:` + color + `
@@ -172,17 +260,14 @@ UID:` + escapeICalText(t.UID) + `
 DTSTAMP:` + makeCalDavTimeFromTimeStamp(t.Timestamp) + `
 SUMMARY:` + escapeICalText(t.Summary) + getCaldavColor(t.Color))
 
-		if t.Start.Unix() > 0 {
+		dates := todoDates(t)
+		if !dates.Start.IsZero() {
 			b.WriteString(`
-DTSTART:` + makeCalDavTimeFromTimeStamp(t.Start))
-			if t.Duration != 0 && t.DueDate.Unix() == 0 {
-				b.WriteString(`
-DURATION:PT` + formatDuration(t.Duration))
-			}
+DTSTART:` + makeCalDavTimeFromTimeStamp(dates.Start))
 		}
-		if t.End.Unix() > 0 {
+		if duration := dates.Duration(); duration > 0 {
 			b.WriteString(`
-DTEND:` + makeCalDavTimeFromTimeStamp(t.End))
+DURATION:PT` + formatDuration(duration))
 		}
 		if t.Description != "" {
 			// CalDAV clients show plain text, so emit markdown. On the near-impossible
@@ -198,13 +283,11 @@ DTEND:` + makeCalDavTimeFromTimeStamp(t.End))
 DESCRIPTION:` + escapeICalText(description))
 			}
 		}
-		// Keyed on Done, not Completed: a reopened repeating task keeps its done_at, and reporting
-		// it as completed makes clients echo it back as done, rescheduling it on every sync.
+		if !dates.Completed.IsZero() {
+			b.WriteString(`
+COMPLETED:` + makeCalDavTimeFromTimeStamp(dates.Completed))
+		}
 		if t.Done {
-			if t.Completed.Unix() > 0 {
-				b.WriteString(`
-COMPLETED:` + makeCalDavTimeFromTimeStamp(t.Completed))
-			}
 			b.WriteString(`
 STATUS:COMPLETED`)
 		} else {
@@ -216,14 +299,14 @@ STATUS:NEEDS-ACTION`)
 ORGANIZER;CN=:` + escapeICalText(t.Organizer.Username))
 		}
 
-		if t.DueDate.Unix() > 0 {
+		if !dates.Due.IsZero() {
 			b.WriteString(`
-DUE:` + makeCalDavTimeFromTimeStamp(t.DueDate))
+DUE:` + makeCalDavTimeFromTimeStamp(dates.Due))
 		}
 
-		if t.Created.Unix() > 0 {
+		if !dates.Created.IsZero() {
 			b.WriteString(`
-CREATED:` + makeCalDavTimeFromTimeStamp(t.Created))
+CREATED:` + makeCalDavTimeFromTimeStamp(dates.Created))
 		}
 
 		if t.Priority != 0 {
@@ -231,7 +314,7 @@ CREATED:` + makeCalDavTimeFromTimeStamp(t.Created))
 PRIORITY:` + strconv.Itoa(mapPriorityToCaldav(t.Priority)))
 		}
 
-		if t.RepeatAfter > 0 || t.RepeatMode == models.TaskRepeatModeMonth {
+		if dates.Repeats {
 			if t.RepeatMode == models.TaskRepeatModeMonth {
 				b.WriteString(`
 RRULE:FREQ=MONTHLY;BYMONTHDAY=` + t.DueDate.Format("02")) // Day of the month

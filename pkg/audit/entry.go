@@ -122,6 +122,9 @@ const (
 	ActionTaskCommentDeleted    = "task.comment.deleted"
 	ActionTaskAttachmentCreated = "task.attachment.created"
 	ActionTaskAttachmentDeleted = "task.attachment.deleted"
+	ActionTaskReferenceCreated  = "task.reference.created"
+	ActionTaskReferenceUpdated  = "task.reference.updated"
+	ActionTaskReferenceDeleted  = "task.reference.deleted"
 	ActionTaskRelationCreated   = "task.relation.created"
 	ActionTaskRelationDeleted   = "task.relation.deleted"
 

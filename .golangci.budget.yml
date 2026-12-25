@@ -1,0 +1,50 @@
+# Ratchet: only code changed since the merge base is checked ("don't make it worse").
+# Kept apart from .golangci.yml because new-from-merge-base applies to every linter
+# in a config and would hide existing findings there. Run via `mage lint:budget`.
+version: "2"
+run:
+  tests: true
+  build-tags:
+    - mage
+linters:
+  default: none
+  enable:
+    - dupl
+    - forbidigo
+    - funlen
+    - gocognit
+    - nestif
+  settings:
+    dupl:
+      threshold: 150
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^testing\.(T|B|TB)\.Skip(f|Now)?$
+          msg: fix or delete the test instead of skipping it; an environment gate needs //nolint:forbidigo with the reason
+    funlen:
+      lines: 100
+      statements: 60
+    gocognit:
+      min-complexity: 30
+    nestif:
+      min-complexity: 6
+  exclusions:
+    generated: lax
+    rules:
+      # Table tests and migrations are long and repetitive by nature.
+      - linters:
+          - dupl
+          - funlen
+        path: (_test\.go|pkg/migration/)
+      - linters:
+          - forbidigo
+        path-except: _test\.go
+    paths:
+      - pkg/routes/api/v1/docs.go
+      - pkg/yaegi_symbols/..*
+      - plugins-dev/..*
+issues:
+  new-from-merge-base: origin/main
+  max-issues-per-linter: 0
+  max-same-issues: 0

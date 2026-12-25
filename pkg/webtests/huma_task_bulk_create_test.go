@@ -99,6 +99,13 @@ func TestHumaTaskBulkCreate(t *testing.T) {
 		assert.Equal(t, int64(37), next.Tasks[0].Index)
 	})
 
+	t.Run("Labels are not echoed", func(t *testing.T) {
+		result, err := bulkPost("1", &testuser1, `{"tasks":[{"title":"b2","labels":[{"title":"newlabel"}]}]}`)
+		require.NoError(t, err)
+		require.Len(t, result.Tasks, 1)
+		assert.Empty(t, result.Tasks[0].Labels)
+	})
+
 	t.Run("Empty batch", func(t *testing.T) {
 		// minItems:"1" on Tasks is enforced by Huma before the handler runs.
 		_, err := bulkPost("1", &testuser1, `{"tasks":[]}`)

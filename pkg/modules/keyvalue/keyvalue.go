@@ -31,6 +31,7 @@ import (
 type Storage interface {
 	Put(key string, value interface{}) (err error)
 	PutWithTTL(key string, value interface{}, ttl time.Duration) (err error)
+	Claim(key string, ttl time.Duration) (claimed bool, err error)
 	Get(key string) (value interface{}, exists bool, err error)
 	GetWithValue(key string, value interface{}) (exists bool, err error)
 	Del(key string) (err error)
@@ -70,6 +71,11 @@ func PutWithTTL(key string, value interface{}, ttl time.Duration) error {
 		return store.Del(key)
 	}
 	return store.PutWithTTL(key, value, ttl)
+}
+
+// Claim atomically creates key and reports whether this caller created it.
+func Claim(key string, ttl time.Duration) (claimed bool, err error) {
+	return store.Claim(key, ttl)
 }
 
 // Get returns a value from a storage backend

@@ -1,7 +1,7 @@
 import {describe, it, expect, vi} from 'vitest'
 import {mount} from '@vue/test-utils'
 import {defineComponent, h, nextTick, type PropType} from 'vue'
-import draggable from 'zhyswan-vuedraggable'
+import {draggableFor} from '@/components/base/Draggable'
 
 import ProjectsNavigation from './ProjectsNavigation.vue'
 import type {ProjectResponse} from '@/client/queries/projects'
@@ -12,6 +12,8 @@ vi.mock('@/client/queries/projects', () => ({
 vi.mock('@/composables/useProjects', () => ({
 	useProjects: () => ({projects: {}}),
 }))
+
+const draggable = draggableFor<ProjectResponse>()
 
 const ProjectsNavigationItem = defineComponent({
 	props: {project: {type: Object as PropType<ProjectResponse>, required: true}},
@@ -33,7 +35,10 @@ describe('ProjectsNavigation', () => {
 			props: {modelValue: projects(1, 2, 3, 4), canEditOrder: true},
 			attachTo: document.body,
 			global: {
-				stubs: {ProjectsNavigationItem},
+				stubs: {
+					ProjectsNavigationItem,
+					AccessLossConfirmModal: true,
+				},
 				config: {errorHandler: error => { errors.push(error) }},
 			},
 		})

@@ -1,5 +1,5 @@
 <template>
-	<Teleport to="body">
+	<Teleport :to="teleportTo">
 		<dialog
 			v-if="showDialog"
 			ref="dialogRef"
@@ -59,21 +59,23 @@
 								<slot name="text" />
 							</div>
 							<div class="actions">
-								<XButton
-									variant="tertiary"
-									class="has-text-danger"
-									@click="$emit('close')"
-								>
-									{{ $t('misc.cancel') }}
-								</XButton>
-								<XButton
-									v-cy="'modalPrimary'"
-									variant="primary"
-									:shadow="false"
-									@click="$emit('submit')"
-								>
-									{{ $t('misc.doit') }}
-								</XButton>
+								<slot name="actions">
+									<XButton
+										variant="tertiary"
+										class="has-text-danger"
+										@click="$emit('close')"
+									>
+										{{ $t('misc.cancel') }}
+									</XButton>
+									<XButton
+										v-cy="'modalPrimary'"
+										variant="primary"
+										:shadow="false"
+										@click="$emit('submit')"
+									>
+										{{ $t('misc.doit') }}
+									</XButton>
+								</slot>
 							</div>
 						</slot>
 					</div>
@@ -98,12 +100,14 @@ const props = withDefaults(defineProps<{
 	wide?: boolean,
 	variant?: 'default' | 'hint-modal' | 'scrolling' | 'top' | 'fullscreen' | 'sheet',
 	title?: string,
+	teleportTo?: string | HTMLElement,
 }>(), {
 	enabled: true,
 	overflow: false,
 	wide: false,
 	variant: 'default',
 	title: '',
+	teleportTo: 'body',
 })
 
 defineEmits(['close', 'submit'])

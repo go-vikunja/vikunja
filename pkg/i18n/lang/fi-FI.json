@@ -7,6 +7,9 @@
 			"welcome": "Tervetuloa Vikunjaan!",
 			"confirm": "Vahvistaaksesi sähköpostiosoitteesi, klikkaa alla olevaa linkkiä:"
 		},
+		"email_change": {
+			"subject": "Vikunja tilillesi pyydettiin sähköpostin vaihto"
+		},
 		"password": {
 			"changed": {
 				"subject": "Salasanasi Vikunjassa vaihdettiin",
@@ -26,9 +29,7 @@
 				"warning": "**Jos tämä et ollut sinä, joku muu tietää salasanasi. Sinun tulisi asettaa uusi salasana välittömästi!**"
 			},
 			"account_locked": {
-				"subject": "Olemme poistaneet Vikunja-tilisi käytöstä.",
-				"message": "Joku yritti kirjautua sisään käyttäjätunnuksillasi, mutta ei pystynyt antamaan kelvollista TOTP-koodia.",
-				"disabled": "Kymmenen epäonnistuneen yrityksen jälkeen olemme poistaneet tilisi käytöstä ja nollanneet salasanasi. Asettaaksesi uuden, noudata nollaussähköpostin ohjeita, jonka juuri lähetimme sinulle."
+				"message": "Joku yritti kirjautua sisään käyttäjätunnuksillasi, mutta ei pystynyt antamaan kelvollista TOTP-koodia."
 			}
 		},
 		"login": {
@@ -66,9 +67,22 @@
 				"subject": "Muistutus \"%[1]s\" (%[2]s)",
 				"message": "Tämä on ystävällinen muistutus tehtävästä \"%[1]s\" (%[2]s)."
 			},
+			"comment": {
+				"subject": "Re: %[1]s (%[2]s)",
+				"mentioned_subject": "%[1]s mainitsi sinut kommentissa \"%[2]s\" (%[3]s)"
+			},
+			"deleted": {
+				"subject": "\"%[1]s\" (%[2]s) on poistettu"
+			},
+			"created": {
+				"subject": "\"%[1]s\" (%[2]s) luotiin"
+			},
 			"overdue": {
 				"subject": "Tehtävä \"%[1]s\" (%[2]s) on erääntynyt",
 				"multiple_subject": "Myöhässä olevat tehtäväsi",
+				"multiple_message": "Sinulla on myöhässä olevia tehtäviä:",
+				"assigned_heading": "Sinun tehtäväsi",
+				"followed_heading": "Seuraamasi tehtävät",
 				"overdue_now": "nyt"
 			}
 		},
@@ -102,7 +116,8 @@
 				"go_to_settings": "Siirry asetuksiin",
 				"confirm_email": "Vahvista sähköpostiosoitteesi",
 				"abort_deletion": "Keskeytä poisto",
-				"confirm_account_deletion": "Vahvista tilini poistaminen"
+				"confirm_account_deletion": "Vahvista tilini poistaminen",
+				"left_comment": "%[1]s jätti kommentin"
 			}
 		}
 	},

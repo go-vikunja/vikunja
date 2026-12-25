@@ -82,7 +82,9 @@
 					{
 						"ignorePseudoElements": ["v-deep", "v-global", "v-slotted"]
 					}
-				]
+				],
+				"selector-no-unmatchable": null,
+				"value-no-invalid": null
 			}
 		}
 	],

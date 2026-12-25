@@ -19,6 +19,7 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -102,6 +103,16 @@ func TestHumaBucket(t *testing.T) {
 				assert.Equal(t, int64(4), vid, "every returned bucket must belong to view 4")
 			}
 			assert.Contains(t, rec.Body.String(), `"total":3`)
+		})
+		t.Run("Expand count", func(t *testing.T) {
+			rec, err := owned.testReadAllWithUser(url.Values{"expand": []string{"count"}}, nil)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"count":11`)
+		})
+		t.Run("Invalid expand", func(t *testing.T) {
+			_, err := owned.testReadAllWithUser(url.Values{"expand": []string{"nope"}}, nil)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
 		})
 		t.Run("Read-only share can list", func(t *testing.T) {
 			// ReadAll only needs the view's read access; a read share suffices.

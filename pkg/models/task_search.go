@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/web"
@@ -190,7 +191,7 @@ func convertFiltersToDBFilterCond(rawFilters []*taskFilter, includeNulls bool) (
 // given task table alias. Passing "parent_tasks" lets the subtask-expansion root
 // condition ask "does the parent satisfy the filter" (see #2646).
 //
-//nolint:gocyclo
+//nolint:gocyclo // over the gocyclo threshold; not split yet
 func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNulls bool, taskAlias string) (filterCond builder.Cond, err error) {
 
 	var dbFilters = make([]builder.Cond, 0, len(rawFilters))
@@ -202,7 +203,11 @@ func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNull
 		f := rawFilters[i]
 
 		if nested, is := f.value.([]*taskFilter); is {
-			nestedDBFilters, err := convertFiltersToDBFilterCondWithAlias(nested, includeNulls || f.includeNulls, taskAlias)
+			groupIncludeNulls := includeNulls
+			if f.includeNulls != nil {
+				groupIncludeNulls = *f.includeNulls
+			}
+			nestedDBFilters, err := convertFiltersToDBFilterCondWithAlias(nested, groupIncludeNulls, taskAlias)
 			if err != nil {
 				return nil, err
 			}
@@ -334,9 +339,7 @@ func hasBucketIDInParsedFilter(filters []*taskFilter) bool {
 	return false
 }
 
-// cloneTaskFilters deep-copies the parsed filters so the parent-scoped filter
-// build does not mutate the shared field names (convertFiltersToDBFilterCond
-// rewrites f.field in place, which must not leak back into the main query).
+// Conversion rewrites field names in place, so callers converting the same filters twice need a copy.
 func cloneTaskFilters(filters []*taskFilter) []*taskFilter {
 	cloned := make([]*taskFilter, len(filters))
 	for i, f := range filters {
@@ -508,9 +511,50 @@ func buildParentSearchCondition(search string) builder.Cond {
 	return cond
 }
 
-//nolint:gocyclo
-func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCount int64, err error) {
+// lastUpdated is a top-1, not max(): xorm cannot read an aggregated datetime on every database.
+func (d *dbTaskSearcher) lastUpdated(opts *taskSearchOptions) (time.Time, error) {
+	q, err := d.query(opts)
+	if err != nil || q == nil {
+		return time.Time{}, err
+	}
+	query := d.s.Where(q.cond)
+	if q.joinTaskBuckets {
+		joinCond := "task_buckets.task_id = tasks.id"
+		if opts.projectViewID > 0 {
+			joinCond += " AND task_buckets.project_view_id = ?"
+			query = query.Join("LEFT", "task_buckets", joinCond, opts.projectViewID)
+		} else {
+			query = query.Join("LEFT", "task_buckets", joinCond)
+		}
+	}
+	latest := &Task{}
+	has, err := query.Cols("tasks.updated").OrderBy("tasks.updated DESC").Get(latest)
+	if err != nil || !has {
+		return time.Time{}, err
+	}
+	return latest.Updated, nil
+}
 
+func sortsByRelevance(opts *taskSearchOptions) bool {
+	for _, param := range opts.sortby {
+		if param.sortBy == taskPropertyRelevance {
+			return true
+		}
+	}
+	return false
+}
+
+// taskQuery is what Search and lastUpdated select from.
+type taskQuery struct {
+	cond                   builder.Cond
+	joinTaskBuckets        bool
+	expandSubtasks         bool
+	rankByRelevance        bool
+	relevanceSortRequested bool
+}
+
+// query is nil when no task can match.
+func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	joinTaskBuckets := hasBucketIDInParsedFilter(opts.parsedFilters)
 
 	var expandSubtasks = false
@@ -526,15 +570,16 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 	// before convertFiltersToDBFilterCond mutates the shared filter field names.
 	var subtaskRootCond builder.Cond
 	if expandSubtasks {
+		var err error
 		subtaskRootCond, err = d.buildSubtaskRootCondition(opts)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 	}
 
 	filterCond, err := convertFiltersToDBFilterCond(opts.parsedFilters, opts.filterIncludeNulls)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 
 	// Then return all tasks for that projects
@@ -559,13 +604,7 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 		}
 	}
 
-	relevanceSortRequested := false
-	for _, param := range opts.sortby {
-		if param.sortBy == taskPropertyRelevance {
-			relevanceSortRequested = true
-			break
-		}
-	}
+	relevanceSortRequested := sortsByRelevance(opts)
 
 	// ParadeDB exposes a relevance score via pdb.score(tasks.id) for a query
 	// containing a ParadeDB operator (the ||| from MultiFieldSearchWithBoosts
@@ -594,7 +633,7 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 		// Favorites outlive project access, so this arm needs its own access check.
 		favoritesAccessible, err := accessibleProjectIDsCond(d.s, d.a, "tasks.project_id")
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 
 		addFavoritesCond := true
@@ -617,7 +656,7 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 				)).
 				Exist()
 			if err != nil {
-				return nil, 0, err
+				return nil, err
 			}
 			addFavoritesCond = hasOutOfScopeFavorites
 		}
@@ -642,15 +681,45 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 
 	// xorm drops nil conds, so without either arm the query would span every task.
 	if projectIDCond == nil && favoritesCond == nil {
-		return []*Task{}, 0, nil
+		return nil, nil
 	}
 
-	limit, start := getLimitFromPageIndex(opts.page, opts.perPage)
 	cond := builder.And(builder.Or(projectIDCond, favoritesCond), where, filterCond)
+	if opts.uids != nil {
+		cond = builder.And(cond, builder.In("tasks.uid", opts.uids))
+	}
 
 	// When the favorites arm is still part of the query (Favorites view, or
 	// out-of-scope favorites exist), its shape is unsupported — stay unranked.
 	rankByRelevance := wantsRelevanceRanking && favoritesCond == nil
+	if expandSubtasks {
+		cond = builder.And(cond, subtaskRootCond)
+	}
+
+	return &taskQuery{
+		cond:                   cond,
+		joinTaskBuckets:        joinTaskBuckets,
+		expandSubtasks:         expandSubtasks,
+		rankByRelevance:        rankByRelevance,
+		relevanceSortRequested: relevanceSortRequested,
+	}, nil
+}
+
+//nolint:gocyclo // over the gocyclo threshold; not split yet
+func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCount int64, err error) {
+	q, err := d.query(opts)
+	if err != nil {
+		return nil, 0, err
+	}
+	if q == nil {
+		return []*Task{}, 0, nil
+	}
+	cond := q.cond
+	joinTaskBuckets := q.joinTaskBuckets
+	expandSubtasks := q.expandSubtasks
+	rankByRelevance := q.rankByRelevance
+	relevanceSortRequested := q.relevanceSortRequested
+	limit, start := getLimitFromPageIndex(opts.page, opts.perPage)
 
 	if rankByRelevance && !relevanceSortRequested {
 		opts.sortby = append([]*sortParam{{sortBy: taskPropertyRelevance, orderBy: orderDescending}}, opts.sortby...)
@@ -681,10 +750,6 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 	if needsDistinct && strings.Contains(orderby, "task_positions.") {
 		// Postgres requires ORDER BY expressions to be in the DISTINCT select list.
 		selectCols += ", task_positions.position"
-	}
-
-	if expandSubtasks {
-		cond = builder.And(cond, subtaskRootCond)
 	}
 
 	query := d.s.Where(cond)

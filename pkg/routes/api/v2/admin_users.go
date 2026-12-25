@@ -327,7 +327,7 @@ func adminUsersSettingsRead(_ context.Context, in *struct {
 	if err != nil {
 		return nil, translateDomainError(err)
 	}
-	return newAdminUserSettingsBody(target) //nolint:contextcheck
+	return newAdminUserSettingsBody(target) //nolint:contextcheck // OIDC provider init uses a background context, see newAdminUserSettingsBody
 }
 
 func adminUsersSettingsUpdate(ctx context.Context, in *struct {
@@ -340,7 +340,7 @@ func adminUsersSettingsUpdate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	return newAdminUserSettingsBody(target) //nolint:contextcheck
+	return newAdminUserSettingsBody(target) //nolint:contextcheck // OIDC provider init uses a background context, see newAdminUserSettingsBody
 }
 
 func newAdminUserSettingsBody(target *user.User) (*singleBody[adminUserSettingsBody], error) {

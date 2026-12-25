@@ -56,7 +56,7 @@ var findActionSpec = mustResolveSpec(toolFindAction, &jsonschema.Schema{
 		},
 		"resource": {
 			Type:        "string",
-			Description: "Return full schemas for actions under this prefix (e.g. task_labels, tasks_relations, project_views, teams). Must match an action name prefix exactly.",
+			Description: "Return full schemas for actions in this area or under this action-name prefix (e.g. labels, sharing, task_labels, project_views). Areas are listed in the find_action description.",
 		},
 	},
 	AdditionalProperties: falseSchema(),
@@ -77,39 +77,60 @@ var doActionSpec = mustResolveSpec(toolDoAction, &jsonschema.Schema{
 	AdditionalProperties: falseSchema(),
 })
 
-func (m *Module) installCatalogTools(srv *mcp.Server, catalog []*tool) {
-	areas := map[string]bool{}
-	for _, t := range catalog {
-		if len(t.op.Tags) == 0 {
-			area, _, _ := strings.Cut(t.name, "_")
-			areas[area] = true
-			continue
-		}
-		for _, tag := range t.op.Tags {
-			areas[tag] = true
-		}
-	}
+func (m *Module) installCatalogTools(srv *mcp.Server, catalog []*tool, direct map[string]bool) {
+	areas := catalogAreas(catalog)
 	if len(areas) == 0 {
 		return
 	}
 	srv.AddTool(&mcp.Tool{
 		Name:        toolFindAction,
-		Description: "Discover additional Vikunja actions for: " + strings.Join(slices.Sorted(maps.Keys(areas)), ", ") + ". Returns only actions your token authorizes; pass action or resource for full input schemas. Call with no arguments to list all action names. Invoke them with do_action.",
+		Description: "Discover additional Vikunja actions for: " + strings.Join(areas, ", ") + ". Returns only actions your token authorizes; pass action or resource (an area or action-name prefix) for full input schemas. Call with no arguments to list all action names. Invoke them with do_action.",
 		InputSchema: findActionSpec.schema,
-	}, findActionHandler(catalog))
+	}, findActionHandler(catalog, direct))
 	srv.AddTool(&mcp.Tool{
 		Name:        toolDoAction,
 		Description: "Invoke an action discovered via find_action. Arguments must match its input_schema.",
 		InputSchema: doActionSpec.schema,
 	}, m.doActionHandler)
 }
+
+func areasOf(t *tool) []string {
+	if len(t.op.Tags) > 0 {
+		return t.op.Tags
+	}
+	area, _, _ := strings.Cut(t.name, "_")
+	return []string{area}
+}
+
+func catalogAreas(catalog []*tool) []string {
+	areas := map[string]bool{}
+	for _, t := range catalog {
+		for _, a := range areasOf(t) {
+			areas[a] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(areas))
+}
+
+func normalizeName(s string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), "-", "_")
+}
+
+func inResource(t *tool, resource string) bool {
+	resource = normalizeName(resource)
+	if strings.HasPrefix(t.name, resource+"_") {
+		return true
+	}
+	return slices.ContainsFunc(areasOf(t), func(a string) bool { return normalizeName(a) == resource })
+}
+
 func catalogActions(catalog []*tool, action, resource string) []actionInfo {
 	out := []actionInfo{}
 	for _, t := range catalog {
-		if action != "" && t.name != action {
+		if action != "" && t.name != normalizeName(action) {
 			continue
 		}
-		if resource != "" && !strings.HasPrefix(t.name, resource+"_") {
+		if resource != "" && !inResource(t, resource) {
 			continue
 		}
 		info := actionInfo{
@@ -129,7 +150,7 @@ func invalidArgsResult(name string, err error) *mcp.CallToolResult {
 		Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("mcp: invalid arguments for %s: %v", name, err)}},
 	}
 }
-func findActionHandler(catalog []*tool) mcp.ToolHandler {
+func findActionHandler(catalog []*tool, direct map[string]bool) mcp.ToolHandler {
 	return func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args findActionArgs
 		if err := decodeToolArgs(findActionSpec, req.Params.Arguments, &args); err != nil {
@@ -140,7 +161,10 @@ func findActionHandler(catalog []*tool) mcp.ToolHandler {
 		result := map[string]any{"actions": actions}
 		// Lets the model tell "wrong name" apart from "not authorized".
 		if len(actions) == 0 {
-			result["hint"] = "No action matched. Call find_action with no arguments to list all action names."
+			result["hint"] = noActionMatchedHint(catalog)
+			if name := normalizeName(args.Action); direct[name] {
+				result["hint"] = name + " is a direct tool; call it directly (its input schema is in tools/list)."
+			}
 		}
 		body, err := json.Marshal(result)
 		if err != nil {
@@ -155,6 +179,9 @@ func findActionHandler(catalog []*tool) mcp.ToolHandler {
 func (m *Module) doActionHandler(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	var args doActionArgs
 	if err := decodeToolArgs(doActionSpec, req.Params.Arguments, &args); err != nil {
+		if hint := doActionHint(req.Params.Arguments); hint != "" {
+			err = fmt.Errorf("%w; %s", err, hint)
+		}
 		//nolint:nilerr // Domain errors use MCP tool results.
 		return invalidArgsResult(toolDoAction, err), nil
 	}

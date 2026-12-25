@@ -141,15 +141,12 @@ import User from '@/components/misc/User.vue'
 
 import {useProjects} from '@/composables/useProjects'
 import {useAuthStore} from '@/stores/auth'
-import {taskQuery} from '@/client/queries/tasks'
-import {useQueries} from '@tanstack/vue-query'
 import {getProjectTitle} from '@/helpers/getProjectTitle'
 import {formatTimeRange} from '@/helpers/time/formatTimeRange'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {useTimeFormat} from '@/composables/useTimeFormat'
 import {isPrivateEntry} from '@/client/queries/timeEntries'
 
-import type {TaskResponse} from '@/client/queries/tasks'
 import type {TimeEntryResponse as ITimeEntry} from '@/client/queries/timeEntries'
 
 const props = withDefaults(defineProps<{
@@ -183,19 +180,6 @@ const {store: timeFormat} = useTimeFormat()
 const authStore = useAuthStore()
 const currentUserId = computed(() => authStore.authUser ? authStore.info?.id : undefined)
 
-const taskIds = computed(() => props.hideLabelColumn
-	? []
-	// Trashed tasks can't be loaded
-	: [...new Set(props.entries.filter(entry => !entry.in_trash).map(entry => entry.task_id).filter(id => id > 0))])
-
-// Entries carry only a task id; the full task (title, identifier, parent project) is resolved lazily.
-const taskQueries = useQueries({
-	queries: computed(() => taskIds.value.map(id => taskQuery(id))),
-})
-const tasks = computed<Record<number, TaskResponse>>(() => Object.fromEntries(
-	taskQueries.value.flatMap(result => result.data ? [[result.data.id, result.data] as const] : []),
-))
-
 // null when the entry has no settled duration: still running, or unusable timestamps.
 function entrySeconds(entry: ITimeEntry): number | null {
 	const start = parseDateOrNull(entry.start_time)
@@ -207,7 +191,7 @@ function entrySeconds(entry: ITimeEntry): number | null {
 }
 
 const rows = computed(() => props.entries.map(entry => {
-	const task = entry.task_id > 0 ? tasks.value[entry.task_id] : undefined
+	const task = entry.task
 	const projectId = task?.project_id ?? (entry.project_id > 0 ? entry.project_id : 0)
 	const project = projectId > 0 ? projectList.projects[projectId] : undefined
 	const ancestors = project ? projectList.getAncestors(project) : []

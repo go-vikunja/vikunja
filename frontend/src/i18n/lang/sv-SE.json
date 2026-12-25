@@ -603,7 +603,6 @@
 		"custom": "Anpassad",
 		"id": "ID",
 		"created": "Skapad den",
-		"createdBy": "Skapad av {0}",
 		"actions": "Åtgärder",
 		"cannotBeUndone": "Detta kan inte ångras!",
 		"avatarOfUser": "{user}s profilbild"

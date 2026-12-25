@@ -88,7 +88,7 @@ func (pv *ProjectView) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
 
 // Real projects get the instance admin bypass from Project, behind its trash check.
 func isPseudoProjectInstanceAdmin(s *xorm.Session, projectID int64, a web.Auth) bool {
-	return IsPseudoProjectID(projectID) && isInstanceAdmin(s, a)
+	return IsPseudoProjectID(projectID) && IsInstanceAdmin(s, a)
 }
 
 func (pv *ProjectView) getProject() (pp *Project) {

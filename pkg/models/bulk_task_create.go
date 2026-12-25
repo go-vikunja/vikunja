@@ -54,6 +54,7 @@ func (btc *BulkTaskCreation) Create(s *xorm.Session, a web.Auth) (err error) {
 			return ErrInvalidTaskInBulkCreation{Index: i, Err: err}
 		}
 		t.Position = 0
+		t.clearUnstoredRelations()
 	}
 
 	return createTasks(s, btc.ProjectID, btc.Tasks, a, true, true, false)

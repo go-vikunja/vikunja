@@ -28,6 +28,13 @@ func MaxItems() int64 {
 	return 100000
 }
 
+func MaxCSVRows() int64 {
+	if maxRows := config.MigrationMaxCSVRows.GetInt64(); maxRows > 0 {
+		return maxRows
+	}
+	return 100000
+}
+
 func CheckItemCount(count int64) error {
 	if maxItems := MaxItems(); count > maxItems {
 		return &ErrImportItemLimitExceeded{MaxItems: maxItems}
@@ -37,6 +44,7 @@ func CheckItemCount(count int64) error {
 
 // Each imported task gets a position row in every view.
 const maxViewsPerProject = 25
+const maxImportedBucketsPerView = 500
 
 func CheckItemLimit(str []*models.ProjectWithTasksAndBuckets) error {
 	var count int64
@@ -53,6 +61,20 @@ func CheckItemLimit(str []*models.ProjectWithTasksAndBuckets) error {
 			count += 1 + int64(len(p.Buckets)) + int64(len(p.Tasks)) + views
 			if err := CheckItemCount(count); err != nil {
 				return err
+			}
+			buckets := make(map[int64]int)
+			for _, bucket := range p.Buckets {
+				if bucket == nil {
+					continue
+				}
+				var viewID int64
+				if views > 0 {
+					viewID = bucket.ProjectViewID
+				}
+				buckets[viewID]++
+				if buckets[viewID] > maxImportedBucketsPerView {
+					return models.ErrTooManyBuckets{ProjectViewID: viewID, Max: maxImportedBucketsPerView}
+				}
 			}
 			tasks, err := countTasks(p.Tasks, &count)
 			if err != nil {

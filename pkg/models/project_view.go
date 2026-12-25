@@ -820,63 +820,31 @@ func GetProjectViewByID(s *xorm.Session, id int64) (view *ProjectView, err error
 	return
 }
 
-func CreateDefaultViewsForProject(s *xorm.Session, project *Project, a web.Auth, createBacklogBucket bool, createDefaultListFilter bool) (err error) {
-	list := &ProjectView{
-		ProjectID: project.ID,
-		Title:     "List",
-		ViewKind:  ProjectViewKindList,
-		Position:  100,
-	}
+// DefaultProjectViews returns the unsaved List, Gantt, Table and Kanban views every new project gets.
+func DefaultProjectViews(createDefaultListFilter bool) []*ProjectView {
+	list := &ProjectView{Title: "List", ViewKind: ProjectViewKindList, Position: 100}
 	if createDefaultListFilter {
-		list.Filter = &TaskCollection{
-			Filter: "done = false",
+		list.Filter = &TaskCollection{Filter: "done = false"}
+	}
+	return []*ProjectView{
+		list,
+		{Title: "Gantt", ViewKind: ProjectViewKindGantt, Position: 200},
+		{Title: "Table", ViewKind: ProjectViewKindTable, Position: 300},
+		{Title: "Kanban", ViewKind: ProjectViewKindKanban, Position: 400, BucketConfigurationMode: BucketConfigurationModeManual},
+	}
+}
+
+func CreateDefaultViewsForProject(s *xorm.Session, project *Project, a web.Auth, createBacklogBucket bool, createDefaultListFilter bool) (err error) {
+	views := DefaultProjectViews(createDefaultListFilter)
+	for _, view := range views {
+		view.ProjectID = project.ID
+		err = createProjectView(s, view, a, createBacklogBucket, true)
+		if err != nil {
+			return
 		}
 	}
-	err = createProjectView(s, list, a, createBacklogBucket, true)
-	if err != nil {
-		return
-	}
 
-	gantt := &ProjectView{
-		ProjectID: project.ID,
-		Title:     "Gantt",
-		ViewKind:  ProjectViewKindGantt,
-		Position:  200,
-	}
-	err = createProjectView(s, gantt, a, createBacklogBucket, true)
-	if err != nil {
-		return
-	}
-
-	table := &ProjectView{
-		ProjectID: project.ID,
-		Title:     "Table",
-		ViewKind:  ProjectViewKindTable,
-		Position:  300,
-	}
-	err = createProjectView(s, table, a, createBacklogBucket, true)
-	if err != nil {
-		return
-	}
-
-	kanban := &ProjectView{
-		ProjectID:               project.ID,
-		Title:                   "Kanban",
-		ViewKind:                ProjectViewKindKanban,
-		Position:                400,
-		BucketConfigurationMode: BucketConfigurationModeManual,
-	}
-	err = createProjectView(s, kanban, a, createBacklogBucket, true)
-	if err != nil {
-		return
-	}
-
-	project.Views = []*ProjectView{
-		list,
-		gantt,
-		table,
-		kanban,
-	}
+	project.Views = views
 
 	return
 }

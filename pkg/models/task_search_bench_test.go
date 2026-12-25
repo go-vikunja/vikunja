@@ -61,7 +61,7 @@ func createBenchmarkData(b *testing.B, needle string) *user.User {
 
 		for j := range numberOfTasks {
 			title := f.Lorem().Sentence(6)
-			if rand.Intn(100) == 0 { //nolint:gosec
+			if rand.Intn(100) == 0 { //nolint:gosec // non-crypto randomness for benchmark data
 				title += " " + needle
 			}
 			desc := ""

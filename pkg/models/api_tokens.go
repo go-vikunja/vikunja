@@ -48,8 +48,8 @@ type APIToken struct {
 
 	// A human-readable name for this token
 	Title string `xorm:"not null" json:"title" valid:"required" minLength:"1" doc:"A human-readable name for this token."`
-	// The actual api key. Only visible after creation.
-	Token string `xorm:"-" json:"token,omitempty" readOnly:"true" doc:"The cleartext api key. Returned only once, in the response to creating the token; never readable again."`
+	// The actual api key. Only visible upon creation or rotation.
+	Token string `xorm:"-" json:"token,omitempty" readOnly:"true" doc:"The cleartext api key. Returned only upon creation or rotation."`
 	// Legacy PBKDF2 columns, only populated on tokens created before TokenSha256 existed.
 	TokenSalt      string `xorm:"null" json:"-"`
 	TokenHash      string `xorm:"null unique" json:"-"`
@@ -131,12 +131,9 @@ func (t *APIToken) Create(s *xorm.Session, a web.Auth) (err error) {
 
 	t.ID = 0
 
-	token, err := utils.CryptoRandomBytes(20)
-	if err != nil {
+	if err := t.generateSecret(); err != nil {
 		return err
 	}
-	t.Token = APITokenPrefix + hex.EncodeToString(token)
-	t.TokenSha256 = HashAPIToken(t.Token)
 
 	if t.OwnerID == 0 {
 		t.OwnerID = caller.ID
@@ -162,6 +159,41 @@ func (t *APIToken) Create(s *xorm.Session, a web.Auth) (err error) {
 		OwnerID: t.OwnerID,
 	})
 
+	return nil
+}
+
+func (t *APIToken) generateSecret() error {
+	token, err := utils.CryptoRandomBytes(20)
+	if err != nil {
+		return err
+	}
+	t.Token = APITokenPrefix + hex.EncodeToString(token)
+	t.TokenSha256 = HashAPIToken(t.Token)
+	return nil
+}
+
+type APITokenRotation struct {
+	APIToken
+}
+
+func (r *APITokenRotation) Create(s *xorm.Session, a web.Auth) error {
+	if err := r.generateSecret(); err != nil {
+		return err
+	}
+	updated, err := s.Table(&r.APIToken).ID(r.ID).Update(map[string]any{
+		"token_sha256":     r.TokenSha256,
+		"token_salt":       nil,
+		"token_hash":       nil,
+		"token_last_eight": nil,
+	})
+	if err != nil {
+		return err
+	}
+	if updated == 0 {
+		return ErrAPITokenDoesNotExist{TokenID: r.ID}
+	}
+	events.DispatchOnCommit(s, &APITokenRevokedEvent{TokenID: r.ID, DoerID: a.GetID()})
+	events.DispatchOnCommit(s, &APITokenIssuedEvent{TokenID: r.ID, DoerID: a.GetID(), OwnerID: r.OwnerID})
 	return nil
 }
 
@@ -341,7 +373,7 @@ func backfillTokenSha256(id int64, hash string) {
 	defer s.Close()
 	db.SetSessionContext(ctx, s)
 
-	if _, err := s.ID(id).Cols("token_sha256").Update(&APIToken{TokenSha256: hash}); err != nil {
+	if _, err := s.ID(id).Where(builder.IsNull{"token_sha256"}).Cols("token_sha256").Update(&APIToken{TokenSha256: hash}); err != nil {
 		log.Warningf("Could not backfill token_sha256 for api token %d: %s", id, err)
 	}
 }

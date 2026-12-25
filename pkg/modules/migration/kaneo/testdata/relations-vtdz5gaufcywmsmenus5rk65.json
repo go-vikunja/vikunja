@@ -1,0 +1,23 @@
+[
+  {
+    "id": "ghbnt4vjjpdy3a2os7wj6ab3",
+    "sourceTaskId": "akxxe136l5wlzsd9cdyow77h",
+    "targetTaskId": "y2k643g73x2odipumtwavbut",
+    "relationType": "subtask",
+    "createdAt": "2026-12-01T08:23:23.386Z"
+  },
+  {
+    "id": "n7lknlt19gtx4p1f45jefmad",
+    "sourceTaskId": "akxxe136l5wlzsd9cdyow77h",
+    "targetTaskId": "ciofph74mhatdnrzofat64qx",
+    "relationType": "related",
+    "createdAt": "2026-12-01T08:50:56.408Z"
+  },
+  {
+    "id": "o8b3jyb9hao8pdmc22xzanqg",
+    "sourceTaskId": "dxx4026r9tfyljx3mb3vczxq",
+    "targetTaskId": "akxxe136l5wlzsd9cdyow77h",
+    "relationType": "blocks",
+    "createdAt": "2026-12-01T08:23:23.417Z"
+  }
+]

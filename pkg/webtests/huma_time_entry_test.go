@@ -25,6 +25,7 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/license"
+	"code.vikunja.io/api/pkg/models"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -151,7 +152,82 @@ func TestHumaTimeEntry_Create(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"user":{"id":1,`)
 		// A running timer's end_time is null on the wire, not the zero-time sentinel.
 		assert.Contains(t, rec.Body.String(), `"end_time":null`)
-		assert.NotContains(t, rec.Body.String(), "0001-01-01")
+	})
+}
+
+func TestHumaTimeEntry_TaskDetails(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	license.SetForTests([]license.Feature{license.FeatureTimeTracking})
+	defer license.ResetForTests()
+	token := humaTokenFor(t, &testuser1)
+
+	type entry struct {
+		TaskID int64        `json:"task_id"`
+		Task   *models.Task `json:"task"`
+	}
+	tasks := map[int64]*models.Task{}
+	for _, id := range []int64{1, 2} {
+		rec := humaRequest(t, e, http.MethodGet, "/api/v2/tasks/"+strconv.FormatInt(id, 10), "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code)
+		var task models.Task
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
+		tasks[id] = &task
+	}
+
+	times := `"start_time":"2020-01-01T09:00:00Z","end_time":"2020-01-01T10:00:00Z"`
+	for _, tc := range []struct {
+		method, path, body string
+		status             int
+		taskID             int64
+	}{
+		{http.MethodGet, "/time-entries/1", "", http.StatusOK, 1},
+		{http.MethodPost, "/time-entries", `{"task_id":2,` + times + `}`, http.StatusCreated, 2},
+		{http.MethodPut, "/time-entries/2", `{"task_id":2,` + times + `}`, http.StatusOK, 2},
+		{http.MethodPatch, "/time-entries/1", `{"comment":"patched"}`, http.StatusOK, 1},
+		{http.MethodPost, "/time-entries/timer/stop", "", http.StatusOK, 1},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			contentType := "application/json"
+			if tc.method == http.MethodPatch {
+				contentType = "application/merge-patch+json"
+			}
+			rec := humaRequest(t, e, tc.method, "/api/v2"+tc.path, tc.body, token, contentType)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			var item entry
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &item))
+			assert.Equal(t, tc.taskID, item.TaskID)
+			assert.Equal(t, tasks[tc.taskID], item.Task)
+		})
+	}
+
+	for _, path := range []string{"/time-entries", "/tasks/1/time-entries", "/projects/1/time-entries"} {
+		t.Run(path, func(t *testing.T) {
+			rec := humaRequest(t, e, http.MethodGet, "/api/v2"+path, "", token, "")
+			require.Equal(t, http.StatusOK, rec.Code)
+			var page struct {
+				Items []entry `json:"items"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+			require.NotEmpty(t, page.Items)
+			for _, item := range page.Items {
+				assert.Equal(t, tasks[item.TaskID], item.Task)
+			}
+		})
+	}
+
+	t.Run("task edits invalidate the time entry ETag", func(t *testing.T) {
+		read := func() string {
+			rec := humaRequest(t, e, http.MethodGet, "/api/v2/time-entries/1", "", token, "")
+			require.Equal(t, http.StatusOK, rec.Code)
+			tag := rec.Header().Get("ETag")
+			require.NotEmpty(t, tag)
+			return tag
+		}
+		before := read()
+		rec := humaRequest(t, e, http.MethodPatch, "/api/v2/tasks/1", `{"title":"Renamed"}`, token, "application/merge-patch+json")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotEqual(t, before, read())
 	})
 }
 

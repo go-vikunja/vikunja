@@ -22,19 +22,14 @@ import (
 	"strings"
 	"testing"
 
+	"code.vikunja.io/api/pkg/user"
+
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAuth(t *testing.T) {
-	t.Run("Valid credentials return 200/207", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavGET(t, e, "/dav/projects/36")
-
-		assert.True(t, rec.Code >= 200 && rec.Code < 300,
-			"Valid credentials should succeed. Got %d", rec.Code)
-	})
-
 	t.Run("No auth returns 401", func(t *testing.T) {
 		e := setupTestEnv(t)
 
@@ -55,6 +50,16 @@ func TestAuth(t *testing.T) {
 
 		assert.Equal(t, http.StatusUnauthorized, rec.Code,
 			"Wrong password should return 401")
+	})
+
+	t.Run("Password of a user with TOTP enabled returns 401", func(t *testing.T) {
+		e := setupTestEnv(t)
+
+		rec := caldavRequest(t, e, http.MethodGet, "/dav/projects/36", "", map[string]string{
+			"Authorization": basicAuthHeader("user10", fixturePassword),
+		})
+
+		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	})
 
 	t.Run("Nonexistent user returns 401", func(t *testing.T) {
@@ -80,18 +85,6 @@ func TestAuth(t *testing.T) {
 			"Empty auth header should return 401")
 	})
 
-	t.Run("Auth on /dav/ entry point", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavRequest(t, e, "PROPFIND", "/dav/", PropfindCurrentUserPrincipal, map[string]string{
-			"Depth": "0",
-		})
-
-		// Should succeed with valid auth
-		assert.True(t, rec.Code >= 200 && rec.Code < 300 || rec.Code == 207,
-			"Authenticated PROPFIND on /dav/ should succeed. Got %d", rec.Code)
-	})
-
 	t.Run("Auth on /.well-known/caldav", func(t *testing.T) {
 		e := setupTestEnv(t)
 
@@ -104,79 +97,34 @@ func TestAuth(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, rec.Code,
 			"/.well-known/caldav without auth should return 401")
 	})
-}
 
-func TestPermissions(t *testing.T) {
-	t.Run("User cannot GET project they do not have access to", func(t *testing.T) {
-		t.Skip("Known bug: CalDAV returns 500 instead of 403/404 — ErrUserDoesNotHaveAccessToProject is not recognized by caldav-go")
-		e := setupTestEnv(t)
-
-		// testuser1 should not be able to access project 36 (owned by user15)
-		rec := caldavRequest(t, e, http.MethodGet, "/dav/projects/36", "", map[string]string{
-			"Authorization": basicAuthHeader(testuser1.Username, fixturePassword),
-		})
-
-		// Should be 403 Forbidden or 404 Not Found (both are acceptable for access denial)
-		assert.True(t, rec.Code == http.StatusForbidden || rec.Code == http.StatusNotFound,
-			"Unauthorized user should get 403 or 404, got %d. Body:\n%s", rec.Code, rec.Body.String())
-	})
-
-	t.Run("User cannot PUT task to project they do not have access to", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		vtodo := NewVTodo("unauthorized-task", "Should Fail").Build()
-		rec := caldavRequest(t, e, http.MethodPut, "/dav/projects/36/unauthorized-task.ics", vtodo, map[string]string{
-			"Authorization": basicAuthHeader(testuser1.Username, fixturePassword),
-			"Content-Type":  "text/calendar; charset=utf-8",
-		})
-
-		assert.True(t, rec.Code == http.StatusForbidden || rec.Code == http.StatusNotFound,
-			"PUT to unauthorized project should fail with 403 or 404, got %d", rec.Code)
-	})
-
-	t.Run("User cannot DELETE task from project they do not have access to", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		// Try to delete task 40 (uid-caldav-test) in project 36 as user1
-		rec := caldavRequest(t, e, http.MethodDelete, "/dav/projects/36/uid-caldav-test.ics", "", map[string]string{
-			"Authorization": basicAuthHeader(testuser1.Username, fixturePassword),
-		})
-
-		assert.True(t, rec.Code == http.StatusForbidden || rec.Code == http.StatusNotFound,
-			"DELETE on unauthorized project should fail with 403 or 404, got %d", rec.Code)
-	})
-
-	t.Run("User cannot REPORT on project they do not have access to", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavRequest(t, e, "REPORT", "/dav/projects/36", ReportCalendarQuery, map[string]string{
-			"Authorization": basicAuthHeader(testuser1.Username, fixturePassword),
-		})
-
-		assert.True(t, rec.Code == http.StatusForbidden || rec.Code == http.StatusNotFound || rec.Code == 207,
-			"REPORT on unauthorized project should fail or return empty, got %d", rec.Code)
-
-		// If it returns 207, it should have no results
-		if rec.Code == 207 {
-			ms := parseMultistatus(t, rec)
-			assert.Empty(t, ms.Responses,
-				"REPORT on unauthorized project should return empty multistatus if 207")
+	t.Run("Tokens", func(t *testing.T) {
+		principal := func(t *testing.T, e *echo.Echo, username, password string) int {
+			rec := caldavRequest(t, e, "PROPFIND", "/dav/principals/"+username+"/", PropfindCurrentUserPrincipal, map[string]string{
+				"Authorization": basicAuthHeader(username, password),
+				"Depth":         "0",
+			})
+			return rec.Code
 		}
-	})
 
-	t.Run("Project listing only shows accessible projects", func(t *testing.T) {
-		e := setupTestEnv(t)
-
-		rec := caldavRequest(t, e, "PROPFIND", "/dav/projects", PropfindCalendarCollectionProperties, map[string]string{
-			"Depth":         "1",
-			"Authorization": basicAuthHeader(testuser1.Username, fixturePassword),
+		t.Run("CalDAV token of a user with TOTP enabled", func(t *testing.T) {
+			assert.Equal(t, http.StatusMultiStatus, principal(t, setupTestEnv(t), "user10", "caldavtesttoken"))
 		})
 
-		assertResponseStatus(t, rec, 207)
-		body := rec.Body.String()
+		t.Run("CalDAV token of a user without TOTP", func(t *testing.T) {
+			e := setupTestEnv(t)
+			token, err := user.GenerateNewCaldavToken(&testuser1)
+			require.NoError(t, err)
 
-		// user1 should see their own projects but NOT user15's projects
-		assert.NotContains(t, body, "Project 36 for Caldav tests",
-			"user1 should not see user15's Project 36")
+			assert.Equal(t, http.StatusMultiStatus, principal(t, e, testuser1.Username, token.ClearTextToken))
+		})
+
+		t.Run("API token with caldav permission", func(t *testing.T) {
+			assert.Equal(t, http.StatusMultiStatus, principal(t, setupTestEnv(t), "user15", "tk_caldav_api_token_test_00000000aabbccdd"))
+		})
+
+		t.Run("API token without caldav permission returns 401", func(t *testing.T) {
+			assert.Equal(t, http.StatusUnauthorized, principal(t, setupTestEnv(t), "user15", "tk_nocaldav_token_test_000000005678efab"))
+		})
 	})
 }

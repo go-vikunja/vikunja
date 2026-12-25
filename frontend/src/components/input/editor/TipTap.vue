@@ -7,16 +7,15 @@
 			class="tiptap__wrapper"
 			:class="{'tiptap__wrapper-is-editing': isEditing}"
 		>
-			<!-- Using v-show instead of v-if to avoid unmounting which causes race condition
-			 with tiptap's DOM manipulation. See: https://github.com/ueberdosis/tiptap/issues/7342 -->
+			<!-- Keep the controls mounted after first edit to avoid https://github.com/ueberdosis/tiptap/issues/7342. -->
 			<EditorToolbar
-				v-if="editor"
+				v-if="editor && hasStartedEditing"
 				v-show="isEditing"
 				:editor="editor"
 				@imageUploadClicked="triggerImageInput"
 			/>
 			<BubbleMenu
-				v-if="editor"
+				v-if="editor && hasStartedEditing"
 				v-show="isEditing"
 				:editor="editor"
 				:should-show="showTextBubbleMenu"
@@ -84,7 +83,7 @@
 				</div>
 			</BubbleMenu>
 			<BubbleMenu
-				v-if="editor"
+				v-if="editor && hasStartedEditing"
 				v-show="isEditing"
 				plugin-key="imageBubbleMenu"
 				:editor="editor"
@@ -259,7 +258,12 @@ type Mode = 'edit' | 'preview'
 
 const internalMode = ref<Mode>('preview')
 const isEditing = computed(() => internalMode.value === 'edit' && props.isEditEnabled)
+const hasStartedEditing = ref(false)
 const contentHasChanged = ref<boolean>(false)
+
+watch(isEditing, editing => {
+	if (editing) hasStartedEditing.value = true
+})
 
 // TipTap crashes when inserting an image into an empty editor.
 // To work around this, we're inserting an element first, then insert the image, then remove the element.
@@ -422,10 +426,10 @@ function bubbleSave() {
 }
 
 function exitEditMode() {
-	editor.value?.commands.setContent(parseEditorHTML(editor.value, lastSavedState), {
+	editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, lastSavedState), {
 		...defaultSetContentOptions,
 		emitUpdate: false,
-	})
+	}).run()
 
 	// Clear draft from localStorage when discarding changes
 	if (props.storageKey) {
@@ -631,10 +635,10 @@ onMounted(async () => {
 		if (draft && isEditorContentEmpty(modelValue.value)) {
 			// Only load draft if current content is empty
 			// Set content and force edit mode for immediate editing
-			editor.value?.commands.setContent(parseEditorHTML(editor.value, draft), {
+			editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, draft), {
 				...defaultSetContentOptions,
 				emitUpdate: false,
-			})
+			}).run()
 			internalMode.value = 'edit'
 			// The normalized HTML, not the raw draft: a mismatch would make the
 			// modelValue watcher reset the editor into preview mode.
@@ -654,10 +658,10 @@ onBeforeUnmount(() => {
 
 function setModeAndValue(value: string) {
 	internalMode.value = isEditorContentEmpty(value) ? 'edit' : 'preview'
-	editor.value?.commands.setContent(parseEditorHTML(editor.value, value), {
+	editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, value), {
 		...defaultSetContentOptions,
 		emitUpdate: false,
-	})
+	}).run()
 }
 
 // Replace the editor content with a reply draft (prefilled blockquote + empty

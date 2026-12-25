@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
 	csvmigrator "code.vikunja.io/api/pkg/modules/migration/csv"
+	"code.vikunja.io/api/pkg/modules/migration/kaneo"
 	microsofttodo "code.vikunja.io/api/pkg/modules/migration/microsoft-todo"
 	"code.vikunja.io/api/pkg/modules/migration/planka"
 	"code.vikunja.io/api/pkg/modules/migration/ticktick"
@@ -32,6 +33,8 @@ import (
 	vikunja_file "code.vikunja.io/api/pkg/modules/migration/vikunja-file"
 	"code.vikunja.io/api/pkg/modules/migration/wekan"
 	"code.vikunja.io/api/pkg/version"
+
+	"github.com/c2h5oh/datasize"
 )
 
 // VikunjaInfos holds public information about this Vikunja instance.
@@ -146,7 +149,7 @@ func BuildInfo() VikunjaInfos {
 		FrontendURL:            config.ServicePublicURL.GetString(),
 		Motd:                   config.ServiceMotd.GetString(),
 		LinkSharingEnabled:     config.ServiceEnableLinkSharing.GetBool(),
-		MaxFileSize:            config.FilesMaxSize.GetString(),
+		MaxFileSize:            datasize.ByteSize(config.GetMaxFileSizeInBytes()).String(),
 		MaxItemsPerPage:        config.ServiceMaxItemsPerPage.GetInt(),
 		TaskAttachmentsEnabled: config.ServiceEnableTaskAttachments.GetBool(),
 		TotpEnabled:            config.ServiceEnableTotp.GetBool(),
@@ -166,6 +169,7 @@ func BuildInfo() VikunjaInfos {
 			(&wekan.Migrator{}).Name(),
 			(&csvmigrator.Migrator{}).Name(),
 			(&planka.Migrator{}).Name(),
+			(&kaneo.Migrator{}).Name(),
 		},
 		Legal: buildLegalInfo(),
 		AuthInfo: AuthInfo{

@@ -5,7 +5,7 @@ import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
 import {ProjectFactory} from '../../factories/project'
 import {ProjectViewFactory} from '../../factories/project_view'
-import {createProjects} from './prepareProjects'
+import {createDefaultViews, createProjects} from './prepareProjects'
 import {BucketFactory} from '../../factories/bucket'
 import {createTasksWithPriorities, createTasksWithSearch} from '../../support/filterTestHelpers'
 
@@ -17,6 +17,34 @@ test.describe('Project View List', () => {
 		await expect(page.locator('.project-title')).toContainText('First Project')
 		await expect(page.locator('.project-title-dropdown')).toBeVisible()
 		await expect(page.locator('.has-text-centered.has-text-grey.is-italic').filter({hasText: 'This project is currently empty.'})).toBeVisible()
+	})
+
+	test('opens settings and the project description separately on mobile', async ({authenticatedPage: page}) => {
+		await page.setViewportSize({
+			width: 320,
+			height: 640,
+		})
+		const title = 'A long project title that does not fit on a phone'
+		const [project] = await ProjectFactory.create(1, {
+			title,
+			description: '<p>Project details</p>',
+		})
+		await createDefaultViews(project.id)
+		await page.goto(`/projects/${project.id}/1`)
+
+		const header = page.locator('.navbar')
+		const trigger = header.getByRole('button', {name: title})
+		await header.getByText(title, {exact: true}).click()
+		await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+		await expect(header.getByRole('link', {name: /^Edit$/})).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(trigger).toBeFocused()
+		await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+		const info = header.getByRole('link', {name: 'Project description'})
+		await expect(info).toBeInViewport({ratio: 1})
+		await info.click()
+		await expect(page.getByRole('dialog')).toContainText('Project details')
 	})
 
 	test('Should create a new task', async ({authenticatedPage: page}) => {
@@ -143,10 +171,36 @@ test.describe('Project View List', () => {
 		const projects = await ProjectFactory.create(2, {
 			owner_id: '{increment}',
 		})
+		await createDefaultViews(projects[1].id)
+		await TaskFactory.create(1, {
+			project_id: projects[1].id,
+		})
 		await page.goto(`/projects/${projects[1].id}/`)
 
-		await expect(page.locator('.project-title-wrapper .icon')).not.toBeVisible()
+		await expect(page.locator('.project-title')).toHaveText(projects[1].title)
+		await expect(page.locator('.project-title-wrapper').getByRole('button')).toHaveCount(0)
 		await expect(page.locator('input.input[placeholder="Add a task…"]')).not.toBeVisible()
+
+		await page.locator('.tasks .single-task')
+			.first()
+			.click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
+	})
+
+	test('Should not allow bulk edit in an archived project', async ({authenticatedPage: page}) => {
+		await ProjectFactory.create(1, {
+			is_archived: true,
+		})
+		await createDefaultViews(1)
+		await TaskFactory.create(1, {
+			project_id: 1,
+		})
+		await page.goto('/projects/1/1')
+
+		const row = page.locator('.tasks .single-task')
+		await expect(row).toHaveCount(1)
+		await row.click({modifiers: ['ControlOrMeta'], position: {x: 500, y: 10}})
+		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
 
 	test('Should only show the color of a project in the navigation and not in the list view', async ({authenticatedPage: page}) => {

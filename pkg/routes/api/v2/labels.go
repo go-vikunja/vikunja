@@ -130,7 +130,7 @@ func labelsRead(ctx context.Context, in *struct {
 	}
 	body := &labelReadBody{Label: *label, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Description)
-	return conditionalReadResponse(&in.Params, body, label.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, label.Updated)
 }
 
 func labelsCreate(ctx context.Context, in *struct {
@@ -141,10 +141,7 @@ func labelsCreate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	if err := convertToHTML(ctx, &in.Body.Description); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
+	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &in.Body.Description)
@@ -163,10 +160,7 @@ func labelsUpdate(ctx context.Context, in *struct {
 	}
 	label := &in.Body.Label
 	label.ID = in.ID // URL wins over body
-	if err := convertToHTML(ctx, &label.Description); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoUpdate(ctx, label, a); err != nil {
+	if err := handler.DoUpdate(ctx, withMarkdown(ctx, label, nil, &label.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &label.Description)

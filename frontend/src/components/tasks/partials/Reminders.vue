@@ -49,7 +49,7 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import BaseButton from '@/components/base/BaseButton.vue'
 import ReminderDetail from '@/components/tasks/partials/ReminderDetail.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
-import {useNow} from '@vueuse/core'
+import {useIntervalFn, useNow} from '@vueuse/core'
 
 const props = withDefaults(defineProps<{
 	modelValue?: ITaskReminder[],
@@ -69,7 +69,7 @@ const emit = defineEmits<{
 
 const reminders = ref<ITaskReminder[]>([])
 
-const now = useNow({interval: 1000})
+const now = useNow({scheduler: cb => useIntervalFn(cb, 1000)})
 
 function isOverdue(reminder: ITaskReminder): boolean {
 	const date = parseDateOrNull(reminder.reminder)

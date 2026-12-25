@@ -1,5 +1,5 @@
 import {queryOptions, type QueryKey} from '@tanstack/vue-query'
-import {projectTasksList, projectViewTasksList, tasksList, tasksRead} from '@/client/generated'
+import {projectTasksList, projectViewTasksList, tasksList, tasksRead, tasksReadByIndex} from '@/client/generated'
 import type {
 	Label,
 	PaginatedTask,
@@ -180,6 +180,11 @@ export function taskQuery(id: number, expand: TaskExpansion = []) {
 		})).data),
 		enabled: id > 0,
 	})
+}
+
+// Uncached: an index can move to another task.
+export async function taskIdByIndex(project: string, index: number) {
+	return normalizeTask((await tasksReadByIndex({path: {project, index}})).data).id
 }
 
 export function tasksQuery(scope: TaskScope = {}, requestedPage = 1) {

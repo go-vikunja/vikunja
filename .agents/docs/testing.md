@@ -8,6 +8,14 @@
 - Fixtures live in `pkg/db/fixtures/`. Use them instead of inventing data.
 - Every permission path needs a positive and a negative test: the allowed user succeeds, an unrelated user is denied.
 
+## Mutation testing
+
+- Weekly job `.github/workflows/mutation-testing.yml` (also manual): one matrix shard per group in `mutationGroups` (`magefile_mutation.go`: permissions, task rules and filters, user/auth, caldav) plus Stryker on quick-add, filters and date helpers (`frontend/stryker.config.json`). A survived mutant means no test noticed the change; "not covered" mutants are listed separately.
+- Locally: `mage test:mutation <group>` (4 to 75 min per group, reports in `dist/mutation/<group>/`; needs about 10 GB of Go build cache and a `frontend/node_modules`-free checkout, or gremlins copies it per worker) and `pnpm test:mutation` in `frontend/` (about 8 min). Adding a group means adding it to the workflow matrix with `timeout-minutes` of about 2x its measured time.
+- Thresholds: `threshold` per group in `magefile_mutation.go`, `thresholds.break` in the Stryker config. Raise them when the score rises, never lower one to get green. Noisy groups wobble by 1 to 3 points (timeouts, order-dependent tests).
+- `go-permissions-webtests` runs the whole suite per mutant (`integration: true`, about 45 s each): only for files that package tests miss but `pkg/webtests` exercises.
+- On failure the job POSTs a signed JSON body to the hook in secrets `ZWEIGWERK_HOOK_URL` and `ZWEIGWERK_HOOK_SECRET`; without them it only warns.
+
 ## Frontend
 
 - E2E: invoke the `run-e2e-tests` skill (`mage test:e2e`). Never run `pnpm test:e2e` directly.

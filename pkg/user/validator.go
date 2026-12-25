@@ -63,9 +63,9 @@ func init() {
 	govalidator.CustomTypeTagMap.Set("bot_status", func(i, _ any) bool {
 		switch s := i.(type) {
 		case Status:
-			return s == StatusActive || s == StatusDisabled
+			return s == StatusActive || s == StatusDisabled || s == StatusAccountLocked
 		case *Status:
-			return s == nil || *s == StatusActive || *s == StatusDisabled
+			return s == nil || *s == StatusActive || *s == StatusDisabled || *s == StatusAccountLocked
 		}
 		return false
 	})

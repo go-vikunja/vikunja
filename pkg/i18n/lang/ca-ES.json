@@ -31,9 +31,7 @@
 				"warning": "**Si no has estat tu, algú altre coneix la teva contrasenya. Hauries de crear-ne una de nova immediatament!**"
 			},
 			"account_locked": {
-				"subject": "Hem desactivat el teu compte a Vikunja.",
 				"message": "Algú ha intentat iniciar sessió amb les teves credencials, però no ha pogut proporcionar un codi TOTP vàlid.",
-				"disabled": "Després de 10 intents fallits, hem desactivat el teu compte i hem restablert la teva contrasenya. Per establir-ne una de nova, segueix les instruccions del correu electrònic de restabliment que t'acabem d'enviar.",
 				"reset_instructions": "Si no has rebut un correu electrònic amb les instruccions de restabliment, sempre pots sol·licitar-ne un de nou a [%[1]s](%[2]s)."
 			}
 		},

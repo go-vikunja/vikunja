@@ -26,9 +26,7 @@
 				"warning": "**Om detta inte var du känner någon annan till ditt lösenord. Du bör ange ett nytt omedelbart!**"
 			},
 			"account_locked": {
-				"subject": "Vi har inaktiverat ditt konto på Vikunja",
 				"message": "Någon försökte logga in med dina inloggningsuppgifter men kunde inte ange ett giltigt TOTP-lösenord.",
-				"disabled": "Efter 10 misslyckade försök har vi inaktiverat ditt konto och återställt ditt lösenord. För att ställa in ett nytt, följ instruktionerna i återställningsmejlet som vi just har skickat till dig.",
 				"reset_instructions": "Om du inte tagit emot ett mejl med återställningsinstruktioner kan du begära ett nytt på [%[1]s](%[2]s)."
 			}
 		},

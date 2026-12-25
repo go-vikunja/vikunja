@@ -27,6 +27,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/autopatch"
 	"github.com/danielgtaylor/huma/v2/humatest"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -207,7 +208,7 @@ func TestBuildToolSpec_ParamBodyCollision(t *testing.T) {
 func TestInit_BuildsToolIndex(t *testing.T) {
 	m := newTestModule(t)
 	var names []string
-	for _, tl := range m.order {
+	for _, tl := range m.tools().order {
 		names = append(names, tl.name)
 	}
 	assert.ElementsMatch(t, []string{
@@ -217,18 +218,18 @@ func TestInit_BuildsToolIndex(t *testing.T) {
 		"things_update",
 		"things_delete",
 	}, names)
-	update, ok := m.index["things_update"]
+	update, ok := m.tools().index["things_update"]
 	require.True(t, ok)
 	assert.Equal(t, http.MethodPatch, update.op.Method)
 	assert.Equal(t, "application/merge-patch+json", update.contentType)
 	assert.Equal(t, "/api/v2/things/:id", update.echoPath)
 	assert.Contains(t, update.description, "Only fields present")
-	assert.False(t, m.index["things_read"].typed)
-	_, denied := m.index["tokens_create"]
+	assert.False(t, m.tools().index["things_read"].typed)
+	_, denied := m.tools().index["tokens_create"]
 	assert.False(t, denied)
 }
 func TestInit_UpdateDescriptionComesFromThePut(t *testing.T) {
-	update, ok := newTestModule(t).index["things_update"]
+	update, ok := newTestModule(t).tools().index["things_update"]
 	require.True(t, ok)
 	assert.Equal(t, "Update a thing. Moving a thing needs write access to the target. Only fields present in the arguments are changed.", update.description)
 	assert.NotContains(t, update.description, "JSON Patch")
@@ -373,4 +374,42 @@ func TestDescribe_FormatHint(t *testing.T) {
 	assert.Contains(t, describeFor(t, api, http.MethodGet, "/things"), formatArgHint)
 	assert.NotContains(t, describeFor(t, api, http.MethodGet, "/things/{id}"), formatArgHint)
 	assert.Contains(t, describeFor(t, newRichTextAPI(t), http.MethodPatch, "/notes/{id}"), formatArgHint)
+}
+
+type nestedChild struct {
+	ID    int64  `json:"id" readOnly:"true"`
+	Name  string `json:"name" required:"true"`
+	Stamp string `json:"stamp" readOnly:"true" required:"true"`
+}
+
+type nestedParent struct {
+	Title    string         `json:"title"`
+	Children []*nestedChild `json:"children"`
+	Single   *nestedChild   `json:"single"`
+	Derived  []*nestedChild `json:"derived" readOnly:"true"`
+}
+
+func TestBuildToolSpec_StripsNestedReadOnly(t *testing.T) {
+	cfg := huma.DefaultConfig("test", "1")
+	cfg.FieldsOptionalByDefault = true
+	_, api := humatest.New(t, cfg)
+	huma.Register(api, huma.Operation{
+		OperationID: "parents-create",
+		Method:      http.MethodPost,
+		Path:        "/parents",
+	}, func(_ context.Context, _ *struct{ Body nestedParent }) (*struct{}, error) { return nil, nil })
+	spec, err := buildToolSpec(api.OpenAPI(), api.OpenAPI().Paths["/parents"].Post)
+	require.NoError(t, err)
+	props := spec.schema.Properties
+	assert.NotContains(t, props, "derived")
+	for _, child := range []*jsonschema.Schema{
+		props["children"].Items,
+		props["single"],
+	} {
+		require.NotNil(t, child)
+		assert.Contains(t, child.Properties, "name")
+		assert.NotContains(t, child.Properties, "id")
+		assert.NotContains(t, child.Properties, "stamp")
+		assert.Equal(t, []string{"name"}, child.Required)
+	}
 }

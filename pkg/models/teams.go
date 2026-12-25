@@ -41,7 +41,7 @@ type Team struct {
 	Description string `xorm:"longtext null" json:"description"`
 	CreatedByID int64  `xorm:"bigint not null INDEX" json:"-"`
 	// The team's external id provided by the openid or ldap provider
-	ExternalID string `xorm:"varchar(250) null" maxLength:"250" json:"external_id" readOnly:"true" doc:"The team's external id, set by the openid or ldap provider that created it. Read-only for clients."`
+	ExternalID string `xorm:"varchar(250) null index" maxLength:"250" json:"external_id" readOnly:"true" doc:"The team's external id, set by the openid or ldap provider that created it. Read-only for clients."`
 	// Contains the issuer extracted from the vikunja_groups claim if this team was created through oidc
 	Issuer string `xorm:"text null" json:"-"`
 
@@ -63,6 +63,8 @@ type Team struct {
 	// body (json:"-") — v1 binds it from the query string via the query tag, and
 	// the v2 list handler takes it as a dedicated query field and sets it here.
 	IncludePublic bool `xorm:"-" query:"include_public" json:"-"`
+
+	AccessLossCleanup AccessLossCleanup `xorm:"-" json:"-"`
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
@@ -88,6 +90,8 @@ type TeamMember struct {
 
 	// A timestamp when this relation was created. You cannot change this value.
 	Created time.Time `xorm:"created not null" json:"created" readOnly:"true" doc:"A timestamp when this member was added to the team. You cannot change this value."`
+
+	AccessLossCleanup AccessLossCleanup `xorm:"-" json:"-"`
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
@@ -144,28 +148,17 @@ func addMoreInfoToTeams(s *xorm.Session, teams []*Team) (err error) {
 	// Put the teams in a map to make assigning more info to it more efficient
 	teamMap := make(map[int64]*Team, len(teams))
 	var teamIDs []int64
-	var ownerIDs []int64
 	for _, team := range teams {
 		teamMap[team.ID] = team
 		teamIDs = append(teamIDs, team.ID)
-		ownerIDs = append(ownerIDs, team.CreatedByID)
 	}
 
-	// Get all owners and team members
 	users := []*TeamUser{}
 	err = s.
-		Select("*").
-		Table("users").
-		Join("LEFT", "team_members", "team_members.user_id = users.id").
-		Join("LEFT", "teams", "team_members.team_id = teams.id").
-		Or(
-			builder.In("team_id", teamIDs),
-			builder.And(
-				builder.In("users.id", ownerIDs),
-				builder.Expr("teams.created_by_id = users.id"),
-				builder.In("teams.id", teamIDs),
-			),
-		).
+		Select("users.*, team_members.admin, team_members.team_id").
+		Table("team_members").
+		Join("INNER", "users", "users.id = team_members.user_id").
+		In("team_members.team_id", teamIDs).
 		Find(&users)
 	if err != nil {
 		return
@@ -379,17 +372,11 @@ func (t *Team) Delete(s *xorm.Session, a web.Auth) (err error) {
 		return
 	}
 
-	// Delete team <-> projects relations
-	_, err = s.Where("team_id = ?", t.ID).Delete(&TeamProject{})
-	if err != nil {
-		return
+	if err := DeleteTeamShares(s, []int64{t.ID}); err != nil {
+		return err
 	}
 
-	if _, err := s.Where("team_id = ?", t.ID).Delete(&UserInviteLinkTeam{}); err != nil {
-		return fmt.Errorf("delete team invite links: %w", err)
-	}
-
-	err = cleanupAfterProjectAccessLossForUsers(s, memberIDs, projectIDs)
+	err = cleanupAfterProjectAccessLossForUsers(s, a, memberIDs, projectIDs, t.AccessLossCleanup)
 	if err != nil {
 		return err
 	}
@@ -398,6 +385,17 @@ func (t *Team) Delete(s *xorm.Session, a web.Auth) (err error) {
 		Team: t,
 		Doer: doerFromAuth(s, a),
 	})
+	return nil
+}
+
+// DeleteTeamShares removes the project shares and invite-link grants of the given teams.
+func DeleteTeamShares(s *xorm.Session, teamIDs []int64) error {
+	if _, err := s.In("team_id", teamIDs).Delete(&TeamProject{}); err != nil {
+		return fmt.Errorf("delete team project shares: %w", err)
+	}
+	if _, err := s.In("team_id", teamIDs).Delete(&UserInviteLinkTeam{}); err != nil {
+		return fmt.Errorf("delete team invite links: %w", err)
+	}
 	return nil
 }
 

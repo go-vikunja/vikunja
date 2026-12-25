@@ -27,6 +27,7 @@ func init() {
 		"InitTestFixtures":               reflect.ValueOf(db.InitTestFixtures),
 		"IsMySQLDuplicateEntryError":     reflect.ValueOf(db.IsMySQLDuplicateEntryError),
 		"IsUniqueConstraintError":        reflect.ValueOf(db.IsUniqueConstraintError),
+		"JSONColumns":                    reflect.ValueOf(db.JSONColumns),
 		"LoadAndAssertFixtures":          reflect.ValueOf(db.LoadAndAssertFixtures),
 		"LoadFixtures":                   reflect.ValueOf(db.LoadFixtures),
 		"MultiFieldSearch":               reflect.ValueOf(db.MultiFieldSearch),
@@ -35,7 +36,9 @@ func init() {
 		"NewAutocommitSession":           reflect.ValueOf(db.NewAutocommitSession),
 		"NewReadSession":                 reflect.ValueOf(db.NewReadSession),
 		"NewSession":                     reflect.ValueOf(db.NewSession),
+		"NewWriteSession":                reflect.ValueOf(db.NewWriteSession),
 		"ParadeDBAvailable":              reflect.ValueOf(db.ParadeDBAvailable),
+		"Ping":                           reflect.ValueOf(db.Ping),
 		"RegisterConnectionPoolMetrics":  reflect.ValueOf(db.RegisterConnectionPoolMetrics),
 		"RegisterTables":                 reflect.ValueOf(db.RegisterTables),
 		"RegisteredTableNames":           reflect.ValueOf(db.RegisteredTableNames),
@@ -47,6 +50,7 @@ func init() {
 		"TruncateAllTables":              reflect.ValueOf(db.TruncateAllTables),
 		"Type":                           reflect.ValueOf(db.Type),
 		"UnaccentAvailable":              reflect.ValueOf(db.UnaccentAvailable),
+		"WatchConnectionPools":           reflect.ValueOf(db.WatchConnectionPools),
 		"WipeEverything":                 reflect.ValueOf(db.WipeEverything),
 
 		// type definitions

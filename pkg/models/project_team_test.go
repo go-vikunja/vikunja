@@ -30,6 +30,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Every project fixture was last updated in 2018.
+func assertProjectUpdatedBumped(t *testing.T, projectID int64) {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	p := &Project{}
+	has, err := s.ID(projectID).Cols("updated").Get(p)
+	require.NoError(t, err)
+	require.True(t, has)
+	assert.Greater(t, p.Updated.Year(), 2018, "project %d updated timestamp was not bumped", projectID)
+}
+
 func TestTeamProject_ReadAll(t *testing.T) {
 	u := &user.User{ID: 1}
 
@@ -85,6 +97,21 @@ func TestTeamProject_ReadAll(t *testing.T) {
 		assert.Len(t, ts, 1)
 		assert.Equal(t, int64(8), ts[0].ID)
 	})
+	t.Run("paginated", func(t *testing.T) {
+		tl := TeamProject{
+			ProjectID: 19,
+		}
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		all, _, _, err := tl.ReadAll(s, u, "", 0, 0)
+		require.NoError(t, err)
+		require.Len(t, all, 3)
+		page, _, _, err := tl.ReadAll(s, u, "", 2, 1)
+		require.NoError(t, err)
+		require.Len(t, page, 1)
+		assert.Contains(t, all, page.([]*TeamWithPermission)[0])
+	})
 	t.Run("link share principals are rejected even with project access", func(t *testing.T) {
 		tl := TeamProject{
 			ProjectID: 1,
@@ -121,6 +148,7 @@ func TestTeamProject_Create(t *testing.T) {
 			"project_id": 1,
 			"permission": PermissionAdmin,
 		}, false)
+		assertProjectUpdatedBumped(t, 1)
 	})
 	t.Run("team already has access", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
@@ -147,6 +175,20 @@ func TestTeamProject_Create(t *testing.T) {
 		err := tl.Create(s, u)
 		require.Error(t, err)
 		assert.True(t, IsErrInvalidPermission(err))
+	})
+	t.Run("own team on a project without admin access", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		// Project 10 is shared to user 1 with write access.
+		tl := TeamProject{
+			TeamID:     1,
+			ProjectID:  10,
+			Permission: PermissionAdmin,
+		}
+		allowed, err := tl.CanCreate(s, u)
+		require.NoError(t, err)
+		assert.False(t, allowed)
 	})
 	t.Run("nonexistant team", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
@@ -193,6 +235,7 @@ func TestTeamProject_Delete(t *testing.T) {
 			"team_id":    1,
 			"project_id": 3,
 		})
+		assertProjectUpdatedBumped(t, 3)
 	})
 	t.Run("nonexistant team", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
@@ -303,6 +346,7 @@ func TestTeamProject_Update(t *testing.T) {
 					"team_id":    tt.fields.TeamID,
 					"permission": tt.fields.Permission,
 				}, false)
+				assertProjectUpdatedBumped(t, tt.fields.ProjectID)
 			}
 		})
 	}

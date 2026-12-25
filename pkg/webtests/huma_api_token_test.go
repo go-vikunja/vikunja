@@ -19,6 +19,7 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"code.vikunja.io/api/pkg/user"
@@ -35,7 +36,7 @@ var testuser21 = user.User{ID: 21, Username: "user_bot_owner_a", Issuer: "local"
 // TestHumaAPIToken ports the v1 model-level permission matrix
 // (pkg/models/api_tokens_test.go) onto the v2 HTTP surface so /api/v2/tokens
 // independently proves the full owner/bot-owner contract once v1's routes are
-// gone. /tokens supports list/create/delete only — no ReadOne, no Update.
+// gone.
 //
 // Every request runs against one shared echo.Echo: setupTestEnv re-randomizes
 // the global JWT secret on each call, so a second env would invalidate the
@@ -192,4 +193,51 @@ func apiTokenTotalFromReadAll(t *testing.T, body []byte) int64 {
 	}
 	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
 	return resp.Total
+}
+
+func TestHumaAPITokenRotate(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	const path = "/api/v2/tokens/1/rotate"
+	const old = "tk_2eef46f40ebab3304919ab2e7e39993f75f29d2e"
+	owner := humaTokenFor(t, &testuser1)
+
+	routes := humaRequest(t, e, http.MethodGet, "/api/v2/routes", "", owner, "")
+	require.Equal(t, http.StatusOK, routes.Code)
+	assert.NotContains(t, routes.Body.String(), "/tokens/:id/rotate")
+	listed := humaRequest(t, e, http.MethodGet, "/api/v2/tokens", "", owner, "")
+	require.Equal(t, http.StatusOK, listed.Code)
+	rec := humaRequest(t, e, http.MethodPost, path, "", humaTokenFor(t, &testuser2), "")
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks", "", old, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	rec = humaRequest(t, e, http.MethodPost, path, "", owner, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+	var replacement struct {
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &replacement))
+	require.NotEmpty(t, replacement.Token)
+	rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks", "", replacement.Token, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks", "", old, "")
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	rec = humaRequest(t, e, http.MethodGet, "/api/v2/tokens", "", owner, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, listed.Body.String(), rec.Body.String())
+
+	botOwner := humaTokenFor(t, &testuser21)
+	rec = humaRequest(t, e, http.MethodPost, "/api/v2/tokens",
+		`{"title":"bot token","owner_id":23,"permissions":{"tasks":["read_all"]},"expires_at":"2099-01-01T00:00:00Z"}`, botOwner, "")
+	require.Equal(t, http.StatusCreated, rec.Code)
+	var botToken struct {
+		ID int64 `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &botToken))
+	botPath := "/api/v2/tokens/" + strconv.FormatInt(botToken.ID, 10) + "/rotate"
+	require.Equal(t, http.StatusForbidden, humaRequest(t, e, http.MethodPost, botPath, "", owner, "").Code)
+	require.Equal(t, http.StatusOK, humaRequest(t, e, http.MethodPost, botPath, "", botOwner, "").Code)
 }

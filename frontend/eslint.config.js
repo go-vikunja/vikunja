@@ -145,6 +145,10 @@ export default [
 
 			'depend/ban-dependencies': 'warn',
 
+			// Existing violations live in eslint-suppressions.json; new ones fail.
+			'complexity': ['error', 20],
+			'max-depth': ['error', 3],
+
 			'no-restricted-syntax': ['error', {
 				selector: 'ForInStatement',
 				message: 'Use for...of with Object.keys/entries, or .forEach, instead of for...in. See https://github.com/go-vikunja/vikunja/issues/513',

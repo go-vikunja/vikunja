@@ -17,6 +17,7 @@
 				:class="{'is-empty': isEmpty}"
 				:aria-label="$t('input.projectColor')"
 				@input="onInput"
+				@change="emit('change', color)"
 			>
 			<svg
 				v-show="isEmpty"
@@ -76,6 +77,12 @@ const {resettable = true} = defineProps<{
 	resettable?: boolean,
 }>()
 
+// update:modelValue follows every step of a drag in the native picker,
+// change fires once the user has picked a color
+const emit = defineEmits<{
+	change: [color: string],
+}>()
+
 const model = defineModel<string>({ required: true })
 
 // Okabe-Ito based (plus brand blue/purple): survives red-green colorblindness.
@@ -132,6 +139,7 @@ function reset() {
 	//  Not sure if verte is capable of this - it does not show the change when setting this.color = ''
 	color.value = ''
 	update(true)
+	emit('change', '')
 }
 </script>
 

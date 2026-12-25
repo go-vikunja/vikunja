@@ -233,6 +233,11 @@ func DeleteAllUserSessions(s *xorm.Session, userID int64) error {
 	if err != nil {
 		return err
 	}
+	// An unredeemed code would otherwise still mint a fresh session.
+	_, err = s.Where("user_id = ?", userID).Delete(&OAuthCode{})
+	if err != nil {
+		return err
+	}
 	return revokeSessions(s, &SessionsRevokedEvent{UserID: userID})
 }
 

@@ -152,9 +152,7 @@ type _github_com_spf13_viper_Codec struct {
 func (W _github_com_spf13_viper_Codec) Decode(b []byte, v map[string]any) error {
 	return W.WDecode(b, v)
 }
-func (W _github_com_spf13_viper_Codec) Encode(v map[string]any) ([]byte, error) {
-	return W.WEncode(v)
-}
+func (W _github_com_spf13_viper_Codec) Encode(v map[string]any) ([]byte, error) { return W.WEncode(v) }
 
 // _github_com_spf13_viper_CodecRegistry is an interface wrapper for CodecRegistry type
 type _github_com_spf13_viper_CodecRegistry struct {
@@ -216,9 +214,7 @@ type _github_com_spf13_viper_Finder struct {
 	WFind  func(fsys afero.Fs) ([]string, error)
 }
 
-func (W _github_com_spf13_viper_Finder) Find(fsys afero.Fs) ([]string, error) {
-	return W.WFind(fsys)
-}
+func (W _github_com_spf13_viper_Finder) Find(fsys afero.Fs) ([]string, error) { return W.WFind(fsys) }
 
 // _github_com_spf13_viper_FlagValue is an interface wrapper for FlagValue type
 type _github_com_spf13_viper_FlagValue struct {
@@ -229,18 +225,10 @@ type _github_com_spf13_viper_FlagValue struct {
 	WValueType   func() string
 }
 
-func (W _github_com_spf13_viper_FlagValue) HasChanged() bool {
-	return W.WHasChanged()
-}
-func (W _github_com_spf13_viper_FlagValue) Name() string {
-	return W.WName()
-}
-func (W _github_com_spf13_viper_FlagValue) ValueString() string {
-	return W.WValueString()
-}
-func (W _github_com_spf13_viper_FlagValue) ValueType() string {
-	return W.WValueType()
-}
+func (W _github_com_spf13_viper_FlagValue) HasChanged() bool    { return W.WHasChanged() }
+func (W _github_com_spf13_viper_FlagValue) Name() string        { return W.WName() }
+func (W _github_com_spf13_viper_FlagValue) ValueString() string { return W.WValueString() }
+func (W _github_com_spf13_viper_FlagValue) ValueType() string   { return W.WValueType() }
 
 // _github_com_spf13_viper_FlagValueSet is an interface wrapper for FlagValueSet type
 type _github_com_spf13_viper_FlagValueSet struct {
@@ -248,9 +236,7 @@ type _github_com_spf13_viper_FlagValueSet struct {
 	WVisitAll func(fn func(viper.FlagValue))
 }
 
-func (W _github_com_spf13_viper_FlagValueSet) VisitAll(fn func(viper.FlagValue)) {
-	W.WVisitAll(fn)
-}
+func (W _github_com_spf13_viper_FlagValueSet) VisitAll(fn func(viper.FlagValue)) { W.WVisitAll(fn) }
 
 // _github_com_spf13_viper_Option is an interface wrapper for Option type
 type _github_com_spf13_viper_Option struct {
@@ -266,18 +252,10 @@ type _github_com_spf13_viper_RemoteProvider struct {
 	WSecretKeyring func() string
 }
 
-func (W _github_com_spf13_viper_RemoteProvider) Endpoint() string {
-	return W.WEndpoint()
-}
-func (W _github_com_spf13_viper_RemoteProvider) Path() string {
-	return W.WPath()
-}
-func (W _github_com_spf13_viper_RemoteProvider) Provider() string {
-	return W.WProvider()
-}
-func (W _github_com_spf13_viper_RemoteProvider) SecretKeyring() string {
-	return W.WSecretKeyring()
-}
+func (W _github_com_spf13_viper_RemoteProvider) Endpoint() string      { return W.WEndpoint() }
+func (W _github_com_spf13_viper_RemoteProvider) Path() string          { return W.WPath() }
+func (W _github_com_spf13_viper_RemoteProvider) Provider() string      { return W.WProvider() }
+func (W _github_com_spf13_viper_RemoteProvider) SecretKeyring() string { return W.WSecretKeyring() }
 
 // _github_com_spf13_viper_StringReplacer is an interface wrapper for StringReplacer type
 type _github_com_spf13_viper_StringReplacer struct {
@@ -285,6 +263,4 @@ type _github_com_spf13_viper_StringReplacer struct {
 	WReplace func(s string) string
 }
 
-func (W _github_com_spf13_viper_StringReplacer) Replace(s string) string {
-	return W.WReplace(s)
-}
+func (W _github_com_spf13_viper_StringReplacer) Replace(s string) string { return W.WReplace(s) }

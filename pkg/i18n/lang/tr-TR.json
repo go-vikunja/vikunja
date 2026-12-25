@@ -31,9 +31,7 @@
 				"warning": "**Bu sen değilsen bir başkası şifreni öğrenmiş demektir. Derhal yeni bir şifre belirlemeni öneririz!**"
 			},
 			"account_locked": {
-				"subject": "Vikunja hesabını güvenlik nedeniyle kilitledik",
 				"message": "Birisi giriş bilgilerinle oturum açmaya çalıştı ancak geçerli bir TOTP kodu giremedi.",
-				"disabled": "Üst üste 10 başarısız denemenin ardından hesabını kilitledik ve şifreni sıfırladık. Yeni bir şifre belirlemek için az önce gönderdiğimiz e-postadaki yönergeleri izleyebilirsin.",
 				"reset_instructions": "Şifre sıfırlama e-postası ulaşmadıysa [%[1]s](%[2]s) adresinden her zaman yeni bir talep oluşturabilirsin."
 			}
 		},

@@ -19,6 +19,8 @@ package db
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"xorm.io/builder"
 	"xorm.io/xorm/schemas"
@@ -86,22 +88,68 @@ func MultiFieldSearchWithTableAlias(fields []string, search, tableAlias string) 
 	return MultiFieldSearchWithBoosts(fields, nil, search, tableAlias)
 }
 
+// minFuzzyWordLength is the shortest word that may be matched fuzzily. With edit
+// distance 1 plus prefix matching, deleting a character from a 1-2 character word
+// leaves a 0-1 character prefix that matches nearly every token.
+const minFuzzyWordLength = 3
+
+// splitSearchWords separates words too short for fuzzy matching from the rest. Without
+// short words the search is returned untouched so ParadeDB tokenizes it as before.
+// Short words are lowercased: regex patterns are not run through the analyzer.
+func splitSearchWords(search string) (fuzzy string, prefixes []string) {
+	words := strings.FieldsFunc(search, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+
+	var long, short []string
+	for _, w := range words {
+		if utf8.RuneCountInString(w) < minFuzzyWordLength {
+			short = append(short, strings.ToLower(w))
+		} else {
+			long = append(long, w)
+		}
+	}
+	if len(short) == 0 {
+		return search, nil
+	}
+	return strings.Join(long, " "), short
+}
+
 // MultiFieldSearchWithBoosts is MultiFieldSearchWithTableAlias with a relevance boost
 // factor per field, matched by position (0 or 1 means no boost). Boosts only affect
 // ParadeDB scoring; the substring fallback has no notion of relevance.
 func MultiFieldSearchWithBoosts(fields []string, boosts []float64, search, tableAlias string) builder.Cond {
 	if Type() == schemas.POSTGRES && paradedbInstalled {
+		fuzzyWords, prefixWords := splitSearchWords(search)
 		conditions := make([]builder.Cond, len(fields))
 		for i, field := range fields {
 			fieldName := field
 			if tableAlias != "" {
 				fieldName = tableAlias + "." + field
 			}
-			expr := fieldName + " ||| ?::pdb.fuzzy(1, t)"
+			boost := ""
 			if i < len(boosts) && boosts[i] > 0 && boosts[i] != 1 {
-				expr += "::pdb.boost(" + strconv.FormatFloat(boosts[i], 'f', -1, 64) + ")"
+				boost = "::pdb.boost(" + strconv.FormatFloat(boosts[i], 'f', -1, 64) + ")"
 			}
-			conditions[i] = builder.Expr(expr, search)
+
+			var exprs []string
+			var args []interface{}
+			if fuzzyWords != "" {
+				exprs = append(exprs, fieldName+" ||| ?::pdb.fuzzy(1, t)"+boost)
+				args = append(args, fuzzyWords)
+			}
+			// fuzzy(0, t) does not prefix-match, and phrase_prefix needs term positions
+			// the bm25 index does not record. Words are letters and digits only, so the
+			// pattern needs no escaping.
+			for _, w := range prefixWords {
+				exprs = append(exprs, fieldName+" @@@ pdb.regex(?::text)"+boost)
+				args = append(args, w+".*")
+			}
+			expr := strings.Join(exprs, " OR ")
+			if len(exprs) > 1 {
+				expr = "(" + expr + ")"
+			}
+			conditions[i] = builder.Expr(expr, args...)
 		}
 		if len(conditions) == 1 {
 			return conditions[0]

@@ -4,6 +4,7 @@ import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
 import {secondsToPeriod, periodToSeconds} from '@/helpers/time/period'
 import {getDateWithTime} from '@/helpers/time/getDateWithTime'
+import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {cleanupItemText, PREFIXES, type ParsedTaskText, type PrefixMode} from '@/modules/quickAddMagic'
 
 export function createTaskDraft(data: Partial<Task> = {}) {
@@ -48,9 +49,21 @@ export function getTaskIdentifier(task: Pick<Task, 'identifier' | 'index'> | nul
 		: `#${task.index ?? 0}`
 }
 
+// Splits at the last dash: identifiers may contain dashes.
+export function parseTaskRef(ref: string): {project: string, index: number} | null {
+	const match = /^(.+)-(\d+)$/.exec(ref)
+	if (!match) return null
+	const index = Number(match[2])
+	return index > 0 ? {project: match[1], index} : null
+}
+
 export function getHexColor(color?: string): string | undefined {
 	if (!color || color === '#') return undefined
 	return color.startsWith('#') ? color : `#${color}`
+}
+
+export function isRecurringTask(task: Task): boolean {
+	return (task.repeat_after ?? 0) > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 }
 
 export function parseRepeatAfter(seconds = 0): IRepeatAfter {
@@ -78,6 +91,19 @@ export function mergeTask(task: Task, updated: Task): Task {
 		reactions: updated.reactions ?? task.reactions,
 		created_by: updated.created_by ?? task.created_by,
 	}
+}
+
+type TaskDates = Pick<Task, 'start_date' | 'due_date' | 'end_date'>
+
+function hasStartAndDueDate(task: TaskDates): boolean {
+	return Boolean(parseDateOrNull(task.start_date)) && Boolean(parseDateOrNull(task.due_date))
+}
+
+// Only when start and due date first come together: filling on every save would undo a cleared end date.
+export function shouldInitEndDateFromDueDate(draft: TaskDates, saved: TaskDates): boolean {
+	return !parseDateOrNull(draft.end_date) &&
+		hasStartAndDueDate(draft) &&
+		!hasStartAndDueDate(saved)
 }
 
 export function mapTasksDeep(tasks: readonly Task[], id: number, update: (task: Task) => Task): Task[] {

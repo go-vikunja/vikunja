@@ -26,9 +26,7 @@
 				"warning": "**Se non sei stato tu, qualcun altro conosce la tua password. Dovresti impostarne una nuova immediatamente!**"
 			},
 			"account_locked": {
-				"subject": "Abbiamo disabilitato il tuo account su Vikunja",
 				"message": "Qualcuno ha cercato di accedere con le tue credenziali ma non ha fornito un codice di accesso TOTP valido.",
-				"disabled": "Dopo 10 tentativi falliti, abbiamo disabilitato il tuo account e reimpostato la password. Per impostarne uno nuovo, segui le istruzioni nell'email di reset che ti abbiamo appena inviato.",
 				"reset_instructions": "Se non hai ricevuto un'email con le istruzioni di reset, puoi sempre richiederne una nuova a [%[1]s](%[2]s)."
 			}
 		},

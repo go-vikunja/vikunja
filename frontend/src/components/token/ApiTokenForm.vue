@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue'
-import {useNow} from '@vueuse/core'
+import {computed, ref, useTemplateRef, watch} from 'vue'
 import XButton from '@/components/input/Button.vue'
 import {useQuery} from '@tanstack/vue-query'
 import {apiTokenRoutesQuery, useCreateApiTokenMutation} from '@/client/queries/apiTokens'
 import type {ApiTokenWritable} from '@/client/generated'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
-import {MILLISECONDS_A_DAY} from '@/constants/date'
-import Datepicker from '@/components/input/Datepicker.vue'
+import ApiTokenExpiry from './ApiTokenExpiry.vue'
 import FormField from '@/components/input/FormField.vue'
 import type {ApiToken as IApiToken} from '@/client/generated'
 import type {ApiTokenRoutes, ApiTokenPreset} from '@/helpers/apiToken'
@@ -42,13 +40,7 @@ const emit = defineEmits<{
 
 const createMutation = useCreateApiTokenMutation()
 const {data: routesData} = useQuery(computed(() => ({...apiTokenRoutesQuery(), enabled: props.routes === undefined})))
-const now = useNow({interval: 60_000})
-
-const DEFAULT_EXPIRY_DAYS = 30
-
-function expiryDateIn(days: number) {
-	return new Date(Date.now() + days * MILLISECONDS_A_DAY)
-}
+const expiry = useTemplateRef('expiry')
 
 function otherGroupLast<T>([a]: [string, T], [b]: [string, T]): number {
 	if (a === 'other') return 1
@@ -68,18 +60,9 @@ function emptyDraft(): ApiTokenDraft {
 }
 
 const newToken = ref(emptyDraft())
-const newTokenExpiry = ref<string | number>(DEFAULT_EXPIRY_DAYS)
-const newTokenExpiryCustom = ref<Date | null>(expiryDateIn(DEFAULT_EXPIRY_DAYS))
-
-watch(newTokenExpiry, (value, oldValue) => {
-	if (value === 'custom' && !isNaN(Number(oldValue))) {
-		newTokenExpiryCustom.value = expiryDateIn(Number(oldValue))
-	}
-})
 const newTokenPermissions = ref<Record<string, Record<string, boolean>>>({})
 const newTokenPermissionsGroup = ref<Record<string, boolean>>({})
 const newTokenTitleValid = ref(true)
-const newTokenExpiryValid = ref(true)
 const newTokenPermissionValid = ref(true)
 const apiTokenTitle = ref()
 
@@ -135,6 +118,7 @@ const defaultPresets: ApiTokenPreset[] = [
 			projects_views: ['read_one', 'read_all'],
 			labels: ['read_one', 'read_all', 'create', 'update', 'delete'],
 			tasks_comments: ['read_one', 'read_all', 'create', 'update', 'delete'],
+			tasks_references: ['update'],
 			tasks_relations: ['create', 'delete'],
 			tasks_assignees: ['read_all', 'create', 'delete', 'update_bulk'],
 			tasks_labels: ['create', 'delete', 'read_all', 'update_bulk'],
@@ -287,18 +271,9 @@ async function createToken() {
 		return
 	}
 
-	const expiry = Number(newTokenExpiry.value)
-	if (!isNaN(expiry)) {
-		newToken.value.expires_at = expiryDateIn(expiry).toISOString()
-	} else {
-		const customExpiry = newTokenExpiryCustom.value === null ? null : new Date(newTokenExpiryCustom.value)
-		if (customExpiry === null || isNaN(customExpiry.getTime()) || customExpiry <= new Date()) {
-			newTokenExpiryValid.value = false
-			return
-		}
-		newTokenExpiryValid.value = true
-		newToken.value.expires_at = customExpiry.toISOString()
-	}
+	const expiresAt = expiry.value?.getExpiry()
+	if (!expiresAt) return
+	newToken.value.expires_at = expiresAt
 
 	if (props.ownerId !== undefined) {
 		newToken.value.owner_id = props.ownerId
@@ -312,9 +287,7 @@ async function createToken() {
 	// Reset before emitting: parents hide the form in their `created` handler, so
 	// anything after the emit would write to a component that's already unmounting.
 	newToken.value = emptyDraft()
-	newTokenExpiry.value = DEFAULT_EXPIRY_DAYS
-	newTokenExpiryCustom.value = expiryDateIn(DEFAULT_EXPIRY_DAYS)
-	newTokenExpiryValid.value = true
+	expiry.value?.reset()
 	resetPermissions()
 
 	emit('created', token)
@@ -336,55 +309,7 @@ async function createToken() {
 			@keyup="() => newTokenTitleValid = newToken.title !== ''"
 		/>
 
-		<!-- Expiry -->
-		<div class="field">
-			<label
-				class="label"
-				for="apiTokenExpiry"
-			>
-				{{ $t('user.settings.apiTokens.attributes.expiresAt') }}
-			</label>
-			<div class="is-flex">
-				<div class="control select">
-					<select
-						id="apiTokenExpiry"
-						v-model="newTokenExpiry"
-						class="select"
-					>
-						<option value="30">
-							{{ $t('user.settings.apiTokens.30d') }}
-						</option>
-						<option value="60">
-							{{ $t('user.settings.apiTokens.60d') }}
-						</option>
-						<option value="90">
-							{{ $t('user.settings.apiTokens.90d') }}
-						</option>
-						<option value="custom">
-							{{ $t('misc.custom') }}
-						</option>
-					</select>
-				</div>
-				<div
-					v-if="newTokenExpiry === 'custom'"
-					class="control mis-2"
-				>
-					<Datepicker
-						v-model="newTokenExpiryCustom"
-						:choose-date-label="$t('user.settings.apiTokens.attributes.expiresAt')"
-						:show-shortcuts="false"
-						:min-date="now"
-						@update:modelValue="newTokenExpiryValid = true"
-					/>
-				</div>
-			</div>
-			<p
-				v-if="!newTokenExpiryValid"
-				class="help is-danger"
-			>
-				{{ $t('user.settings.apiTokens.expiryInvalid') }}
-			</p>
-		</div>
+		<ApiTokenExpiry ref="expiry" />
 
 		<!-- Permissions -->
 		<div class="field">

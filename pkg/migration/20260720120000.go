@@ -99,6 +99,7 @@ func recreateMissingIndexes20260720120000(tx *xorm.Engine) error {
 // Upgrades from before v2.5.0 run this migration first, so creating them here
 // fails on data the later migration would have fixed (#3882).
 var createdByLaterMigration20260720120000 = map[string]bool{
+	"UQE_totp_user_id":              true, // 20261217124825 removes duplicates first
 	"UQE_subscriptions_entity_user": true, // 20260829190000 removes duplicates first
 }
 

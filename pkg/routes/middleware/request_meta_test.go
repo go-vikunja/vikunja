@@ -22,10 +22,12 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"code.vikunja.io/api/pkg/audit"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/routes/middleware"
 
 	"github.com/labstack/echo/v5"
+	echomiddleware "github.com/labstack/echo/v5/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -60,4 +62,20 @@ func TestRequestMetaUserAgent(t *testing.T) {
 		assert.True(t, utf8.ValidString(got))
 		assert.Equal(t, strings.Repeat("a", 511), got)
 	})
+}
+
+func TestRequestMetaRequestIDIsTruncated(t *testing.T) {
+	e := echo.New()
+	e.Use(echomiddleware.RequestID())
+	e.Use(middleware.RequestMeta())
+	var got string
+	e.GET("/", func(c *echo.Context) error {
+		got = events.RequestMetaFromContext((*c).Request().Context()).RequestID
+		return (*c).NoContent(200)
+	})
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set(echo.HeaderXRequestID, strings.Repeat("a", 5000))
+	e.ServeHTTP(httptest.NewRecorder(), req)
+	assert.Equal(t, strings.Repeat("a", audit.MaxRequestIDLength), got)
 }

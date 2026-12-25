@@ -46,12 +46,8 @@ type _code_vikunja_io_api_pkg_plugins_AuthenticatedRouterPlugin struct {
 	WVersion                     func() string
 }
 
-func (W _code_vikunja_io_api_pkg_plugins_AuthenticatedRouterPlugin) Init() error {
-	return W.WInit()
-}
-func (W _code_vikunja_io_api_pkg_plugins_AuthenticatedRouterPlugin) Name() string {
-	return W.WName()
-}
+func (W _code_vikunja_io_api_pkg_plugins_AuthenticatedRouterPlugin) Init() error  { return W.WInit() }
+func (W _code_vikunja_io_api_pkg_plugins_AuthenticatedRouterPlugin) Name() string { return W.WName() }
 func (W _code_vikunja_io_api_pkg_plugins_AuthenticatedRouterPlugin) RegisterAuthenticatedRoutes(g *echo.Group) {
 	W.WRegisterAuthenticatedRoutes(g)
 }
@@ -72,21 +68,13 @@ type _code_vikunja_io_api_pkg_plugins_MigrationPlugin struct {
 	WVersion    func() string
 }
 
-func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Init() error {
-	return W.WInit()
-}
+func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Init() error { return W.WInit() }
 func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Migrations() []*xormigrate.Migration {
 	return W.WMigrations()
 }
-func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Name() string {
-	return W.WName()
-}
-func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Shutdown() error {
-	return W.WShutdown()
-}
-func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Version() string {
-	return W.WVersion()
-}
+func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Name() string    { return W.WName() }
+func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Shutdown() error { return W.WShutdown() }
+func (W _code_vikunja_io_api_pkg_plugins_MigrationPlugin) Version() string { return W.WVersion() }
 
 // _code_vikunja_io_api_pkg_plugins_Plugin is an interface wrapper for Plugin type
 type _code_vikunja_io_api_pkg_plugins_Plugin struct {
@@ -97,18 +85,10 @@ type _code_vikunja_io_api_pkg_plugins_Plugin struct {
 	WVersion  func() string
 }
 
-func (W _code_vikunja_io_api_pkg_plugins_Plugin) Init() error {
-	return W.WInit()
-}
-func (W _code_vikunja_io_api_pkg_plugins_Plugin) Name() string {
-	return W.WName()
-}
-func (W _code_vikunja_io_api_pkg_plugins_Plugin) Shutdown() error {
-	return W.WShutdown()
-}
-func (W _code_vikunja_io_api_pkg_plugins_Plugin) Version() string {
-	return W.WVersion()
-}
+func (W _code_vikunja_io_api_pkg_plugins_Plugin) Init() error     { return W.WInit() }
+func (W _code_vikunja_io_api_pkg_plugins_Plugin) Name() string    { return W.WName() }
+func (W _code_vikunja_io_api_pkg_plugins_Plugin) Shutdown() error { return W.WShutdown() }
+func (W _code_vikunja_io_api_pkg_plugins_Plugin) Version() string { return W.WVersion() }
 
 // _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin is an interface wrapper for UnauthenticatedRouterPlugin type
 type _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin struct {
@@ -120,12 +100,8 @@ type _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin struct {
 	WVersion                       func() string
 }
 
-func (W _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin) Init() error {
-	return W.WInit()
-}
-func (W _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin) Name() string {
-	return W.WName()
-}
+func (W _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin) Init() error  { return W.WInit() }
+func (W _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin) Name() string { return W.WName() }
 func (W _code_vikunja_io_api_pkg_plugins_UnauthenticatedRouterPlugin) RegisterUnauthenticatedRoutes(g *echo.Group) {
 	W.WRegisterUnauthenticatedRoutes(g)
 }

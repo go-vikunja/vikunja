@@ -18,6 +18,7 @@ package richtext
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -35,11 +36,11 @@ import (
 // user-supplied markdown from smuggling in scripts.
 var (
 	gfmParser = parser.New(
-		parser.WithExtensions(extension.GFMParser),
+		parser.WithExtensions(extension.NewGFMParser()),
 		// Right before goldmark's table transformer (priority 200).
 		parser.WithParagraphTransformers(util.Prioritized[parser.ParagraphTransformer](tableBudgetTransformer{}, 199)),
 	)
-	gfmRenderer = html.New(html.WithExtensions(extension.GFMHTMLRenderer))
+	gfmRenderer = html.New(html.WithExtensions(extension.NewGFMHTMLRenderer()))
 
 	commonMarkParser   = parser.New()
 	commonMarkRenderer = html.New()
@@ -58,16 +59,29 @@ func CommonMarkToHTML(md []byte) (string, error) {
 // lists into TipTap's <ul data-type="taskList"> form. Mentions are left as literal
 // "@username" — see MarkdownToHTMLWithMentions to resolve them.
 func MarkdownToHTML(md string) (string, error) {
-	return markdownToHTML(md, nil, nil)
+	return markdownToHTML(md, nil, nil, nil)
 }
+
+// MentionScope runs only when the text contains a mention candidate.
+type MentionScope func(s *xorm.Session) ([]int64, error)
+
+const MaxMarkdownBytes = 64 << 10
+
+var (
+	ErrMarkdownTooLarge = errors.New("markdown exceeds 64 KiB")
+	ErrInvalidMarkdown  = errors.New("markdown is too deeply nested")
+)
 
 // MarkdownToHTMLWithMentions is MarkdownToHTML plus mention resolution: "@username"
-// matching an existing user visible to viewer becomes a <mention-user> tag. Needs a session.
-func MarkdownToHTMLWithMentions(s *xorm.Session, viewer web.Auth, md string) (string, error) {
-	return markdownToHTML(md, s, viewer)
+// matching an existing user in scope becomes a <mention-user> tag. Needs a session.
+func MarkdownToHTMLWithMentions(s *xorm.Session, viewer web.Auth, scope MentionScope, md string) (string, error) {
+	if len(md) > MaxMarkdownBytes {
+		return "", ErrMarkdownTooLarge
+	}
+	return markdownToHTML(md, s, viewer, scope)
 }
 
-func markdownToHTML(md string, s *xorm.Session, viewer web.Auth) (string, error) {
+func markdownToHTML(md string, s *xorm.Session, viewer web.Auth, scope MentionScope) (string, error) {
 	var buf bytes.Buffer
 	source := []byte(md)
 	pc := parser.NewContext()
@@ -81,15 +95,15 @@ func markdownToHTML(md string, s *xorm.Session, viewer web.Auth) (string, error)
 
 	nodes, err := parseHTMLFragment(buf.Bytes())
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrInvalidMarkdown, err)
 	}
 
 	for _, n := range nodes {
 		convertTaskListItems(n)
 	}
 
-	if s != nil {
-		if err := rebuildMentions(s, viewer, nodes); err != nil {
+	if s != nil && scope != nil {
+		if err := rebuildMentions(s, viewer, scope, nodes); err != nil {
 			return "", err
 		}
 	}

@@ -26,9 +26,7 @@
 				"warning": "**Si ce n'était pas vous, quelqu'un d'autre connaît votre mot de passe. Vous devriez en définir un nouveau immédiatement !**"
 			},
 			"account_locked": {
-				"subject": "Nous avons désactivé votre compte sur Vikunja",
 				"message": "Quelqu'un a tenté de se connecter avec vos identifiants mais avec un code TOTP invalide.",
-				"disabled": "Après 10 tentatives infructueuses, nous avons désactivé votre compte et réinitialisé votre mot de passe. Pour en définir un nouveau, suivez les instructions dans l'e-mail de réinitialisation que nous venons de vous envoyer.",
 				"reset_instructions": "Si vous n'avez pas reçu d'e-mail avec des instructions de réinitialisation, vous pouvez toujours en demander un nouveau à [%[1]s](%[2]s)."
 			}
 		},

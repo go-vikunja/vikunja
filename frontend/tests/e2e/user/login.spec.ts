@@ -2,7 +2,6 @@ import type {Page} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
 import {UserFactory} from '../../factories/user'
 import {ProjectFactory} from '../../factories/project'
-import {setupApiUrl} from '../../support/authenticateUser'
 import {TEST_PASSWORD} from '../../support/constants'
 
 interface LoginCredentials {
@@ -37,9 +36,19 @@ async function login(page: Page): Promise<void> {
 	await expect(page).toHaveURL('/')
 }
 
+async function storeExpiredToken(page: Page): Promise<void> {
+	// exp is relative to the fixed clock from beforeEach.
+	const payload = Buffer.from(JSON.stringify({
+		id: 1,
+		type: 1,
+		exp: Math.floor(1625656161057 / 1000) - 3600,
+	})).toString('base64')
+	await page.goto('/login')
+	await page.evaluate(token => localStorage.setItem('token', token), `header.${payload}.signature`)
+}
+
 test.describe('Login', () => {
 	test.beforeEach(async ({page, apiContext}) => {
-		await setupApiUrl(page)
 		await UserFactory.create(1, {username: credentials.username})
 		await page.clock.setFixedTime(new Date(1625656161057)) // 13:00
 	})
@@ -126,14 +135,7 @@ test.describe('Login', () => {
 			}
 		})
 
-		// exp is relative to the fixed clock from beforeEach.
-		const payload = Buffer.from(JSON.stringify({
-			id: 1,
-			type: 1,
-			exp: Math.floor(1625656161057 / 1000) - 3600,
-		})).toString('base64')
-		await page.goto('/login')
-		await page.evaluate(token => localStorage.setItem('token', token), `header.${payload}.signature`)
+		await storeExpiredToken(page)
 
 		await page.goto('/')
 		await expect(page).toHaveURL(/\/login/)
@@ -145,6 +147,35 @@ test.describe('Login', () => {
 		await page.reload()
 		await expect(page.locator('input[id=username]')).toBeVisible()
 		expect(refreshRequests).toHaveLength(1)
+	})
+
+	test('Should use the server config when an expired session is rejected before it loads', async ({page}) => {
+		await storeExpiredToken(page)
+
+		await page.route('**/api/v2/info', async route => {
+			const response = await route.fetch()
+			const config = await response.json()
+			config.auth.local.registration_enabled = false
+			config.auth.openid_connect = {
+				enabled: true,
+				providers: [{
+					name: 'Example SSO',
+					key: 'example',
+					auth_url: 'https://sso.example.com/auth',
+					client_id: 'vikunja',
+				}],
+			}
+			await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBeNull()
+			await route.fulfill({
+				response,
+				json: config,
+			})
+		})
+
+		await page.goto('/')
+		await expect(page).toHaveURL(/\/login/)
+		await expect(page.getByRole('button', {name: 'Example SSO'})).toBeVisible()
+		await expect(page.getByRole('link', {name: 'Create account'})).toBeHidden()
 	})
 
 	test('Should not show login form inside authenticated app shell after login', async ({page}) => {

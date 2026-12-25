@@ -73,7 +73,7 @@ func setupE2ETestEnv(ctx context.Context) (e *echo.Echo, err error) {
 
 	files.InitTests()
 	user.InitTests()
-	models.SetupTests() //nolint:contextcheck
+	models.SetupTests() //nolint:contextcheck // SetupTests takes no context
 	keyvalue.InitStorage()
 
 	err = db.LoadFixtures()
@@ -103,8 +103,8 @@ func setupE2ETestEnv(ctx context.Context) (e *echo.Echo, err error) {
 	// Wait for the router to be ready before proceeding.
 	<-ready
 
-	e = routes.NewEcho()     //nolint:contextcheck
-	routes.RegisterRoutes(e) //nolint:contextcheck
+	e = routes.NewEcho()     //nolint:contextcheck // NewEcho takes no context
+	routes.RegisterRoutes(e) //nolint:contextcheck // RegisterRoutes takes no context
 	return
 }
 

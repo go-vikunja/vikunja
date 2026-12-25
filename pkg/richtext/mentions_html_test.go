@@ -24,6 +24,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/xorm"
 )
 
 func TestMarkdownToHTMLWithMentions(t *testing.T) {
@@ -32,7 +33,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, "hi @user1")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, allUsers, "hi @user1")
 		require.NoError(t, err)
 		assert.Equal(t, `<p>hi <mention-user data-id="user1" data-label="user1">@user1</mention-user></p>`, got)
 	})
@@ -42,7 +43,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, "hi @nosuchuser")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, allUsers, "hi @nosuchuser")
 		require.NoError(t, err)
 		assert.Equal(t, "<p>hi @nosuchuser</p>", got)
 	})
@@ -52,7 +53,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, "cc @user1, please review")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, allUsers, "cc @user1, please review")
 		require.NoError(t, err)
 		assert.Equal(t, `<p>cc <mention-user data-id="user1" data-label="user1">@user1</mention-user>, please review</p>`, got)
 	})
@@ -62,7 +63,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, "ping @user1 and @user2")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, allUsers, "ping @user1 and @user2")
 		require.NoError(t, err)
 		assert.Contains(t, got, `<mention-user data-id="user1" data-label="user1">@user1</mention-user>`)
 		assert.Contains(t, got, `<mention-user data-id="user2" data-label="user2">@user2</mention-user>`)
@@ -73,7 +74,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, "reach me at user1@example.com please")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, allUsers, "reach me at user1@example.com please")
 		require.NoError(t, err)
 		assert.NotContains(t, got, "mention-user")
 	})
@@ -83,7 +84,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, "use `@user1` literally")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, allUsers, "use `@user1` literally")
 		require.NoError(t, err)
 		assert.NotContains(t, got, "mention-user")
 		assert.Contains(t, got, "<code>@user1</code>")
@@ -94,7 +95,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, "- [ ] ping @user1")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, allUsers, "- [ ] ping @user1")
 		require.NoError(t, err)
 		assert.Contains(t, got, `data-type="taskItem"`)
 		assert.Contains(t, got, `<mention-user data-id="user1" data-label="user1">@user1</mention-user>`)
@@ -105,7 +106,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 21}, "hi @bot-owner-a-assistant")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 21}, allUsers, "hi @bot-owner-a-assistant")
 		require.NoError(t, err)
 		assert.Equal(t, `<p>hi <mention-user data-id="bot-owner-a-assistant" data-label="Owner A Assistant">@Owner A Assistant</mention-user></p>`, got)
 	})
@@ -115,7 +116,7 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 21}, "hi @bot-owner-b-assistant")
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 21}, allUsers, "hi @bot-owner-b-assistant")
 		require.NoError(t, err)
 		assert.Equal(t, "<p>hi @bot-owner-b-assistant</p>", got)
 	})
@@ -125,13 +126,47 @@ func TestMarkdownToHTMLWithMentions(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		got, err := MarkdownToHTMLWithMentions(s, linkShareAuth{}, "hi @user1 and @bot-owner-a-assistant")
+		got, err := MarkdownToHTMLWithMentions(s, linkShareAuth{}, allUsers, "hi @user1 and @bot-owner-a-assistant")
 		require.NoError(t, err)
 		assert.Equal(t, `<p>hi <mention-user data-id="user1" data-label="user1">@user1</mention-user> and @bot-owner-a-assistant</p>`, got)
 	})
 
 	t.Run("no session leaves mention as text", func(t *testing.T) {
 		got, err := MarkdownToHTML("hi @user1")
+		require.NoError(t, err)
+		assert.Equal(t, "<p>hi @user1</p>", got)
+	})
+}
+
+func allUsers(*xorm.Session) ([]int64, error) {
+	ids := make([]int64, 0, 30)
+	for i := int64(1); i <= 30; i++ {
+		ids = append(ids, i)
+	}
+	return ids, nil
+}
+
+func scopeOf(ids ...int64) MentionScope {
+	return func(*xorm.Session) ([]int64, error) { return ids, nil }
+}
+
+func TestMarkdownToHTMLWithMentionsScope(t *testing.T) {
+	t.Run("user outside the scope stays literal text", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, scopeOf(1), "hi @user1 and @user2")
+		require.NoError(t, err)
+		assert.Equal(t, `<p>hi <mention-user data-id="user1" data-label="user1">@user1</mention-user> and @user2</p>`, got)
+	})
+
+	t.Run("nil scope resolves nothing", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		got, err := MarkdownToHTMLWithMentions(s, &user.User{ID: 1}, nil, "hi @user1")
 		require.NoError(t, err)
 		assert.Equal(t, "<p>hi @user1</p>", got)
 	})

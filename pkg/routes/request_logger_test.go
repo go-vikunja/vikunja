@@ -18,19 +18,59 @@ package routes
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"code.vikunja.io/api/pkg/audit"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/mcp"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestHTTPRequestLoggerRequestID(t *testing.T) {
+	var buf bytes.Buffer
+	e := echo.New()
+	e.Use(middleware.RequestID())
+	e.Use(httpRequestLogger(slog.New(slog.NewJSONHandler(&buf, nil))))
+	e.GET("/", func(c *echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
+
+	for name, id := range map[string]string{
+		"generated": "",
+		"supplied":  "proxy-123",
+		"oversized": strings.Repeat("x", audit.MaxRequestIDLength+1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			buf.Reset()
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			if id != "" {
+				req.Header.Set(echo.HeaderXRequestID, id)
+			}
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+
+			responseID := rec.Header().Get(echo.HeaderXRequestID)
+			require.NotEmpty(t, responseID)
+			if id != "" {
+				assert.Equal(t, id, responseID)
+			}
+			var entry map[string]any
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &entry))
+			assert.Equal(t, responseID[:min(len(responseID), audit.MaxRequestIDLength)], entry["request_id"])
+		})
+	}
+}
 
 // GHSA-ff52-3296-2fvr
 func TestHTTPRequestLoggerOmitsSecrets(t *testing.T) {

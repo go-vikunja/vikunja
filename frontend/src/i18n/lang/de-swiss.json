@@ -323,6 +323,13 @@
 					"projects": "Projektverwaltung",
 					"fullAccess": "Voller Zugriff"
 				},
+				"rotate": {
+					"action": "Token erneuern",
+					"confirm": "Token für „{title}“ erneuern?",
+					"warning": "Das aktuelle Token funktioniert ab sofort nicht mehr. Trag das neue Token in allen Integrationen ein, die es verwenden, damit sie sich wieder verbinden.",
+					"success": "Neues Token",
+					"copy": "Token kopieren"
+				},
 				"delete": {
 					"header": "Dieses Token löschen",
 					"text1": "Bist du sicher, dass du das Token „{token}“ löschen möchtest?",
@@ -424,6 +431,7 @@
 	"project": {
 		"archivedMessage": "Dieses Projekt ist archiviert. Es ist nicht möglich, neue Aufgaben zu erstellen oder es zu bearbeiten.",
 		"archived": "Archiviert",
+		"sharedWithOthers": "Mit anderen geteilt",
 		"showArchived": "Archivierte anzeigen",
 		"title": "Titel",
 		"color": "Farbe",
@@ -545,13 +553,25 @@
 				"others": {
 					"assignments": "ihre Aufgabenzuweisungen",
 					"subscriptions": "ihre Abonnements für Aufgaben und Projekte",
-					"webhooks": "webhooks, die sie erstellt haben"
+					"deleteWebhooks": "Deren Webhooks löschen",
+					"keptWebhooksHelp": "Nicht gelöschte Webhooks werden zu dir übertragen und senden weiter an dieselbe Adresse. Wenn du das Projekt nicht bearbeiten kannst, sind sie deaktiviert, bis jemand mit Bearbeitungsrechten sie aktiviert.",
+					"revokeLinkShares": "Von ihnen erstellte Linkfreigaben widerrufen"
 				},
 				"self": {
+					"intro": "In Projekten, auf die du den Zugriff verlierst, verlierst du außerdem:",
 					"assignments": "deine zugewiesenen Aufgaben",
 					"subscriptions": "deine Abonnements für Aufgaben und Projekte",
-					"webhooks": "webhooks, die du erstellt hast"
+					"webhooks": "deine Webhooks",
+					"revokeLinkShares": "Wiederrufe von dir erstellte Linkfreigaben"
 				}
+			},
+			"accessLossConfirm": {
+				"header": "Einige Personen verlieren den Zugriff",
+				"text": "Nach dem Verschieben können einige Benutzer:innen dieses Projekt oder darunterliegende Projekte nicht mehr sehen. Sie haben dort {created}.",
+				"webhooks": "{count} Webhook | {count} Webhooks",
+				"linkShares": "{count} Linkfreigabe | {count} Linkfreigaben",
+				"webhooksAndLinkShares": "{webhooks} und {linkShares}",
+				"cleanupText": "Mit dem Verschieben endet ihr Zugriff und sie verlieren außerdem:"
 			},
 			"permission": {
 				"title": "Berechtigung",
@@ -652,6 +672,8 @@
 			"delete": "Diesen Webhook löschen",
 			"deleteText": "Bist du sicher, dass du diesen Webhook löschen möchtest? Externe Ziele werden nicht mehr über Ereignisse benachrichtigt.",
 			"deleteSuccess": "Der Webhook wurde erfolgreich gelöscht.",
+			"enable": "Webhook aktivieren",
+			"disabledWarning": "Deaktiviert. Wenn du diesen Webhook aktivierst, wird er auf dich übertragen. Er sendet weiter an dasselbe Ziel und nutzt dafür deinen Projektzugriff.",
 			"create": "Webhook erstellen",
 			"secret": "Schlüssel",
 			"basicauthuser": "Basic Auth User",
@@ -831,12 +853,16 @@
 		"migrationInProgress": "Ein Import wird gerade durchgeführt. Bitte warte, bis dieser abgeschlossen ist.",
 		"credentials": {
 			"description": "Gib die Adresse deiner {name}-Instanz ein und lege fest, wie Vikunja sich anmelden soll. Vikunja importiert alle Projekte und Boards, auf die du Zugriff hast; die Anmeldedaten werden nur für diesen Import verwendet und nicht gespeichert.",
+			"descriptionTokenOnly": "Gib die Adresse deiner {name}-Instanz ein und lege fest, wie Vikunja sich anmelden soll. Vikunja importiert alle Projekte und Boards, auf die du Zugriff hast; der API-Key wird nur für diesen Import verwendet und nicht gespeichert.",
 			"url": "{name}-URL",
 			"authMethod": "Anmelden mit",
 			"apiKey": "API-Schlüssel",
 			"apiKeyRequired": "Bitte gib einen API-Schlüssel ein.",
 			"authPassword": "Anmeldename und Passwort",
 			"start": "Import starten"
+		},
+		"kaneo": {
+			"apiKeyHelp": "Öffne in Kaneo Einstellungen → Konto → Entwicklung, um einen API-Schlüssel zu erstellen. Kaneo erlaubt 100 Anfragen pro Minute, daher kann der Import eines großen Workspaces mehrere Stunden dauern."
 		},
 		"planka": {
 			"apiKeyHelp": "Ein API-Schlüssel muss für deinen Account von einem Planka-Administrator erstellt werden. Das Token aus dem Browser zu kopieren funktioniert nicht.",
@@ -938,7 +964,7 @@
 		"custom": "Benutzerdefiniert",
 		"id": "ID",
 		"created": "Erstellt am",
-		"createdBy": "Erstellt von {0}",
+		"owner": "Eigentümer:in",
 		"actions": "Aktionen",
 		"cannotBeUndone": "Dies kann nicht rückgängig gemacht werden!",
 		"avatarOfUser": "{user}'s Profilbild",
@@ -1159,6 +1185,31 @@
 		}
 	},
 	"task": {
+		"bulkEdit": {
+			"label": "Ausgewählte Aufgaben bearbeiten",
+			"selected": "{count} Aufgabe ausgewählt | {count} Aufgaben ausgewählt",
+			"selectAll": "Alle auf dieser Seite auswählen",
+			"selectAllMatching": "{count} Aufgabe auswählen | Alle {count} Aufgaben auswählen",
+			"selectedAll": "{count} Aufgabe ausgewählt | Alle {count} Aufgaben ausgewählt",
+			"confirmTitle": "{count} Aufgabe aktualisieren? | {count} Aufgaben aktualisieren?",
+			"confirmText": "Das ändert alle Aufgaben, die zum aktuellen Filter und zur Suche passen, auch solche, die auf dieser Seite nicht angezeigt werden.",
+			"markDone": "Als erledigt markieren",
+			"markUndone": "Als nicht erledigt markieren",
+			"setPriority": "Priorität festlegen",
+			"replaceAssignees": "Zugewiesene ersetzen",
+			"labelsTitle": "Labels für {count} Aufgabe | Labels für {count} Aufgaben",
+			"searchLabels": "Labels suchen",
+			"labelCount": "{count} von {total}",
+			"labelAll": "Alle {total}",
+			"labelNone": "Keine",
+			"apply": "Übernehmen",
+			"replaceAssigneesHint": "Die ausgewählten Aufgaben bekommen genau diese Zugewiesenen. Wer gerade zugewiesen ist, aber hier fehlt, wird entfernt.",
+			"success": "{count} Aufgabe aktualisiert. | {count} Aufgaben aktualisiert.",
+			"rowSelected": "Ausgewählt",
+			"bucket": "Spalte",
+			"chooseAnotherProject": "Anderes Projekt auswählen",
+			"defaultBucket": "{title} (Standardspalte)"
+		},
 		"new": "Aufgabe erstellen",
 		"createSuccess": "Die Uufgab isch erfolgriich erstellt wordä.",
 		"bulkCreateUnexpectedResponse": "Der Server gab eine unerwartete Anzahl von erstellten Aufgaben zurück.",
@@ -1267,6 +1318,10 @@
 			"unsubscribeSuccessProject": "Du hast dieses Projekt jetzt nicht mehr abonniert",
 			"subscribeSuccessTask": "Du hast diese Aufgabe jetzt abonniert",
 			"unsubscribeSuccessTask": "Du hast diese Aufgabe jetzt nicht mehr abonniert"
+		},
+		"reference": {
+			"title": "Verknüpfte Elemente",
+			"opensInNewTab": "(öffnet sich in einem neuen Tab)"
 		},
 		"attachment": {
 			"title": "Aahhäng",
@@ -1461,21 +1516,20 @@
 				"header": "Das Team chüble",
 				"text1": "Bischder sicher, dasst wetsch da Team mit allne Mitglieder lösche?",
 				"text2": "Alle Teammitglieder verlieren den Zugriff auf Projekte, die mit diesem Team geteilt sind. Dies KANN NICHT rückgängig gemacht werden!",
-				"cleanupText": "Bei Projekten, deren Zugriff Teammitglieder verlieren, wird auch Folgendes gelöscht:",
+				"cleanupText": "Teammitglieder, die dadurch den Zugriff auf Projekte verlieren, verlieren außerdem:",
 				"success": "Da Team isch erfolgriich g'chüblet wore."
 			},
 			"deleteUser": {
 				"header": "Benutzer usem Team entferne",
 				"text1": "Bisch du dir sicher, dass du de Benutzer usm Team werfe wetsch?",
 				"text2": "Diese:r Benutzer:in verliert den Zugriff auf alle Projekte, auf die dieses Team Zugriff hat. Dies kann nicht rückgängig gemacht werden!",
-				"cleanupText": "Bei Projekten, deren Zugriff diese:r Benutzer:in verliert, wird auch Folgendes gelöscht:",
+				"cleanupText": "In Projekten, auf die diese Person den Zugriff verliert, gehen außerdem verloren:",
 				"success": "Benutzer erfolgriich usegworfe."
 			},
 			"leave": {
 				"title": "Team verlassen",
 				"text1": "Bist du sicher, dass du dieses Team verlassen willst?",
 				"text2": "Du wirst Zugriff auf alle Projekte verlieren, auf die dieses Team Zugriff hat. Wenn du deine Meinung änderst, musst du durch einen Team-Admin wieder hinzugefügt werden.",
-				"cleanupText": "Bei Projekten, deren Zugriff zu verlierst, verlierst du auch Zugriff auf:",
 				"success": "Du hast das Team erfolgreich verlassen."
 			}
 		},
@@ -1543,6 +1597,14 @@
 			"navigateDown": "Nächste Aufgabe hervorheben",
 			"navigateUp": "Vorherige Aufgabe hervorheben",
 			"open": "Markierte Aufgabe öffnen"
+		},
+		"selection": {
+			"title": "Aufgaben auswählen",
+			"toggle": "Aufgabe auswählen oder abwählen",
+			"range": "Alle Aufgaben bis zu dieser auswählen",
+			"toggleFocused": "Hervorgehobene Aufgabe auswählen oder abwählen",
+			"toggleFocusedRow": "Hervorgehobene Tabellenzeile auswählen oder abwählen",
+			"clear": "Auswahl leeren"
 		},
 		"gantt": {
 			"title": "Gantt-Diagramm",
@@ -1681,6 +1743,7 @@
 		"3018": "Dieses Projekt ist im Papierkorb. Stelle es zuerst wieder her.",
 		"3019": "Das übergeordnete Projekt ist im Papierkorb. Stelle es zuerst wieder her.",
 		"3020": "Diese Projekthierarchie ist zu groß, um unter das gewählte übergeordnete Projekt verschoben zu werden.",
+		"3022": "Benutzer:innen würden den Zugriff auf Projekte verlieren, in denen ihnen Webhooks gehören oder sie Linkfreigaben erstellt haben (Webhooks: {webhooks}, Linkfreigaben: {link_shares}).",
 		"4001": "Der Titel darf nicht leer sein.",
 		"4002": "Diese Aufgabe existiert nicht.",
 		"4003": "Alle Massenbearbeitungen an Aufgaben müssen zum selben Projekt gehören.",
@@ -1708,6 +1771,7 @@
 		"4035": "Die hochgeladene Datei überschreitet die maximal konfigurierte Dateigröße.",
 		"4040": "Diese Aufgabe ist im Papierkorb.",
 		"4041": "Diese Aufgabenhierarchie ist zu groß, um weitere Unteraufgaben oder übergeordnete Aufgaben hinzuzufügen.",
+		"4043": "Zu viele Aufgaben für eine Massenbearbeitung ausgewählt.",
 		"6001": "Der Teamname kann nicht leer sein.",
 		"6002": "Da Team giz nid.",
 		"6004": "Das Team hat bereits Zugriff auf dieses Projekt.",
@@ -1748,6 +1812,7 @@
 		"14018": "Der Import enthält mehr Elemente als erlaubt sind.",
 		"14019": "Der Migrationsstatus ist ungültig oder abgelaufen. Bitte starte die Migration erneut.",
 		"14020": "Ein Projekt im Import hat mehr Ansichten als erlaubt.",
+		"14021": "Der Import hat sein Ressourcenbudget überschritten.",
 		"14041": "Spalte {column} ist mehr als einmal zugeordnet. Ordne jede Spalte nur einem Attribut zu.",
 		"14042": "Zeile {row} der CSV-Datei hat mehr als {max} Labels.",
 		"14201": "Planka hat die angegebenen Anmeldedaten abgelehnt. Überprüfe die URL und den API-Schlüssel oder den Anmeldenamen und das Passwort.",
@@ -1755,6 +1820,11 @@
 		"14203": "Eine Planka-URL und entweder ein API-Schlüssel oder Anmeldename und Passwort sind erforderlich.",
 		"14204": "Die Planka-API konnte unter der angegebenen URL nicht erreicht werden. Prüfe die URL und ob Vikunja die Instanz erreichen kann.",
 		"14205": "Die Planka-URL zeigt auf eine private oder lokale Netzwerkadresse, die Vikunja standardmäßig blockiert. Ein Admin kann das ändern, indem outgoingrequests.allownonroutableips eingeschaltet werden.",
+		"14301": "Kaneo hat den API-Schlüssel abgelehnt.",
+		"14302": "Gib die URL einer Kaneo-Instanz und einen API-Schlüssel ein.",
+		"14303": "Die URL hat keine Liste von Kaneo-Workspaces zurückgegeben.",
+		"14304": "Die Kaneo-Instanz wird zu einer privaten oder lokalen Adresse aufgelöst, die durch Vikunjas Einstellungen für ausgehende Anfragen blockiert wird.",
+		"14305": "Vikunja konnte die Kaneo-Instanz nicht erreichen.",
 		"15002": "Dieser Account beim Identitätsanbieter ist bereits mit einem anderen Vikunja-Account verknüpft.",
 		"15003": "Du hast bereits einen Account dieses Anbieters verknüpft. Hebe zuerst dessen Verknüpfung auf.",
 		"15004": "Dieser verknüpfte Account existiert nicht.",

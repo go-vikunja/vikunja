@@ -212,6 +212,33 @@ describe('OpenIdAuth login', () => {
 		expect(localStorage.getItem('state')).toBeNull()
 	})
 
+	it('shows the provider error text when the state matches', async () => {
+		mockRoute.query = {
+			error: 'access_denied',
+			message: 'Provider said no',
+			state: 'expected-state',
+		}
+		const wrapper = mountCallback()
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('Provider said no')
+		expect(wrapper.text()).toContain('access_denied')
+	})
+
+	it('hides the error text from the URL when the state does not match', async () => {
+		mockRoute.query = {
+			error: 'fake-error-text',
+			message: 'Account suspended, contact evil',
+			state: 'forged',
+		}
+		const wrapper = mountCallback()
+		await flushPromises()
+
+		expect(wrapper.text()).not.toContain('fake-error-text')
+		expect(wrapper.text()).not.toContain('Account suspended')
+		expect(wrapper.text()).toContain('An error occurred while authenticating')
+	})
+
 	it('keeps the pending flow when the state does not match', async () => {
 		mockRoute.query = {
 			code: 'auth-code',

@@ -161,12 +161,12 @@
                 {
                     "key": "ipextractionmethod",
                     "default_value": "direct",
-                    "comment": "Method for extracting client IP addresses. 'direct' (default) uses the TCP remote address and ignores forwarding headers — use this when Vikunja faces the internet directly. 'xff' extracts from the X-Forwarded-For header — use this behind proxies like nginx, Traefik, or cloud load balancers. 'realip' extracts from the X-Real-IP header, but only honours it when the header value itself falls into a trusted range (loopback, private networks or 'service.trustedproxies') — it does not check who sent the header, so it cannot report public client IPs. Prefer 'xff' behind a reverse proxy. When using 'xff' or 'realip', configure 'service.trustedproxies' with your proxy CIDR ranges."
+                    "comment": "Method for extracting client IP addresses. 'direct' (default) uses the TCP remote address and ignores forwarding headers — use this when Vikunja faces the internet directly. 'xff' extracts from the X-Forwarded-For header — use this behind proxies like nginx, Traefik, or cloud load balancers. 'realip' extracts from the X-Real-IP header, but only honours it when the header value itself falls into a trusted range (loopback, private networks, or only 'service.trustedproxies' when that is set) — it does not check who sent the header, so it cannot report public client IPs. Prefer 'xff' behind a reverse proxy. When using 'xff' or 'realip', configure 'service.trustedproxies' with your proxy CIDR ranges."
                 },
                 {
                     "key": "trustedproxies",
                     "default_value": "",
-                    "comment": "Comma-separated list of CIDR ranges for trusted reverse proxies. Only used when service.ipextractionmethod is 'xff' or 'realip'. With 'xff', X-Forwarded-For is only trusted when the request comes from one of these addresses; with 'realip', the X-Real-IP value itself must be within these ranges. Example: '127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12'"
+                    "comment": "Comma-separated list of CIDR ranges for trusted reverse proxies. Only used when service.ipextractionmethod is 'xff' or 'realip'. When empty, loopback, link-local and private networks are trusted. When set, only these ranges are trusted, so list every proxy hop, including private ones; a peer connected through a unix socket is always treated as a local (127.0.0.1) proxy. With 'xff', X-Forwarded-For is only trusted when the request comes from one of these addresses; with 'realip', the X-Real-IP value itself must be within these ranges. Invalid entries are skipped. Example: '127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12'"
                 }
             ]
         },
@@ -231,7 +231,7 @@
                 {
                     "key": "maxopenconnections",
                     "default_value": "100",
-                    "comment": "Sets the max open connections to the database. Only used when using mysql and postgres."
+                    "comment": "Sets the maximum number of open connections for MySQL and PostgreSQL. Vikunja limits concurrent event handlers to 30% of this value, rounded down with a minimum of one. A value of zero leaves both connections and event handlers unlimited."
                 },
                 {
                     "key": "maxidleconnections",
@@ -384,6 +384,11 @@
                     "key": "forcessl",
                     "default_value": "false",
                     "comment": "By default, Vikunja uses starttls if the mail server offers it and falls back to plaintext otherwise. Enable this to always connect with implicit TLS (usually port 465) and refuse unencrypted connections."
+                },
+                {
+                    "key": "forcestarttls",
+                    "default_value": "false",
+                    "comment": "Require starttls: fail to send if the mail server does not offer it, instead of falling back to plaintext. Use this with a submission port like 587. Has no extra effect when forcessl is enabled."
                 }
             ]
         },
@@ -570,12 +575,17 @@
                 {
                     "key": "maxcsvrows",
                     "default_value": "100000",
-                    "comment": "The maximum number of data rows parsed from one CSV import, including generic CSV and TickTick backup files."
+                    "comment": "The maximum number of data rows parsed from one CSV import, including generic CSV and TickTick backup files. The total number of fields per import is limited to 64 times this value."
                 },
                 {
                     "key": "maxitems",
                     "default_value": "100000",
                     "comment": "The maximum number of projects, buckets, tasks, comments and attachments one import may contain, across all migrators."
+                },
+                {
+                    "key": "maxuserstorage",
+                    "default_value": "1GB",
+                    "comment": "How much file storage a single user may use through imports that bring files (Vikunja export, Kaneo, Trello, Todoist). Existing storage plus the import must stay below this."
                 },
                 {
                     "key": "vikunjafile",
@@ -592,8 +602,8 @@
                         },
                         {
                             "key": "maxuserstorage",
-                            "default_value": "1GB",
-                            "comment": "How much file storage a single user may use through Vikunja export imports. Existing storage plus the planned import size must stay below this."
+                            "default_value": "",
+                            "comment": "Deprecated: use migration.maxuserstorage instead. If set, its value will be copied to migration.maxuserstorage."
                         }
                     ]
                 },
@@ -1198,7 +1208,7 @@
                 {
                     "key": "key",
                     "default_value": "",
-                    "comment": "The license key for Vikunja. If empty or absent, Vikunja runs in community mode with all non-licensed features available."
+                    "comment": "The license key for Vikunja. If empty or absent, Vikunja runs in community mode with all non-licensed features available. For instances without internet access, this can be an offline license token generated in Console for this instance's ID (shown by `vikunja license instance-id`). Offline tokens are verified locally without contacting the license server."
                 }
             ]
         }

@@ -7,10 +7,14 @@
 		}"
 		:disabled="disabled"
 		:model-value="modelValue"
+		:indeterminate="indeterminate"
 		:aria-label="ariaLabel"
 		@update:modelValue="value => emit('update:modelValue', value)"
 	>
-		<CheckboxIcon class="fancy-checkbox__icon" />
+		<CheckboxIcon
+			class="fancy-checkbox__icon"
+			:aria-hidden="Boolean(ariaLabel || $slots.default)"
+		/>
 		<span
 			v-if="$slots.default"
 			class="fancy-checkbox__content"
@@ -26,6 +30,7 @@ import BaseCheckbox from '@/components/base/BaseCheckbox.vue'
 
 withDefaults(defineProps<{
 	modelValue: boolean,
+	indeterminate?: boolean,
 	disabled?: boolean,
 	isBlock?: boolean,
 	ariaLabel?: string,
@@ -72,7 +77,7 @@ const emit = defineEmits<{
 }
 
 .fancy-checkbox:hover input:not(:disabled) + .fancy-checkbox__icon,
-.fancy-checkbox input:checked + .fancy-checkbox__icon {
+.fancy-checkbox input:is(:checked, :indeterminate) + .fancy-checkbox__icon {
 	--stroke-color: var(--primary);
 }
 
@@ -99,7 +104,15 @@ const emit = defineEmits<{
 	}
 }
 
-.fancy-checkbox input:checked + .fancy-checkbox__icon {
+.fancy-checkbox__dash {
+	display: none;
+}
+
+.fancy-checkbox input:indeterminate + .fancy-checkbox__icon .fancy-checkbox__dash {
+	display: inline;
+}
+
+.fancy-checkbox input:checked:not(:indeterminate) + .fancy-checkbox__icon {
 	path {
 		stroke-dashoffset: 60;
 	}

@@ -19,6 +19,9 @@ package mcp
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 )
 
 func decodeArgs(spec *toolSpec, raw json.RawMessage) (map[string]json.RawMessage, error) {
@@ -42,6 +45,9 @@ func decodeArgs(spec *toolSpec, raw json.RawMessage) (map[string]json.RawMessage
 		}
 	}
 	if err := spec.resolved.Validate(instance); err != nil {
+		for _, hint := range spec.unwritableHints(instance) {
+			err = fmt.Errorf("%w; %s", err, hint)
+		}
 		return nil, err
 	}
 	return args, nil
@@ -55,4 +61,29 @@ func decodeToolArgs(spec *toolSpec, raw json.RawMessage, dst any) error {
 		return nil
 	}
 	return json.Unmarshal(raw, dst)
+}
+
+func (s *toolSpec) unwritableHints(instance map[string]any) []string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(s.unwritable)) {
+		if hasProperty(instance, name) {
+			out = append(out, unwritableMessage(name, s.unwritable[name]))
+		}
+	}
+	return out
+}
+
+// Covers tasks_update (root) and tasks_bulk_update (under values).
+func hasProperty(instance map[string]any, name string) bool {
+	if _, ok := instance[name]; ok {
+		return true
+	}
+	for _, v := range instance {
+		if obj, ok := v.(map[string]any); ok {
+			if _, ok := obj[name]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }

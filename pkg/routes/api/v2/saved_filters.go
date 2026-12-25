@@ -92,7 +92,7 @@ func savedFiltersRead(ctx context.Context, in *struct {
 	}
 	body := &savedFilterReadBody{SavedFilter: *filter, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Description)
-	return conditionalReadResponse(&in.Params, body, filter.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, filter.Updated)
 }
 
 func savedFiltersCreate(ctx context.Context, in *struct {
@@ -103,10 +103,7 @@ func savedFiltersCreate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	if err := convertToHTML(ctx, &in.Body.Description); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
+	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &in.Body.Description)
@@ -125,10 +122,7 @@ func savedFiltersUpdate(ctx context.Context, in *struct {
 	}
 	filter := &in.Body.SavedFilter
 	filter.ID = in.ID // URL wins over body
-	if err := convertToHTML(ctx, &filter.Description); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoUpdate(ctx, filter, a); err != nil {
+	if err := handler.DoUpdate(ctx, withMarkdown(ctx, filter, nil, &filter.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &filter.Description)

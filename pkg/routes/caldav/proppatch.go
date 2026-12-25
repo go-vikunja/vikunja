@@ -18,123 +18,178 @@ package caldav
 
 import (
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
-	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/models"
+	caldavpkg "code.vikunja.io/api/pkg/caldav"
 	"code.vikunja.io/api/pkg/user"
+
 	"github.com/labstack/echo/v5"
 )
 
-const (
-	maxPropPatchBodySize       = 64 * 1024
-	maxPropPatchProperties     = 100
-	maxPropPatchNamespaceBytes = 256
-)
+const maxPropPatchProperties = 100
 
-var errTooManyProperties = errors.New("too many properties")
+type propPatchInstruction struct {
+	name   xml.Name
+	remove bool
+	value  string
+}
 
-// parsePropertyUpdate returns the distinct property names under
-// <propertyupdate><set|remove><prop>. Properties are echoed back with their
-// namespace, so namespace length and property count are capped to bound the
-// response size.
-func parsePropertyUpdate(body string) ([]xml.Name, error) {
-	d := xml.NewDecoder(strings.NewReader(body))
-	seen := map[xml.Name]struct{}{}
-	var names []xml.Name
-	var path []string
-	for {
-		tok, err := d.Token()
-		if err != nil {
-			return nil, err
+// propPatchGroup is a <set> or <remove>; only its <prop> children count.
+type propPatchGroup struct {
+	XMLName xml.Name
+	Props   []struct {
+		Props []struct {
+			XMLName xml.Name
+			Value   string `xml:",chardata"`
+		} `xml:",any"`
+	} `xml:"prop"`
+}
+
+// The root's namespace is not checked.
+type propPatchBody struct {
+	XMLName xml.Name         `xml:"propertyupdate"`
+	Groups  []propPatchGroup `xml:",any"`
+}
+
+// The last instruction per property wins; names are capped because they are echoed back.
+func parsePropertyUpdate(body string) ([]*propPatchInstruction, error) {
+	var doc propPatchBody
+	found, err := decodeXMLBody(body, &doc, xmlLimits{textBeforeRoot: true})
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, fmt.Errorf("%w: %w", errMalformedBody, io.EOF)
+	}
+	seen := map[xml.Name]*propPatchInstruction{}
+	var instructions []*propPatchInstruction
+	for _, g := range doc.Groups {
+		if g.XMLName.Local != "set" && g.XMLName.Local != "remove" {
+			continue
 		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			if len(path) == 0 && t.Name.Local != "propertyupdate" {
-				return nil, fmt.Errorf("expected <propertyupdate>, got <%s>", t.Name.Local)
-			}
-			if len(path) == 3 && (path[1] == "set" || path[1] == "remove") && path[2] == "prop" {
-				if len(t.Name.Space) > maxPropPatchNamespaceBytes {
-					return nil, fmt.Errorf("namespace of <%s> too long", t.Name.Local)
+		for _, prop := range g.Props {
+			for _, p := range prop.Props {
+				if len(p.XMLName.Space) > maxPropNamespaceBytes {
+					return nil, fmt.Errorf("%w: namespace of <%s> too long", errMalformedBody, p.XMLName.Local)
 				}
-				if _, ok := seen[t.Name]; !ok {
-					if len(names) == maxPropPatchProperties {
-						return nil, errTooManyProperties
+				in := seen[p.XMLName]
+				if in == nil {
+					if len(instructions) == maxPropPatchProperties {
+						return nil, fmt.Errorf("%w: more than %d properties", errBodyTooLarge, maxPropPatchProperties)
 					}
-					seen[t.Name] = struct{}{}
-					names = append(names, t.Name)
+					in = &propPatchInstruction{name: p.XMLName}
+					seen[p.XMLName] = in
+					instructions = append(instructions, in)
 				}
+				in.remove = g.XMLName.Local == "remove"
+				in.value = p.Value
 			}
-			path = append(path, t.Name.Local)
-		case xml.EndElement:
-			path = path[:len(path)-1]
-			if len(path) == 0 {
-				return names, nil
-			}
+		}
+	}
+	return instructions, nil
+}
+
+type propPatchResult struct {
+	name   xml.Name
+	status int
+}
+
+// Only a project's calendar-color is settable; anything else gets sabre/dav's 403 "polite refusal", as clients abort on a 501.
+func propPatchCollection(c *echo.Context, u *user.User, t collectionTarget) error {
+	body, err := readBody(c, u, t, maxPropRequestBodySize)
+	if err != nil {
+		return err
+	}
+	instructions, err := parsePropertyUpdate(string(body))
+	if err != nil {
+		return err
+	}
+
+	results := refuseAll(instructions)
+	var color *string
+	for i, in := range instructions {
+		if in.name != propCalendarColor {
+			continue
+		}
+		hex, ok := "", true
+		if !in.remove {
+			hex, ok = caldavpkg.ParseAppleColor(in.value)
+		}
+		if ok {
+			color = &hex
+			results[i].status = http.StatusOK
+		}
+	}
+
+	if color != nil {
+		can, err := caldavpkg.CanSetColor(t.calendar, u)
+		if err != nil {
+			return err
+		}
+		if !can {
+			setStatus(results, http.StatusOK, http.StatusForbidden)
+		}
+	}
+
+	refused := false
+	for _, r := range results {
+		refused = refused || r.status != http.StatusOK
+	}
+	switch {
+	case refused:
+		// RFC 4918 §9.2: all or nothing.
+		setStatus(results, http.StatusOK, http.StatusFailedDependency)
+	case color != nil:
+		if err := caldavpkg.SetCalendarColor(c.Request().Context(), t.calendar, u, *color); err != nil {
+			return err
+		}
+	}
+	return writePropPatchResponse(c, collectionHref(t.calendar.Project().ID), results)
+}
+
+func propPatchTask(c *echo.Context, u *user.User, t taskTarget) error {
+	object, body, err := readObjectBody(c, u, t, maxPropRequestBodySize)
+	if err != nil {
+		return err
+	}
+	instructions, err := parsePropertyUpdate(string(body))
+	if err != nil {
+		return err
+	}
+	return writePropPatchResponse(c, object.href, refuseAll(instructions))
+}
+
+func refuseAll(instructions []*propPatchInstruction) []propPatchResult {
+	results := make([]propPatchResult, len(instructions))
+	for i, in := range instructions {
+		results[i] = propPatchResult{
+			name:   in.name,
+			status: http.StatusForbidden,
+		}
+	}
+	return results
+}
+
+func setStatus(results []propPatchResult, from, to int) {
+	for i := range results {
+		if results[i].status == from {
+			results[i].status = to
 		}
 	}
 }
 
-// handlePropPatch answers PROPPATCH (RFC 4918 §9.2) without applying any
-// change: Vikunja doesn't support client-set collection metadata, so every
-// submitted property is refused with 403, the same "polite refusal" shape
-// sabre/dav uses for protected properties. Clients treat this as best-effort
-// and keep syncing instead of aborting on the 501 caldav-go falls back to.
-func handlePropPatch(c *echo.Context, body string, project *models.ProjectWithTasksAndBuckets, u *user.User) error {
-	if len(body) > maxPropPatchBodySize {
-		return c.String(http.StatusRequestEntityTooLarge, "Request Entity Too Large")
+func writePropPatchResponse(c *echo.Context, href string, results []propPatchResult) error {
+	r := propstatResponse{
+		href:      href,
+		propstats: make([]propstat, len(results)),
 	}
-
-	s := db.NewSession()
-	defer s.Close()
-
-	can, _, err := project.CanRead(s, u)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error").Wrap(err)
+	for i, res := range results {
+		r.propstats[i] = propstat{
+			status: res.status,
+			props:  []prop{{name: res.name}},
+		}
 	}
-	if !can {
-		return c.String(http.StatusForbidden, "Forbidden")
-	}
-
-	props, err := parsePropertyUpdate(body)
-	if errors.Is(err, errTooManyProperties) {
-		return c.String(http.StatusRequestEntityTooLarge, "Request Entity Too Large")
-	}
-	if err != nil {
-		return c.String(http.StatusBadRequest, "Bad Request")
-	}
-
-	return writePropPatchResponse(c, props)
-}
-
-func writePropPatchResponse(c *echo.Context, props []xml.Name) error {
-	var sb strings.Builder
-	sb.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n")
-	sb.WriteString(`<D:multistatus xmlns:D="DAV:">` + "\n")
-	sb.WriteString("  <D:response>\n")
-	sb.WriteString("    <D:href>" + xmlEscape(c.Request().URL.Path) + "</D:href>\n")
-	for _, p := range props {
-		sb.WriteString("    <D:propstat>\n")
-		sb.WriteString("      <D:prop>" + propTag(p) + "</D:prop>\n")
-		sb.WriteString("      <D:status>HTTP/1.1 403 Forbidden</D:status>\n")
-		sb.WriteString("    </D:propstat>\n")
-	}
-	sb.WriteString("  </D:response>\n")
-	sb.WriteString("</D:multistatus>\n")
-
-	c.Response().Header().Set("Content-Type", "application/xml; charset=utf-8")
-	c.Response().WriteHeader(http.StatusMultiStatus)
-	_, err := io.WriteString(c.Response(), sb.String())
-	return err
-}
-
-func propTag(name xml.Name) string {
-	if name.Space == "" {
-		return "<" + name.Local + "/>"
-	}
-	return `<` + name.Local + ` xmlns="` + xmlEscape(name.Space) + `"/>`
+	return writeMultistatus(c, multistatus{responses: []msResponse{r}})
 }

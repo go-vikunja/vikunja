@@ -18,6 +18,7 @@ package apiv2
 
 import (
 	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/modules/migration/kaneo"
 	"code.vikunja.io/api/pkg/modules/migration/planka"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -32,22 +33,29 @@ type migrationCredentialsBody struct {
 	Password string `json:"password,omitempty" doc:"The password to log in with. Only used when no token is given."`
 }
 
-// RegisterMigrationCredentialsRoutes wires the credential-based migrators (Planka) onto the Huma API.
+// migrationTokenBody is the request body for migrators that authenticate with an API key only.
+type migrationTokenBody struct {
+	URL   string `json:"url" required:"true" doc:"The base url of the instance to import from."`
+	Token string `json:"token" required:"true" doc:"An API key or access token for the instance."`
+}
+
+// RegisterMigrationCredentialsRoutes wires the credential-based migrators onto the Huma API.
 // They are always enabled since they need no server-side API keys.
 func RegisterMigrationCredentialsRoutes(api huma.API) {
-	registerCredentialsMigrator(api, func() migration.Migrator { return &planka.Migrator{} })
+	registerCredentialsMigrator[migrationCredentialsBody](api, func() migration.Migrator { return &planka.Migrator{} })
+	registerCredentialsMigrator[migrationTokenBody](api, func() migration.Migrator { return &kaneo.Migrator{} })
 }
 
 func init() { AddRouteRegistrar(RegisterMigrationCredentialsRoutes) }
 
 // registerCredentialsMigrator registers status/migrate for a single credentials migrator. Unlike the
 // OAuth migrators there is no auth url; the credentials travel in the migrate body.
-func registerCredentialsMigrator(api huma.API, factory func() migration.Migrator) {
+func registerCredentialsMigrator[B any](api huma.API, factory func() migration.Migrator) {
 	name := factory().Name()
 	tags := []string{"migration"}
 
 	registerMigrationStatus(api, name, tags, factory)
-	registerMigrationMigrate[migrationCredentialsBody](api, name, tags,
+	registerMigrationMigrate[B](api, name, tags,
 		"Starts a migration of the authenticated user's data from the given instance into Vikunja. The credentials are verified synchronously and rejected with 400 if the instance refuses them; the migration itself runs asynchronously. Refuses with 412 if a migration for this service is already running.",
 		factory)
 }

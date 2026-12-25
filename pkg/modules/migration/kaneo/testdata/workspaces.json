@@ -1,0 +1,20 @@
+[
+  {
+    "id": "b2D7jgtPdgvTtJVUOM6LWVwW9Rodi7DF",
+    "name": "Acme",
+    "slug": "acme",
+    "logo": null,
+    "description": null,
+    "createdAt": "2026-12-01T08:22:55.992Z",
+    "role": "owner"
+  },
+  {
+    "id": "W4CSL32vvpk8NzAUC1aKopFC8ePKPYcz",
+    "name": "Studio",
+    "slug": "studio",
+    "logo": null,
+    "description": null,
+    "createdAt": "2026-12-01T08:50:37.710Z",
+    "role": "owner"
+  }
+]

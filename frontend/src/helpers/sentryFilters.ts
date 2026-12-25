@@ -157,7 +157,7 @@ function isPageMachineTranslated(): boolean {
 }
 
 function isTranslatorDomError(e: unknown): boolean {
-	return e instanceof TypeError
+	return (e instanceof TypeError || (e instanceof DOMException && e.name === 'NotFoundError'))
 		&& DETACHED_NODE_ERROR_PATTERN.test(e.message)
 		&& isPageMachineTranslated()
 }
@@ -232,17 +232,27 @@ export function isReportableResourceUrl(url: string, pageUrl: string): boolean {
 }
 
 
-export function stripNavigationFragment<T>(span: T): T {
-	if (!span || typeof span !== 'object' || !('op' in span) || typeof span.op !== 'string' ||
-		!('description' in span) || typeof span.description !== 'string' ||
-		!(span.op.startsWith('browser.') || span.op.startsWith('navigation.'))) {
+// Streamed spans (Sentry v11) keep the document URL on url.full instead of the description.
+export function stripSpanNavigationFragment<T extends {attributes?: Record<string, unknown>}>(span: T): T {
+	const op = span.attributes?.['sentry.op']
+	const url = span.attributes?.['url.full']
+	if (typeof op !== 'string' || !op.startsWith('browser.') || typeof url !== 'string') {
 		return span
 	}
-	// Navigation timings retain the initial fragment after history.replaceState.
-	return {...span, description: span.description.split('#')[0]}
+	return {...span, attributes: {...span.attributes, 'url.full': url.split('#')[0]}}
 }
 
-const SENSITIVE_PARAM_PATTERN = new RegExp(`((?:^|[?&#]|%3F|%26)(?:${SENSITIVE_QUERY_PARAMS.join('|')})(?:=|%3D))[^&#\\s"']*`, 'gi')
+const SHARE_AUTH_PATH = /((?:\/|%2f)shares?(?:\/|%2f))[^/?#\s"']+?((?:\/|%2f)auth\b)/gi
+// OpenID and migration callbacks: the backend redeems a bare code, Trello puts its token in the fragment.
+const OAUTH_CALLBACK_PARAMS = ['code', 'state', 'token']
+const REDACTED_QUERY_PARAMS = [...SENSITIVE_QUERY_PARAMS, ...OAUTH_CALLBACK_PARAMS]
+const SENSITIVE_PARAM_PATTERN = new RegExp(`((?:^|[?&#]|%3F|%26|%23)(?:share-auth-token|${REDACTED_QUERY_PARAMS.join('|')})(?:=|%3D))[^&#\\s"']*`, 'gi')
+// Sentry's router instrumentation copies bare route params and query values into span attributes.
+const SENSITIVE_ATTRIBUTE_KEYS = new Set([
+	'params.share',
+	'url.path.parameter.share',
+	...REDACTED_QUERY_PARAMS.map(param => `query.${param}`),
+])
 
 export function redactSensitiveParams<T>(value: T): T {
 	return redact(value, new WeakMap())
@@ -252,7 +262,7 @@ export function redactSensitiveParams<T>(value: T): T {
 // until Sentry normalizes the event, which happens after our event processor.
 function redact<T>(value: T, copies: WeakMap<object, unknown>): T {
 	if (typeof value === 'string') {
-		return value.replace(SENSITIVE_PARAM_PATTERN, '$1[Filtered]') as T
+		return value.replace(SHARE_AUTH_PATH, '$1[Filtered]$2').replace(SENSITIVE_PARAM_PATTERN, '$1[Filtered]') as T
 	}
 
 	if (!value || typeof value !== 'object') {
@@ -276,7 +286,7 @@ function redact<T>(value: T, copies: WeakMap<object, unknown>): T {
 		const copy: Record<string, unknown> = {}
 		copies.set(value, copy)
 		for (const [key, v] of Object.entries(value)) {
-			copy[key] = redact(v, copies)
+			copy[key] = SENSITIVE_ATTRIBUTE_KEYS.has(key) ? '[Filtered]' : redact(v, copies)
 		}
 		return copy as T
 	}

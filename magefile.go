@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,8 +41,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	apiv2 "code.vikunja.io/api/pkg/routes/api/v2"
 
 	"github.com/iancoleman/strcase"
 	"github.com/magefile/mage/mg"
@@ -64,6 +63,8 @@ var (
 	// Aliases are mage aliases of targets
 	Aliases = map[string]any{
 		"build":                    Build.Build,
+		"check:api-v1-frozen":      Check.APIV1Frozen,
+		"check:api-v2-compat":      Check.APIV2Compat,
 		"check:frontend-client":    Check.FrontendClient,
 		"check:got-swag":           Check.GotSwag,
 		"dev:make-migration":       Dev.MakeMigration,
@@ -77,6 +78,7 @@ var (
 		"plugins:build":            Plugins.Build,
 		"lint":                     Check.Golangci,
 		"lint:fix":                 Check.GolangciFix,
+		"lint:budget":              Check.GolangciBudget,
 		"generate:config-yaml":     Generate.ConfigYAML,
 		"generate:frontend-client": Generate.FrontendClient,
 		"generate:swagger-docs":    Generate.SwaggerDocs,
@@ -412,26 +414,41 @@ func goTestPackagesExcept(ctx context.Context, exclude ...string) ([]string, err
 	return packages, nil
 }
 
+func runGoTest(ctx context.Context, args ...string) error {
+	// Same tags as the release build, so both share one build cache.
+	full := append([]string{"test", goDetectVerboseFlag(), "-tags", Tags}, args...)
+	return runAndStreamOutput(ctx, "go", full...)
+}
+
+func featureTestArgs(extra ...string) []string {
+	return append(extra, "-timeout", "45m", "-short", "./...")
+}
+
 // Feature runs the feature tests
 func (Test) Feature(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	// We run everything sequentially and not in parallel to prevent issues with real test databases
-	return runAndStreamOutput(ctx, "go", "test", goDetectVerboseFlag(), "-p", "1", "-coverprofile", "cover.out", "-timeout", "45m", "-short", "./...")
+	return runGoTest(ctx, featureTestArgs()...)
+}
+
+// Race runs the feature tests with the race detector
+func (Test) Race(ctx context.Context) error {
+	mg.Deps(initVars, ensureFrontendDistExists)
+	return runGoTest(ctx, featureTestArgs("-race")...)
 }
 
 // Coverage runs the tests and builds the coverage html file from coverage output
 func (Test) Coverage(ctx context.Context) error {
-	mg.Deps(initVars)
-	mg.Deps(Test.Feature)
+	mg.Deps(initVars, ensureFrontendDistExists)
+	if err := runGoTest(ctx, featureTestArgs("-coverprofile", "cover.out")...); err != nil {
+		return err
+	}
 	return runAndStreamOutput(ctx, "go", "tool", "cover", "-html=cover.out", "-o", "cover.html")
 }
 
 // Web runs the web tests
 func (Test) Web(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	// We run everything sequentially and not in parallel to prevent issues with real test databases
-	args := []string{"test", goDetectVerboseFlag(), "-p", "1", "-timeout", "45m", "./pkg/webtests"}
-	return runAndStreamOutput(ctx, "go", args...)
+	return runGoTest(ctx, "-timeout", "45m", "./pkg/webtests")
 }
 
 // Filter runs every test matching the given `go test -run` filter.
@@ -448,13 +465,12 @@ func (Test) Filter(ctx context.Context, filter string) error {
 		return err
 	}
 
-	// We run everything sequentially and not in parallel to prevent issues with real test databases
-	args := append([]string{"test", goDetectVerboseFlag(), "-p", "1", "-timeout", "45m", "-run", filter, "-short"}, packages...)
-	if err := runAndStreamOutput(ctx, "go", args...); err != nil {
+	args := append([]string{"-timeout", "45m", "-run", filter, "-short"}, packages...)
+	if err := runGoTest(ctx, args...); err != nil {
 		return err
 	}
 
-	return runAndStreamOutput(ctx, "go", "test", goDetectVerboseFlag(), "-p", "1", "-timeout", "45m", "-run", filter, webtestsPackage)
+	return runGoTest(ctx, "-timeout", "45m", "-run", filter, webtestsPackage)
 }
 
 func (Test) All() {
@@ -466,7 +482,7 @@ func (Test) All() {
 // These tests exercise the full HTTP router with WebDAV/CalDAV requests.
 func (Test) Caldav(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	return runAndStreamOutput(ctx, "go", "test", goDetectVerboseFlag(), "-p", "1", "-timeout", "45m", "./pkg/caldavtests")
+	return runGoTest(ctx, "-timeout", "45m", "./pkg/caldavtests")
 }
 
 // E2EApi runs the end-to-end API tests in pkg/e2etests.
@@ -474,7 +490,7 @@ func (Test) Caldav(ctx context.Context) error {
 // the full async pipeline: web handler → DB → event dispatch → watermill → listener.
 func (Test) E2EApi(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	return runAndStreamOutput(ctx, "go", "test", goDetectVerboseFlag(), "-p", "1", "-timeout", "45m", "./pkg/e2etests")
+	return runGoTest(ctx, "-timeout", "45m", "./pkg/e2etests")
 }
 
 // E2E builds the API, starts it with an in-memory database and the frontend dev server,
@@ -490,17 +506,33 @@ func (Test) E2EApi(ctx context.Context) error {
 //	mage test:e2e "--headed tests/e2e/misc/menu.spec.ts" # combine flags
 //
 // Environment variable overrides:
-//   - VIKUNJA_E2E_API_PORT: API port (default: random)
+//   - VIKUNJA_E2E_WORKERS: Playwright workers, each with its own API instance (default: 1)
+//   - VIKUNJA_E2E_API_PORT: API port (default: random; only valid with a single worker)
 //   - VIKUNJA_E2E_FRONTEND_PORT: Frontend port (default: random)
 //   - VIKUNJA_E2E_TESTING_TOKEN: Testing token for seed endpoints (default: random)
 //   - VIKUNJA_E2E_SKIP_BUILD: Set to "true" to skip rebuilding the API binary (default: false)
 func (Test) E2E(ctx context.Context, args string) error {
 	mg.Deps(initVars)
 
-	// Determine ports
-	apiPort, err := getE2EPort(ctx, "VIKUNJA_E2E_API_PORT")
-	if err != nil {
-		return fmt.Errorf("could not get API port: %w", err)
+	workers := 1
+	if v := os.Getenv("VIKUNJA_E2E_WORKERS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return fmt.Errorf("VIKUNJA_E2E_WORKERS must be a positive integer, got %q", v)
+		}
+		workers = n
+	}
+	if workers > 1 && os.Getenv("VIKUNJA_E2E_API_PORT") != "" {
+		return errors.New("VIKUNJA_E2E_API_PORT cannot be combined with VIKUNJA_E2E_WORKERS > 1")
+	}
+
+	apiPorts := make([]int, workers)
+	for i := range apiPorts {
+		port, err := getE2EPort(ctx, "VIKUNJA_E2E_API_PORT")
+		if err != nil {
+			return fmt.Errorf("could not get API port: %w", err)
+		}
+		apiPorts[i] = port
 	}
 	frontendPort, err := getE2EPort(ctx, "VIKUNJA_E2E_FRONTEND_PORT")
 	if err != nil {
@@ -514,7 +546,7 @@ func (Test) E2E(ctx context.Context, args string) error {
 	}
 
 	fmt.Printf("E2E test configuration:\n")
-	fmt.Printf("  API port:      %d\n", apiPort)
+	fmt.Printf("  API ports:     %v\n", apiPorts)
 	fmt.Printf("  Frontend port: %d\n", frontendPort)
 	fmt.Printf("  Testing token: %s\n", testingToken)
 
@@ -536,48 +568,18 @@ func (Test) E2E(ctx context.Context, args string) error {
 		os.RemoveAll(tmpDir)
 	}()
 
-	if err := os.MkdirAll(filepath.Join(tmpDir, "files"), 0o755); err != nil {
-		return fmt.Errorf("failed to create files dir: %w", err)
-	}
+	frontendBase := fmt.Sprintf("http://127.0.0.1:%d", frontendPort)
 
-	// Start the API server — all config via env vars, no config file
-	// Uses in-memory SQLite (no DB file on disk)
-	fmt.Println("\n--- Starting API server ---")
-	apiCmd := exec.CommandContext(ctx, "./vikunja", "web")
-	apiCmd.Env = append(os.Environ(),
-		fmt.Sprintf("VIKUNJA_SERVICE_INTERFACE=:%d", apiPort),
-		fmt.Sprintf("VIKUNJA_SERVICE_PUBLICURL=http://127.0.0.1:%d/", apiPort),
-		fmt.Sprintf("VIKUNJA_SERVICE_TESTINGTOKEN=%s", testingToken),
-		fmt.Sprintf("VIKUNJA_SERVICE_ROOTPATH=%s", tmpDir),
-		"VIKUNJA_SERVICE_JWTSECRET=e2e-test-jwt-secret-do-not-use-in-production",
-		"VIKUNJA_DATABASE_TYPE=sqlite",
-		"VIKUNJA_DATABASE_PATH=memory",
-		fmt.Sprintf("VIKUNJA_FILES_BASEPATH=%s", filepath.Join(tmpDir, "files")),
-		"VIKUNJA_LOG_LEVEL=WARNING",
-		"VIKUNJA_MAILER_ENABLED=false",
-		"VIKUNJA_REDIS_ENABLED=false",
-		"VIKUNJA_RATELIMIT_NOAUTHLIMIT=1000",
-	)
-	apiCmd.Stdout = os.Stdout
-	apiCmd.Stderr = os.Stderr
-	setProcessGroup(apiCmd)
-	if err := apiCmd.Start(); err != nil {
-		return fmt.Errorf("failed to start API: %w", err)
-	}
-	defer func() {
-		fmt.Println("\n--- Stopping API server ---")
-		if err := killProcessGroup(apiCmd); err != nil {
-			fmt.Println("Failed to stop API server:", err)
+	fmt.Println("\n--- Starting API servers ---")
+	apiURLs := make([]string, 0, workers)
+	for i, port := range apiPorts {
+		stop, apiBase, err := startE2EAPI(ctx, port, filepath.Join(tmpDir, strconv.Itoa(i)), testingToken, frontendBase)
+		if err != nil {
+			return err
 		}
-	}()
-
-	// Wait for API to be ready
-	apiBase := fmt.Sprintf("http://127.0.0.1:%d/api/v1", apiPort)
-	fmt.Printf("Waiting for API at %s ...\n", apiBase)
-	if err := waitForHTTP(ctx, apiBase+"/info", 30*time.Second); err != nil {
-		return fmt.Errorf("API failed to start: %w", err)
+		defer stop()
+		apiURLs = append(apiURLs, apiBase+"/")
 	}
-	printSuccess("API is ready!")
 
 	// Build the frontend
 	fmt.Println("\n--- Building frontend ---")
@@ -608,7 +610,6 @@ func (Test) E2E(ctx context.Context, args string) error {
 	}()
 
 	// Wait for frontend to be ready
-	frontendBase := fmt.Sprintf("http://127.0.0.1:%d", frontendPort)
 	fmt.Printf("Waiting for frontend at %s ...\n", frontendBase)
 	if err := waitForHTTP(ctx, frontendBase, 60*time.Second); err != nil {
 		return fmt.Errorf("frontend failed to start: %w", err)
@@ -624,7 +625,7 @@ func (Test) E2E(ctx context.Context, args string) error {
 	playwrightCmd := exec.CommandContext(ctx, "pnpm", playwrightArgs...)
 	playwrightCmd.Dir = "frontend"
 	playwrightCmd.Env = append(os.Environ(),
-		fmt.Sprintf("API_URL=%s/", apiBase),
+		"API_URL="+strings.Join(apiURLs, ","),
 		fmt.Sprintf("BASE_URL=%s", frontendBase),
 		fmt.Sprintf("VIKUNJA_SERVICE_TESTINGTOKEN=%s", testingToken),
 		fmt.Sprintf("TEST_SECRET=%s", testingToken),
@@ -640,6 +641,55 @@ func (Test) E2E(ctx context.Context, args string) error {
 
 	printSuccess("All e2e tests passed!")
 	return nil
+}
+
+// startE2EAPI starts one API with an in-memory database and waits until it answers.
+// rootDir holds its uploads, so instances never share files.
+func startE2EAPI(ctx context.Context, port int, rootDir, testingToken, frontendOrigin string) (stop func(), apiBase string, err error) {
+	filesDir := filepath.Join(rootDir, "files")
+	if err := os.MkdirAll(filesDir, 0o755); err != nil {
+		return nil, "", fmt.Errorf("failed to create files dir: %w", err)
+	}
+
+	cmd := exec.CommandContext(ctx, "./vikunja", "web")
+	cmd.Env = append(os.Environ(),
+		fmt.Sprintf("VIKUNJA_SERVICE_INTERFACE=:%d", port),
+		fmt.Sprintf("VIKUNJA_SERVICE_PUBLICURL=http://127.0.0.1:%d/", port),
+		fmt.Sprintf("VIKUNJA_SERVICE_TESTINGTOKEN=%s", testingToken),
+		fmt.Sprintf("VIKUNJA_SERVICE_ROOTPATH=%s", rootDir),
+		"VIKUNJA_SERVICE_JWTSECRET=e2e-test-jwt-secret-do-not-use-in-production",
+		"VIKUNJA_DATABASE_TYPE=sqlite",
+		"VIKUNJA_DATABASE_PATH=memory",
+		fmt.Sprintf("VIKUNJA_FILES_BASEPATH=%s", filesDir),
+		"VIKUNJA_LOG_LEVEL=WARNING",
+		"VIKUNJA_MAILER_ENABLED=false",
+		"VIKUNJA_REDIS_ENABLED=false",
+		"VIKUNJA_RATELIMIT_NOAUTHLIMIT=1000",
+		// Token refresh rejects origins matched only by the wildcard-port default.
+		"VIKUNJA_CORS_ENABLE=true",
+		fmt.Sprintf("VIKUNJA_CORS_ORIGINS=%s", frontendOrigin),
+	)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	setProcessGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		return nil, "", fmt.Errorf("failed to start API: %w", err)
+	}
+	stop = func() {
+		fmt.Printf("\n--- Stopping API server on port %d ---\n", port)
+		if err := killProcessGroup(cmd); err != nil {
+			fmt.Println("Failed to stop API server:", err)
+		}
+	}
+
+	apiBase = fmt.Sprintf("http://127.0.0.1:%d/api/v1", port)
+	fmt.Printf("Waiting for API at %s ...\n", apiBase)
+	if err := waitForHTTP(ctx, apiBase+"/info", 30*time.Second); err != nil {
+		stop()
+		return nil, "", fmt.Errorf("API failed to start: %w", err)
+	}
+	printSuccess("API is ready!")
+	return stop, apiBase, nil
 }
 
 type Check mg.Namespace
@@ -728,6 +778,108 @@ func (Check) GotSwag(ctx context.Context) error {
 		return fmt.Errorf("swagger docs are not up to date: run 'mage generate:swagger-docs' and commit the result")
 	}
 	return nil
+}
+
+// oasdiffVersion is pinned so a new oasdiff rule cannot turn unrelated PRs red.
+const oasdiffVersion = "v1.41.0"
+
+// withBaseWorktree runs fn with a detached checkout of the git ref base.
+func withBaseWorktree(ctx context.Context, base string, fn func(dir string) error) error {
+	dir, err := os.MkdirTemp("", "vikunja-base-*")
+	if err != nil {
+		return fmt.Errorf("create temporary directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	if _, err := runGitCommandWithOutput(ctx, "worktree", "add", "--detach", dir, base); err != nil {
+		return fmt.Errorf("check out %s: %w", base, err)
+	}
+	// Fresh context: cleanup must still run after a cancelled ctx.
+	defer func() {
+		_, _ = runGitCommandWithOutput(context.WithoutCancel(ctx), "worktree", "remove", "--force", dir)
+	}()
+
+	if err := ensureFrontendDistExistsIn(dir); err != nil {
+		return err
+	}
+	return fn(dir)
+}
+
+// APIV2Compat fails when the v2 OpenAPI spec has breaking changes compared to the git ref <base>.
+func (Check) APIV2Compat(ctx context.Context, base string) error {
+	return withBaseWorktree(ctx, base, func(baseDir string) error {
+		tmp, err := os.MkdirTemp("", "vikunja-openapi-*")
+		if err != nil {
+			return fmt.Errorf("create temporary directory: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(tmp) }()
+
+		basePath := filepath.Join(tmp, "base.json")
+		headPath := filepath.Join(tmp, "head.json")
+		if err := dumpOpenAPI(ctx, baseDir, basePath); err != nil {
+			return fmt.Errorf("dump base spec: %w", err)
+		}
+		if err := dumpOpenAPI(ctx, ".", headPath); err != nil {
+			return fmt.Errorf("dump head spec: %w", err)
+		}
+
+		// Huma marks few fields required, so oasdiff rates most field removals below ERR by default.
+		cmd := exec.CommandContext(ctx, "go", "run", "github.com/oasdiff/oasdiff@"+oasdiffVersion,
+			"breaking", basePath, headPath, "--fail-on", "ERR",
+			"--severity-levels", ".github/oasdiff-severity-levels.txt")
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("breaking v2 API changes compared to %s: %w", base, err)
+		}
+		return nil
+	})
+}
+
+func dumpOpenAPI(ctx context.Context, dir, out string) error {
+	f, err := os.Create(out)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	cmd := exec.CommandContext(ctx, "go", "run", "./pkg/routes/api/v2/cmd/openapi")
+	cmd.Dir = dir
+	cmd.Stdout = f
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// APIV1Frozen fails when the generated v1 swagger.json differs from the git ref <base>.
+func (Check) APIV1Frozen(ctx context.Context, base string) error {
+	return withBaseWorktree(ctx, base, func(baseDir string) error {
+		tmp, err := os.MkdirTemp("", "vikunja-swagger-*")
+		if err != nil {
+			return fmt.Errorf("create temporary directory: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(tmp) }()
+
+		// The committed pkg/swagger is only refreshed on release, so regenerate both sides.
+		for side, dir := range map[string]string{"base": baseDir, "head": "."} {
+			cmd := exec.CommandContext(ctx, "go", "tool", "swag", "init", //nolint:gosec // tmp is a MkdirTemp path, no user input.
+				"-g", "./pkg/routes/routes.go", "--parseDependency", "-d", ".",
+				"-o", filepath.Join(tmp, side))
+			cmd.Dir = dir
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("generate %s swagger docs: %w\n%s", side, err, out)
+			}
+		}
+
+		// oasdiff cannot read swagger 2.0, so any difference counts.
+		diff := exec.CommandContext(ctx, "diff", "-u", //nolint:gosec // tmp is a MkdirTemp path, no user input.
+			filepath.Join(tmp, "base", "swagger.json"), filepath.Join(tmp, "head", "swagger.json"))
+		diff.Stdout = os.Stdout
+		diff.Stderr = os.Stderr
+		if err := diff.Run(); err != nil {
+			return fmt.Errorf("/api/v1 is frozen (bug fixes only): swagger.json differs from %s: %w", base, err)
+		}
+		return nil
+	})
 }
 
 // YaegiSymbols checks if the yaegi symbol tables in pkg/yaegi_symbols need to be re-generated
@@ -1225,6 +1377,14 @@ func (Check) GolangciFix(ctx context.Context) error {
 	return runAndStreamOutput(ctx, "golangci-lint", "run", "--fix")
 }
 
+// GolangciBudget runs the complexity/suppression ratchet; it only reports code changed since origin/main.
+func (Check) GolangciBudget(ctx context.Context) error {
+	if err := checkGolangCiLintInstalled(ctx); err != nil {
+		return err
+	}
+	return runAndStreamOutput(ctx, "golangci-lint", "run", "-c", ".golangci.budget.yml")
+}
+
 // All runs golangci and the swagger test in parallel
 func (Check) All() {
 	mg.Deps(initVars)
@@ -1520,11 +1680,6 @@ type Generate mg.Namespace
 const DefaultConfigYAMLSamplePath = "config.yml.sample"
 
 func (Generate) FrontendClient(ctx context.Context) error {
-	api, err := apiv2.NewCanonicalAPI()
-	if err != nil {
-		return err
-	}
-
 	spec, err := os.CreateTemp("", "vikunja-openapi-*.json")
 	if err != nil {
 		return fmt.Errorf("create temporary OpenAPI document: %w", err)
@@ -1532,7 +1687,11 @@ func (Generate) FrontendClient(ctx context.Context) error {
 	specPath := spec.Name()
 	defer func() { _ = os.Remove(specPath) }()
 
-	if err := json.NewEncoder(spec).Encode(api.OpenAPI()); err != nil {
+	// go run, not an import: importing the API would make every mage call compile it.
+	dump := exec.CommandContext(ctx, "go", "run", "./pkg/routes/api/v2/cmd/openapi")
+	dump.Stdout = spec
+	dump.Stderr = os.Stderr
+	if err := dump.Run(); err != nil {
 		_ = spec.Close()
 		return fmt.Errorf("write temporary OpenAPI document: %w", err)
 	}
@@ -1747,7 +1906,9 @@ func (Generate) ConfigYAML(commented bool) {
 func (Generate) ScalarBundle() error {
 	const (
 		version = "1.44.20"
-		dest    = "pkg/routes/api/v2/scalar/scalar.standalone.js"
+		// Must be updated together with version.
+		sha256sum = "f349c815d31be09d11e386726da989e3af50c2f1885910764b51f5b0fae9e28e"
+		dest      = "pkg/routes/api/v2/scalar/scalar.standalone.js"
 	)
 	url := fmt.Sprintf("https://unpkg.com/@scalar/api-reference@%s/dist/browser/standalone.js", version)
 
@@ -1771,6 +1932,11 @@ func (Generate) ScalarBundle() error {
 	var buf bytes.Buffer
 	if _, err := io.Copy(&buf, resp.Body); err != nil {
 		return fmt.Errorf("read scalar bundle body: %w", err)
+	}
+
+	sum := sha256.Sum256(buf.Bytes())
+	if got := hex.EncodeToString(sum[:]); got != sha256sum {
+		return fmt.Errorf("scalar bundle checksum mismatch: expected %s, got %s", sha256sum, got)
 	}
 
 	if err := os.WriteFile(dest, buf.Bytes(), 0o600); err != nil {

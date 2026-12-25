@@ -303,3 +303,36 @@ func TestAttach_CreateAndUpdate(t *testing.T) {
 		t.Fatalf("attachments = %v", names)
 	}
 }
+
+func TestReferenceUpsert(t *testing.T) {
+	ws, h := provisionWorkspace(t)
+	out, stderr, code := h.Run(t, ws, "create", "Fix crash")
+	if code != 0 {
+		t.Fatal(stderr)
+	}
+	var task client.Task
+	if err := json.Unmarshal([]byte(out), &task); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	for _, state := range []string{"open", "merged"} {
+		out, stderr, code = h.Run(t, ws, "reference", strconv.FormatInt(task.Index, 10),
+			"--url", "https://github.com/example/repo/pull/42", "--title", "Fix crash",
+			"--provider", "github", "--kind", "pull_request", "--status", state, "--tone", "info")
+		if code != 0 {
+			t.Fatal(stderr)
+		}
+		var ref client.TaskReference
+		if err := json.Unmarshal([]byte(out), &ref); err != nil {
+			t.Fatal(err)
+		}
+		if ref.ID == 0 || ref.TaskID != task.ID || ref.Provider != "github" || ref.Kind != "pull_request" ||
+			ref.Status == nil || ref.Status.Label != state || ref.Status.Tone != "info" {
+			t.Fatalf("unexpected reference: %s", out)
+		}
+		if id != 0 && id != ref.ID {
+			t.Fatalf("reference id changed from %d to %d", id, ref.ID)
+		}
+		id = ref.ID
+	}
+}

@@ -31,11 +31,11 @@ const (
 	typedTool
 )
 
-// Anything not listed stays off MCP; credentials, account, webhooks, shares, file transfer and admin routes are deliberately absent.
+// Anything not listed stays off MCP; credentials, account changes, webhooks, shares, file transfer and admin routes are deliberately absent.
 var exposedOperations = map[string]toolTier{
 	"buckets-create":                  catalogTool,
 	"buckets-delete":                  catalogTool,
-	"buckets-list":                    catalogTool,
+	"buckets-list":                    typedTool,
 	"buckets-update":                  catalogTool,
 	"filters-create":                  catalogTool,
 	"filters-delete":                  catalogTool,
@@ -64,7 +64,7 @@ var exposedOperations = map[string]toolTier{
 	"project-view-tasks-list":         catalogTool,
 	"project-views-create":            catalogTool,
 	"project-views-delete":            catalogTool,
-	"project-views-list":              catalogTool,
+	"project-views-list":              typedTool,
 	"project-views-read":              catalogTool,
 	"project-views-update":            catalogTool,
 	"projects-create":                 typedTool,
@@ -83,7 +83,7 @@ var exposedOperations = map[string]toolTier{
 	"task-assignees-list":             typedTool,
 	"task-attachments-delete":         catalogTool,
 	"task-attachments-list":           catalogTool,
-	"task-bucket-update":              catalogTool,
+	"task-bucket-update":              typedTool,
 	"task-comments-create":            typedTool,
 	"task-comments-delete":            typedTool,
 	"task-comments-list":              typedTool,
@@ -93,9 +93,10 @@ var exposedOperations = map[string]toolTier{
 	"task-labels-create":              catalogTool,
 	"task-labels-delete":              catalogTool,
 	"task-labels-list":                catalogTool,
+	"task-references-upsert":          typedTool,
 	"task-time-entries-list":          catalogTool,
-	"tasks-bulk-create":               catalogTool,
-	"tasks-bulk-update":               catalogTool,
+	"tasks-bulk-create":               typedTool,
+	"tasks-bulk-update":               typedTool,
 	"tasks-create":                    typedTool,
 	"tasks-delete":                    typedTool,
 	"tasks-duplicate":                 catalogTool,
@@ -121,6 +122,7 @@ var exposedOperations = map[string]toolTier{
 	"time-entries-read":               catalogTool,
 	"time-entries-timer-stop":         catalogTool,
 	"time-entries-update":             catalogTool,
+	"user-show":                       typedTool,
 	"users-search":                    typedTool,
 }
 

@@ -3163,6 +3163,12 @@ const docTemplate = `{
                         "name": "view",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "If set to ` + "`" + `count` + "`" + `, each bucket includes the number of tasks in it. Costs one query per bucket.",
+                        "name": "expand",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -6198,7 +6204,7 @@ const docTemplate = `{
                         "JWTKeyAuth": []
                     }
                 ],
-                "description": "Copies a task with all its properties (labels, assignees, attachments, reminders) into the same project. Creates a \"copied from\" relation between the new and original task.",
+                "description": "Copies a task with all its properties (labels, assignees, attachments, references, reminders) into the same project. Creates a \"copied from\" relation between the new and original task.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9484,7 +9490,7 @@ const docTemplate = `{
                     "minLength": 1
                 },
                 "token": {
-                    "description": "The actual api key. Only visible after creation.",
+                    "description": "The actual api key. Only visible upon creation or rotation.",
                     "type": "string"
                 }
             }
@@ -9499,7 +9505,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "count": {
-                    "description": "The number of tasks currently in this bucket",
+                    "description": "The number of tasks currently in this bucket. On the bucket list, only filled with expand=count.",
                     "type": "integer"
                 },
                 "created": {
@@ -9860,7 +9866,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "identifier": {
-                    "description": "The unique project short identifier. Used to build task identifiers.",
+                    "description": "The project short identifier, unique among the projects its creator can access. Used to build task identifiers.",
                     "type": "string",
                     "maxLength": 10,
                     "minLength": 0
@@ -9871,6 +9877,9 @@ const docTemplate = `{
                 },
                 "is_favorite": {
                     "description": "True if a project is a favorite. Favorite projects show up in a separate parent project. This value depends on the user making the call to the api.",
+                    "type": "boolean"
+                },
+                "is_shared": {
                     "type": "boolean"
                 },
                 "max_permission": {
@@ -10260,7 +10269,7 @@ const docTemplate = `{
                     }
                 },
                 "bucket_id": {
-                    "description": "The bucket id. Will only be populated when the task is accessed via a view with buckets.\nCan be used to move a task between buckets. In that case, the new bucket must be in the same view as the old one.",
+                    "description": "The bucket id. Populated for the view with buckets the task is read through.\nTask updates never move the task; use the task-bucket endpoint for that.",
                     "type": "integer"
                 },
                 "buckets": {
@@ -10799,7 +10808,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "updated": {
                     "description": "A timestamp when this task was last updated. You cannot change this value.",
@@ -10909,7 +10919,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "overdue_tasks_reminders_enabled": {
                     "type": "boolean"
@@ -10957,7 +10968,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "permission": {
                     "$ref": "#/definitions/models.Permission"
@@ -11006,6 +11018,18 @@ const docTemplate = `{
                 "id": {
                     "description": "The generated ID of this webhook target",
                     "type": "integer"
+                },
+                "is_enabled": {
+                    "description": "Disabled webhooks do not deliver events.",
+                    "type": "boolean"
+                },
+                "owner": {
+                    "description": "The user whose access controls delivery.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/user.User"
+                        }
+                    ]
                 },
                 "project_id": {
                     "description": "The project ID of the project this webhook target belongs to",
@@ -11187,7 +11211,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "status": {
                     "$ref": "#/definitions/user.Status"
@@ -11527,7 +11552,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "updated": {
                     "description": "A timestamp when this task was last updated. You cannot change this value.",
@@ -11680,7 +11706,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "pending_email": {
                     "type": "string"

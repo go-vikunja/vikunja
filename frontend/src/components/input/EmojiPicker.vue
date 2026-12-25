@@ -3,12 +3,13 @@ import {computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef, w
 import {useStorage} from '@vueuse/core'
 import {useI18n} from 'vue-i18n'
 import {
-	filterEmojis,
+	rankPickerEmojis,
 	loadEmojiCatalog,
 	loadEmojis,
 	type EmojiCatalogEntry,
 	type EmojiEntry,
 } from '@/components/input/editor/emoji/emojiData'
+import {loadEmojiSemanticSearch, type EmojiSemanticSearch} from './editor/emoji/emojiSemanticSearch'
 
 const emit = defineEmits<{
 	select: [emoji: string]
@@ -110,11 +111,22 @@ const headingId = useId()
 const resultsId = useId()
 
 const searchQuery = computed(() => query.value.trim().replace(/^:|:$/g, ''))
+const semanticSearch = shallowRef<EmojiSemanticSearch>()
+const loadingSemanticSearch = ref(false)
+watch(() => Boolean(searchQuery.value), async searching => {
+	if (searching && !semanticSearch.value && !loadingSemanticSearch.value) {
+		loadingSemanticSearch.value = true
+		// Literal search stays available if the optional index fails to load.
+		semanticSearch.value = await loadEmojiSemanticSearch().catch(() => undefined)
+		loadingSemanticSearch.value = false
+	}
+})
 const catalogByEmoji = computed(() => new Map(catalog.value.map(entry => [entry.emoji, entry])))
 const visibleEmojis = computed(() => {
 	if (searchQuery.value) {
-		return [...new Set(filterEmojis(searchIndex.value, searchQuery.value, Infinity)
-			.flatMap(match => catalogByEmoji.value.get(match.emoji) ?? []))]
+		const related = semanticSearch.value?.(searchQuery.value, catalogByEmoji.value) ?? []
+		return rankPickerEmojis(searchIndex.value, searchQuery.value, related)
+			.flatMap(emoji => catalogByEmoji.value.get(emoji) ?? [])
 	}
 	if (group.value === -1) {
 		return recent.value.flatMap(emoji => {
@@ -129,6 +141,7 @@ const visibleEmojis = computed(() => {
 	}
 	return catalog.value.filter(entry => entry.group === group.value)
 })
+const waitingForResults = computed(() => loading.value || Boolean(searchQuery.value && loadingSemanticSearch.value && !failed.value && !visibleEmojis.value.length))
 const categoryKey = computed(() => categories.find(category => category.group === group.value)?.key ?? 'smileys')
 
 function glyph(entry: EmojiCatalogEntry) {
@@ -146,9 +159,18 @@ function chooseCategory(value: number) {
 	query.value = ''
 }
 
-watch(visibleEmojis, () => {
+watch([searchQuery, group], () => {
 	activeIndex.value = 0
 	if (results.value) results.value.scrollTop = 0
+})
+
+watch(semanticSearch, async () => {
+	const focused = document.activeElement
+	if (!(focused instanceof HTMLButtonElement) || !results.value?.contains(focused)) return
+	await nextTick()
+	const buttons = results.value?.querySelectorAll<HTMLButtonElement>('.emoji-button')
+	const index = Array.from(buttons ?? []).indexOf(focused)
+	if (index >= 0) await focusEmoji(index)
 })
 
 async function focusEmoji(index: number) {
@@ -186,7 +208,7 @@ async function load() {
 		const [entries, emojiIndex] = await Promise.all([loadEmojiCatalog(), loadEmojis()])
 		// group 2 holds lone skin tone and hair components, not postable emoji
 		catalog.value = entries.filter(entry => entry.group !== 2)
-		searchIndex.value = emojiIndex
+		searchIndex.value = emojiIndex.filter(entry => catalogByEmoji.value.has(entry.emoji))
 	} catch {
 		failed.value = true
 	} finally {
@@ -265,15 +287,15 @@ onMounted(async () => {
 			class="emoji-results"
 			role="group"
 			:aria-labelledby="headingId"
-			:aria-busy="loading"
+			:aria-busy="waitingForResults"
 			@keydown="onResultsKeydown"
 		>
 			<p
-				v-if="loading || failed || !visibleEmojis.length"
+				v-if="waitingForResults || failed || !visibleEmojis.length"
 				class="emoji-status"
 				role="status"
 			>
-				<template v-if="loading">
+				<template v-if="waitingForResults">
 					{{ t('misc.loading') }}
 				</template>
 				<template v-else-if="failed">
