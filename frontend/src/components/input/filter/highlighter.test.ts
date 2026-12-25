@@ -50,6 +50,13 @@ describe('filter highlighter', () => {
 		expect(dateValue?.getAttribute('data-date-value')).toBe('now/w+1w')
 	})
 
+	it('keeps the whole value after a two-character operator', () => {
+		const view = renderHighlights('dueDate <= now/w+1w')
+		const dateValue = view.dom.querySelector('.date-value')
+		expect(dateValue?.textContent).toBe('now/w+1w')
+		expect(dateValue?.getAttribute('data-date-value')).toBe('now/w+1w')
+	})
+
 	it('marks unquoted label values', () => {
 		const text = 'labels = Work'
 		const view = renderHighlights(text, [{id: 1, title: 'Work', hex_color: 'ff006e'}])
