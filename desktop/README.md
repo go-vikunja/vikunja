@@ -6,35 +6,28 @@ The Vikunja frontend all repackaged as an electron app to run as a desktop app!
 
 ## Dev
 
-As this package does not contain any code, only a thin wrapper around electron, you will need to do this to get the 
-actual frontend bundle and build the app:
-
-First, build the frontend:
+This package is only a thin wrapper around electron, so you need to build the frontend first:
 
 ```
-cd ../frontend
+cd frontend
 pnpm install
-pnpm run build
+cd ../desktop
+pnpm install
+pnpm build:frontend
 ```
 
-Then, copy the frontend to this directory:
-
-```
-cd desktop
-cp -r ../frontend/dist frontend/
-sed -i 's/\/api\/v1//g' frontend/index.html # Make sure to trigger the "enter the Vikunja url" prompt
-```
+`build:frontend` builds the frontend, copies it into `desktop/frontend` and moves its inline
+`window.API_URL` script into its own file, which the app's Content Security Policy requires.
 
 Then you can run the desktop app like this:
 
 ```
-pnpm install
 pnpm start
 ```
 
 ## Building for release
 
-1. Run the snippet from above, but with a valid frontend version instead of `unstable`
+1. Run `pnpm build:frontend` as described above
 2. Change the version in `package.json` (that's the one that will be used by electron-builder)
 3. `pnpm install`
 4. `pnpm run dist --linux --windows`
