@@ -18,19 +18,15 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
 )
-
-type taskReferenceListBody struct {
-	Body Paginated[*models.TaskReference]
-}
 
 type taskReferenceReadBody struct {
 	models.TaskReference
@@ -40,7 +36,7 @@ type taskReferenceReadBody struct {
 func RegisterTaskReferenceRoutes(api huma.API) {
 	tags := []string{"task_references"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-references-list",
 		Summary:     "List the references of a task",
 		Description: "Returns the references of a task to items in other systems, oldest first, paginated. Requires read access to the task.",
@@ -49,7 +45,7 @@ func RegisterTaskReferenceRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskReferencesList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-references-upsert",
 		Summary:     "Create or update a reference of a task",
 		Description: "The only write path for references, meant for integrations that push state from another system. " +
@@ -64,7 +60,7 @@ func RegisterTaskReferenceRoutes(api huma.API) {
 		Metadata: map[string]any{"autopatch": false},
 	}, taskReferencesUpsert)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-references-read",
 		Summary:     "Get a reference of a task",
 		Description: "Returns one reference. It must belong to the task in the path. Sends an ETag; pass it as If-None-Match on a later read to get a 304 Not Modified.",
@@ -73,7 +69,7 @@ func RegisterTaskReferenceRoutes(api huma.API) {
 		Tags:        tags,
 	}, taskReferencesRead)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-references-delete",
 		Summary:     "Delete a reference of a task",
 		Description: "Removes a reference from its task. It must belong to the task in the path. Requires write access to the task; link shares cannot delete references. Nothing in the other system is touched.",
@@ -85,69 +81,45 @@ func RegisterTaskReferenceRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskReferenceRoutes) }
 
-func taskReferencesList(ctx context.Context, in *struct {
+func taskReferencesList(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The id of the task whose references to list."`
 	PageParams
-}) (*taskReferenceListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result, _, total, err := handler.DoReadAll(ctx, &models.TaskReference{TaskID: in.TaskID}, a, "", in.Page, in.PerPage)
-	if err != nil {
-		return nil, translateDomainError(err)
-	}
-	items, ok := result.([]*models.TaskReference)
-	if !ok {
-		return nil, fmt.Errorf("taskReferences.ReadAll returned unexpected type %T (expected []*models.TaskReference)", result)
-	}
-	return &taskReferenceListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+}) (*listBody[*models.TaskReference], error) {
+	return listAll[*models.TaskReference](ctx, &models.TaskReference{TaskID: in.TaskID}, a, ListParams{PageParams: in.PageParams})
 }
 
-func taskReferencesUpsert(ctx context.Context, in *struct {
+func taskReferencesUpsert(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The id of the task to attach the reference to."`
 	Body   models.TaskReference
 }) (*singleBody[models.TaskReference], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.ID = 0
 	in.Body.TaskID = in.TaskID
 	if err := handler.DoUpdate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskReference]{Body: &in.Body}, nil
 }
 
-func taskReferencesRead(ctx context.Context, in *struct {
+func taskReferencesRead(ctx context.Context, a web.Auth, in *struct {
 	TaskID      int64 `path:"task" doc:"The id of the task the reference belongs to."`
 	ReferenceID int64 `path:"reference" doc:"The id of the reference."`
 	conditional.Params
 }) (*singleReadBody[taskReferenceReadBody], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	ref := &models.TaskReference{ID: in.ReferenceID, TaskID: in.TaskID}
 	maxPermission, err := handler.DoReadOne(ctx, ref, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	body := &taskReferenceReadBody{TaskReference: *ref, MaxPermission: models.Permission(maxPermission)}
 	return conditionalReadResponse(&in.Params, body, ref.Updated)
 }
 
-func taskReferencesDelete(ctx context.Context, in *struct {
+func taskReferencesDelete(ctx context.Context, a web.Auth, in *struct {
 	TaskID      int64 `path:"task" doc:"The id of the task the reference belongs to."`
 	ReferenceID int64 `path:"reference" doc:"The id of the reference to delete."`
 }) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if err := handler.DoDelete(ctx, &models.TaskReference{ID: in.ReferenceID, TaskID: in.TaskID}, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

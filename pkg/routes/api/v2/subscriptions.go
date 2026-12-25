@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -37,7 +38,7 @@ type subscriptionPathParams struct {
 func RegisterSubscriptionRoutes(api huma.API) {
 	tags := []string{"subscriptions"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "subscriptions-create",
 		Summary:     "Subscribe to an entity",
 		Description: "Subscribes the authenticated user to a project or task so they receive its notifications. The user needs read access to the entity. Fails if the user is already subscribed, directly or through a parent project. Subscribing again after an opt-out lifts it.",
@@ -46,7 +47,7 @@ func RegisterSubscriptionRoutes(api huma.API) {
 		Tags:        tags,
 	}, subscriptionsCreate)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "subscriptions-delete",
 		Summary:     "Unsubscribe from an entity",
 		Description: "Stops notifications about a project or task for the authenticated user. If the subscription was inherited from a parent project, the opt-out is recorded for this entity instead, leaving the parent subscription in place. Only affects the caller's subscription, not other users'.",
@@ -58,26 +59,18 @@ func RegisterSubscriptionRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterSubscriptionRoutes) }
 
-func subscriptionsCreate(ctx context.Context, in *subscriptionPathParams) (*singleBody[models.Subscription], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func subscriptionsCreate(ctx context.Context, a web.Auth, in *subscriptionPathParams) (*singleBody[models.Subscription], error) {
 	sb := &models.Subscription{Entity: in.Entity, EntityID: in.EntityID}
 	if err := handler.DoCreate(ctx, sb, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.Subscription]{Body: sb}, nil
 }
 
-func subscriptionsDelete(ctx context.Context, in *subscriptionPathParams) (*emptyBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func subscriptionsDelete(ctx context.Context, a web.Auth, in *subscriptionPathParams) (*emptyBody, error) {
 	sb := &models.Subscription{Entity: in.Entity, EntityID: in.EntityID}
 	if err := handler.DoDelete(ctx, sb, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

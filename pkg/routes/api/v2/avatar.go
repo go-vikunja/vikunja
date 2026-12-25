@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/modules/avatar"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -40,7 +41,7 @@ type avatarInput struct {
 
 // RegisterAvatarRoutes wires the avatar binary endpoint onto the Huma API.
 func RegisterAvatarRoutes(api huma.API) {
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "avatar-get",
 		Summary:     "Get a user's avatar",
 		Description: "Returns the user's avatar as raw image bytes. The Content-Type is chosen at " +
@@ -67,18 +68,14 @@ func RegisterAvatarRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterAvatarRoutes) }
 
-func avatarGet(ctx context.Context, in *avatarInput) (*avatarResponse, error) {
-	// Authenticated but no per-user check — any authenticated caller may view any
-	// avatar (matching v1); authFromCtx just surfaces a clean 401 if auth is missing.
-	if _, err := authFromCtx(ctx); err != nil {
-		return nil, err
-	}
+func avatarGet(ctx context.Context, _ web.Auth, in *avatarInput) (*avatarResponse, error) {
+	// No per-user check: any authenticated caller may view any avatar, like in v1.
 
 	// Avatar resolution (user lookup, provider selection, size clamping) is
 	// shared with the v1 handler; only the transport differs.
 	a, mimeType, err := avatar.GetAvatarForUsername(ctx, in.Username, in.Size)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &avatarResponse{ContentType: mimeType, Body: a}, nil

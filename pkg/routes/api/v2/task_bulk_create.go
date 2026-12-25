@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -30,7 +31,7 @@ import (
 func RegisterTaskBulkCreateRoutes(api huma.API) {
 	tags := []string{"tasks"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-bulk-create",
 		Summary:     "Create multiple tasks",
 		Description: "Creates up to 100 tasks in the project from the URL in one atomic request: if any task is invalid, none are created and the error names the failing index. Tasks are created in payload order and land on top of every view in that order. The authenticated user needs write access to the project and becomes the creator of every task. Bucket limits are only enforced for tasks with an explicit bucket_id; tasks left to land in a view's default bucket are not counted against its limit.",
@@ -42,15 +43,11 @@ func RegisterTaskBulkCreateRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskBulkCreateRoutes) }
 
-func tasksBulkCreate(ctx context.Context, in *struct {
+func tasksBulkCreate(ctx context.Context, a web.Auth, in *struct {
 	Project int64  `path:"project" doc:"The numeric id of the project to create the tasks in."`
 	Format  string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
 	Body    models.BulkTaskCreation
 }) (*singleBody[models.BulkTaskCreation], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.ProjectID = in.Project // URL wins over body
 
 	descriptions := make([]*string, 0, len(in.Body.Tasks))
@@ -60,10 +57,10 @@ func tasksBulkCreate(ctx context.Context, in *struct {
 		}
 	}
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, projectMentionScope(a, in.Project), descriptions...), a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := addPositionsToTasks(in.Body.Tasks...); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	convertTasksToMarkdown(ctx, in.Body.Tasks...)

@@ -87,13 +87,13 @@ func RegisterLoginRoutes(api huma.API) {
 func authLogin(ctx context.Context, in *struct{ Body user.Login }) (*authTokenBody, error) {
 	u, err := shared.AuthenticateUserCredentials(ctx, &in.Body)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	deviceInfo, ipAddress := requestClientInfo(ctx)
 	token, err := auth.IssueUserToken(ctx, u, deviceInfo, ipAddress, in.Body.LongToken, nil)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if ec := humabridge.EchoContextFrom(ctx); ec != nil {
@@ -116,7 +116,7 @@ func authLogout(ctx context.Context, _ *struct{}) (*logoutBody, error) {
 
 	oidcLogoutURL, err := shared.LogoutSession(sid) //nolint:contextcheck // OIDC provider discovery resolves from a cached, context-less map and runs on its own background context, like the OIDC callback.
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if userID != 0 {

@@ -36,10 +36,6 @@ import (
 	"xorm.io/xorm"
 )
 
-type backgroundSearchBody struct {
-	Body Paginated[*background.Image]
-}
-
 // RegisterBackgroundRoutes wires the project-background actions onto the Huma
 // API. BackgroundsEnabled / BackgroundsUnsplashEnabled are static config, so the
 // registrar early-returns instead of gating per request.
@@ -50,7 +46,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 
 	tags := []string{"project"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-background-delete",
 		Summary:     "Remove a project background",
 		Description: "Removes a project's background, whichever provider set it. Succeeds even when the project has no background. Requires write access to the project. Returns the updated project.",
@@ -61,7 +57,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 		Tags:          tags,
 	}, backgroundRemove)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "projects-background-get",
 		Summary:     "Get a project background",
 		Description: "Streams a project's background image, whichever provider set it. Requires read access to the project. Always served as image/jpeg with a revalidation Last-Modified header, so a conditional If-Modified-Since request gets a 304. Returns 404 when the project has no background.",
@@ -82,7 +78,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 	}, backgroundGet)
 
 	if config.BackgroundsUploadEnabled.GetBool() {
-		Register(api, withUploadLimits(huma.Operation{
+		RegisterAuthed(api, withUploadLimits(huma.Operation{
 			OperationID: "projects-background-upload",
 			Summary:     "Upload a project background",
 			Description: "Uploads an image via multipart/form-data under the \"background\" field and sets it as the project's background. Requires write access to the project. The image is resized server-side and stored as JPEG; it replaces any previous background (idempotent replace, hence PUT). Returns the updated project. A file that is not a decodable image of a supported format fails with 400, an image over the pixel or side length limit fails with 400 and code 4032, and the request fails with 503 and code 4037 when the server is too busy decoding other images.",
@@ -95,7 +91,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 	}
 
 	if config.BackgroundsUnsplashEnabled.GetBool() {
-		Register(api, huma.Operation{
+		RegisterAuthed(api, huma.Operation{
 			OperationID: "backgrounds-unsplash-search",
 			Summary:     "Search Unsplash backgrounds",
 			Description: "Searches Unsplash for background images. With an empty query it returns the featured wallpaper collection. Results are paginated by Unsplash; total counts are not available.",
@@ -104,7 +100,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 			Tags:        tags,
 		}, backgroundUnsplashSearch)
 
-		Register(api, huma.Operation{
+		RegisterAuthed(api, huma.Operation{
 			OperationID: "projects-background-unsplash-set",
 			Summary:     "Set an Unsplash image as project background",
 			Description: "Sets a previously searched Unsplash image as the project's background, identified by the image id from the search results. Requires write access to the project.",
@@ -124,7 +120,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 			},
 		}
 
-		Register(api, huma.Operation{
+		RegisterAuthed(api, huma.Operation{
 			OperationID: "backgrounds-unsplash-image",
 			Summary:     "Proxy a full-resolution Unsplash image",
 			Description: "Proxies the full-resolution Unsplash image for the given image id through Vikunja, so the client never contacts Unsplash directly (privacy). Vikunja fires the required Unsplash pingback as a side effect. Returns 404 if the image does not exist.",
@@ -135,7 +131,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 			Responses: unsplashProxyResponses,
 		}, backgroundUnsplashImage)
 
-		Register(api, huma.Operation{
+		RegisterAuthed(api, huma.Operation{
 			OperationID: "backgrounds-unsplash-thumb",
 			Summary:     "Proxy an Unsplash image thumbnail",
 			Description: "Proxies a thumbnail (max width 200px) of the Unsplash image for the given image id through Vikunja, so the client never contacts Unsplash directly (privacy). Vikunja fires the required Unsplash pingback as a side effect. Returns 404 if the image does not exist.",
@@ -150,14 +146,10 @@ func RegisterBackgroundRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterBackgroundRoutes) }
 
-func backgroundUnsplashSearch(ctx context.Context, in *struct {
+func backgroundUnsplashSearch(_ context.Context, _ web.Auth, in *struct {
 	Q    string `query:"q" doc:"Search query; empty returns the featured wallpaper collection."`
 	Page int64  `query:"page" default:"1" minimum:"1" doc:"1-based page number."`
-}) (*backgroundSearchBody, error) {
-	if _, err := authFromCtx(ctx); err != nil {
-		return nil, err
-	}
-
+}) (*listBody[*background.Image], error) {
 	page := in.Page
 	if page < 1 {
 		page = 1
@@ -170,26 +162,21 @@ func backgroundUnsplashSearch(ctx context.Context, in *struct {
 	result, err := p.Search(s, in.Q, page)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	// Unsplash paginates server-side and p.Search discards the total, so the
 	// envelope's total is just this page's length (v1 returned a bare array).
-	return &backgroundSearchBody{Body: NewPaginated(result, int64(len(result)), int(page), len(result))}, nil
+	return &listBody[*background.Image]{Body: NewPaginated(result, int64(len(result)), int(page), len(result))}, nil
 }
 
-func backgroundUnsplashSet(ctx context.Context, in *struct {
+func backgroundUnsplashSet(_ context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	Body      background.Image
 }) (*singleBody[models.Project], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	s := db.NewSession()
 	defer s.Close()
 
@@ -197,7 +184,7 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 	can, err := project.CanWrite(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -206,20 +193,20 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 	project, err = models.GetProjectSimpleByID(s, in.ProjectID)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	p := &unsplash.Provider{}
 	if err := p.Set(s, &in.Body, project, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := project.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[models.Project]{Body: project}, nil
@@ -237,12 +224,7 @@ type backgroundUploadInput struct {
 }
 
 // Custom handler: there is no handler.Do* for multipart uploads.
-func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBody[models.Project], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func backgroundUpload(ctx context.Context, a web.Auth, in *backgroundUploadInput) (*singleBody[models.Project], error) {
 	if err := checkBackgroundUploadAllowed(a, in.ProjectID); err != nil {
 		return nil, err
 	}
@@ -270,10 +252,10 @@ func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBo
 	}
 	if err := project.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &singleBody[models.Project]{Body: project}, nil
@@ -290,14 +272,14 @@ func writableProjectForBackground(s *xorm.Session, a web.Auth, projectID int64) 
 	project := &models.Project{ID: projectID}
 	can, err := project.CanWrite(s, a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		return nil, huma.Error403Forbidden("forbidden")
 	}
 	project, err = models.GetProjectSimpleByID(s, projectID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return project, nil
 }
@@ -306,20 +288,15 @@ func translateBackgroundUploadError(err error) error {
 	if backgroundHandler.IsErrFileIsNoImage(err) || backgroundHandler.IsErrFileUnsupportedImageFormat(err) {
 		return huma.Error400BadRequest(err.Error())
 	}
-	return translateDomainError(err)
+	return err
 }
 
-// backgroundGet owns auth, the session and the permission check because there is no
+// backgroundGet owns the session and the permission check because there is no
 // handler.Do* for a file body. CanRead hydrates the project (including its
 // BackgroundFileID), which the shared loader then needs.
-func backgroundGet(ctx context.Context, in *struct {
+func backgroundGet(_ context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project" doc:"The id of the project whose background to fetch."`
 }) (*huma.StreamResponse, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	s := db.NewSession()
 	defer s.Close()
 
@@ -327,7 +304,7 @@ func backgroundGet(ctx context.Context, in *struct {
 	can, _, err := project.CanRead(s, a)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if !can {
 		_ = s.Rollback()
@@ -337,7 +314,7 @@ func backgroundGet(ctx context.Context, in *struct {
 	bgFile, stat, err := backgroundHandler.LoadProjectBackgroundForDownload(s, project)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	// The file reader comes from object storage, not the DB session, so it stays
@@ -346,7 +323,7 @@ func backgroundGet(ctx context.Context, in *struct {
 		_ = s.Rollback()
 		// The stream callback (which closes the reader) won't run on this error path.
 		_ = bgFile.File.Close()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
@@ -356,28 +333,22 @@ func backgroundGet(ctx context.Context, in *struct {
 	}}, nil
 }
 
-func backgroundUnsplashImage(ctx context.Context, in *struct {
+func backgroundUnsplashImage(_ context.Context, _ web.Auth, in *struct {
 	ImageID string `path:"image" doc:"The Unsplash image id, from a prior background search."`
 }) (*huma.StreamResponse, error) {
-	if _, err := authFromCtx(ctx); err != nil {
-		return nil, err
-	}
 	body, err := unsplash.FetchUnsplashImageByID(in.ImageID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return streamUnsplashProxy(body), nil
 }
 
-func backgroundUnsplashThumb(ctx context.Context, in *struct {
+func backgroundUnsplashThumb(_ context.Context, _ web.Auth, in *struct {
 	ImageID string `path:"image" doc:"The Unsplash image id, from a prior background search."`
 }) (*huma.StreamResponse, error) {
-	if _, err := authFromCtx(ctx); err != nil {
-		return nil, err
-	}
 	body, err := unsplash.FetchUnsplashThumbByID(in.ImageID)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return streamUnsplashProxy(body), nil
 }
@@ -395,14 +366,9 @@ func streamUnsplashProxy(body io.ReadCloser) *huma.StreamResponse {
 	}}
 }
 
-func backgroundRemove(ctx context.Context, in *struct {
+func backgroundRemove(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 }) (*singleBody[models.Project], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	s := db.NewSession()
 	defer s.Close()
 	defer events.CleanupPending(s)
@@ -415,14 +381,14 @@ func backgroundRemove(ctx context.Context, in *struct {
 
 	if err := project.RemoveBackground(s); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := project.ReadOne(s, a); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 

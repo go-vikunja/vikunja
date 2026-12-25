@@ -25,6 +25,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/migration/csv"
 	migrationHandler "code.vikunja.io/api/pkg/modules/migration/handler"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -61,7 +62,7 @@ func RegisterMigrationCSVRoutes(api huma.API) {
 
 	migrationHandler.RegisterFileMigrator(func() migration.FileMigrator { return &csv.Migrator{} })
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "migration-csv-status",
 		Summary:     "Get the CSV migration status",
 		Description: "Returns the migration status of the authenticated user for the CSV importer, i.e. whether and when they last imported a CSV.",
@@ -70,7 +71,7 @@ func RegisterMigrationCSVRoutes(api huma.API) {
 		Tags:        tags,
 	}, csvStatus)
 
-	Register(api, withUploadLimits(huma.Operation{
+	RegisterAuthed(api, withUploadLimits(huma.Operation{
 		OperationID:   "migration-csv-detect",
 		Summary:       "Detect a CSV file's structure",
 		Description:   "Analyzes an uploaded CSV file and returns its detected columns, delimiter, quote character and date format, plus a suggested column-to-attribute mapping the client can edit before previewing or migrating. Read-only: nothing is imported.",
@@ -80,7 +81,7 @@ func RegisterMigrationCSVRoutes(api huma.API) {
 		Tags:          tags,
 	}), csvDetect)
 
-	Register(api, withUploadLimits(huma.Operation{
+	RegisterAuthed(api, withUploadLimits(huma.Operation{
 		OperationID:   "migration-csv-preview",
 		Summary:       "Preview a CSV import",
 		Description:   "Returns the first few tasks that would be imported from the uploaded CSV file with the given config, without importing anything. Read-only.",
@@ -90,7 +91,7 @@ func RegisterMigrationCSVRoutes(api huma.API) {
 		Tags:          tags,
 	}), csvPreview)
 
-	Register(api, withUploadLimits(huma.Operation{
+	RegisterAuthed(api, withUploadLimits(huma.Operation{
 		OperationID: "migration-csv-migrate",
 		Summary:     "Import a CSV file",
 		Description: "Imports the tasks from the uploaded CSV file into Vikunja using the given config. The import runs in the background: the response only confirms it started. Poll the status endpoint for completion; the user is notified by mail when it finishes or fails.",
@@ -105,43 +106,31 @@ func RegisterMigrationCSVRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterMigrationCSVRoutes) }
 
-func csvStatus(ctx context.Context, _ *struct{}) (*migrationStatusBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func csvStatus(_ context.Context, a web.Auth, _ *struct{}) (*migrationStatusBody, error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	status, err := migration.GetMigrationStatus(&csv.Migrator{}, u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &migrationStatusBody{Body: status}, nil
 }
 
-func csvDetect(ctx context.Context, in *csvDetectInput) (*csvDetectBody, error) {
-	if _, err := authFromCtx(ctx); err != nil {
-		return nil, err
-	}
-
+func csvDetect(_ context.Context, _ web.Auth, in *csvDetectInput) (*csvDetectBody, error) {
 	src := in.RawBody.Data().Import
 	defer func() { _ = src.Close() }()
 
 	result, err := csv.DetectCSVStructure(src, src.Size)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &csvDetectBody{Body: result}, nil
 }
 
-func csvPreview(ctx context.Context, in *csvImportInput) (*csvPreviewBody, error) {
-	if _, err := authFromCtx(ctx); err != nil {
-		return nil, err
-	}
-
+func csvPreview(_ context.Context, _ web.Auth, in *csvImportInput) (*csvPreviewBody, error) {
 	cfg, err := parseCSVImportConfig(in.RawBody.Data().Config)
 	if err != nil {
 		return nil, err
@@ -152,26 +141,22 @@ func csvPreview(ctx context.Context, in *csvImportInput) (*csvPreviewBody, error
 
 	result, err := csv.PreviewImport(src, src.Size, cfg)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &csvPreviewBody{Body: result}, nil
 }
 
-func csvMigrate(ctx context.Context, in *csvImportInput) (*migrationStartedBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func csvMigrate(_ context.Context, a web.Auth, in *csvImportInput) (*migrationStartedBody, error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	src := in.RawBody.Data().Import
 	defer func() { _ = src.Close() }()
 
 	if err := migrationHandler.StartFileMigration(&csv.Migrator{}, u, src, src.Size, []byte(in.RawBody.Data().Config)); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	out := &migrationStartedBody{}

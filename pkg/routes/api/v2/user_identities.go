@@ -23,13 +23,10 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-type userIdentityListBody struct {
-	Body Paginated[*openid.LinkedIdentity]
-}
 
 func init() { AddRouteRegistrar(RegisterUserIdentityRoutes) }
 
@@ -40,7 +37,7 @@ func RegisterUserIdentityRoutes(api huma.API) {
 
 	tags := []string{"user"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-identities-list",
 		Summary:     "List linked identities",
 		Description: "Returns the OpenID Connect identities linked to the authenticated user. The provider is resolved from the identity's issuer; provider_key and provider_name are empty when no configured provider matches it anymore. Not paginated: page and per_page always describe a single page.",
@@ -49,7 +46,7 @@ func RegisterUserIdentityRoutes(api huma.API) {
 		Tags:        tags,
 	}, userIdentitiesList)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-identities-link",
 		Summary:     "Link an identity",
 		Description: "Links the OpenID Connect identity behind an authorization code to the authenticated user, so they can log in through that provider. Requires the current password, plus a totp passcode when totp is enabled; failures count toward the account lockout and are throttled per user (429). These are checked before exchanging the code or consuming a prepared identity from the preview endpoint, so a rejected attempt can be retried with the same callback. Relinking an identity already linked to the user returns it unchanged. Fails with 409 if the identity belongs to another user or the user already linked this provider. Local accounts only.",
@@ -58,7 +55,7 @@ func RegisterUserIdentityRoutes(api huma.API) {
 		Tags:        tags,
 	}, userIdentitiesLink)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "user-identities-preview",
 		Summary:       "Preview an identity before linking",
 		Description:   "Exchanges the authorization code and returns the account from the verified ID token for confirmation. The prepared identity is bound to the authenticated local user and the callback, and expires after at most five minutes. Repeating this request reuses the prepared identity; password and totp checks on the link endpoint do not consume it on failure.",
@@ -68,7 +65,7 @@ func RegisterUserIdentityRoutes(api huma.API) {
 		Tags:          tags,
 	}, userIdentitiesPreview)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "user-identities-unlink",
 		Summary:       "Unlink an identity",
 		Description:   "Removes a linked identity. Requires the current password, plus a totp passcode when totp is enabled; failures count toward the account lockout and are throttled per user (429). Another user's identity is a 404. Local accounts only.",
@@ -79,8 +76,8 @@ func RegisterUserIdentityRoutes(api huma.API) {
 	}, userIdentitiesUnlink)
 }
 
-func userIdentitiesList(ctx context.Context, _ *struct{}) (*userIdentityListBody, error) {
-	u, s, err := localUserFromCtx(ctx)
+func userIdentitiesList(_ context.Context, a web.Auth, _ *struct{}) (*listBody[*openid.LinkedIdentity], error) {
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -88,16 +85,16 @@ func userIdentitiesList(ctx context.Context, _ *struct{}) (*userIdentityListBody
 
 	identities, err := openid.ListIdentities(s, u) //nolint:contextcheck // provider discovery runs on its own background context.
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	total := int64(len(identities))
-	return &userIdentityListBody{Body: NewPaginated(identities, total, 1, max(len(identities), 1))}, nil
+	return &listBody[*openid.LinkedIdentity]{Body: NewPaginated(identities, total, 1, max(len(identities), 1))}, nil
 }
 
-func userIdentitiesLink(ctx context.Context, in *struct {
+func userIdentitiesLink(ctx context.Context, a web.Auth, in *struct {
 	Body openid.LinkIdentityRequest
 }) (*singleBody[openid.LinkedIdentity], error) {
-	u, s, err := localUserFromCtx(ctx)
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -110,20 +107,20 @@ func userIdentitiesLink(ctx context.Context, in *struct {
 		return nil, translateOpenIDError(err)
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &singleBody[openid.LinkedIdentity]{Body: identity}, nil
 }
 
-func userIdentitiesPreview(ctx context.Context, in *struct {
+func userIdentitiesPreview(ctx context.Context, a web.Auth, in *struct {
 	Body struct {
 		Provider    string `json:"provider" doc:"The provider key as returned by /info."`
 		Code        string `json:"code" doc:"The authorization code the provider redirected back with."`
 		RedirectURL string `json:"redirect_url" doc:"The redirect URL the authorization request was started with."`
 	}
 }) (*singleBody[openid.IdentityPreview], error) {
-	u, s, err := localUserFromCtx(ctx)
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -139,14 +136,14 @@ func userIdentitiesPreview(ctx context.Context, in *struct {
 	return &singleBody[openid.IdentityPreview]{Body: preview}, nil
 }
 
-func userIdentitiesUnlink(ctx context.Context, in *struct {
+func userIdentitiesUnlink(ctx context.Context, a web.Auth, in *struct {
 	Identity int64 `path:"identity" doc:"The id of the linked identity."`
 	Body     struct {
 		Password     string `json:"password" doc:"The current user's password."`
 		TOTPPasscode string `json:"totp_passcode,omitempty" doc:"A current totp passcode. Required when the user has totp enabled."`
 	}
 }) (*emptyBody, error) {
-	u, s, err := localUserFromCtx(ctx)
+	u, s, err := localUserFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
@@ -154,10 +151,10 @@ func userIdentitiesUnlink(ctx context.Context, in *struct {
 
 	if err := openid.UnlinkIdentity(ctx, s, u, in.Identity, in.Body.Password, in.Body.TOTPPasscode); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &emptyBody{}, nil
 }

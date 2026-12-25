@@ -25,22 +25,18 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-type adminTeamListBody struct {
-	Body Paginated[models.InviteLinkTeam]
-}
-
 func init() { AddRouteRegistrar(RegisterAdminTeamRoutes) }
 
 func RegisterAdminTeamRoutes(api huma.API) {
 	Register(api, huma.Operation{OperationID: "admin-teams-list", Summary: "List local teams for invitations", Description: "Includes teams the admin does not belong to. Excludes externally managed teams. Requires admin_panel and user_invites.", Method: http.MethodGet, Path: "/admin/teams", Tags: []string{"admin"}}, adminTeamsList)
 }
 
-func adminTeamsList(_ context.Context, in *ListParams) (*adminTeamListBody, error) {
+func adminTeamsList(_ context.Context, in *ListParams) (*listBody[models.InviteLinkTeam], error) {
 	s := db.NewSession()
 	defer s.Close()
 	teams, total, err := models.ListTeamsAsAdmin(s, in.Q, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
-	return &adminTeamListBody{Body: NewPaginated(teams, total, in.Page, in.PerPage)}, nil
+	return &listBody[models.InviteLinkTeam]{Body: NewPaginated(teams, total, in.Page, in.PerPage)}, nil
 }

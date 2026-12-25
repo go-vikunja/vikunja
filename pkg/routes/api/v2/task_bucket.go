@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -34,7 +35,7 @@ import (
 func RegisterTaskBucketRoutes(api huma.API) {
 	tags := []string{"projects"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-bucket-update",
 		Summary:     "Place a task in a kanban bucket",
 		Description: "Moves a task into the given bucket of a project's kanban view. Requires write access to the project. " +
@@ -48,22 +49,18 @@ func RegisterTaskBucketRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskBucketRoutes) }
 
-func taskBucketUpdate(ctx context.Context, in *struct {
+func taskBucketUpdate(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ViewID    int64 `path:"view"`
 	BucketID  int64 `path:"bucket"`
 	Body      models.TaskBucket
 }) (*singleBody[models.TaskBucket], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	tb := &in.Body
 	tb.ProjectID = in.ProjectID  // URL wins over body
 	tb.ProjectViewID = in.ViewID // URL wins over body
 	tb.BucketID = in.BucketID    // URL wins over body
 	if err := handler.DoUpdate(ctx, tb, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskBucket]{Body: tb}, nil
 }

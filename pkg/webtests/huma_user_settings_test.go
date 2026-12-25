@@ -337,6 +337,12 @@ func TestHumaUserTimezones(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &zones))
 	assert.NotEmpty(t, zones)
 	assert.Contains(t, zones, "Europe/Berlin")
+
+	t.Run("Token of a missing link share", func(t *testing.T) {
+		shareToken := linkShareToken(t, 9999, "gone", 1, models.PermissionRead)
+		rec := humaRequest(t, e, http.MethodGet, "/api/v2/user/timezones", "", shareToken, "")
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, "body: %s", rec.Body.String())
+	})
 }
 
 func TestDisplayNameLimit(t *testing.T) {

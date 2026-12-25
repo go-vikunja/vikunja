@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -34,7 +35,7 @@ import (
 func RegisterTaskDuplicateRoutes(api huma.API) {
 	tags := []string{"tasks"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-duplicate",
 		Summary:     "Duplicate a task",
 		Description: "Copies a task — including its labels, assignees, attachments and reminders — into the same project, and records a \"copied from\" relation back to the original. The authenticated user needs read access to the source task and write access to its project. Returns the newly created duplicate.",
@@ -46,19 +47,15 @@ func RegisterTaskDuplicateRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskDuplicateRoutes) }
 
-func tasksDuplicate(ctx context.Context, in *struct {
+func tasksDuplicate(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The numeric id of the task to duplicate."`
 }) (*singleBody[models.TaskDuplicate], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	td := &models.TaskDuplicate{TaskID: in.TaskID}
 	if err := handler.DoCreate(ctx, td, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := addPositionsToTasks(td.Task); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.TaskDuplicate]{Body: td}, nil
 }

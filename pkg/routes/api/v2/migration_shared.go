@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/migration"
 	migrationHandler "code.vikunja.io/api/pkg/modules/migration/handler"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -41,43 +42,35 @@ type migrationStartedBody struct {
 }
 
 func registerMigrationStatus(api huma.API, name string, tags []string, factory func() migration.Migrator) {
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "migration-" + name + "-status",
 		Summary:     "Get the migration status for " + name,
 		Description: "Returns the migration status of the authenticated user for this service, i.e. whether and when they last migrated. Used to prevent starting a second migration while one is running.",
 		Method:      http.MethodGet,
 		Path:        "/migration/" + name + "/status",
 		Tags:        tags,
-	}, func(ctx context.Context, _ *struct{}) (*migrationStatusBody, error) {
-		return migrationStatus(ctx, factory)
+	}, func(_ context.Context, a web.Auth, _ *struct{}) (*migrationStatusBody, error) {
+		return migrationStatus(a, factory)
 	})
 }
 
-func migrationStatus(ctx context.Context, factory func() migration.Migrator) (*migrationStatusBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func migrationStatus(a web.Auth, factory func() migration.Migrator) (*migrationStatusBody, error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	status, err := migration.GetMigrationStatus(factory(), u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &migrationStatusBody{Body: status}, nil
 }
 
-func migrationMigrate(ctx context.Context, factory func() migration.Migrator, body any) (*migrationStartedBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func migrationMigrate(ctx context.Context, a web.Auth, factory func() migration.Migrator, body any) (*migrationStartedBody, error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	ms := factory()
@@ -93,7 +86,7 @@ func migrationMigrate(ctx context.Context, factory func() migration.Migrator, bo
 	}
 
 	if err := migrationHandler.StartMigration(ctx, ms, u); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	out := &migrationStartedBody{}
@@ -106,7 +99,7 @@ func migrationMigrate(ctx context.Context, factory func() migration.Migrator, bo
 func registerMigrationMigrate[B any](api huma.API, name string, tags []string, description string, factory func() migration.Migrator) {
 	migrationHandler.RegisterMigratorForEvents(factory)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "migration-" + name + "-migrate",
 		Summary:     "Migrate from " + name,
 		Description: description,
@@ -116,7 +109,7 @@ func registerMigrationMigrate[B any](api huma.API, name string, tags []string, d
 		// returns 200 with a confirmation, not the wrapper's 201.
 		DefaultStatus: http.StatusOK,
 		Tags:          tags,
-	}, func(ctx context.Context, in *struct{ Body B }) (*migrationStartedBody, error) {
-		return migrationMigrate(ctx, factory, in.Body)
+	}, func(ctx context.Context, a web.Auth, in *struct{ Body B }) (*migrationStartedBody, error) {
+		return migrationMigrate(ctx, a, factory, in.Body)
 	})
 }

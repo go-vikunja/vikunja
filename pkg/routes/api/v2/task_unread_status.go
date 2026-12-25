@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -44,7 +45,7 @@ type taskReadBody struct {
 func RegisterTaskUnreadStatusRoutes(api huma.API) {
 	tags := []string{"tasks"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "tasks-mark-read",
 		Summary:     "Mark a task as read",
 		Description: "Clears the authenticated user's unread status for a task, dismissing the unread indicator raised by mentions and other task notifications. Idempotent: marking an already-read or inaccessible task succeeds as a no-op.",
@@ -56,16 +57,12 @@ func RegisterTaskUnreadStatusRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterTaskUnreadStatusRoutes) }
 
-func tasksMarkRead(ctx context.Context, in *struct {
+func tasksMarkRead(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The numeric id of the task to mark as read."`
 }) (*taskReadBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	t := &models.TaskUnreadStatus{TaskID: in.TaskID}
 	if err := handler.DoUpdate(ctx, t, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	out := &taskReadBody{}
 	out.Body.Message = "success"
