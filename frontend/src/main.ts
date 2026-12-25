@@ -26,6 +26,7 @@ declare global {
 		SENTRY_DSN?: string;
 		CUSTOM_LOGO_URL?: string;
 		CUSTOM_LOGO_URL_DARK?: string;
+		ADDITIONAL_LINK_PROTOCOLS?: string[];
 	}
 }
 
