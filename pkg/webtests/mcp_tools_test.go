@@ -421,7 +421,7 @@ func TestMCP_Tools_BulkUpdateRejectsBucketID(t *testing.T) {
 		"values":   map[string]any{"bucket_id": 1},
 	})
 	assert.Equal(t, true, res["isError"])
-	assert.Contains(t, toolResultText(t, res), "task_bucket_update")
+	assert.Contains(t, toolResultText(t, res), "values.bucket_id cannot be changed here; move the tasks between kanban buckets with bucket_move")
 }
 
 func TestMCP_Tools_TaskReferenceUpsert(t *testing.T) {

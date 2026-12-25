@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
 
 func decodeArgs(spec *toolSpec, raw json.RawMessage) (map[string]json.RawMessage, error) {
@@ -73,17 +74,12 @@ func (s *toolSpec) unwritableHints(instance map[string]any) []string {
 	return out
 }
 
-// Covers tasks_update (root) and tasks_bulk_update (under values).
-func hasProperty(instance map[string]any, name string) bool {
-	if _, ok := instance[name]; ok {
-		return true
+func hasProperty(instance map[string]any, path string) bool {
+	name, rest, nested := strings.Cut(path, ".")
+	v, ok := instance[name]
+	if !ok || !nested {
+		return ok
 	}
-	for _, v := range instance {
-		if obj, ok := v.(map[string]any); ok {
-			if _, ok := obj[name]; ok {
-				return true
-			}
-		}
-	}
-	return false
+	obj, isObject := v.(map[string]any)
+	return isObject && hasProperty(obj, rest)
 }

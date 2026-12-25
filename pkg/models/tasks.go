@@ -441,20 +441,8 @@ func lockingSession(s *xorm.Session) *xorm.Session {
 
 // Serialize with task movers because Can* checks read the task without a lock.
 func lockTaskForWrite(s *xorm.Session, a web.Auth, taskID int64) (task Task, err error) {
-	task, err = GetTaskSimple(lockingSession(s), &Task{ID: taskID})
-	if err != nil {
-		return Task{}, err
-	}
-	db.Forget(s, taskMemoKey(taskID))
-
-	can, err := (&Project{ID: task.ProjectID}).CanWrite(s, a)
-	if err != nil {
-		return Task{}, err
-	}
-	if !can {
-		return Task{}, ErrGenericForbidden{}
-	}
-	return task, nil
+	tasks, err := lockTasksForWrite(s, a, []int64{taskID})
+	return tasks[taskID], err
 }
 
 func lockViewsAndTasksForWrite(s *xorm.Session, a web.Auth, taskIDs []int64, projectIDs ...int64) (tasks map[int64]Task, views []*ProjectView, err error) {
@@ -478,19 +466,52 @@ func lockViewsAndTasksForWrite(s *xorm.Session, a web.Auth, taskIDs []int64, pro
 		return nil, nil, err
 	}
 
-	orderedIDs := slices.Clone(taskIDs)
-	slices.Sort(orderedIDs)
-	for _, id := range slices.Compact(orderedIDs) {
-		task, err := lockTaskForWrite(s, a, id)
-		if err != nil {
-			return nil, nil, err
-		}
+	locked, err := lockTasksForWrite(s, a, taskIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, task := range locked {
 		if task.ProjectID != tasks[id].ProjectID {
 			return nil, nil, ErrGenericForbidden{}
 		}
-		tasks[id] = task
 	}
-	return tasks, views, nil
+	return locked, views, nil
+}
+
+func lockTasksForWrite(s *xorm.Session, a web.Auth, taskIDs []int64) (map[int64]Task, error) {
+	// Ascending across and within batches, so concurrent requests can't deadlock.
+	orderedIDs := slices.Compact(slices.Sorted(slices.Values(taskIDs)))
+	tasks := make(map[int64]Task, len(orderedIDs))
+	for batch := range slices.Chunk(orderedIDs, idChunkSize) {
+		locked := make([]*Task, 0, len(batch))
+		if err := lockingSession(s).In("id", batch).OrderBy("id asc").Find(&locked); err != nil {
+			return nil, err
+		}
+		for _, task := range locked {
+			tasks[task.ID] = *task
+		}
+	}
+
+	writable := make(map[int64]bool)
+	for _, id := range orderedIDs {
+		task, exists := tasks[id]
+		if !exists {
+			return nil, ErrTaskDoesNotExist{ID: id}
+		}
+		db.Forget(s, taskMemoKey(id))
+		if writable[task.ProjectID] {
+			continue
+		}
+		can, err := (&Project{ID: task.ProjectID}).CanWrite(s, a)
+		if err != nil {
+			return nil, err
+		}
+		if !can {
+			return nil, ErrGenericForbidden{}
+		}
+		writable[task.ProjectID] = true
+	}
+	return tasks, nil
 }
 
 // GetTaskByIDSimple returns a raw task without extra data by the task ID
@@ -1118,8 +1139,7 @@ func unwrapBulkCreateError(err error) error {
 	return err
 }
 
-// A foreign bucket answers ErrBucketDoesNotExist so its existence isn't disclosed.
-func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *ProjectView, error) {
+func getBucketAndView(s *xorm.Session, bucketID int64) (*Bucket, *ProjectView, error) {
 	bucket, err := getBucketByID(s, bucketID)
 	if err != nil {
 		return nil, nil, err
@@ -1133,10 +1153,26 @@ func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *P
 		}
 		return nil, nil, err
 	}
+	return bucket, view, nil
+}
+
+// A foreign bucket answers ErrBucketDoesNotExist so its existence isn't disclosed.
+func getBucketInProject(s *xorm.Session, bucketID, projectID int64) (*Bucket, *ProjectView, error) {
+	bucket, view, err := getBucketAndView(s, bucketID)
+	if err != nil {
+		return nil, nil, err
+	}
 	if view.ProjectID != projectID {
 		return nil, nil, ErrBucketDoesNotExist{BucketID: bucketID}
 	}
 	return bucket, view, nil
+}
+
+func checkBucketInManualKanbanView(bucket *Bucket, view *ProjectView) error {
+	if view.ViewKind != ProjectViewKindKanban || view.BucketConfigurationMode != BucketConfigurationModeManual {
+		return ErrBucketNotInManualKanbanView{BucketID: bucket.ID, ProjectViewID: view.ID}
+	}
+	return nil
 }
 
 // The members are not stored in the bucket yet; on overflow it returns the index of the first one that no longer fits.
@@ -1918,8 +1954,8 @@ func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []st
 	if err != nil {
 		return nil, err
 	}
-	if view.ViewKind != ProjectViewKindKanban || view.BucketConfigurationMode != BucketConfigurationModeManual {
-		return nil, ErrBucketNotInManualKanbanView{BucketID: bucket.ID, ProjectViewID: view.ID}
+	if err := checkBucketInManualKanbanView(bucket, view); err != nil {
+		return nil, err
 	}
 
 	doneNamed := slices.Contains(fields, "done")

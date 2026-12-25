@@ -42,5 +42,5 @@ Only report the board shape problems. Changing buckets or views is the user's ca
 After the user confirms:
 
 - Group identical changes into one `tasks_bulk_update` call: same new due date, `done: true`, and so on.
-- Move tasks between buckets with `task_bucket_update`, one call per task.
+- Move tasks between buckets with one `tasks_bulk_update` call per target bucket, using `bucket_move`.
 - Write duplicate notes with `task_comments_create`.
