@@ -27,6 +27,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
@@ -46,6 +47,10 @@ import (
 func init() {
 	rootCmd.AddCommand(webCmd)
 }
+
+// shutdownSignals trigger a graceful shutdown. SIGTERM is what docker stop and systemd send; without
+// it they fall back to SIGKILL after their grace period, cutting in-flight requests short.
+var shutdownSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
 
 func setupUnixSocket() (net.Listener, error) {
 	path := config.ServiceUnixSocket.GetString()
@@ -187,7 +192,7 @@ var webCmd = &cobra.Command{
 		// Wait for interrupt signal to gracefully shut down the server with
 		// a timeout of 10 seconds.
 		quit := make(chan os.Signal, 1)
-		signal.Notify(quit, os.Interrupt)
+		signal.Notify(quit, shutdownSignals...)
 		<-quit
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
