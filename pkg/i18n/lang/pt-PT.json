@@ -26,9 +26,7 @@
 				"warning": "**Se não foste tu, significa que outra pessoa sabe a tua palavra-passe. Deves definir uma nova imediatamente!**"
 			},
 			"account_locked": {
-				"subject": "Desativamos a tua conta no Vikunja",
 				"message": "Alguém tentou iniciar sessão com as tuas credenciais, mas não forneceu um código TOTP válido.",
-				"disabled": "Após 10 tentativas falhadas, desativámos a tua conta e redefinimos a tua palavra-passe. Para definires uma nova palavra-passe, segue as instruções no e-mail que acabámos de te enviar.",
 				"reset_instructions": "Se não recebeste um e-mail com as instruções de redefinição, podes sempre solicitar um novo e-mail em [%[1]s](%[2]s)."
 			}
 		},

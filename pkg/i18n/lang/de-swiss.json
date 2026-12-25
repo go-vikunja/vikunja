@@ -38,9 +38,7 @@
 				"warning": "**Falls das nicht du warst, kennt jemand anderes dein Passwort. Du solltest es sofort ändern!**"
 			},
 			"account_locked": {
-				"subject": "Wir haben deinen Account bei Vikunja deaktiviert",
 				"message": "Jemand hat versucht, sich mit deinen Zugangsdaten anzumelden, konnte aber keinen gültigen TOTP-Code angeben.",
-				"disabled": "Nach 10 fehlgeschlagenen Versuchen haben wir deinen Account deaktiviert und dein Passwort zurückgesetzt. Um ein neues zu setzen, folge den Anweisungen in der Zurücksetzungs-E-Mail, die wir dir gerade geschickt haben.",
 				"reset_instructions": "Falls du keine E-Mail mit Zurücksetzungsanweisungen erhalten hast, kannst du jederzeit eine neue unter [%[1]s](%[2]s) anfordern."
 			}
 		},

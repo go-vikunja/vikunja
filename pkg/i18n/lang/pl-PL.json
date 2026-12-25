@@ -38,9 +38,7 @@
 				"warning": "**Jeśli to nie Ty, ktoś inny zna Twoje hasło. Natychmiast ustaw nowe!**"
 			},
 			"account_locked": {
-				"subject": "Wyłączyliśmy Twoje konto w Vikunja",
 				"message": "Ktoś próbował zalogować się przy użyciu Twoich danych, ale nie podał prawidłowego kodu TOTP.",
-				"disabled": "Po 10 nieudanych próbach wyłączyliśmy Twoje konto i zresetowaliśmy hasło. Aby ustawić nowe, postępuj zgodnie z instrukcjami w e-mailu resetującym, który właśnie wysłaliśmy.",
 				"reset_instructions": "Jeśli e-mail z instrukcjami resetowania nie dotarł, zawsze możesz poprosić o nowy na [%[1]s](%[2]s)."
 			}
 		},
