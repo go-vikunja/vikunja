@@ -39,7 +39,7 @@ in {
     fi
 
     pnpm --dir desktop install --frozen-lockfile --prefer-offline
-    PUPPETEER_SKIP_DOWNLOAD=1 pnpm --dir frontend install --frozen-lockfile --prefer-offline
+    pnpm --dir frontend install --frozen-lockfile --prefer-offline
   '';
 
 	packages = with pkgs-unstable; [

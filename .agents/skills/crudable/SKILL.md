@@ -8,7 +8,7 @@ user-invocable: true
 
 Models in `pkg/models/` that expose CRUD operations must implement the `CRUDable` interface **and** the permission methods. Permissions are enforced at the **model level** via `Can*` methods — never re-checked in route handlers.
 
-**Reference docs:** read `pkg/web/readme.md` for the full interface definitions, DB session semantics, and call order. The interface lives at `pkg/web/web.go`. This skill is a checklist of what the review feedback surfaces on top of that.
+**Reference:** `pkg/web/web.go` defines the interfaces, `pkg/web/handler/core.go` opens the session and calls the methods. This skill is a checklist of what the review feedback surfaces on top of that.
 
 ## Before writing CRUD or route code
 

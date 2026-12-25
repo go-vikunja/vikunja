@@ -39,8 +39,6 @@ test-results/
 # Local Netlify folder
 .netlify
 
-# histoire
-.histoire
 package-lock.json
 # Sentry Config File
 .env.sentry-build-plugin
