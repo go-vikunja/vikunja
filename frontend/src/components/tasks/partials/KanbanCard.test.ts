@@ -152,7 +152,7 @@ describe('KanbanCard', () => {
 		sdk.patchTasksRead.mockResolvedValue({data: recurringTask})
 		const wrapper = mountCard(recurringTask)
 
-		await wrapper.get('h3 a').trigger('click', {metaKey: true})
+		await wrapper.get('h3 a').trigger('click', {altKey: true})
 		await flushPromises()
 
 		expect(wrapper.emitted('taskCompletedRecurring')).toHaveLength(1)

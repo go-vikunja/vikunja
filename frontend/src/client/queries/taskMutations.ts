@@ -26,6 +26,7 @@ import {
 	type TaskPositionWritable,
 	type JsonPatchOp,
 	type Bucket,
+	type ProjectView,
 } from '@/client/generated'
 import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
 import {contextMutationOptions} from './contextMutation'
@@ -90,42 +91,62 @@ function taskPatchBody(task: Task): JsonPatchOp[] {
 	return Object.entries(taskWriteBody(task)).map(([field, value]) => ({op: 'add', path: `/${field}`, value}))
 }
 
-function reconcileDoneBuckets(client: QueryClient, task: TaskResponse) {
+function doneToggleBucketId(
+	view: ProjectView,
+	source: number,
+	buckets: readonly Bucket[],
+	task: TaskResponse,
+	rescheduled: boolean,
+): number | undefined {
+	// Unlike a reopened task, a rescheduled one never falls back to the first bucket.
+	if (rescheduled) return view.default_bucket_id || undefined
+	if (!view.done_bucket_id) return undefined
+	if (task.done) return view.done_bucket_id
+	return source === view.done_bucket_id ? getDefaultBucketId(view, buckets) : undefined
+}
+
+function reconcileDoneBuckets(client: QueryClient, task: TaskResponse, requestedDone = false) {
+	const rescheduled = requestedDone && !task.done
 	const handled = new Set<number>()
 	for (const [key, board] of client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})) {
 		const project = kanbanKeys.projectOf(key)
 		const viewId = kanbanKeys.viewOf(key)
 		if (!board || project === undefined || viewId === undefined) continue
 		const view = getCachedProject(project, client)?.views?.find(item => item.id === viewId)
-		if (!view?.done_bucket_id) continue
+		if (!view) continue
 		const source = board.buckets.find(bucket => bucket.tasks.some(item => item.id === task.id))
 		if (!source) continue
 		handled.add(viewId)
-		const target = task.done
-			? view.done_bucket_id
-			: source.id === view.done_bucket_id
-				? getDefaultBucketId(view, board.buckets)
-				: source.id
+		// On saved filter boards the server leaves a rescheduled task in its bucket.
+		const target = doneToggleBucketId(
+			view,
+			source.id,
+			board.buckets,
+			task,
+			rescheduled && project === task.project_id,
+		)
 		if (target === undefined) continue
 		const buckets = moveTaskToBucket(board.buckets, task, target)
 		if (buckets === board.buckets) continue
 		client.setQueryData(key, {...board, buckets: buckets.map(normalizeBucket)})
 		reconcileTaskBuckets(client, {project, view: viewId, bucket: target, task: task.id})
 	}
-	reconcileDoneBucketsWithoutBoard(client, task, handled)
+	reconcileDoneBucketsWithoutBoard(client, task, handled, rescheduled)
 }
 
 // Without a board holding the card, the detail's own buckets array is the only record of where it sits.
-function reconcileDoneBucketsWithoutBoard(client: QueryClient, task: TaskResponse, handled: Set<number>) {
+function reconcileDoneBucketsWithoutBoard(
+	client: QueryClient,
+	task: TaskResponse,
+	handled: Set<number>,
+	rescheduled: boolean,
+) {
 	for (const view of getCachedProject(task.project_id, client)?.views ?? []) {
-		if (view.id === undefined || handled.has(view.id) || !view.done_bucket_id) continue
+		if (view.id === undefined || handled.has(view.id)) continue
 		const source = cachedTaskBucketId(client, task.id, view.id)
 		if (source === undefined) continue
-		const target = task.done
-			? view.done_bucket_id
-			: source === view.done_bucket_id
-				? getDefaultBucketId(view, cachedViewBuckets(client, task.project_id, view.id) ?? [])
-				: undefined
+		const buckets = cachedViewBuckets(client, task.project_id, view.id) ?? []
+		const target = doneToggleBucketId(view, source, buckets, task, rescheduled)
 		if (target === undefined || target === source) continue
 		reconcileTaskBuckets(client, {
 			project: task.project_id,
@@ -174,7 +195,7 @@ export function updateTaskMutationOptions(optimistic = false) {
 		} : undefined,
 		onSuccess: (task, input, client) => {
 			replaceTaskEverywhere(client, task)
-			reconcileDoneBuckets(client, normalizeTask({...task, id: input.id}))
+			reconcileDoneBuckets(client, normalizeTask({...task, id: input.id}), input.done)
 		},
 		onSettled: ({id}, client) => invalidateTaskMembership(client, id),
 	})
@@ -250,10 +271,19 @@ export function bulkUpdateTasksMutationOptions() {
 			}
 			return (await tasksBulkUpdate({body})).data.tasks ?? []
 		},
-		onSuccess: (tasks, _input, client) => tasks.forEach(task => {
-			replaceTaskEverywhere(client, task)
-			reconcileDoneBuckets(client, normalizeTask(task))
-		}),
+		onSuccess: (tasks, {values}, client) => {
+			// The server moves only cards whose done changes, and replacing a task overwrites its old done.
+			const unchanged = new Set<number | undefined>(client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})
+				.flatMap(([, board]) => board?.buckets ?? [])
+				.flatMap(bucket => bucket.tasks)
+				.filter(task => task.done === values.done)
+				.map(task => task.id))
+			tasks.forEach(task => {
+				replaceTaskEverywhere(client, task)
+				if (values.done === undefined || unchanged.has(task.id)) return
+				reconcileDoneBuckets(client, normalizeTask(task), values.done)
+			})
+		},
 		onSettled: async ({target, values, labelChanges}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
 			// A selector does not name the tasks it touched, so any cached detail may be stale.

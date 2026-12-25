@@ -1,6 +1,6 @@
 import type {RouteLocation} from 'vue-router'
 
-import {PRIMARY_MODIFIER_KEY, SHORTCUTS} from '@/constants/shortcuts'
+import {ALT_MODIFIER_KEY, PRIMARY_MODIFIER_KEY, SHORTCUTS} from '@/constants/shortcuts'
 import {shortcutBindingToDisplay} from '@/helpers/shortcut'
 
 const ctrl = PRIMARY_MODIFIER_KEY
@@ -106,7 +106,7 @@ export const KEYBOARD_SHORTCUTS: ShortcutGroup[] = [
 		shortcuts: [
 			{
 				title: 'keyboardShortcuts.task.done',
-				keys: [ctrl, 'click'],
+				keys: [ALT_MODIFIER_KEY, 'click'],
 			},
 		],
 	},
