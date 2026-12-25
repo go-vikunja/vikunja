@@ -1129,6 +1129,37 @@ func (err ErrBulkTaskSelectionConflict) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrBulkTaskSelectorDroppedFilter is returned when a bulk task selector's filter uses a field and
+// comparator the task list silently ignores (e.g. assignees/created_by with like). On a list that
+// just widens the results, but for a bulk update it would select every task in the view, so the
+// selector rejects it instead of changing everything.
+type ErrBulkTaskSelectorDroppedFilter struct {
+	Field      string
+	Comparator taskFilterComparator
+}
+
+// IsErrBulkTaskSelectorDroppedFilter checks if an error is a ErrBulkTaskSelectorDroppedFilter.
+func IsErrBulkTaskSelectorDroppedFilter(err error) bool {
+	_, ok := err.(ErrBulkTaskSelectorDroppedFilter)
+	return ok
+}
+
+func (err ErrBulkTaskSelectorDroppedFilter) Error() string {
+	return fmt.Sprintf("Bulk task selector filter condition is ignored [Field: %s, Comparator: %s]", err.Field, err.Comparator)
+}
+
+// ErrCodeBulkTaskSelectorDroppedFilter holds the unique world-error code of this error
+const ErrCodeBulkTaskSelectorDroppedFilter = 4046
+
+// HTTPError holds the http error description
+func (err ErrBulkTaskSelectorDroppedFilter) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBulkTaskSelectorDroppedFilter,
+		Message:  fmt.Sprintf("The filter condition on '%s' with the '%s' comparator is ignored by the task list and cannot select tasks for a bulk update, as it would match every task.", err.Field, err.Comparator),
+	}
+}
+
 // ErrNoPermissionToSeeTask represents an error where a user does not have the permission to see a task
 type ErrNoPermissionToSeeTask struct {
 	TaskID int64

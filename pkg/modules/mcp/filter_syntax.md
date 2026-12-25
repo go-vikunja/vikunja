@@ -31,8 +31,8 @@ A filter is one or more conditions of the form `field operator value`.
 | `title`, `description` | text | use `like` for partial matches |
 | `project` / `project_id` | number | project ID |
 | `labels` | number | label ID, not the label title |
-| `assignees` | text | username |
-| `created_by` | text | username |
+| `assignees` | text | username; use `=` or `in`, `like` is ignored |
+| `created_by` | text | username; use `=` or `in`, `like` is ignored |
 | `bucket_id` | number | Kanban bucket ID |
 | `id`, `index`, `repeat_after`, `hex_color`, `uid` | | |
 

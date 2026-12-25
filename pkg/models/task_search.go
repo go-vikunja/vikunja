@@ -101,6 +101,30 @@ func isRangeComparator(c taskFilterComparator) bool {
 		c == taskFilterComparatorLessEquals
 }
 
+// isDroppedFilterCondition reports whether convertFiltersToDBFilterCondWithAlias discards this
+// filter without emitting any SQL. The list keeps that (the condition just matches everything),
+// but a bulk selector must reject it or it would select every task in the view.
+func isDroppedFilterCondition(f *taskFilter) bool {
+	return (f.field == "assignees" || f.field == "created_by") && f.comparator == taskFilterComparatorLike
+}
+
+// findDroppedFilterCondition returns the first condition convertFiltersToDBFilterCondWithAlias
+// would silently drop, recursing into nested filter groups.
+func findDroppedFilterCondition(filters []*taskFilter) *taskFilter {
+	for _, f := range filters {
+		if nested, is := f.value.([]*taskFilter); is {
+			if dropped := findDroppedFilterCondition(nested); dropped != nil {
+				return dropped
+			}
+			continue
+		}
+		if isDroppedFilterCondition(f) {
+			return f
+		}
+	}
+	return nil
+}
+
 type taskSearcher interface {
 	Search(opts *taskSearchOptions) (tasks []*Task, totalCount int64, err error)
 }
@@ -218,7 +242,7 @@ func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNull
 
 		subTableFilterParams, ok := subTableFilters[f.field]
 		if ok {
-			if (f.field == "assignees" || f.field == "created_by") && (f.comparator == taskFilterComparatorLike) {
+			if isDroppedFilterCondition(f) {
 				continue
 			}
 
