@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 func init() { AddRouteRegistrar(RegisterProjectTrashRoutes) }
@@ -90,7 +91,7 @@ func RegisterProjectTrashRoutes(api huma.API) {
 }
 
 func projectsTrashList(_ context.Context, a web.Auth, in *ListParams) (*listBody[*models.TrashedProject], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	projects, total, err := models.GetTrashedProjects(s, a, in.Page, in.PerPage)
@@ -104,37 +105,28 @@ func projectsRestore(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"id" doc:"The numeric id of the project."`
 	RichTextParams
 }) (*singleBody[models.Project], error) {
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
-	project := &models.Project{ID: in.ID}
-	can, err := project.CanRestore(s, a)
+	var restored *models.Project
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		project := &models.Project{ID: in.ID}
+		can, err := project.CanRestore(s, a)
+		if err != nil {
+			return err
+		}
+		if !can {
+			return huma.Error403Forbidden("forbidden")
+		}
+		if err := project.Restore(s, a); err != nil {
+			return err
+		}
+		restored, err = models.GetProjectSimpleByID(s, project.ID)
+		if err != nil {
+			return err
+		}
+		return restored.ReadOne(s, a)
+	})
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-	if err := project.Restore(s, a); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	restored, err := models.GetProjectSimpleByID(s, project.ID)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := restored.ReadOne(s, a); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	// CanRestore already required admin.
 	restored.MaxPermission = models.Ptr(models.PermissionAdmin)
 	convertToMarkdown(ctx, &restored.Description)
@@ -144,46 +136,33 @@ func projectsRestore(ctx context.Context, a web.Auth, in *struct {
 func projectsDeletePermanently(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"id" doc:"The numeric id of the project."`
 }) (*emptyBody, error) {
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
-	project := &models.Project{ID: in.ID}
-	can, err := project.CanDeletePermanently(s, a)
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		project := &models.Project{ID: in.ID}
+		can, err := project.CanDeletePermanently(s, a)
+		if err != nil {
+			return err
+		}
+		if !can {
+			return huma.Error403Forbidden("forbidden")
+		}
+		return project.DeletePermanently(s, a)
+	})
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-	if err := project.DeletePermanently(s, a); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
 }
 
 func projectsTrashEmpty(ctx context.Context, a web.Auth, in *struct {
 	IncludeOthers bool `query:"include_others" default:"true" doc:"Also purge projects other users moved to the trash."`
 }) (*emptyBody, error) {
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
-	if _, err := models.EmptyProjectTrash(s, a, in.IncludeOthers); err != nil {
-		_ = s.Rollback()
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		_, err := models.EmptyProjectTrash(s, a, in.IncludeOthers)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
 }
 

@@ -20,7 +20,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
@@ -28,6 +27,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 type IsAdminPatch struct {
@@ -68,20 +68,14 @@ func PatchAdmin(c *echo.Context) error {
 		return err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-
-	target, err := models.SetUserAdminFlag(s, doer, id, *body.IsAdmin)
+	var target *user.User
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) (err error) {
+		target, err = models.SetUserAdminFlag(s, doer, id, *body.IsAdmin)
+		return err
+	})
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		return err
 	}
-	if err := s.Commit(); err != nil {
-		events.CleanupPending(s)
-		return err
-	}
-	events.DispatchPending(c.Request().Context(), s)
 
 	providers, err := openid.GetAllProviders()
 	if err != nil {

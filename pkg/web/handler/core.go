@@ -23,51 +23,20 @@ import (
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/web"
+
+	"xorm.io/xorm"
 )
 
 // DoCreate runs the permission check + model Create + commit pipeline for a
 // CObject. Framework-agnostic: callable from both Echo (CreateWeb) and Huma.
 // Caller is responsible for body/path binding and validation before calling.
 func DoCreate(ctx context.Context, obj CObject, a web.Auth) error {
-	s, err := db.NewWriteSession()
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := s.Close(); err != nil {
-			log.Errorf("Could not close session: %s", err)
-		}
-	}()
-
-	canCreate, err := obj.CanCreate(s, a)
-	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return err
-	}
-	if !canCreate {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		log.Warningf("Tried to create while not having the permissions for it (User: %v)", a.GetID())
-		return ErrGenericForbidden{}
-	}
-
-	if err := obj.Create(s, a); err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		events.CleanupPending(s)
-		return err
-	}
-
-	events.DispatchPending(ctx, s)
-	return nil
+	return events.Transaction(ctx, func(s *xorm.Session) error {
+		return doWrite(s, a, "create", obj.CanCreate, obj.Create)
+	})
 }
 
-// DoReadOne runs the permission check + model ReadOne + commit pipeline for a
+// DoReadOne runs the permission check + model ReadOne pipeline for a
 // CObject. obj should have its identifying fields set before call. On success,
 // obj is fully populated.
 func DoReadOne(ctx context.Context, obj CObject, a web.Auth) (maxPermission int, err error) {
@@ -77,28 +46,18 @@ func DoReadOne(ctx context.Context, obj CObject, a web.Auth) (maxPermission int,
 			log.Errorf("Could not close session: %s", cerr)
 		}
 	}()
+	defer events.CleanupPending(s)
 
 	canRead, maxPermission, err := obj.CanRead(s, a)
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		return 0, err
 	}
 	if !canRead {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		log.Warningf("Tried to read while not having the permissions for it (User: %v)", a.GetID())
 		return 0, ErrReadForbidden()
 	}
 
 	if err := obj.ReadOne(s, a); err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return 0, err
-	}
-
-	if err := s.Commit(); err != nil {
-		events.CleanupPending(s)
 		return 0, err
 	}
 
@@ -106,7 +65,7 @@ func DoReadOne(ctx context.Context, obj CObject, a web.Auth) (maxPermission int,
 	return maxPermission, nil
 }
 
-// DoReadAll runs the ReadAll + commit pipeline for a CObject. obj may carry
+// DoReadAll runs the model ReadAll for a CObject. obj may carry
 // scoping context (e.g., TaskID on LabelTask). Returns the result slice/
 // interface, the result count, and total count. Pagination header math and
 // nil-slice normalization remain the caller's responsibility.
@@ -117,16 +76,10 @@ func DoReadAll(ctx context.Context, obj CObject, a web.Auth, search string, page
 			log.Errorf("Could not close session: %s", cerr)
 		}
 	}()
+	defer events.CleanupPending(s)
 
 	result, resultCount, total, err = obj.ReadAll(s, a, search, page, perPage)
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return nil, 0, 0, err
-	}
-
-	if err = s.Commit(); err != nil {
-		events.CleanupPending(s)
 		return nil, 0, 0, err
 	}
 
@@ -138,82 +91,34 @@ func DoReadAll(ctx context.Context, obj CObject, a web.Auth, search string, page
 // CObject. Framework-agnostic. Caller is responsible for body/path binding
 // and validation before calling.
 func DoUpdate(ctx context.Context, obj CObject, a web.Auth) error {
-	s, err := db.NewWriteSession()
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := s.Close(); err != nil {
-			log.Errorf("Could not close session: %s", err)
-		}
-	}()
-
-	canUpdate, err := obj.CanUpdate(s, a)
-	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return err
-	}
-	if !canUpdate {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		log.Warningf("Tried to update while not having the permissions for it (User: %v)", a.GetID())
-		return ErrGenericForbidden{}
-	}
-
-	if err := obj.Update(s, a); err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		events.CleanupPending(s)
-		return err
-	}
-
-	events.DispatchPending(ctx, s)
-	return nil
+	return events.Transaction(ctx, func(s *xorm.Session) error {
+		return doWrite(s, a, "update", obj.CanUpdate, obj.Update)
+	})
 }
 
 // DoDelete runs the permission check + model Delete + commit pipeline for a
 // CObject. Framework-agnostic. Caller is responsible for path binding before
 // calling.
 func DoDelete(ctx context.Context, obj CObject, a web.Auth) error {
-	s, err := db.NewWriteSession()
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := s.Close(); err != nil {
-			log.Errorf("Could not close session: %s", err)
-		}
-	}()
+	return events.Transaction(ctx, func(s *xorm.Session) error {
+		return doWrite(s, a, "delete", obj.CanDelete, obj.Delete)
+	})
+}
 
-	canDelete, err := obj.CanDelete(s, a)
+func doWrite(
+	s *xorm.Session,
+	a web.Auth,
+	verb string,
+	can func(*xorm.Session, web.Auth) (bool, error),
+	write func(*xorm.Session, web.Auth) error,
+) error {
+	allowed, err := can(s, a)
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		return err
 	}
-	if !canDelete {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		log.Warningf("Tried to delete while not having the permissions for it (User: %v)", a.GetID())
+	if !allowed {
+		log.Warningf("Tried to %s while not having the permissions for it (User: %v)", verb, a.GetID())
 		return ErrGenericForbidden{}
 	}
-
-	if err := obj.Delete(s, a); err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		events.CleanupPending(s)
-		return err
-	}
-
-	events.DispatchPending(ctx, s)
-	return nil
+	return write(s, a)
 }

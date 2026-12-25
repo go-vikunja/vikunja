@@ -21,7 +21,6 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web"
@@ -30,6 +29,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"xorm.io/xorm"
 )
 
 type taskAttachmentUploadInput struct {
@@ -125,28 +125,21 @@ func taskAttachmentsList(ctx context.Context, a web.Auth, in *struct {
 // there is no handler.Do* for multipart uploads (see the api-v2-routes skill's
 // "Non-CRUDable / custom routes" section).
 func taskAttachmentsUpload(ctx context.Context, a web.Auth, in *taskAttachmentUploadInput) (*taskAttachmentUploadBody, error) {
-	s := db.NewSession()
-	defer s.Close()
-
 	formFiles := in.RawBody.Data().Files
 	uploads := make([]*models.AttachmentToUpload, 0, len(formFiles))
 	for _, file := range formFiles {
 		uploads = append(uploads, &models.AttachmentToUpload{Reader: file, Filename: file.Filename, Size: uint64(file.Size)})
 	}
 
-	success, failures, err := models.UploadTaskAttachments(s, a, in.TaskID, uploads)
+	var success []*models.TaskAttachment
+	var failures []error
+	err := events.Transaction(ctx, func(s *xorm.Session) (err error) {
+		success, failures, err = models.UploadTaskAttachments(s, a, in.TaskID, uploads)
+		return err
+	})
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		return nil, err
 	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 
 	return &taskAttachmentUploadBody{Body: webfiles.BuildUploadResult(success, failures)}, nil
 }

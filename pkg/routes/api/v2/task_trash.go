@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 func init() { AddRouteRegistrar(RegisterTaskTrashRoutes) }
@@ -84,7 +85,7 @@ func tasksTrashList(ctx context.Context, a web.Auth, in *struct {
 	PageParams
 	RichTextParams
 }) (*listBody[*models.TrashedTask], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	tasks, total, err := models.GetTrashedTasks(s, a, in.Page, in.PerPage)
@@ -103,34 +104,25 @@ func tasksRestore(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"task" doc:"The numeric id of the task."`
 	RichTextParams
 }) (*singleBody[models.Task], error) {
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
-	task := &models.Task{ID: in.ID}
-	can, err := task.CanRestore(s, a)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-	if err := task.Restore(s, a); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
 	// A fresh struct so the queued event keeps its own task
-	restored := &models.Task{ID: task.ID}
-	if err := restored.ReadOne(s, a); err != nil {
-		_ = s.Rollback()
+	restored := &models.Task{ID: in.ID}
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		task := &models.Task{ID: in.ID}
+		can, err := task.CanRestore(s, a)
+		if err != nil {
+			return err
+		}
+		if !can {
+			return huma.Error403Forbidden("forbidden")
+		}
+		if err := task.Restore(s, a); err != nil {
+			return err
+		}
+		return restored.ReadOne(s, a)
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	convertTasksToMarkdown(ctx, restored)
 	return &singleBody[models.Task]{Body: restored}, nil
 }
@@ -138,46 +130,32 @@ func tasksRestore(ctx context.Context, a web.Auth, in *struct {
 func tasksDeletePermanently(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"task" doc:"The numeric id of the task."`
 }) (*emptyBody, error) {
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
-	task := &models.Task{ID: in.ID}
-	can, err := task.CanDeletePermanently(s, a)
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		task := &models.Task{ID: in.ID}
+		can, err := task.CanDeletePermanently(s, a)
+		if err != nil {
+			return err
+		}
+		if !can {
+			return huma.Error403Forbidden("forbidden")
+		}
+		return task.DeletePermanently(s, a)
+	})
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-	if err := task.DeletePermanently(s, a); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
 }
 
 func tasksTrashEmpty(ctx context.Context, a web.Auth, in *struct {
 	IncludeOthers bool `query:"include_others" default:"true" doc:"Also purge tasks other users moved to the trash."`
 }) (*emptyBody, error) {
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
-	if err := models.EmptyTaskTrash(s, a, in.IncludeOthers); err != nil {
-		_ = s.Rollback()
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		return models.EmptyTaskTrash(s, a, in.IncludeOthers)
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil
 }
 

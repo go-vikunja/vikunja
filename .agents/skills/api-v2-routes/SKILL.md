@@ -109,27 +109,26 @@ Not everything is plain CRUD — bulk operations, custom actions (`POST /tasks/{
 
 1. **Permission enforcement is now yours.** This is the one place the "never check permissions in the handler" rule inverts. With no generic `Do*` to call the model's `Can*`, the handler must do it explicitly — load the relevant entity and call its permission method, then refuse on denial. Mirror the v1 custom-handler shape (`pkg/routes/api/v1/task_attachment.go`):
    ```go
-   func tasksDuplicate(_ context.Context, a web.Auth, in *struct{ ID int64 `path:"id"` }) (*singleBody[models.Task], error) {
-       s := db.NewSession()
-       defer s.Close()
-
+   func tasksDuplicate(ctx context.Context, a web.Auth, in *struct{ ID int64 `path:"id"` }) (*singleBody[models.Task], error) {
        t := &models.Task{ID: in.ID}
-       can, err := t.CanUpdate(s, a) // or whichever Can* gates this action
+       err := events.Transaction(ctx, func(s *xorm.Session) error {
+           can, err := t.CanUpdate(s, a) // or whichever Can* gates this action
+           if err != nil {
+               return err
+           }
+           if !can {
+               return huma.Error403Forbidden("forbidden")
+           }
+           // ... do the work against s ...
+           return nil
+       })
        if err != nil {
-           _ = s.Rollback()
-           return nil, err
-       }
-       if !can {
-           return nil, huma.Error403Forbidden("forbidden")
-       }
-       // ... do the work against s ...
-       if err := s.Commit(); err != nil {
            return nil, err
        }
        return &singleBody[models.Task]{Body: t}, nil
    }
    ```
-2. **Session / transaction management is now yours.** The `Do*` helpers open and commit their own `xorm.Session`; custom handlers open one with `db.NewSession()`, `defer s.Close()`, and `Commit`/`Rollback` explicitly for anything that writes.
+2. **Session / transaction management is now yours.** Anything that writes runs in `events.Transaction`, which commits and then dispatches the queued events; an error rolls back and drops them. On SQLite it blocks all other writers, so hash passwords and call other servers outside of it. Reads use `db.NewReadSession()` and `defer s.Close()`.
 
 Otherwise the same rules apply: register with `RegisterAuthed`, return errors as they are, and reuse the `types.go` envelopes — or define a small body struct when none fits (don't bend a custom response into `singleBody` if it's awkward).
 

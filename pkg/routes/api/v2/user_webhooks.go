@@ -137,10 +137,10 @@ func userWebhooksUpdate(ctx context.Context, a web.Auth, in *struct {
 	return &singleBody[models.Webhook]{Body: &in.Body}, nil
 }
 
-func userWebhooksEnable(_ context.Context, a web.Auth, in *struct {
+func userWebhooksEnable(ctx context.Context, a web.Auth, in *struct {
 	ID int64 `path:"webhook"`
 }) (*singleBody[models.Webhook], error) {
-	return enableWebhook(a, &models.Webhook{ID: in.ID, UserID: a.GetID()})
+	return enableWebhook(ctx, a, &models.Webhook{ID: in.ID, UserID: a.GetID()})
 }
 
 func userWebhooksDelete(ctx context.Context, a web.Auth, in *struct {

@@ -63,7 +63,6 @@ func RegisterUser(ctx context.Context, in *UserRegister) (*user.User, error) {
 		Language: in.Language,
 	})
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -75,7 +74,6 @@ func RegisterUser(ctx context.Context, in *UserRegister) (*user.User, error) {
 
 func CommitRegistration(ctx context.Context, s *xorm.Session) error {
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -107,12 +105,10 @@ func AuthenticateUserCredentials(ctx context.Context, login *user.Login) (*user.
 
 	u, ldapAvatar, err := resolveLoginUser(ctx, s, login)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if err := user.CheckUserCanAuthenticate(u); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -128,7 +124,6 @@ func AuthenticateUserCredentials(ctx context.Context, login *user.Login) (*user.
 	}
 
 	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -214,17 +209,16 @@ func logoutSession(sid string) (endSessionURL string, err error) {
 		return "", nil
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
-
+	var session *models.Session
+	err = events.Transaction(context.Background(), func(s *xorm.Session) (err error) {
+		session, err = models.DeleteSessionByID(s, sid)
+		return err
+	})
 	// A missing session just means there is nothing to log out.
-	session, err := models.DeleteSessionByID(s, sid)
 	if models.IsErrSessionNotFound(err) {
 		return "", nil
 	}
 	if err != nil {
-		_ = s.Rollback()
 		return "", err
 	}
 	if session.OIDCProviderKey != "" {
@@ -240,12 +234,6 @@ func logoutSession(sid string) (endSessionURL string, err error) {
 		}
 	}
 
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
-		return "", err
-	}
-	events.DispatchPending(context.Background(), s)
-
 	return endSessionURL, nil
 }
 
@@ -259,12 +247,10 @@ func ResetPassword(reset *user.PasswordReset) error {
 
 	userID, err := user.ResetPassword(s, reset)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	if err := models.DeleteAllUserSessions(s, userID); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -277,30 +263,18 @@ func ResetPassword(reset *user.PasswordReset) error {
 
 // RequestPasswordResetToken issues a password-reset token for the account with
 // the given email and sends it via email. Shared by v1 and v2.
-func RequestPasswordResetToken(req *user.PasswordTokenRequest) error {
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := user.RequestUserPasswordResetTokenByEmail(s, req); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	return s.Commit()
+func RequestPasswordResetToken(ctx context.Context, req *user.PasswordTokenRequest) error {
+	return events.Transaction(ctx, func(s *xorm.Session) error {
+		return user.RequestUserPasswordResetTokenByEmail(s, req)
+	})
 }
 
 // ConfirmEmail confirms a newly registered user's email from the token sent to
 // them. Shared by v1 and v2.
-func ConfirmEmail(confirm *user.EmailConfirm) error {
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := user.ConfirmEmail(s, confirm); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	return s.Commit()
+func ConfirmEmail(ctx context.Context, confirm *user.EmailConfirm) error {
+	return events.Transaction(ctx, func(s *xorm.Session) error {
+		return user.ConfirmEmail(s, confirm)
+	})
 }
 
 // LinkShareToken is the response for the link-share auth endpoint. It embeds the
@@ -320,30 +294,22 @@ type LinkShareToken struct {
 // The returned token's embedded share has its password blanked. Shared by v1
 // and v2.
 func AuthenticateLinkShare(hash, password string) (*LinkShareToken, error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	share, err := models.GetLinkShareByHash(s, hash)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if share.SharingType == models.SharingTypeWithPassword {
 		if err := models.VerifyLinkSharePassword(share, password); err != nil {
-			_ = s.Rollback()
 			return nil, err
 		}
 	}
 
 	t, err := auth.NewLinkShareJWTAuthtoken(share)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 

@@ -17,6 +17,8 @@
 package shared
 
 import (
+	"context"
+
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/license"
@@ -60,7 +62,7 @@ func ReplaceTableContents(table string, content []map[string]interface{}, trunca
 
 	// Raw row inserts bypass CreateProject, which is what keeps the closure table in step.
 	if table == "projects" {
-		if err := rebuildProjectAncestors(); err != nil {
+		if err := events.Transaction(context.Background(), models.RebuildProjectAncestors); err != nil {
 			return nil, err
 		}
 	}
@@ -72,23 +74,13 @@ func ReplaceTableContents(table string, content []map[string]interface{}, trunca
 		}
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 	data := []map[string]interface{}{}
 	if err := s.Table(table).Find(&data); err != nil {
 		return nil, err
 	}
 	return data, nil
-}
-
-func rebuildProjectAncestors() error {
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := models.RebuildProjectAncestors(s); err != nil {
-		return err
-	}
-	return s.Commit()
 }
 
 // TruncateAllTestingTables empties every Vikunja table for the e2e testing
