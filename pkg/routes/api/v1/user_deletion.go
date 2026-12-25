@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 type UserPasswordConfirmation struct {
@@ -32,6 +33,33 @@ type UserPasswordConfirmation struct {
 
 type UserDeletionRequestConfirm struct {
 	Token string `json:"token" valid:"required"`
+}
+
+func confirmPassword(c *echo.Context, s *xorm.Session) (*user.User, error) {
+	u, err := user.GetCurrentUserFromDB(s, c)
+	if err != nil {
+		return nil, err
+	}
+
+	// Users authenticated with a third-party are unable to provide their password.
+	if !u.IsLocalUser() {
+		return u, nil
+	}
+
+	var pass UserPasswordConfirmation
+	if err := c.Bind(&pass); err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "No password provided.").Wrap(err)
+	}
+
+	if err := c.Validate(pass); err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
+	}
+
+	if err := user.CheckReauthPassword(c.Request().Context(), s, u, pass.Password); err != nil {
+		return nil, err
+	}
+
+	return u, nil
 }
 
 // UserRequestDeletion is the handler to request a user deletion process (sends a mail)
@@ -50,28 +78,10 @@ func UserRequestDeletion(c *echo.Context) error {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := user.GetCurrentUserFromDB(s, c)
+	u, err := confirmPassword(c, s)
 	if err != nil {
 		_ = s.Rollback()
 		return err
-	}
-
-	if u.IsLocalUser() {
-		var deletionRequest UserPasswordConfirmation
-		if err := c.Bind(&deletionRequest); err != nil {
-			return echo.NewHTTPError(http.StatusBadRequest, "No password provided.").Wrap(err)
-		}
-
-		err = c.Validate(deletionRequest)
-		if err != nil {
-			return echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
-		}
-
-		err = user.CheckReauthPassword(c.Request().Context(), s, u, deletionRequest.Password)
-		if err != nil {
-			_ = s.Rollback()
-			return err
-		}
 	}
 
 	err = user.RequestDeletion(s, u)
@@ -151,28 +161,10 @@ func UserCancelDeletion(c *echo.Context) error {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := user.GetCurrentUserFromDB(s, c)
+	u, err := confirmPassword(c, s)
 	if err != nil {
 		_ = s.Rollback()
 		return err
-	}
-
-	if u.IsLocalUser() {
-		var deletionRequest UserPasswordConfirmation
-		if err := c.Bind(&deletionRequest); err != nil {
-			return echo.NewHTTPError(http.StatusBadRequest, "No password provided.").Wrap(err)
-		}
-
-		err = c.Validate(deletionRequest)
-		if err != nil {
-			return echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
-		}
-
-		err = user.CheckReauthPassword(c.Request().Context(), s, u, deletionRequest.Password)
-		if err != nil {
-			_ = s.Rollback()
-			return err
-		}
 	}
 
 	err = user.CancelDeletion(s, u)

@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -124,6 +125,22 @@ func TestHandleUserDataExport(t *testing.T) {
 		db.AssertMissing(t, "users", map[string]interface{}{"id": 4, "export_file_id": 1})
 		db.AssertMissing(t, "files", map[string]interface{}{"id": 1})
 		assertBlobMissing(t, 1)
+	})
+	t.Run("names the export without a server path", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		files.InitTestFileFixtures(t)
+		notifications.Fake()
+		t.Cleanup(notifications.Unfake)
+
+		require.NoError(t, handleUserDataExport(t, &user.User{ID: 4}))
+
+		s := db.NewSession()
+		defer s.Close()
+		u, err := user.GetUserByID(s, 4)
+		require.NoError(t, err)
+		export, err := GetUserDataExportFile(s, u)
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Base(export.Name), export.Name)
 	})
 	t.Run("removes the new blob when the export fails", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)

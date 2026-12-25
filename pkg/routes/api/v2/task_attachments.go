@@ -80,18 +80,8 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/tasks/{task}/attachments/{attachment}",
 		Tags:        tags,
-		// Spell out the binary response; a bare []byte Body would otherwise be
-		// modeled as a base64 JSON string instead of binary file data.
 		Responses: map[string]*huma.Response{
-			"default": defaultErrorResponse(api),
-			"200": {
-				Description: "The attachment file bytes. The Content-Type header carries the file's mime type.",
-				Content: map[string]*huma.MediaType{
-					"application/octet-stream": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The attachment file bytes. The Content-Type header carries the file's mime type.", "application/octet-stream"),
 		},
 	}, taskAttachmentsDownload)
 
@@ -104,17 +94,7 @@ func RegisterTaskAttachmentRoutes(api huma.API) {
 		Tags:        tags,
 		Responses: map[string]*huma.Response{
 			"default": defaultErrorResponse(api),
-			"200": {
-				Description: "The preview image bytes.",
-				Content: map[string]*huma.MediaType{
-					"image/jpeg": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-					"image/png": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200":     binaryResponse("The preview image bytes.", "image/jpeg", "image/png"),
 			"422": {
 				Description: "The attachment has no preview (code 4038), or size is missing or invalid.",
 				Content:     defaultErrorResponse(api).Content,

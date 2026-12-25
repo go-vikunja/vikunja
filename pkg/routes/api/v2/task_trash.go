@@ -82,7 +82,7 @@ func RegisterTaskTrashRoutes(api huma.API) {
 
 func tasksTrashList(ctx context.Context, a web.Auth, in *struct {
 	PageParams
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	RichTextParams
 }) (*listBody[*models.TrashedTask], error) {
 	s := db.NewSession()
 	defer s.Close()
@@ -100,8 +100,8 @@ func tasksTrashList(ctx context.Context, a web.Auth, in *struct {
 }
 
 func tasksRestore(ctx context.Context, a web.Auth, in *struct {
-	ID     int64  `path:"task" doc:"The numeric id of the task."`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	ID int64 `path:"task" doc:"The numeric id of the task."`
+	RichTextParams
 }) (*singleBody[models.Task], error) {
 	s := db.NewSession()
 	defer s.Close()

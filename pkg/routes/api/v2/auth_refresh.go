@@ -20,10 +20,9 @@ import (
 	"context"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/modules/humabridge"
+	"code.vikunja.io/api/pkg/routes/api/shared"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -51,26 +50,12 @@ func authRefreshToken(ctx context.Context, _ *struct{}) (*authTokenBody, error) 
 		return nil, &models.ErrNoRefreshToken{}
 	}
 
-	cookie, err := ec.Cookie(auth.RefreshTokenCookieName)
-	if err != nil || cookie.Value == "" {
-		return nil, &models.ErrNoRefreshToken{}
-	}
-
-	result, err := auth.RefreshSession(cookie.Value)
+	token, err := shared.RefreshUserToken(ec)
 	if err != nil {
-		if auth.IsUnusableRefreshToken(err) {
-			auth.ClearRefreshTokenCookie(ec)
-		}
 		return nil, err
 	}
 
-	cookieMaxAge := int(config.ServiceJWTTTL.GetInt64())
-	if result.IsLongSession {
-		cookieMaxAge = int(config.ServiceJWTTTLLong.GetInt64())
-	}
-	auth.SetRefreshTokenCookie(ec, result.NewRefreshToken, cookieMaxAge)
-
 	out := &authTokenBody{CacheControl: "no-store"}
-	out.Body.Token = result.AccessToken
+	out.Body.Token = token
 	return out, nil
 }

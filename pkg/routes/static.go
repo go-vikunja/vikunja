@@ -19,13 +19,10 @@ package routes
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"sync"
 	"text/template"
@@ -41,7 +38,7 @@ import (
 const (
 	indexFile               = `index.html`
 	rootPath                = `dist/`
-	cacheControlMax         = `max-age=315360000, public, max-age=31536000, s-maxage=31536000, immutable`
+	cacheControlMax         = `public, max-age=31536000, s-maxage=31536000, immutable`
 	cacheControlNone        = `public, max-age=0, s-maxage=0, must-revalidate`
 	configScriptTagTemplate = `
 <script>
@@ -57,16 +54,10 @@ const staticAssetLogPathKey = `static_asset_log_path`
 
 // Because the files are embedded into the final binary, we can be absolutely sure the etag will never change
 // and we can cache its generation pretty heavily.
-var etagCache map[string]string
+var etagCache = make(map[string]string)
 var etagLock sync.Mutex
 var scriptConfigString string
 var scriptConfigStringLock sync.Mutex
-
-func init() {
-	etagCache = make(map[string]string)
-	etagLock = sync.Mutex{}
-	scriptConfigStringLock = sync.Mutex{}
-}
 
 func serveIndexFile(c *echo.Context, assetFs http.FileSystem) (err error) {
 	index, err := assetFs.Open(path.Join(rootPath, indexFile))
@@ -119,7 +110,8 @@ func serveIndexFile(c *echo.Context, assetFs http.FileSystem) (err error) {
 		return err
 	}
 
-	return serveFile(c, reader, info, "")
+	serveFile(c, path.Join(rootPath, indexFile), reader, info, "")
+	return nil
 }
 
 // injectAPIURL points the frontend at the public URL. The frontend appends the
@@ -184,7 +176,8 @@ func static() echo.MiddlewareFunc {
 			}
 
 			c.Set(staticAssetLogPathKey, "/"+strings.TrimPrefix(name, rootPath))
-			return serveFile(c, file, info, etag)
+			serveFile(c, name, file, info, etag)
+			return nil
 		}
 	}
 }
@@ -199,6 +192,9 @@ func generateEtag(file http.File, name string) (etag string, err error) {
 		if err != nil {
 			return "", err
 		}
+		if _, err = file.Seek(0, io.SeekStart); err != nil {
+			return "", err
+		}
 		etag = etaggenerator.Generate(buf.Bytes(), true)
 		etagCache[name] = etag
 	}
@@ -206,77 +202,25 @@ func generateEtag(file http.File, name string) (etag string, err error) {
 	return etag, nil
 }
 
-// copied from http.serveContent
-func getMimeType(name string, file io.ReadSeeker) (mimeType string, err error) {
-	mimeType = mime.TypeByExtension(filepath.Ext(name))
-	if mimeType == "" {
-		// read a chunk to decide between utf-8 text and binary
-		var buf [512]byte
-		n, _ := io.ReadFull(file, buf[:])
-		mimeType = http.DetectContentType(buf[:n])
-		_, err := file.Seek(0, io.SeekStart) // rewind to output whole file
-		if err != nil {
-			return "", fmt.Errorf("seeker can't seek")
-		}
+func getCacheControlHeader(name string) string {
+	// Vite puts a hash into the names of all files in assets/, workbox its version into the directory name.
+	if strings.HasPrefix(name, rootPath+"assets/") || strings.HasPrefix(name, rootPath+"workbox-") {
+		return cacheControlMax
 	}
 
-	return mimeType, nil
+	return cacheControlNone
 }
 
-func getCacheControlHeader(info os.FileInfo, file io.ReadSeeker) (header string, err error) {
-	// Don't cache service worker and related files
-	if info.Name() == "robots.txt" ||
-		info.Name() == "sw.js" ||
-		info.Name() == "manifest.webmanifest" {
-		return cacheControlNone, nil
-	}
-
-	if strings.HasPrefix(info.Name(), "workbox-") {
-		return cacheControlMax, nil
-	}
-
-	contentType, err := getMimeType(info.Name(), file)
-	if err != nil {
-		return "", err
-	}
-
-	// Cache everything looking like an asset
-	if strings.HasPrefix(contentType, "image/") ||
-		strings.HasPrefix(contentType, "font/") ||
-		strings.HasPrefix(contentType, "~images/") ||
-		strings.HasPrefix(contentType, "~font/") ||
-		contentType == "text/css" ||
-		contentType == "application/javascript" ||
-		contentType == "text/javascript" ||
-		contentType == "application/vnd.ms-fontobject" ||
-		contentType == "application/x-font-ttf" ||
-		contentType == "font/opentype" ||
-		contentType == "font/woff2" ||
-		contentType == "image/svg+xml" ||
-		contentType == "image/x-icon" ||
-		contentType == "audio/wav" {
-		return cacheControlMax, nil
-	}
-
-	return cacheControlNone, nil
-}
-
-func serveFile(c *echo.Context, file io.ReadSeeker, info os.FileInfo, etag string) error {
+func serveFile(c *echo.Context, name string, file io.ReadSeeker, info os.FileInfo, etag string) {
 
 	c.Response().Header().Set("Server", "Vikunja")
 	c.Response().Header().Set("Vary", "Accept-Encoding")
 	if etag != "" {
 		c.Response().Header().Set("Etag", etag)
 	}
-
-	cacheControl, err := getCacheControlHeader(info, file)
-	if err != nil {
-		return err
-	}
-	c.Response().Header().Set("Cache-Control", cacheControl)
+	c.Response().Header().Set("Cache-Control", getCacheControlHeader(name))
 
 	http.ServeContent(c.Response(), c.Request(), info.Name(), info.ModTime(), file)
-	return nil
 }
 
 func setupStaticFrontendFilesHandler(e *echo.Echo) {

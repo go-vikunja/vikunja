@@ -28,11 +28,13 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
+// ReactionPathParams is exported because Huma ignores embeds with an unexported type name.
+//
 // {entitykind} stays a string: the model derives the numeric EntityKind from
-// it and rejects unknown kinds. The enum tag (repeated on the create/delete
-// inputs) makes Huma reject anything else with a 422 before the handler runs;
-// keep the values in sync with models.Reaction.setEntityKindFromString.
-type reactionPathParams struct {
+// it and rejects unknown kinds. The enum tag makes Huma reject anything else
+// with a 422 before the handler runs; keep the values in sync with
+// models.Reaction.setEntityKindFromString.
+type ReactionPathParams struct {
 	EntityKind string `path:"entitykind" enum:"tasks,comments" doc:"The kind of entity being reacted to. Either tasks or comments (task comments)."`
 	EntityID   int64  `path:"entityid" doc:"The numeric id of the entity being reacted to."`
 }
@@ -77,7 +79,7 @@ func RegisterReactionRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterReactionRoutes) }
 
-func reactionsList(ctx context.Context, a web.Auth, in *reactionPathParams) (*reactionListBody, error) {
+func reactionsList(ctx context.Context, a web.Auth, in *ReactionPathParams) (*reactionListBody, error) {
 	r := &models.Reaction{EntityID: in.EntityID, EntityKindString: in.EntityKind}
 	result, _, _, err := handler.DoReadAll(ctx, r, a, "", 1, -1)
 	if err != nil {
@@ -93,12 +95,9 @@ func reactionsList(ctx context.Context, a web.Auth, in *reactionPathParams) (*re
 	return &reactionListBody{Body: reactions}, nil
 }
 
-// Path params are flattened (not via the embedded reactionPathParams) because
-// Huma fails to bind an embedded path-param struct when the input also has a Body.
 func reactionsCreate(ctx context.Context, a web.Auth, in *struct {
-	EntityKind string `path:"entitykind" enum:"tasks,comments" doc:"The kind of entity being reacted to. Either tasks or comments (task comments)."`
-	EntityID   int64  `path:"entityid" doc:"The numeric id of the entity being reacted to."`
-	Body       models.Reaction
+	ReactionPathParams
+	Body models.Reaction
 }) (*singleBody[models.Reaction], error) {
 	r := &in.Body
 	r.EntityID = in.EntityID
@@ -110,9 +109,8 @@ func reactionsCreate(ctx context.Context, a web.Auth, in *struct {
 }
 
 func reactionsDelete(ctx context.Context, a web.Auth, in *struct {
-	EntityKind string `path:"entitykind" enum:"tasks,comments" doc:"The kind of entity being reacted to. Either tasks or comments (task comments)."`
-	EntityID   int64  `path:"entityid" doc:"The numeric id of the entity being reacted to."`
-	Body       models.Reaction
+	ReactionPathParams
+	Body models.Reaction
 }) (*emptyBody, error) {
 	r := &in.Body
 	r.EntityID = in.EntityID

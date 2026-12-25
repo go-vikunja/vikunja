@@ -24,6 +24,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 
 	"code.vikunja.io/api/pkg/cron"
@@ -95,7 +96,7 @@ func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, 
 		return 0, err
 	}
 
-	exportFile, err := files.CreateWithMimeAndSession(s, exported, tmpFilename, uint64(stat.Size()), u, "application/zip", false)
+	exportFile, err := files.CreateWithMimeAndSession(s, exported, filepath.Base(tmpFilename), uint64(stat.Size()), u, "application/zip", false)
 	if err != nil {
 		return 0, err
 	}

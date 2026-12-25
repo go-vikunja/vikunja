@@ -23,13 +23,11 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 	webfiles "code.vikunja.io/api/pkg/web/files"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
-	"xorm.io/xorm"
 )
 
 type userExportPasswordBody struct {
@@ -63,16 +61,8 @@ func RegisterUserExportRoutes(api huma.API) {
 		Path:          "/user/export/download",
 		Tags:          tags,
 		DefaultStatus: http.StatusOK,
-		// Spell out the binary response; the default would be modeled as JSON.
 		Responses: map[string]*huma.Response{
-			"200": {
-				Description: "The data export as a zip file.",
-				Content: map[string]*huma.MediaType{
-					"application/zip": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The data export as a zip file.", "application/zip"),
 		},
 	}, userExportDownload)
 
@@ -88,27 +78,11 @@ func RegisterUserExportRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterUserExportRoutes) }
 
-// confirmExportPassword resolves the full DB user and, for local accounts, verifies
-// the supplied password — mirroring v1's checkExportRequest. External-provider users
-// cannot supply a password and are passed through, as in v1.
-func confirmExportPassword(ctx context.Context, s *xorm.Session, a web.Auth, password string) (*user.User, error) {
-	u, err := fullUserFromAuth(s, a)
-	if err != nil {
-		return nil, err
-	}
-	if u.IsLocalUser() {
-		if err := user.CheckReauthPassword(ctx, s, u, password); err != nil {
-			return nil, err
-		}
-	}
-	return u, nil
-}
-
 func userExportRequest(ctx context.Context, a web.Auth, in *userExportPasswordBody) (*messageBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := confirmExportPassword(ctx, s, a, in.Body.Password)
+	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
@@ -132,7 +106,7 @@ func userExportDownload(ctx context.Context, a web.Auth, in *userExportPasswordB
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := confirmExportPassword(ctx, s, a, in.Body.Password)
+	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err

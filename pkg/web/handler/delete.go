@@ -17,20 +17,13 @@
 package handler
 
 import (
-	"errors"
-	"fmt"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
 
 	"github.com/labstack/echo/v5"
 )
-
-type message struct {
-	Message string `json:"message"`
-}
 
 // DeleteWeb is the web handler to delete something
 func (c *WebHandler) DeleteWeb(ctx *echo.Context) error {
@@ -39,13 +32,8 @@ func (c *WebHandler) DeleteWeb(ctx *echo.Context) error {
 	currentStruct := c.EmptyStruct()
 
 	// Bind params to struct
-	if err := ctx.Bind(currentStruct); err != nil {
-		log.Debugf("Invalid model error. Internal error was: %s", err.Error())
-		var he *echo.HTTPError
-		if errors.As(err, &he) {
-			return models.ErrInvalidModel{Message: fmt.Sprintf("%v", he.Message), Err: err}
-		}
-		return models.ErrInvalidModel{Err: err}
+	if err := Bind(ctx, currentStruct); err != nil {
+		return err
 	}
 
 	// Check if the user has the permission to delete
@@ -58,5 +46,5 @@ func (c *WebHandler) DeleteWeb(ctx *echo.Context) error {
 		return err
 	}
 
-	return ctx.JSON(http.StatusOK, message{"Successfully deleted."})
+	return ctx.JSON(http.StatusOK, models.Message{Message: "Successfully deleted."})
 }

@@ -101,8 +101,8 @@ func projectsTrashList(_ context.Context, a web.Auth, in *ListParams) (*listBody
 }
 
 func projectsRestore(ctx context.Context, a web.Auth, in *struct {
-	ID     int64  `path:"id" doc:"The numeric id of the project."`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	ID int64 `path:"id" doc:"The numeric id of the project."`
+	RichTextParams
 }) (*singleBody[models.Project], error) {
 	s := db.NewSession()
 	defer s.Close()

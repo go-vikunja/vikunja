@@ -25,7 +25,6 @@ import (
 	"code.vikunja.io/api/pkg/modules/migration/ticktick"
 	vikunja_file "code.vikunja.io/api/pkg/modules/migration/vikunja-file"
 	"code.vikunja.io/api/pkg/modules/migration/wekan"
-	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -67,7 +66,7 @@ func registerFileMigrator(api huma.API, factory func() migration.FileMigrator) {
 		Path:        "/migration/" + name + "/status",
 		Tags:        tags,
 	}, func(_ context.Context, a web.Auth, _ *struct{}) (*migrationStatusBody, error) {
-		return migrationFileStatus(a, factory)
+		return migrationStatus(a, factory())
 	})
 
 	RegisterAuthed(api, withUploadLimits(huma.Operation{
@@ -81,37 +80,6 @@ func registerFileMigrator(api huma.API, factory func() migration.FileMigrator) {
 		DefaultStatus: http.StatusOK,
 		Tags:          tags,
 	}), func(_ context.Context, a web.Auth, in *fileMigrateInput) (*migrationStartedBody, error) {
-		return migrationFileMigrate(a, factory, in)
+		return startFileMigration(a, factory(), in.RawBody.Data().Import, nil)
 	})
-}
-
-func migrationFileStatus(a web.Auth, factory func() migration.FileMigrator) (*migrationStatusBody, error) {
-	u, err := user.GetFromAuth(a)
-	if err != nil {
-		return nil, err
-	}
-
-	status, err := migration.GetMigrationStatus(factory(), u)
-	if err != nil {
-		return nil, err
-	}
-	return &migrationStatusBody{Body: status}, nil
-}
-
-func migrationFileMigrate(a web.Auth, factory func() migration.FileMigrator, in *fileMigrateInput) (*migrationStartedBody, error) {
-	u, err := user.GetFromAuth(a)
-	if err != nil {
-		return nil, err
-	}
-
-	src := in.RawBody.Data().Import
-	defer func() { _ = src.Close() }()
-
-	if err := migrationHandler.StartFileMigration(factory(), u, src, src.Size, nil); err != nil {
-		return nil, err
-	}
-
-	out := &migrationStartedBody{}
-	out.Body.Message = "Migration was started successfully."
-	return out, nil
 }

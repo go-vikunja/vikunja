@@ -132,7 +132,7 @@ type taskReadOneBody struct {
 func tasksRead(ctx context.Context, a web.Auth, in *struct {
 	ID     int64    `path:"task" doc:"The numeric id of the task."`
 	Expand []string `query:"expand,explode" enum:"subtasks,buckets,reactions,comments,comment_count,time_entries_count,is_unread" doc:"Embed extra data per task. Repeatable."`
-	Format string   `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	RichTextParams
 	conditional.Params
 }) (*singleReadBody[taskReadOneBody], error) {
 	expand, err := parseTaskExpand(in.Expand)
@@ -161,7 +161,7 @@ func tasksReadByIndex(ctx context.Context, a web.Auth, in *struct {
 	Project string   `path:"project" doc:"A numeric project id or a textual project identifier (e.g. \"PROJ\")."`
 	Index   int64    `path:"index" doc:"The per-project task index."`
 	Expand  []string `query:"expand,explode" enum:"subtasks,buckets,reactions,comments,comment_count,time_entries_count,is_unread" doc:"Embed extra data per task. Repeatable."`
-	Format  string   `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	RichTextParams
 	conditional.Params
 }) (*taskReadByIndexResponse, error) {
 	expand, err := parseTaskExpand(in.Expand)
@@ -235,9 +235,9 @@ func tasksReadByIndex(ctx context.Context, a web.Auth, in *struct {
 }
 
 func tasksCreate(ctx context.Context, a web.Auth, in *struct {
-	Project int64  `path:"project" doc:"The numeric id of the project to create the task in."`
-	Format  string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body    models.Task
+	Project int64 `path:"project" doc:"The numeric id of the project to create the task in."`
+	RichTextParams
+	Body models.Task
 }) (*singleBody[models.Task], error) {
 	task := &in.Body
 	task.ProjectID = in.Project // URL wins over body
@@ -259,9 +259,9 @@ func addPositionsToTasks(tasks ...*models.Task) error {
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
 func tasksUpdate(ctx context.Context, a web.Auth, in *struct {
-	ID     int64  `path:"task"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   taskReadOneBody
+	ID int64 `path:"task"`
+	RichTextParams
+	Body taskReadOneBody
 }) (*singleBody[models.Task], error) {
 	task := &in.Body.Task
 	task.ID = in.ID // URL wins over body

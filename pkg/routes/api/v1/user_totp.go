@@ -17,15 +17,13 @@
 package v1
 
 import (
-	"errors"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
-	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/labstack/echo/v5"
 	"xorm.io/xorm"
@@ -57,18 +55,6 @@ type UserTOTPEnableRequest struct {
 	Password string `json:"password"`
 }
 
-func bindInvalidModel(c *echo.Context, v any) error {
-	if err := c.Bind(v); err != nil {
-		log.Debugf("Invalid model error. Internal error was: %s", err.Error())
-		var he *echo.HTTPError
-		if errors.As(err, &he) {
-			return models.ErrInvalidModel{Message: fmt.Sprintf("%v", he.Message), Err: err}
-		}
-		return models.ErrInvalidModel{Err: err}
-	}
-	return nil
-}
-
 // UserTOTPEnroll is the handler to enroll a user into totp
 // @Summary Enroll a user into totp
 // @Description Creates an initial setup for the user in the db. After this step, the user needs to verify they have a working totp setup with the "enable totp" endpoint. Requires the current password.
@@ -86,7 +72,7 @@ func bindInvalidModel(c *echo.Context, v any) error {
 // @Router /user/settings/totp/enroll [post]
 func UserTOTPEnroll(c *echo.Context) error {
 	var pass UserPasswordConfirmation
-	if err := bindInvalidModel(c, &pass); err != nil {
+	if err := handler.Bind(c, &pass); err != nil {
 		return err
 	}
 
@@ -128,7 +114,7 @@ func UserTOTPEnroll(c *echo.Context) error {
 // @Router /user/settings/totp/enable [post]
 func UserTOTPEnable(c *echo.Context) error {
 	var body UserTOTPEnableRequest
-	if err := bindInvalidModel(c, &body); err != nil {
+	if err := handler.Bind(c, &body); err != nil {
 		return err
 	}
 
@@ -177,7 +163,7 @@ func UserTOTPEnable(c *echo.Context) error {
 // @Router /user/settings/totp/disable [post]
 func UserTOTPDisable(c *echo.Context) error {
 	login := &user.Login{}
-	if err := bindInvalidModel(c, login); err != nil {
+	if err := handler.Bind(c, login); err != nil {
 		return err
 	}
 

@@ -633,11 +633,7 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	u.GET("/settings/token/caldav", apiv1.GetCaldavTokens)
 	u.DELETE("/settings/token/caldav/:id", apiv1.DeleteCaldavToken)
 
-	sessionProvider := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Session{}
-		},
-	}
+	sessionProvider := handler.For[models.Session]()
 	u.GET("/sessions", sessionProvider.ReadAllWeb)
 	u.DELETE("/sessions/:session", sessionProvider.DeleteWeb)
 
@@ -666,22 +662,14 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	}
 
 	// Bot users
-	botHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.BotUser{}
-		},
-	}
+	botHandler := handler.For[models.BotUser]()
 	u.PUT("/bots", botHandler.CreateWeb)
 	u.GET("/bots", botHandler.ReadAllWeb)
 	u.GET("/bots/:bot", botHandler.ReadOneWeb)
 	u.POST("/bots/:bot", botHandler.UpdateWeb)
 	u.DELETE("/bots/:bot", botHandler.DeleteWeb)
 
-	projectHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Project{}
-		},
-	}
+	projectHandler := handler.For[models.Project]()
 	a.GET("/projects", projectHandler.ReadAllWeb)
 	a.GET("/projects/:project", projectHandler.ReadOneWeb)
 	a.POST("/projects/:project", projectHandler.UpdateWeb)
@@ -690,47 +678,27 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	a.GET("/projects/:project/projectusers", apiv1.ListUsersForProject)
 
 	if config.ServiceEnableLinkSharing.GetBool() {
-		projectSharingHandler := &handler.WebHandler{
-			EmptyStruct: func() handler.CObject {
-				return &models.LinkSharing{}
-			},
-		}
+		projectSharingHandler := handler.For[models.LinkSharing]()
 		a.PUT("/projects/:project/shares", projectSharingHandler.CreateWeb)
 		a.GET("/projects/:project/shares", projectSharingHandler.ReadAllWeb)
 		a.GET("/projects/:project/shares/:share", projectSharingHandler.ReadOneWeb)
 		a.DELETE("/projects/:project/shares/:share", projectSharingHandler.DeleteWeb)
 	}
 
-	taskCollectionHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TaskCollection{}
-		},
-	}
+	taskCollectionHandler := handler.For[models.TaskCollection]()
 	a.GET("/projects/:project/views/:view/tasks", taskCollectionHandler.ReadAllWeb)
 	a.GET("/projects/:project/tasks", taskCollectionHandler.ReadAllWeb)
 
-	kanbanBucketHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Bucket{}
-		},
-	}
+	kanbanBucketHandler := handler.For[models.Bucket]()
 	a.GET("/projects/:project/views/:view/buckets", kanbanBucketHandler.ReadAllWeb)
 	a.PUT("/projects/:project/views/:view/buckets", kanbanBucketHandler.CreateWeb)
 	a.POST("/projects/:project/views/:view/buckets/:bucket", kanbanBucketHandler.UpdateWeb)
 	a.DELETE("/projects/:project/views/:view/buckets/:bucket", kanbanBucketHandler.DeleteWeb)
 
-	projectDuplicateHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.ProjectDuplicate{}
-		},
-	}
+	projectDuplicateHandler := handler.For[models.ProjectDuplicate]()
 	a.PUT("/projects/:projectid/duplicate", projectDuplicateHandler.CreateWeb)
 
-	taskHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Task{}
-		},
-	}
+	taskHandler := handler.For[models.Task]()
 	a.PUT("/projects/:project/tasks", taskHandler.CreateWeb)
 	a.GET("/tasks/:projecttask", taskHandler.ReadOneWeb)
 	a.GET("/projects/:project/tasks/by-index/:index", taskHandler.ReadOneWeb, ResolveProjectIdentifier())
@@ -738,81 +706,41 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	a.DELETE("/tasks/:projecttask", taskHandler.DeleteWeb)
 	a.POST("/tasks/:projecttask", taskHandler.UpdateWeb)
 
-	taskDuplicateHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TaskDuplicate{}
-		},
-	}
+	taskDuplicateHandler := handler.For[models.TaskDuplicate]()
 	a.PUT("/tasks/:projecttask/duplicate", taskDuplicateHandler.CreateWeb)
 
-	taskUnreadStatusHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TaskUnreadStatus{}
-		},
-	}
+	taskUnreadStatusHandler := handler.For[models.TaskUnreadStatus]()
 
 	a.POST("/tasks/:projecttask/read", taskUnreadStatusHandler.UpdateWeb)
 
-	taskPositionHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TaskPosition{}
-		},
-	}
+	taskPositionHandler := handler.For[models.TaskPosition]()
 	a.POST("/tasks/:task/position", taskPositionHandler.UpdateWeb)
 
-	bulkTaskHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.BulkTask{}
-		},
-	}
+	bulkTaskHandler := handler.For[models.BulkTask]()
 	a.POST("/tasks/bulk", bulkTaskHandler.UpdateWeb)
 
-	assigneeTaskHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TaskAssginee{}
-		},
-	}
+	assigneeTaskHandler := handler.For[models.TaskAssginee]()
 	a.PUT("/tasks/:projecttask/assignees", assigneeTaskHandler.CreateWeb)
 	a.DELETE("/tasks/:projecttask/assignees/:user", assigneeTaskHandler.DeleteWeb)
 	a.GET("/tasks/:projecttask/assignees", assigneeTaskHandler.ReadAllWeb)
 
-	bulkAssigneeHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.BulkAssignees{}
-		},
-	}
+	bulkAssigneeHandler := handler.For[models.BulkAssignees]()
 	a.POST("/tasks/:projecttask/assignees/bulk", bulkAssigneeHandler.CreateWeb)
 
-	labelTaskHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.LabelTask{}
-		},
-	}
+	labelTaskHandler := handler.For[models.LabelTask]()
 	a.PUT("/tasks/:projecttask/labels", labelTaskHandler.CreateWeb)
 	a.DELETE("/tasks/:projecttask/labels/:label", labelTaskHandler.DeleteWeb)
 	a.GET("/tasks/:projecttask/labels", labelTaskHandler.ReadAllWeb)
 
-	bulkLabelTaskHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.LabelTaskBulk{}
-		},
-	}
+	bulkLabelTaskHandler := handler.For[models.LabelTaskBulk]()
 	a.POST("/tasks/:projecttask/labels/bulk", bulkLabelTaskHandler.CreateWeb)
 
-	taskRelationHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TaskRelation{}
-		},
-	}
+	taskRelationHandler := handler.For[models.TaskRelation]()
 	a.PUT("/tasks/:task/relations", taskRelationHandler.CreateWeb)
 	a.DELETE("/tasks/:task/relations/:relationKind/:otherTask", taskRelationHandler.DeleteWeb)
 
 	if config.ServiceEnableTaskAttachments.GetBool() {
-		taskAttachmentHandler := &handler.WebHandler{
-			EmptyStruct: func() handler.CObject {
-				return &models.TaskAttachment{}
-			},
-		}
+		taskAttachmentHandler := handler.For[models.TaskAttachment]()
 		a.GET("/tasks/:task/attachments", taskAttachmentHandler.ReadAllWeb)
 		a.DELETE("/tasks/:task/attachments/:attachment", taskAttachmentHandler.DeleteWeb)
 		a.PUT("/tasks/:task/attachments", apiv1.UploadTaskAttachment)
@@ -820,11 +748,7 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	}
 
 	if config.ServiceEnableTaskComments.GetBool() {
-		taskCommentHandler := &handler.WebHandler{
-			EmptyStruct: func() handler.CObject {
-				return &models.TaskComment{}
-			},
-		}
+		taskCommentHandler := handler.For[models.TaskComment]()
 		a.GET("/tasks/:task/comments", taskCommentHandler.ReadAllWeb)
 		a.PUT("/tasks/:task/comments", taskCommentHandler.CreateWeb)
 		a.DELETE("/tasks/:task/comments/:commentid", taskCommentHandler.DeleteWeb)
@@ -832,82 +756,50 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 		a.GET("/tasks/:task/comments/:commentid", taskCommentHandler.ReadOneWeb)
 	}
 
-	labelHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Label{}
-		},
-	}
+	labelHandler := handler.For[models.Label]()
 	a.GET("/labels", labelHandler.ReadAllWeb)
 	a.GET("/labels/:label", labelHandler.ReadOneWeb)
 	a.PUT("/labels", labelHandler.CreateWeb)
 	a.DELETE("/labels/:label", labelHandler.DeleteWeb)
 	a.POST("/labels/:label", labelHandler.UpdateWeb)
 
-	projectTeamHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TeamProject{}
-		},
-	}
+	projectTeamHandler := handler.For[models.TeamProject]()
 	a.GET("/projects/:project/teams", projectTeamHandler.ReadAllWeb)
 	a.PUT("/projects/:project/teams", projectTeamHandler.CreateWeb)
 	a.DELETE("/projects/:project/teams/:team", projectTeamHandler.DeleteWeb)
 	a.POST("/projects/:project/teams/:team", projectTeamHandler.UpdateWeb)
 
-	projectUserHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.ProjectUser{}
-		},
-	}
+	projectUserHandler := handler.For[models.ProjectUser]()
 	a.GET("/projects/:project/users", projectUserHandler.ReadAllWeb)
 	a.PUT("/projects/:project/users", projectUserHandler.CreateWeb)
 	a.DELETE("/projects/:project/users/:user", projectUserHandler.DeleteWeb)
 	a.POST("/projects/:project/users/:user", projectUserHandler.UpdateWeb)
 
-	savedFiltersHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.SavedFilter{}
-		},
-	}
+	savedFiltersHandler := handler.For[models.SavedFilter]()
 	a.GET("/filters/:filter", savedFiltersHandler.ReadOneWeb)
 	a.PUT("/filters", savedFiltersHandler.CreateWeb)
 	a.DELETE("/filters/:filter", savedFiltersHandler.DeleteWeb)
 	a.POST("/filters/:filter", savedFiltersHandler.UpdateWeb)
 
-	teamHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Team{}
-		},
-	}
+	teamHandler := handler.For[models.Team]()
 	a.GET("/teams", teamHandler.ReadAllWeb)
 	a.GET("/teams/:team", teamHandler.ReadOneWeb)
 	a.PUT("/teams", teamHandler.CreateWeb)
 	a.POST("/teams/:team", teamHandler.UpdateWeb)
 	a.DELETE("/teams/:team", teamHandler.DeleteWeb)
 
-	teamMemberHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TeamMember{}
-		},
-	}
+	teamMemberHandler := handler.For[models.TeamMember]()
 	a.PUT("/teams/:team/members", teamMemberHandler.CreateWeb)
 	a.DELETE("/teams/:team/members/:user", teamMemberHandler.DeleteWeb)
 	a.POST("/teams/:team/members/:user/admin", teamMemberHandler.UpdateWeb)
 
 	// Subscriptions
-	subscriptionHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Subscription{}
-		},
-	}
+	subscriptionHandler := handler.For[models.Subscription]()
 	a.PUT("/subscriptions/:entity/:entityID", subscriptionHandler.CreateWeb)
 	a.DELETE("/subscriptions/:entity/:entityID", subscriptionHandler.DeleteWeb)
 
 	// Notifications
-	notificationHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.DatabaseNotifications{}
-		},
-	}
+	notificationHandler := handler.For[models.DatabaseNotifications]()
 	a.GET("/notifications", notificationHandler.ReadAllWeb)
 	a.POST("/notifications/:notificationid", notificationHandler.UpdateWeb)
 	a.POST("/notifications", apiv1.MarkAllNotificationsAsRead)
@@ -943,22 +835,14 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	}
 
 	// API Tokens
-	apiTokenProvider := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.APIToken{}
-		},
-	}
+	apiTokenProvider := handler.For[models.APIToken]()
 	a.GET("/tokens", apiTokenProvider.ReadAllWeb)
 	a.PUT("/tokens", apiTokenProvider.CreateWeb)
 	a.DELETE("/tokens/:token", apiTokenProvider.DeleteWeb)
 
 	// Webhooks
 	if config.WebhooksEnabled.GetBool() {
-		webhookProvider := &handler.WebHandler{
-			EmptyStruct: func() handler.CObject {
-				return &models.Webhook{}
-			},
-		}
+		webhookProvider := handler.For[models.Webhook]()
 		a.GET("/projects/:project/webhooks", webhookProvider.ReadAllWeb)
 		a.PUT("/projects/:project/webhooks", webhookProvider.CreateWeb)
 		a.DELETE("/projects/:project/webhooks/:webhook", webhookProvider.DeleteWeb)
@@ -967,21 +851,13 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	}
 
 	// Reactions
-	reactionProvider := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.Reaction{}
-		},
-	}
+	reactionProvider := handler.For[models.Reaction]()
 	a.GET("/:entitykind/:entityid/reactions", reactionProvider.ReadAllWeb)
 	a.POST("/:entitykind/:entityid/reactions/delete", reactionProvider.DeleteWeb)
 	a.PUT("/:entitykind/:entityid/reactions", reactionProvider.CreateWeb)
 
 	// Project views
-	projectViewProvider := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.ProjectView{}
-		},
-	}
+	projectViewProvider := handler.For[models.ProjectView]()
 	a.GET("/projects/:project/views", projectViewProvider.ReadAllWeb)
 	a.GET("/projects/:project/views/:view", projectViewProvider.ReadOneWeb)
 	a.PUT("/projects/:project/views", projectViewProvider.CreateWeb)
@@ -989,27 +865,15 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 	a.POST("/projects/:project/views/:view", projectViewProvider.UpdateWeb)
 
 	// Kanban Task Bucket Relation
-	taskBucketProvider := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.TaskBucket{}
-		},
-	}
+	taskBucketProvider := handler.For[models.TaskBucket]()
 	a.POST("/projects/:project/views/:view/buckets/:bucket/tasks", taskBucketProvider.UpdateWeb)
 
 	admin := a.Group("/admin",
 		RequireFeature(license.FeatureAdminPanel),
 		RequireInstanceAdmin(),
 	)
-	adminProjectListHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &models.AdminProjectList{}
-		},
-	}
-	adminUserListHandler := &handler.WebHandler{
-		EmptyStruct: func() handler.CObject {
-			return &adminapi.UserList{}
-		},
-	}
+	adminProjectListHandler := handler.For[models.AdminProjectList]()
+	adminUserListHandler := handler.For[adminapi.UserList]()
 	admin.GET("/overview", adminapi.GetOverview)
 	admin.GET("/users", adminUserListHandler.ReadAllWeb)
 	admin.POST("/users", adminapi.CreateUser)
