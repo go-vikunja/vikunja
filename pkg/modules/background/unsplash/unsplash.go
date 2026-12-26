@@ -49,8 +49,9 @@ func init() {
 const (
 	unsplashAPIURL = `https://api.unsplash.com/`
 	cachePrefix    = `unsplash_photo_`
-	// Every page of the featured collection is cached in memory.
-	maxEmptySearchPage = 100
+	// Every page of the featured collection is cached.
+	maxEmptySearchPage  = 100
+	featuredCachePrefix = `unsplash_featured_page_`
 )
 
 // Provider represents an unsplash image provider
@@ -91,17 +92,6 @@ type Photo struct {
 		DownloadLocation string `json:"download_location"`
 	} `json:"links"`
 }
-
-// We're caching the initial collection to save a few api requests as this is retrieved every time a
-// user opens the settings page.
-type initialCollection struct {
-	lastCached time.Time
-	// images contains a slice of images by page they belong to
-	// this allows us to cache individual pages.
-	images map[int64][]*background.Image
-}
-
-var emptySearchResult *initialCollection
 
 func doGet(url string, result ...interface{}) (err error) {
 	// Keep the old 10s bound: the client's configured timeout defaults to 30s, which would
@@ -172,54 +162,20 @@ func (p *Provider) Search(_ *xorm.Session, search string, page int64) (result []
 			page = 1
 		}
 
-		var existsForPage bool
+		// We're caching this to save a few api requests as it is retrieved every time a user opens the settings page.
+		photos, err := keyvalue.RememberFor(featuredCachePrefix+strconv.FormatInt(page, 10), time.Hour, func() (photos []*Photo, err error) {
+			log.Debugf("Retrieving initial wallpaper topic from unsplash for page %d from unsplash api", page)
 
-		if emptySearchResult != nil &&
-			time.Since(emptySearchResult.lastCached) < time.Hour {
-			_, existsForPage = emptySearchResult.images[page]
-		}
-
-		if existsForPage {
-			log.Debugf("Serving initial wallpaper topic from unsplash for page %d from cache, last updated at %v", page, emptySearchResult.lastCached)
-			return emptySearchResult.images[page], nil
-		}
-
-		log.Debugf("Retrieving initial wallpaper topic from unsplash for page %d from unsplash api", page)
-
-		collectionResult := []*Photo{}
-		err = doGet("topics/wallpapers/photos?page="+strconv.FormatInt(page, 10)+"&per_page=25&order_by=latest", &collectionResult)
-		if err != nil {
-			return
-		}
-
-		result = []*background.Image{}
-		for _, p := range collectionResult {
-			result = append(result, &background.Image{
-				ID:       p.ID,
-				URL:      getImageID(p.Urls.Raw),
-				BlurHash: p.BlurHash,
-				Info: &models.UnsplashPhoto{
-					UnsplashID: p.ID,
-					Author:     p.User.Username,
-					AuthorName: p.User.Name,
-				},
-			})
-			if err := keyvalue.Put(cachePrefix+p.ID, p); err != nil {
+			err = doGet("topics/wallpapers/photos?page="+strconv.FormatInt(page, 10)+"&per_page=25&order_by=latest", &photos)
+			if err != nil {
 				return nil, err
 			}
+			return photos, cachePhotos(photos)
+		})
+		if err != nil {
+			return nil, err
 		}
-
-		// Put the collection in cache
-		if emptySearchResult == nil {
-			emptySearchResult = &initialCollection{
-				images: make(map[int64][]*background.Image),
-			}
-		}
-
-		emptySearchResult.lastCached = time.Now()
-		emptySearchResult.images[page] = result
-
-		return
+		return imagesFromPhotos(photos), nil
 	}
 
 	searchResult := &SearchResult{}
@@ -227,10 +183,25 @@ func (p *Provider) Search(_ *xorm.Session, search string, page int64) (result []
 	if err != nil {
 		return
 	}
+	if err = cachePhotos(searchResult.Results); err != nil {
+		return
+	}
+	return imagesFromPhotos(searchResult.Results), nil
+}
 
-	result = []*background.Image{}
-	for _, p := range searchResult.Results {
-		result = append(result, &background.Image{
+func cachePhotos(photos []*Photo) error {
+	for _, p := range photos {
+		if err := keyvalue.Put(cachePrefix+p.ID, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func imagesFromPhotos(photos []*Photo) []*background.Image {
+	images := make([]*background.Image, 0, len(photos))
+	for _, p := range photos {
+		images = append(images, &background.Image{
 			ID:       p.ID,
 			URL:      getImageID(p.Urls.Raw),
 			BlurHash: p.BlurHash,
@@ -240,12 +211,8 @@ func (p *Provider) Search(_ *xorm.Session, search string, page int64) (result []
 				AuthorName: p.User.Name,
 			},
 		})
-		if err := keyvalue.Put(cachePrefix+p.ID, p); err != nil {
-			return nil, err
-		}
 	}
-
-	return
+	return images
 }
 
 // Set sets an unsplash photo as project background
@@ -271,7 +238,7 @@ func (p *Provider) Set(s *xorm.Session, image *background.Image, project *models
 	}
 
 	// Download the photo from unsplash
-	// The parameters crop the image to a max width of 2560 and a max height of 2048 to save bandwidth and storage.
+	// The parameters limit the height of the image to save bandwidth and storage.
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, photo.Urls.Raw+"&fm=jpg&h="+strconv.FormatInt(background.MaxBackgroundImageHeight, 10)+"&q=80", nil)
 	if err != nil {
 		return
