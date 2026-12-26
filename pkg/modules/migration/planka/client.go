@@ -39,9 +39,7 @@ import (
 
 // Budgets cap hostile response expansion and pagination (GHSA-wq92-8x3r-fm38).
 const (
-	defaultMaxResponseBytes = 4 << 20
-	budgetResponseBytes     = 128 << 20
-	budgetAttachmentBytes   = 64 << 20
+	budgetAttachmentBytes = 64 << 20
 	// Count retries because hostile 5xx responses multiply logical requests.
 	budgetRequestAttempts = 2000
 )
@@ -154,12 +152,11 @@ func newClient(rawURL string) (*client, error) {
 	}
 
 	return &client{
-		baseURL:    u.String(),
-		hc:         hc,
-		downloadHC: downloadHC,
-		budget:     budget,
-		// The recorded fixtures decode 72 entities for 25 items; 4 per item leaves headroom.
-		decodeBudget: migration.NewImportBudget(defaultMaxResponseBytes, budgetResponseBytes, migration.MaxItems()*4),
+		baseURL:      u.String(),
+		hc:           hc,
+		downloadHC:   downloadHC,
+		budget:       budget,
+		decodeBudget: migration.NewImportBudget(),
 	}, nil
 }
 
@@ -257,8 +254,7 @@ func (c *client) probeMe(ctx context.Context) (me *plankaUserResponse, status in
 	me = &plankaUserResponse{}
 	if resp.StatusCode == http.StatusOK {
 		if err := c.decodeBudget.Decode(resp.Body, me); err != nil {
-			var budgetErr *migration.ErrImportBudgetExceeded
-			if errors.As(err, &budgetErr) {
+			if migration.MustAbort(err) {
 				return nil, 0, err
 			}
 			return nil, 0, &ErrNoPlankaAtURL{Reason: err.Error()}
@@ -301,8 +297,7 @@ func (c *client) loginWithPassword(ctx context.Context, username, password strin
 		Step string `json:"step"`
 	}
 	if err := c.decodeBudget.Decode(resp.Body, &result); err != nil {
-		var budgetErr *migration.ErrImportBudgetExceeded
-		if errors.As(err, &budgetErr) {
+		if migration.MustAbort(err) {
 			return err
 		}
 		if resp.StatusCode == http.StatusOK {

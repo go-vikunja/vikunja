@@ -77,7 +77,6 @@ func newClient(rawURL, token string) (*client, error) {
 	u.RawPath = ""
 	hc := utils.NewSSRFSafeHTTPClient()
 	hc.CheckRedirect = migration.RedirectPolicy(u)
-	// The recorded fixtures decode 72 entities for 87 items; 4 per item leaves headroom (a comment alone is 2).
 	return &client{
 		now:       time.Now,
 		sleep:     migration.SleepContext,
@@ -86,7 +85,7 @@ func newClient(rawURL, token string) (*client, error) {
 		assetPath: u.Path + "/asset/",
 		token:     token,
 		http:      hc,
-		budget:    migration.NewImportBudget(4<<20, 128<<20, migration.MaxItems()*4),
+		budget:    migration.NewImportBudget(),
 	}, nil
 }
 

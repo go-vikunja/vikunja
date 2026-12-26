@@ -408,7 +408,7 @@ func TestLinesToSkipBeforeHeaderWithCleanTestFile(t *testing.T) {
 	require.NoError(t, err)
 
 	// Let's manually check what the header line looks like after skipping
-	r := stripBOM(file)
+	r := migration.SkipUTF8BOM(file)
 	scanner := bufio.NewScanner(r)
 	for i := 0; i <= lines; i++ {
 		if !scanner.Scan() {
@@ -440,7 +440,7 @@ func TestBOMStripping(t *testing.T) {
 	// Test BOM stripping specifically
 	csvWithBOM := "\uFEFF\"Folder Name\",\"List Name\",\"Title\"\n\"test\",\"list\",\"task\"\n"
 
-	r := stripBOM(bytes.NewReader([]byte(csvWithBOM)))
+	r := migration.SkipUTF8BOM(bytes.NewReader([]byte(csvWithBOM)))
 	scanner := bufio.NewScanner(r)
 
 	// Read first line (header)
@@ -454,7 +454,7 @@ func TestBOMStripping(t *testing.T) {
 	t.Logf("Data line: %q", data)
 
 	// Test CSV parsing
-	r2 := stripBOM(bytes.NewReader([]byte(csvWithBOM)))
+	r2 := migration.SkipUTF8BOM(bytes.NewReader([]byte(csvWithBOM)))
 	reader := csv.NewReader(r2)
 	records, err := reader.ReadAll()
 	require.NoError(t, err)

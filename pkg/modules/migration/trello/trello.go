@@ -19,7 +19,6 @@ package trello
 import (
 	"context"
 	"errors"
-	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -50,7 +49,6 @@ func (m *Migration) OAuthState() string {
 var trelloColorMap map[string]string
 
 func init() {
-	trelloColorMap = make(map[string]string, 30)
 	trelloColorMap = map[string]string{
 		"green":        "4bce97",
 		"yellow":       "f5cd47",
@@ -129,11 +127,8 @@ func (m *Migration) AuthURL(state string) string {
 func downloadAttachment(spool *migration.SpooledFiles, url, token, name, mime string) (*models.TaskAttachment, error) {
 	hc := utils.NewSSRFSafeHTTPClient()
 	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 10 {
-			return fmt.Errorf("%w: too many redirects", migration.ErrRedirectRefused)
-		}
 		req.Header.Del("Authorization")
-		return nil
+		return migration.CheckHops(via)
 	}
 	headers := http.Header{
 		"Authorization": {`OAuth oauth_consumer_key="` + config.MigrationTrelloKey.GetString() + `", oauth_token="` + token + `"`},
@@ -299,8 +294,6 @@ func fillCardData(client *trello.Client, board *trello.Board) (err error) {
 // `trelloData` should contain all boards with their projects and cards respectively.
 func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Board, client *trello.Client, currentMember *trello.Member, spool *migration.SpooledFiles) (fullVikunjaHierachie []*models.ProjectWithTasksAndBuckets, err error) {
 
-	log.Debugf("[Trello Migration] ")
-
 	var pseudoParentID int64 = 1
 	fullVikunjaHierachie = []*models.ProjectWithTasksAndBuckets{
 		{
@@ -374,19 +367,11 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 					task.DueDate = *card.Due
 				}
 
-				// Checklists (as markdown in description)
+				// Checklists (in the description)
 				for _, checklist := range card.Checklists {
-					task.Description += "\n\n<h2> " + html.EscapeString(checklist.Name) + "</h2>\n\n" + `<ul data-type="taskList">`
-
-					for _, item := range checklist.CheckItems {
-						task.Description += "\n"
-						if item.State == "complete" {
-							task.Description += `<li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>` + html.EscapeString(item.Name) + `</p></div></li>`
-						} else {
-							task.Description += `<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>` + html.EscapeString(item.Name) + `</p></div></li>`
-						}
-					}
-					task.Description += "</ul>"
+					task.Description += migration.ChecklistHTML(checklist.Name, checklist.CheckItems, func(item trello.CheckItem) (string, bool) {
+						return item.Name, item.State == "complete"
+					})
 				}
 				if len(card.Checklists) > 0 {
 					log.Debugf("[Trello Migration] Converted %d checklists from card %s", len(card.Checklists), card.ID)
@@ -492,7 +477,6 @@ func convertTrelloDataToVikunja(organizationName string, trelloData []*trello.Bo
 								fullName = action.MemberCreator.FullName
 							}
 
-							//action.MemberCreator.FullName
 							comment.Comment = "*" + fullName + "*:\n\n" + comment.Comment
 						}
 
@@ -543,6 +527,12 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		return
 	}
 
+	currentMember := &trello.Member{}
+	err = trelloGet(client, "members/me", nil, currentMember)
+	if err != nil {
+		return err
+	}
+
 	log.Debugf("[Trello Migration] Got all trello data for user %d", u.ID)
 
 	spool, err := migration.NewSpooledFiles(u)
@@ -581,11 +571,6 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 		log.Debugf("[Trello Migration] Start converting trello data for user %d for organization %s", u.ID, organizationID)
 
-		currentMember := &trello.Member{}
-		err = trelloGet(client, "members/me", nil, currentMember)
-		if err != nil {
-			return err
-		}
 		hierarchy, err := convertTrelloDataToVikunja(orgName, boards, client, currentMember, spool)
 		if err != nil {
 			return err

@@ -24,7 +24,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -61,17 +60,10 @@ func maxZipEntrySize() int64 {
 var ErrFileTooLarge = fmt.Errorf("zip entry exceeds the configured maximum file size")
 
 // readZipEntry detects cap overflow and charges actual bytes to the import budget.
-func readZipEntry(r io.Reader, budget *importBudget) (*bytes.Buffer, error) {
+func readZipEntry(r io.Reader, budget *byteBudget) (*bytes.Buffer, error) {
 	limit := maxZipEntrySize()
-	// Avoid limit+1 overflowing to MinInt64 when limit == MaxInt64,
-	// which io.LimitReader would treat as EOF (every entry reads empty).
-	readCap := limit
-	if readCap != math.MaxInt64 {
-		readCap++
-	}
-	limitedReader := io.LimitReader(r, readCap)
 	var buf bytes.Buffer
-	n, err := buf.ReadFrom(limitedReader)
+	n, err := buf.ReadFrom(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, err
 	}
@@ -84,13 +76,18 @@ func readZipEntry(r io.Reader, budget *importBudget) (*bytes.Buffer, error) {
 	return &buf, nil
 }
 
-// importBudget verifies actual bytes after the ZIP metadata preflight (GHSA-w7jp-mf2v-8342).
-type importBudget struct {
+// byteBudget counts actual bytes after the ZIP metadata preflight (GHSA-w7jp-mf2v-8342).
+type byteBudget struct {
 	remaining int64
+	exceeded  string
 }
 
-type storageBudget struct {
-	remaining int64
+func (b *byteBudget) count(n int64) error {
+	b.remaining -= n
+	if b.remaining < 0 {
+		return &ErrVikunjaFileImportTooLarge{Reason: b.exceeded}
+	}
+	return nil
 }
 
 // ErrVikunjaFileImportTooLarge is returned when the export exceeds the
@@ -123,28 +120,12 @@ func vikunjaFileMaxSize() (int64, error) {
 	return int64(size.Bytes()), nil //nolint:gosec // config value is bounded in practice
 }
 
-func (b *importBudget) count(n int64) error {
-	b.remaining -= n
-	if b.remaining < 0 {
-		return &ErrVikunjaFileImportTooLarge{Reason: "it contains more decompressed data than migration.vikunjafile.maxsize allows"}
-	}
-	return nil
-}
-
-func (b *storageBudget) count(n int64) error {
-	if n > b.remaining {
-		return &ErrVikunjaFileImportTooLarge{Reason: "it would exceed the import storage quota of migration.maxuserstorage"}
-	}
-	b.remaining -= n
-	return nil
-}
-
 // lazyFileProvider holds only one decompressed ZIP entry at a time.
 type lazyFileProvider struct {
 	attachments map[*models.TaskAttachment]*zip.File
 	backgrounds map[*models.ProjectWithTasksAndBuckets]*zip.File
-	budget      *importBudget
-	storage     *storageBudget
+	budget      *byteBudget
+	storage     *byteBudget
 }
 
 func (p *lazyFileProvider) AttachmentKey(attachment *models.TaskAttachment) string {
@@ -265,7 +246,7 @@ type archive struct {
 func openArchive(file io.ReaderAt, size int64) (*zip.Reader, error) {
 	r, err := zip.NewReader(file, size)
 	if err != nil {
-		if err.Error() == "zip: not a valid zip file" {
+		if errors.Is(err, zip.ErrFormat) {
 			return nil, &migration.ErrNotAZipFile{}
 		}
 		return nil, fmt.Errorf("could not open import file: %w", err)
@@ -381,21 +362,28 @@ func (v *FileMigrator) Migrate(user *user.User, file io.ReaderAt, size int64) er
 	if err != nil {
 		return err
 	}
-	dataFile, filterFile, versionFile, storedFiles, maxSize := a.data, a.filters, a.version, a.storedFiles, a.maxSize
 
 	remainingStorage, err := migration.RemainingUserStorage(user)
 	if err != nil {
 		return err
 	}
-	if remainingStorage < 0 {
-		return &ErrVikunjaFileImportTooLarge{Reason: "it would exceed the import storage quota of migration.maxuserstorage"}
+	storage := &byteBudget{
+		remaining: remainingStorage,
+		exceeded:  "it would exceed the import storage quota of migration.maxuserstorage",
+	}
+	// The user can already be over the quota.
+	if err := storage.count(0); err != nil {
+		return err
 	}
 
-	budget := &importBudget{remaining: maxSize}
+	budget := &byteBudget{
+		remaining: a.maxSize,
+		exceeded:  "it contains more decompressed data than migration.vikunjafile.maxsize allows",
+	}
 
 	//////
 	// Check if we're able to import this dump
-	vf, err := versionFile.Open()
+	vf, err := a.version.Open()
 	if err != nil {
 		return fmt.Errorf("could not open version file: %w", err)
 	}
@@ -426,7 +414,7 @@ func (v *FileMigrator) Migrate(user *user.User, file io.ReaderAt, size int64) er
 
 	//////
 	// Import the bulk of Vikunja data
-	df, err := dataFile.Open()
+	df, err := a.data.Open()
 	if err != nil {
 		return fmt.Errorf("could not open data file: %w", err)
 	}
@@ -446,8 +434,8 @@ func (v *FileMigrator) Migrate(user *user.User, file io.ReaderAt, size int64) er
 	}
 
 	var filters []*models.SavedFilter
-	if filterFile != nil {
-		ff, err := filterFile.Open()
+	if a.filters != nil {
+		ff, err := a.filters.Open()
 		if err != nil {
 			return fmt.Errorf("could not open filters file: %w", err)
 		}
@@ -470,10 +458,10 @@ func (v *FileMigrator) Migrate(user *user.User, file io.ReaderAt, size int64) er
 		attachments: map[*models.TaskAttachment]*zip.File{},
 		backgrounds: map[*models.ProjectWithTasksAndBuckets]*zip.File{},
 		budget:      budget,
-		storage:     &storageBudget{remaining: remainingStorage},
+		storage:     storage,
 	}
 	for _, p := range projects {
-		err = addDetailsToProjectAndChildren(p, storedFiles, provider)
+		err = addDetailsToProjectAndChildren(p, a.storedFiles, provider)
 		if err != nil {
 			return err
 		}

@@ -114,7 +114,7 @@ func TestPlankaJobBudget(t *testing.T) {
 			c, err := newClient(srv.URL)
 			require.NoError(t, err)
 			// Exactly the entities of the board response.
-			c.decodeBudget = migration.NewImportBudget(defaultMaxResponseBytes, budgetResponseBytes, 4)
+			c.decodeBudget.EntitiesLeft = 4
 
 			_, err = fetchBoard(c, "1")
 			assertBudgetErr(t, err)
