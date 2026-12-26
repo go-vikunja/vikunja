@@ -227,7 +227,6 @@ func TestParseCSV(t *testing.T) {
 		name          string
 		input         string
 		delimiter     string
-		quoteChar     string
 		expectedCols  []string
 		expectedRows  int
 		expectedError bool
@@ -236,7 +235,6 @@ func TestParseCSV(t *testing.T) {
 			name:         "simple comma CSV",
 			input:        "name,email,phone\nJohn,john@test.com,123\nJane,jane@test.com,456",
 			delimiter:    ",",
-			quoteChar:    "\"",
 			expectedCols: []string{"name", "email", "phone"},
 			expectedRows: 2,
 		},
@@ -244,7 +242,6 @@ func TestParseCSV(t *testing.T) {
 			name:         "semicolon CSV",
 			input:        "name;email;phone\nJohn;john@test.com;123",
 			delimiter:    ";",
-			quoteChar:    "\"",
 			expectedCols: []string{"name", "email", "phone"},
 			expectedRows: 1,
 		},
@@ -252,7 +249,6 @@ func TestParseCSV(t *testing.T) {
 			name:         "quoted fields",
 			input:        "name,description\n\"John Doe\",\"A long, complicated description\"\nJane,Simple",
 			delimiter:    ",",
-			quoteChar:    "\"",
 			expectedCols: []string{"name", "description"},
 			expectedRows: 2,
 		},
@@ -260,7 +256,6 @@ func TestParseCSV(t *testing.T) {
 			name:         "with BOM",
 			input:        "\xEF\xBB\xBFname,email\nJohn,john@test.com",
 			delimiter:    ",",
-			quoteChar:    "\"",
 			expectedCols: []string{"name", "email"},
 			expectedRows: 1,
 		},
@@ -416,7 +411,6 @@ Task 6,Description 6,0,low`
 
 	config := ImportConfig{
 		Delimiter:  ",",
-		QuoteChar:  "\"",
 		DateFormat: "2006-01-02",
 		Mapping: []ColumnMapping{
 			{ColumnIndex: 0, ColumnName: "Title", Attribute: AttrTitle},
@@ -456,7 +450,6 @@ func TestConvertToVikunja(t *testing.T) {
 
 	config := ImportConfig{
 		Delimiter:  ",",
-		QuoteChar:  "\"",
 		DateFormat: "2006-01-02",
 		Mapping: []ColumnMapping{
 			{ColumnIndex: 0, Attribute: AttrTitle},
