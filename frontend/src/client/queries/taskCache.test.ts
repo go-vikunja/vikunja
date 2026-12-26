@@ -105,6 +105,25 @@ describe('task cache reconciliation', () => {
 			buckets: [normalizeBucket({id: 3, count: 1, tasks: [kept]})],
 		})
 	})
+	it('keeps a task moved to a subproject in the list of a parent that includes subprojects', () => {
+		const client = new QueryClient()
+		client.setQueryData(projectKeys.list(), {
+			projects: [
+				{id: 1, parent_project_id: 0},
+				{id: 2, parent_project_id: 1},
+				{id: 3, parent_project_id: 0},
+			],
+		})
+		const list = taskKeys.list({
+			project: 1,
+			params: {include_subprojects: true},
+		})
+		client.setQueryData(list, {items: [normalizeTask({id: 5, project_id: 1})], total: 1})
+		replaceTaskEverywhere(client, {id: 5, project_id: 2})
+		expect(client.getQueryData<PaginatedTaskResponse>(list)).toMatchObject({items: [{id: 5, project_id: 2}], total: 1})
+		replaceTaskEverywhere(client, {id: 5, project_id: 3})
+		expect(client.getQueryData<PaginatedTaskResponse>(list)).toMatchObject({items: [], total: 0})
+	})
 	it('updates a parent and its subtask one after the other without recursing forever', () => {
 		const client = new QueryClient()
 		const list = taskKeys.allList({project: 1})

@@ -27,11 +27,15 @@ vi.mock('vue-i18n', async importOriginal => ({
 	useI18n: () => ({t: (key: string) => key}),
 }))
 
+import {LOADING_TIMEOUT} from '@/stores/helper'
 import ShowTasks from './ShowTasks.vue'
 
 enableAutoUnmount(afterEach)
 
+let queryClient: QueryClient
+
 async function mountUpcoming() {
+	queryClient = new QueryClient({defaultOptions: {queries: {staleTime: 0, retry: false}}})
 	const router = createRouter({
 		history: createMemoryHistory(),
 		routes: [{path: '/', component: {render: () => null}}],
@@ -46,7 +50,7 @@ async function mountUpcoming() {
 			plugins: [
 				createPinia(),
 				router,
-				[VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {staleTime: 0, retry: false}}})}],
+				[VueQueryPlugin, {queryClient}],
 			],
 			mocks: {$t: (key: string) => key},
 			stubs: {
@@ -63,6 +67,21 @@ async function mountUpcoming() {
 function lastQuery(): Record<string, unknown> {
 	return sdk.tasksList.mock.lastCall![0].query
 }
+
+it('stays usable while the open list is read again', async () => {
+	const wrapper = await mountUpcoming()
+	await flushPromises()
+	vi.useFakeTimers()
+	sdk.tasksList.mockClear()
+	sdk.tasksList.mockReturnValueOnce(new Promise(() => {}))
+	void queryClient.refetchQueries()
+	await vi.advanceTimersByTimeAsync(LOADING_TIMEOUT)
+	vi.useRealTimers()
+
+	expect(sdk.tasksList).toHaveBeenCalledOnce()
+	expect(wrapper.find('.spinner').exists()).toBe(true)
+	expect(wrapper.find('.is-loading').exists()).toBe(false)
+})
 
 describe('Upcoming filters', () => {
 	beforeEach(() => sdk.tasksList.mockClear())

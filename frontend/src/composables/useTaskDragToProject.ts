@@ -1,3 +1,4 @@
+import {onScopeDispose} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import type {TaskResponse} from '@/client/queries/tasks'
@@ -61,6 +62,9 @@ export function useTaskDragToProject() {
 	const {draggedTask, setDraggedTask} = useTaskDragState()
 	const updateTask = useUpdateTaskMutation()
 	const projectList = useProjects()
+
+	// Leaving the page mid-drag fires no drag end.
+	onScopeDispose(() => setDraggedTask(null))
 
 	/**
 	 * Attempts to move a dragged task to a project at the given mouse position.
