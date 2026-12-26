@@ -58,6 +58,9 @@ func commit(t *testing.T, change func(s *xorm.Session) error) {
 		"task.deleted",
 		"task.restored",
 		"project.access.changed",
+		"task.comment.created",
+		"task.comment.edited",
+		"task.comment.deleted",
 	} {
 		for _, event := range events.GetDispatchedEvents(name) {
 			for _, listener := range events.ListenersFor(name) {

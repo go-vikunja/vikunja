@@ -43,11 +43,12 @@ type recordChange struct {
 
 type currentRecord struct {
 	exists bool
-	// The task's project. Ignored unless the record exists.
+	// The task's project. 0 if the task is gone, which leaves the one from the event.
 	projectID int64
 	message   func(delivery recordDelivery) RecordMessage
 }
 
+// recordLoader returns nil when there is nothing to tell anyone.
 type recordLoader func(s *xorm.Session, change recordChange) (*currentRecord, error)
 
 type recordListener struct {
@@ -130,6 +131,9 @@ func (l *recordListener) deliver(s *xorm.Session, hub *Hub, change *recordChange
 	if err != nil {
 		return err
 	}
+	if current == nil {
+		return nil
+	}
 	switch {
 	case !current.exists:
 		change.event = recordDeleted
@@ -137,7 +141,7 @@ func (l *recordListener) deliver(s *xorm.Session, hub *Hub, change *recordChange
 		// Restored since, which has its own event.
 		change.event = recordUpdated
 	}
-	if current.exists {
+	if current.projectID != 0 {
 		change.projectID = current.projectID
 	}
 

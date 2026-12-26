@@ -28,4 +28,21 @@ test.describe('Task comment pagination', () => {
 		await page.goto('/tasks/1')
 		await expect(page.locator('.task-view .comments nav.pagination')).not.toBeVisible()
 	})
+
+	test('returns to the previous page when the last comment of a page is deleted', async ({authenticatedPage: page, apiContext}) => {
+		const response = await apiContext.get('info')
+		const {max_items_per_page: pageSize} = await response.json()
+		await TaskCommentFactory.create(pageSize + 1)
+		await page.goto('/tasks/1')
+		const comments = page.locator('.task-view .comments .comment[id^="comment-"]')
+		const pagination = page.locator('.task-view .comments nav.pagination')
+		await expect(comments).toHaveCount(pageSize)
+		await pagination.getByText('2', {exact: true}).click()
+		await expect(comments).toHaveCount(1)
+
+		await comments.getByRole('button', {name: 'Delete', exact: true}).click()
+		await page.getByRole('dialog').getByRole('button', {name: 'Do it!'}).click()
+		await expect(pagination).toHaveCount(0)
+		await expect(comments).toHaveCount(pageSize)
+	})
 })

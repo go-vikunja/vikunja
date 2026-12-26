@@ -1,16 +1,18 @@
 import {mutationOptions, notifyManager, useMutation, type QueryClient} from '@tanstack/vue-query'
+import {commentRecordHandler, type CommentRecordMessage} from './commentRecords'
 import {contextMutationOptions} from './contextMutation'
 import {projectRecordHandler, type ProjectRecordMessage} from './projectRecords'
 import {isObject, type RecordHandler, type RecordOperation} from './recordHandler'
 import {taskRecordHandler, type TaskRecordMessage} from './taskRecords'
 
-export type RecordMessage = TaskRecordMessage | ProjectRecordMessage
+export type RecordMessage = TaskRecordMessage | ProjectRecordMessage | CommentRecordMessage
 
 const recordHandlers: {
 	[TResource in RecordMessage['resource']]: RecordHandler<Extract<RecordMessage, {resource: TResource}>>
 } = {
 	task: taskRecordHandler,
 	project: projectRecordHandler,
+	comment: commentRecordHandler,
 }
 
 const RECORD_EVENTS: Record<string, RecordOperation> = {

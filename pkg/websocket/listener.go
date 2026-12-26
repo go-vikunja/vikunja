@@ -151,4 +151,5 @@ func RegisterListeners() {
 	events.RegisterListener((&models.SessionsRevokedEvent{}).Name(), &SessionsRevokedListener{})
 	registerTaskRecordEvents()
 	events.RegisterListener((&models.ProjectAccessChangedEvent{}).Name(), &projectAccessListener{})
+	registerCommentRecordEvents()
 }
