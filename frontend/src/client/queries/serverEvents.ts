@@ -1,5 +1,6 @@
 import {
 	useMutation,
+	type Query,
 	type QueryClient,
 	type QueryKey,
 } from '@tanstack/vue-query'
@@ -15,6 +16,7 @@ import {
 } from './timeEntries'
 import {notificationKeys} from './notifications'
 import {commentKeys} from './comments'
+import {kanbanKeys} from './kanban'
 import {taskKeys} from './tasks'
 import {
 	invalidateTaskMembership,
@@ -45,6 +47,7 @@ export type ServerCacheEvent =
 		since: number,
 	}
 	| {kind: 'reconnect'}
+	| {kind: 'scopesUnsupported'}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null
@@ -87,6 +90,33 @@ const SUBSCRIBE_SWEEP_KEYS = [
 	taskKeys.details,
 ]
 
+const RECONNECT_SWEEP_KEYS = [
+	...SUBSCRIBE_SWEEP_KEYS,
+	taskKeys.lists,
+	taskKeys.allLists,
+	kanbanKeys.all,
+]
+
+const REJECTED_SCOPES_SWEEP_KEYS = [
+	commentKeys.all,
+	taskKeys.details,
+]
+
+const hasLiveScopes = (query: Query) => query.meta?.liveScopes !== undefined
+const isUnder = (query: Query, prefixes: readonly QueryKey[]) =>
+	prefixes.some(prefix => startsWith(query.queryKey, prefix))
+
+// Queries with scopes are only marked stale: they refetch once the server acknowledges or rejects their scopes.
+function sweep(client: QueryClient, mayBeOutdated: (query: Query) => boolean) {
+	return Promise.all([
+		client.invalidateQueries({predicate: query => mayBeOutdated(query) && !hasLiveScopes(query)}),
+		client.invalidateQueries({
+			predicate: query => mayBeOutdated(query) && hasLiveScopes(query),
+			refetchType: 'none',
+		}),
+	])
+}
+
 // Only collections that already hold the task can have gone stale; its own detail key is invalidated anyway.
 async function invalidateCachedTask(client: QueryClient, taskId: number | undefined): Promise<void> {
 	if (!taskId) return
@@ -125,19 +155,17 @@ export function serverCacheEventMutationOptions() {
 			}
 			if (event.kind === 'subscribed') {
 				// Data that arrived before the subscribe frames went out may have missed an event nobody saw.
-				return client.invalidateQueries({
-					predicate: query => query.state.dataUpdatedAt > 0
-						&& query.state.dataUpdatedAt < event.since
-						&& SUBSCRIBE_SWEEP_KEYS.some(prefix => startsWith(query.queryKey, prefix)),
-				})
+				return sweep(client, query => query.state.dataUpdatedAt > 0
+					&& query.state.dataUpdatedAt < event.since
+					&& isUnder(query, SUBSCRIBE_SWEEP_KEYS))
 			}
-			return Promise.all([
-				client.invalidateQueries({queryKey: timeEntryKeys.all}),
-				client.invalidateQueries({queryKey: notificationKeys.all}),
-				client.invalidateQueries({queryKey: commentKeys.all}),
-				client.invalidateQueries({queryKey: taskKeys.details}),
-				invalidateTaskMembership(client),
-			])
+			if (event.kind === 'scopesUnsupported') {
+				return client.refetchQueries({
+					type: 'active',
+					predicate: query => query.state.isInvalidated && isUnder(query, REJECTED_SCOPES_SWEEP_KEYS),
+				}, {cancelRefetch: false})
+			}
+			return sweep(client, query => isUnder(query, RECONNECT_SWEEP_KEYS))
 		},
 		toastError: () => false,
 	})

@@ -1,6 +1,7 @@
 import {CancelledError, QueryCache, QueryClient, type QueryMeta} from '@tanstack/vue-query'
 
 import {isRequestContextAbort} from '@/client/requestContext'
+import type {LiveScopeSource} from '@/client/queries/liveScopes'
 import {isInTrashError} from '@/client/queries/trashErrors'
 import {error} from '@/message'
 
@@ -8,6 +9,7 @@ declare module '@tanstack/vue-query' {
 	interface Register {
 		queryMeta: {
 			handlesError?: boolean | ((cause: unknown) => boolean),
+			liveScopes?: LiveScopeSource,
 		}
 	}
 }

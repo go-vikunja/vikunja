@@ -2,6 +2,7 @@ import {
 	onScopeDispose,
 	watch,
 } from 'vue'
+import {useLiveScopes} from './useLiveScopes'
 import {useWebSocket} from './useWebSocket'
 import {useAuthStore} from '@/stores/auth'
 import {
@@ -9,17 +10,22 @@ import {
 	parseServerCacheEvent,
 	useServerCacheEventMutation,
 } from '@/client/queries/serverEvents'
+import {useRecordMessages} from '@/client/queries/recordQueue'
+import {scheduleRefresh} from '@/client/queries/refreshScheduler'
 
 export function useServerCacheEvents() {
 	const socket = useWebSocket()
 	const auth = useAuthStore()
 	const mutation = useServerCacheEventMutation()
+	const {receive} = useRecordMessages()
 	const unsubscribers = CACHE_EVENTS.map(event =>
 		socket.subscribe(event, message => {
 			const update = parseServerCacheEvent(event, message.data, auth.info?.id)
 			if (update) mutation.mutate(update)
 		}),
 	)
+	unsubscribers.push(socket.onRecordMessage(receive))
+	useLiveScopes((client, queryKey) => scheduleRefresh(client, queryKey, {exact: true}))
 	let hasAuthenticated = socket.authenticated.value
 	watch(socket.authenticated, authenticated => {
 		if (!authenticated) return
@@ -29,6 +35,9 @@ export function useServerCacheEvents() {
 			since: socket.subscribedAt.value,
 		})
 		hasAuthenticated = true
+	})
+	watch(socket.scopesUnsupported, unsupported => {
+		if (unsupported) mutation.mutate({kind: 'scopesUnsupported'})
 	})
 	onScopeDispose(() => unsubscribers.forEach(unsubscribe => unsubscribe()))
 }
