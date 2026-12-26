@@ -22,297 +22,203 @@ import (
 
 	"code.vikunja.io/api/pkg/models"
 
-	"code.vikunja.io/api/pkg/config"
-	"code.vikunja.io/api/pkg/user"
 	"github.com/stretchr/testify/assert"
 )
 
-func TestParseTodos(t *testing.T) {
-	type args struct {
-		config *Config
-		todos  []*Todo
-	}
+func TestRenderTask(t *testing.T) {
+	updated := time.Unix(1543626724, 0).UTC()
 	tests := []struct {
-		name            string
-		args            args
-		wantCaldavtasks string
+		name string
+		task models.Task
+		want string
 	}{
 		{
-			name: "Test caldavparsing with multiline description",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-					Color:  "ffffff",
+			name: "all fields",
+			task: models.Task{
+				Title:       "Task 1",
+				UID:         "randomuid",
+				Description: "Description",
+				Priority:    3,
+				Created:     time.Unix(1543626721, 0),
+				DueDate:     time.Unix(1543626722, 0),
+				StartDate:   time.Unix(1543626723, 0),
+				EndDate:     time.Unix(1543626724, 0),
+				Updated:     time.Unix(1543626725, 0),
+				Done:        true,
+				DoneAt:      time.Unix(1543626726, 0),
+				RepeatAfter: 86400,
+				HexColor:    "affffe",
+				Labels: []*models.Label{
+					{Title: "label1"},
+					{Title: "label2"},
 				},
-				todos: []*Todo{
+				Reminders: []*models.TaskReminder{
+					{Reminder: time.Unix(1543626730, 0)},
 					{
-						Summary:     "Todo #1",
-						Description: `<p>Lorem Ipsum</p><p>Dolor sit amet</p>`,
-						UID:         "randommduid",
-						Timestamp:   time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Color:       "affffe",
+						Reminder:       time.Unix(1543626731, 0),
+						RelativePeriod: -3600,
+						RelativeTo:     models.ReminderRelationDueDate,
 					},
 				},
+				RelatedTasks: models.RelatedTaskMap{
+					models.RelationKindParenttask: {{UID: "parentuid"}},
+					models.RelationKindSubtask:    {{UID: "subtaskuid"}},
+					models.RelationKindRelated:    {{UID: "relateduid"}},
+				},
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-X-APPLE-CALENDAR-COLOR:#ffffffFF
-X-OUTLOOK-COLOR:#ffffffFF
-X-FUNAMBOL-COLOR:#ffffffFF
-COLOR:#ffffffFF
-BEGIN:VTODO
-UID:randommduid
-DTSTAMP:20181201T011204Z
-SUMMARY:Todo #1
+			want: `UID:randomuid
+DTSTAMP:20181201T011205Z
+SUMMARY:Task 1
 X-APPLE-CALENDAR-COLOR:#affffeFF
 X-OUTLOOK-COLOR:#affffeFF
 X-FUNAMBOL-COLOR:#affffeFF
 COLOR:#affffeFF
-DESCRIPTION:Lorem Ipsum\n\nDolor sit amet
-STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+DTSTART:20181201T011203Z
+DESCRIPTION:Description
+COMPLETED:20181201T011206Z
+STATUS:COMPLETED
+DUE:20181201T011202Z
+CREATED:20181201T011201Z
+PRIORITY:3
+RRULE:FREQ=DAILY;INTERVAL=1
+CATEGORIES:label1,label2
+LAST-MODIFIED:20181201T011205Z
+BEGIN:VALARM
+TRIGGER;VALUE=DATE-TIME:20181201T011210Z
+ACTION:DISPLAY
+DESCRIPTION:Task 1
+END:VALARM
+BEGIN:VALARM
+TRIGGER;RELATED=END:-PT1H0M0S
+ACTION:DISPLAY
+DESCRIPTION:Task 1
+END:VALARM
+RELATED-TO;RELTYPE=PARENT:parentuid
+RELATED-TO;RELTYPE=CHILD:subtaskuid`,
 		},
 		{
-			name: "Test caldavparsing with completed task",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:     "Todo #1",
-						Description: "Lorem Ipsum",
-						UID:         "randommduid",
-						Timestamp:   time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Done:        true,
-						Completed:   time.Unix(1543627824, 0).In(config.GetTimeZone()),
-					},
-				},
+			name: "without a UID",
+			task: models.Task{
+				Title:   "Todo #1",
+				Updated: updated,
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
+			want: `UID:20181201T011204Za640cf502572bec5ecb2cc56dfc0ef7f33e76b848d610
+DTSTAMP:20181201T011204Z
+SUMMARY:Todo #1
+STATUS:NEEDS-ACTION
+LAST-MODIFIED:20181201T011204Z`,
+		},
+		{
+			name: "multiline description",
+			task: models.Task{
+				Title:       "Todo #1",
+				Description: `<p>Lorem Ipsum</p><p>Dolor sit amet</p>`,
+				UID:         "randommduid",
+				Updated:     updated,
+			},
+			want: `UID:randommduid
+DTSTAMP:20181201T011204Z
+SUMMARY:Todo #1
+DESCRIPTION:Lorem Ipsum\n\nDolor sit amet
+STATUS:NEEDS-ACTION
+LAST-MODIFIED:20181201T011204Z`,
+		},
+		{
+			name: "completed",
+			task: models.Task{
+				Title:       "Todo #1",
+				Description: "Lorem Ipsum",
+				UID:         "randommduid",
+				Updated:     updated,
+				Done:        true,
+				DoneAt:      time.Unix(1543627824, 0),
+			},
+			want: `UID:randommduid
 DTSTAMP:20181201T011204Z
 SUMMARY:Todo #1
 DESCRIPTION:Lorem Ipsum
 COMPLETED:20181201T013024Z
 STATUS:COMPLETED
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "with priority",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:     "Todo #1",
-						Description: "Lorem Ipsum",
-						UID:         "randommduid",
-						Priority:    1,
-						Timestamp:   time.Unix(1543626724, 0).In(config.GetTimeZone()),
-					},
-				},
+			task: models.Task{
+				Title:    "Todo #1",
+				UID:      "randommduid",
+				Priority: 1,
+				Updated:  updated,
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
+			want: `UID:randommduid
 DTSTAMP:20181201T011204Z
 SUMMARY:Todo #1
-DESCRIPTION:Lorem Ipsum
 STATUS:NEEDS-ACTION
 PRIORITY:9
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "with repeating monthly",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:     "Todo #1",
-						Description: "Lorem Ipsum",
-						UID:         "randommduid",
-						Timestamp:   time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						RepeatMode:  models.TaskRepeatModeMonth,
-						DueDate:     time.Unix(1543626724, 0).In(config.GetTimeZone()),
-					},
-				},
+			task: models.Task{
+				Title:      "Todo #1",
+				UID:        "randommduid",
+				Updated:    updated,
+				RepeatMode: models.TaskRepeatModeMonth,
+				DueDate:    updated,
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
+			want: `UID:randommduid
 DTSTAMP:20181201T011204Z
 SUMMARY:Todo #1
-DESCRIPTION:Lorem Ipsum
 STATUS:NEEDS-ACTION
 DUE:20181201T011204Z
 RRULE:FREQ=MONTHLY;BYMONTHDAY=01
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "with repeat mode default",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:     "Todo #1",
-						Description: "Lorem Ipsum",
-						UID:         "randommduid",
-						Timestamp:   time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						RepeatMode:  models.TaskRepeatModeDefault,
-						DueDate:     time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						RepeatAfter: 435,
-					},
-				},
+			task: models.Task{
+				Title:       "Todo #1",
+				UID:         "randommduid",
+				Updated:     updated,
+				RepeatMode:  models.TaskRepeatModeDefault,
+				DueDate:     updated,
+				RepeatAfter: 435,
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
+			want: `UID:randommduid
 DTSTAMP:20181201T011204Z
 SUMMARY:Todo #1
-DESCRIPTION:Lorem Ipsum
 STATUS:NEEDS-ACTION
 DUE:20181201T011204Z
 RRULE:FREQ=SECONDLY;INTERVAL=435
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
-			name: "with categories",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-					Color:  "ffffff",
-				},
-				todos: []*Todo{
+			name: "with alarms",
+			task: models.Task{
+				Title:   "Todo #1",
+				UID:     "randommduid",
+				Updated: updated,
+				Reminders: []*models.TaskReminder{
+					{Reminder: updated},
 					{
-						Summary:    "Todo #1",
-						UID:        "randommduid",
-						Timestamp:  time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Color:      "affffe",
-						Categories: []string{"label1", "label2"},
+						RelativePeriod: -7200,
+						RelativeTo:     models.ReminderRelationDueDate,
 					},
+					{
+						RelativePeriod: 3600,
+						RelativeTo:     models.ReminderRelationStartDate,
+					},
+					{RelativeTo: models.ReminderRelationEndDate},
 				},
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-X-APPLE-CALENDAR-COLOR:#ffffffFF
-X-OUTLOOK-COLOR:#ffffffFF
-X-FUNAMBOL-COLOR:#ffffffFF
-COLOR:#ffffffFF
-BEGIN:VTODO
-UID:randommduid
-DTSTAMP:20181201T011204Z
-SUMMARY:Todo #1
-X-APPLE-CALENDAR-COLOR:#affffeFF
-X-OUTLOOK-COLOR:#affffeFF
-X-FUNAMBOL-COLOR:#affffeFF
-COLOR:#affffeFF
-STATUS:NEEDS-ACTION
-CATEGORIES:label1,label2
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
-		},
-		{
-			name: "with alarm",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:   "Todo #1",
-						UID:       "randommduid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Alarms: []Alarm{
-							{
-								Time: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-							},
-							{
-								Time:        time.Unix(1543626724, 0).In(config.GetTimeZone()),
-								Description: "alarm description",
-							},
-							{
-								Duration:   -2 * time.Hour,
-								RelativeTo: "due_date",
-							},
-							{
-								Duration:   1 * time.Hour,
-								RelativeTo: "start_date",
-							},
-							{
-								Duration:   time.Duration(0),
-								RelativeTo: "end_date",
-							},
-						},
-					},
-				},
-			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
+			want: `UID:randommduid
 DTSTAMP:20181201T011204Z
 SUMMARY:Todo #1
 STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
+LAST-MODIFIED:20181201T011204Z
 BEGIN:VALARM
 TRIGGER;VALUE=DATE-TIME:20181201T011204Z
 ACTION:DISPLAY
 DESCRIPTION:Todo #1
-END:VALARM
-BEGIN:VALARM
-TRIGGER;VALUE=DATE-TIME:20181201T011204Z
-ACTION:DISPLAY
-DESCRIPTION:alarm description
 END:VALARM
 BEGIN:VALARM
 TRIGGER;RELATED=END:-PT2H0M0S
@@ -328,328 +234,198 @@ BEGIN:VALARM
 TRIGGER;RELATED=END:PT0S
 ACTION:DISPLAY
 DESCRIPTION:Todo #1
-END:VALARM
-END:VTODO
-END:VCALENDAR`,
+END:VALARM`,
 		},
 		{
-			name: "with related-to",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:     "Todo #1",
-						Description: "Lorem Ipsum",
-						UID:         "randommduid",
-						Relations: []Relation{
-							{
-								Type: models.RelationKindParenttask,
-								UID:  "parentuid",
-							},
-							{
-								Type: models.RelationKindSubtask,
-								UID:  "subtaskuid",
-							},
-						},
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-					},
-				},
+			name: "GHSA-2g7h-7rqr-9p4r: CRLF injection in the title is escaped",
+			task: models.Task{
+				Title:   "Meeting\r\nATTACH:https://evil.com/malware.exe\r\nX-INJECTED:pwned",
+				UID:     "randommduid",
+				Updated: updated,
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
-DTSTAMP:20181201T011204Z
-SUMMARY:Todo #1
-DESCRIPTION:Lorem Ipsum
-STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
-RELATED-TO;RELTYPE=PARENT:parentuid
-RELATED-TO;RELTYPE=CHILD:subtaskuid
-END:VTODO
-END:VCALENDAR`,
-		},
-		{
-			name: "GHSA-2g7h-7rqr-9p4r: CRLF injection in Summary is escaped",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:   "Meeting\r\nATTACH:https://evil.com/malware.exe\r\nX-INJECTED:pwned",
-						UID:       "randommduid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-					},
-				},
-			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
+			want: `UID:randommduid
 DTSTAMP:20181201T011204Z
 SUMMARY:Meeting\nATTACH:https://evil.com/malware.exe\nX-INJECTED:pwned
 STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
-			name: "GHSA-2g7h-7rqr-9p4r: semicolons and commas in Summary are escaped",
-			args: args{
-				config: &Config{
-					Name:   "te;st,ed",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:    "a;b,c\\d",
-						UID:        "randommduid",
-						Timestamp:  time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Categories: []string{"lab;el1", "lab,el2"},
-						Organizer:  &user.User{Username: "al;ic,e"},
-					},
+			name: "GHSA-2g7h-7rqr-9p4r: semicolons and commas in title and labels are escaped",
+			task: models.Task{
+				Title:   `a;b,c\d`,
+				UID:     "randommduid",
+				Updated: updated,
+				Labels: []*models.Label{
+					{Title: "lab;el1"},
+					{Title: "lab,el2"},
 				},
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:te\;st\,ed
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:randommduid
+			want: `UID:randommduid
 DTSTAMP:20181201T011204Z
 SUMMARY:a\;b\,c\\d
 STATUS:NEEDS-ACTION
-ORGANIZER;CN=:al\;ic\,e
 CATEGORIES:lab\;el1,lab\,el2
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
-		},
-		{
-			name: "incomplete task has STATUS:NEEDS-ACTION",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:   "Pending task",
-						UID:       "pending-uid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-					},
-				},
-			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:pending-uid
-DTSTAMP:20181201T011204Z
-SUMMARY:Pending task
-STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "not done but with a completion timestamp has STATUS:NEEDS-ACTION",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:   "Reopened repeating task",
-						UID:       "reopened-uid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Done:      false,
-						Completed: time.Unix(1543627824, 0).In(config.GetTimeZone()),
-					},
-				},
+			task: models.Task{
+				Title:   "Reopened repeating task",
+				UID:     "reopened-uid",
+				Updated: updated,
+				DoneAt:  time.Unix(1543627824, 0),
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:reopened-uid
+			want: `UID:reopened-uid
 DTSTAMP:20181201T011204Z
 SUMMARY:Reopened repeating task
 STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "done without a completion timestamp omits COMPLETED",
-			args: args{
-				config: &Config{
-					Name:   "test",
-					ProdID: "RandomProdID which is not random",
-				},
-				todos: []*Todo{
-					{
-						Summary:   "Done task",
-						UID:       "done-uid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Done:      true,
-					},
-				},
+			task: models.Task{
+				Title:   "Done task",
+				UID:     "done-uid",
+				Updated: updated,
+				Done:    true,
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:done-uid
+			want: `UID:done-uid
 DTSTAMP:20181201T011204Z
 SUMMARY:Done task
 STATUS:COMPLETED
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "end without due is written as DURATION, never DTEND",
-			args: args{
-				config: &Config{Name: "test", ProdID: "RandomProdID which is not random"},
-				todos: []*Todo{
-					{
-						Summary:   "With an end",
-						UID:       "end-uid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Start:     time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
-						End:       time.Date(2026, 1, 1, 11, 30, 0, 0, time.UTC),
-					},
-				},
+			task: models.Task{
+				Title:     "With an end",
+				UID:       "end-uid",
+				Updated:   updated,
+				StartDate: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+				EndDate:   time.Date(2026, 1, 1, 11, 30, 0, 0, time.UTC),
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:end-uid
+			want: `UID:end-uid
 DTSTAMP:20181201T011204Z
 SUMMARY:With an end
 DTSTART:20260101T090000Z
 DURATION:PT2H30M0S
 STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "end with due writes neither DTEND nor DURATION",
-			args: args{
-				config: &Config{Name: "test", ProdID: "RandomProdID which is not random"},
-				todos: []*Todo{
-					{
-						Summary:   "With an end and a due date",
-						UID:       "end-due-uid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						Start:     time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
-						End:       time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
-						DueDate:   time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
-					},
-				},
+			task: models.Task{
+				Title:     "With an end and a due date",
+				UID:       "end-due-uid",
+				Updated:   updated,
+				StartDate: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+				EndDate:   time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
+				DueDate:   time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:end-due-uid
+			want: `UID:end-due-uid
 DTSTAMP:20181201T011204Z
 SUMMARY:With an end and a due date
 DTSTART:20260101T090000Z
 STATUS:NEEDS-ACTION
 DUE:20260101T090000Z
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 		{
 			name: "end without start writes neither DTEND nor DURATION",
-			args: args{
-				config: &Config{Name: "test", ProdID: "RandomProdID which is not random"},
-				todos: []*Todo{
-					{
-						Summary:   "End only",
-						UID:       "end-only-uid",
-						Timestamp: time.Unix(1543626724, 0).In(config.GetTimeZone()),
-						End:       time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
-					},
-				},
+			task: models.Task{
+				Title:   "End only",
+				UID:     "end-only-uid",
+				Updated: updated,
+				EndDate: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
 			},
-			wantCaldavtasks: `BEGIN:VCALENDAR
-VERSION:2.0
-X-PUBLISHED-TTL:PT4H
-X-WR-CALNAME:test
-PRODID:-//RandomProdID which is not random//EN
-BEGIN:VTODO
-UID:end-only-uid
+			want: `UID:end-only-uid
 DTSTAMP:20181201T011204Z
 SUMMARY:End only
 STATUS:NEEDS-ACTION
-LAST-MODIFIED:00010101T000000Z
-END:VTODO
-END:VCALENDAR`,
+LAST-MODIFIED:20181201T011204Z`,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotCaldavtasks := ParseTodos(tt.args.config, tt.args.todos)
-			assert.Equal(t, tt.wantCaldavtasks, gotCaldavtasks)
-			assert.NotContains(t, gotCaldavtasks, "METHOD:")
+			assert.Equal(t, `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:
+PRODID:-//Vikunja Todo App//EN
+BEGIN:VTODO
+`+tt.want+`
+END:VTODO
+END:VCALENDAR`, RenderTask(&tt.task))
 		})
 	}
 }
 
-func TestParseTodosRichTextDescription(t *testing.T) {
-	cfg := &Config{Name: "test", ProdID: "Vikunja"}
-	ts := time.Unix(1543626724, 0).In(config.GetTimeZone())
-
+func TestRenderTaskDescription(t *testing.T) {
 	t.Run("rich html serializes as markdown", func(t *testing.T) {
-		out := ParseTodos(cfg, []*Todo{{
-			Summary:   "Todo",
-			UID:       "uid",
-			Timestamp: ts,
+		out := RenderTask(&models.Task{
 			Description: `<p>Hello <strong>bold</strong> and <mention-user data-id="user1" data-label="User One">@User One</mention-user></p>` +
 				`<ul data-type="taskList"><li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>done</p></div></li></ul>`,
-		}})
+		})
 		// iCal escapes the markdown's newlines as "\n".
 		assert.Contains(t, out, `DESCRIPTION:Hello **bold** and @user1\n\n- [x] done`)
 	})
 
 	t.Run("empty html omits the description line", func(t *testing.T) {
-		out := ParseTodos(cfg, []*Todo{{Summary: "Todo", UID: "uid", Timestamp: ts, Description: "<p></p>"}})
-		assert.NotContains(t, out, "DESCRIPTION:")
+		assert.NotContains(t, RenderTask(&models.Task{Description: "<p></p>"}), "DESCRIPTION:")
 	})
 
 	t.Run("plain text description is unaffected", func(t *testing.T) {
-		out := ParseTodos(cfg, []*Todo{{Summary: "Todo", UID: "uid", Timestamp: ts, Description: "just plain text"}})
-		assert.Contains(t, out, "DESCRIPTION:just plain text")
+		assert.Contains(t, RenderTask(&models.Task{Description: "just plain text"}), "DESCRIPTION:just plain text")
 	})
+}
+
+func TestRenderCalendar(t *testing.T) {
+	updated := time.Unix(1543626724, 0)
+	tasks := []*models.Task{
+		{
+			Title:   "Parent Task",
+			UID:     "randomuid_parent",
+			Updated: updated,
+			RelatedTasks: models.RelatedTaskMap{
+				models.RelationKindSubtask: {
+					{UID: "randomuid_child_1"},
+					{UID: "randomuid_child_2"},
+				},
+			},
+		},
+		{
+			Title:   "Subtask 1",
+			UID:     "randomuid_child_1",
+			Updated: updated,
+			RelatedTasks: models.RelatedTaskMap{
+				models.RelationKindParenttask: {{UID: "randomuid_parent"}},
+			},
+		},
+	}
+
+	assert.Equal(t, `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:te\;st\,ed
+PRODID:-//Vikunja Todo App//EN
+BEGIN:VTODO
+UID:randomuid_parent
+DTSTAMP:20181201T011204Z
+SUMMARY:Parent Task
+STATUS:NEEDS-ACTION
+LAST-MODIFIED:20181201T011204Z
+RELATED-TO;RELTYPE=CHILD:randomuid_child_1
+RELATED-TO;RELTYPE=CHILD:randomuid_child_2
+END:VTODO
+BEGIN:VTODO
+UID:randomuid_child_1
+DTSTAMP:20181201T011204Z
+SUMMARY:Subtask 1
+STATUS:NEEDS-ACTION
+LAST-MODIFIED:20181201T011204Z
+RELATED-TO;RELTYPE=PARENT:randomuid_parent
+END:VTODO
+END:VCALENDAR`, RenderCalendar("te;st,ed", tasks))
 }
 
 func TestGetCaldavColor(t *testing.T) {

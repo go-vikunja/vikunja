@@ -26,7 +26,11 @@ import (
 
 // updated has only second precision, so it cannot tell two writes in one second apart (#4536).
 func TaskETag(t *models.Task) string {
-	return `"` + utils.ETag([]byte(RenderTask(t))) + `"`
+	return RenderedETag(RenderTask(t))
+}
+
+func RenderedETag(content string) string {
+	return `"` + utils.ETag([]byte(content)) + `"`
 }
 
 // The ctag and sync-token derive from this, so a purge must move it too.
@@ -44,13 +48,5 @@ func CalendarETag(p *models.Project, tasksUpdated time.Time) string {
 }
 
 func RenderTask(t *models.Task) string {
-	return RenderCalendar(&models.Project{}, []*models.Task{t})
-}
-
-func RenderCalendar(p *models.Project, tasks []*models.Task) string {
-	withComments := make([]*models.TaskWithComments, 0, len(tasks))
-	for _, t := range tasks {
-		withComments = append(withComments, &models.TaskWithComments{Task: *t})
-	}
-	return GetCaldavTodosForTasks(&models.ProjectWithTasksAndBuckets{Project: *p}, withComments)
+	return RenderCalendar("", []*models.Task{t})
 }
