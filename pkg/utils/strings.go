@@ -17,21 +17,8 @@
 package utils
 
 import (
-	"strconv"
 	"unicode/utf8"
 )
-
-func JoinInt64Slice(ints []int64, delim string) string {
-	b := ""
-	for _, v := range ints {
-		if len(b) > 0 {
-			b += delim
-		}
-		b += strconv.FormatInt(v, 10)
-	}
-
-	return b
-}
 
 func TruncateUTF8(s string, maxBytes int) string {
 	if len(s) <= maxBytes {
