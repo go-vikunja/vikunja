@@ -35,11 +35,6 @@ func newMemStorage() *memStorage {
 	return &memStorage{files: make(map[string][]byte)}
 }
 
-func (m *memStorage) Open(name string) (io.ReadCloser, error) {
-	content, _, err := m.OpenWithSize(name)
-	return content, err
-}
-
 func (m *memStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -51,7 +46,7 @@ func (m *memStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	return io.NopCloser(bytes.NewReader(data)), int64(len(data)), nil
 }
 
-func (m *memStorage) Write(name string, content io.ReadSeeker, _ uint64) error {
+func (m *memStorage) Write(name string, content io.ReadSeeker) error {
 	if _, err := content.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -88,10 +83,6 @@ func (m *memStorage) Remove(name string) error {
 		return &os.PathError{Op: "remove", Path: name, Err: os.ErrNotExist}
 	}
 	delete(m.files, name)
-	return nil
-}
-
-func (*memStorage) MkdirAll(string, os.FileMode) error {
 	return nil
 }
 

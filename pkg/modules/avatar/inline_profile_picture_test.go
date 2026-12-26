@@ -17,45 +17,26 @@
 package avatar
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 
-	"code.vikunja.io/api/pkg/modules/avatar/empty"
-	"code.vikunja.io/api/pkg/modules/avatar/initials"
-	"code.vikunja.io/api/pkg/modules/avatar/marble"
+	"code.vikunja.io/api/pkg/modules/avatar/botmarble"
 	"code.vikunja.io/api/pkg/user"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestAsDataURI(t *testing.T) {
-	testUser := &user.User{
-		ID:       1,
-		Username: "testuser",
-		Name:     "Test User",
-		Email:    "test@example.com",
-	}
-
-	// Table-driven test for SVG providers
-	testCases := []struct {
-		name     string
-		provider Provider
-	}{
-		{
-			name:     "Initials Provider",
-			provider: &initials.Provider{},
-		},
-		{
-			name:     "Marble Provider",
-			provider: &marble.Provider{},
-		},
-		{
-			name:     "Empty Provider",
-			provider: &empty.Provider{},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result, err := tc.provider.AsDataURI(t.Context(), testUser, 64)
+func TestDataURI(t *testing.T) {
+	for _, provider := range []string{"initials", "marble", "empty"} {
+		t.Run(provider, func(t *testing.T) {
+			result, err := DataURI(t.Context(), &user.User{
+				ID:             1,
+				Username:       "testuser",
+				Name:           "Test User",
+				AvatarProvider: provider,
+			}, 64)
 			if err != nil {
 				t.Fatalf("Expected no error, got: %v", err)
 			}
@@ -68,10 +49,19 @@ func TestAsDataURI(t *testing.T) {
 			}
 		})
 	}
+}
 
-	t.Run("Gravatar Provider - Base64 Format", func(t *testing.T) {
-		// Skip this test as it requires keyvalue store initialization
-		// and network access to gravatar service
-		t.Skip("Gravatar provider test requires full application setup")
-	})
+func TestDataURIForBot(t *testing.T) {
+	bot := &user.User{
+		ID:             1,
+		Username:       "bot-test",
+		BotOwnerID:     2,
+		AvatarProvider: "initials",
+	}
+	want, _, err := (&botmarble.Provider{}).GetAvatar(t.Context(), bot, 20)
+	require.NoError(t, err)
+
+	result, err := DataURI(t.Context(), bot, 20)
+	require.NoError(t, err)
+	assert.Equal(t, "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString(want), result)
 }

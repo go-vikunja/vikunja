@@ -326,7 +326,7 @@ func duplicateProjectBackground(s *xorm.Session, pd *ProjectDuplicate, sourceFil
 		return err
 	}
 
-	file, err := files.CreateWithSession(s, bytes.NewReader(buf), f.Name, f.Size, doer)
+	file, err := files.CreateWithSession(s, bytes.NewReader(buf), f.Name, doer)
 	if err != nil {
 		return err
 	}

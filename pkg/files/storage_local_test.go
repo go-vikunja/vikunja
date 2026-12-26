@@ -29,24 +29,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLocalStorage_WriteAndOpen(t *testing.T) {
-	dir := t.TempDir()
-	s := newLocalStorage(dir)
-
-	content := []byte("hello local")
-
-	err := s.Write("testfile", bytes.NewReader(content), uint64(len(content)))
-	require.NoError(t, err)
-
-	rc, err := s.Open("testfile")
-	require.NoError(t, err)
-	defer rc.Close()
-
-	got, err := io.ReadAll(rc)
-	require.NoError(t, err)
-	assert.Equal(t, content, got)
-}
-
 // GHSA-9rfw-7hv4-3vv3
 func TestLocalStorage_Permissions(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -56,11 +38,13 @@ func TestLocalStorage_Permissions(t *testing.T) {
 	basePath := filepath.Join(t.TempDir(), "files")
 	s := newLocalStorage(basePath)
 	require.NoError(t, s.Ensure())
-	require.NoError(t, s.Write("testfile", bytes.NewReader([]byte("secret")), 6))
+	require.NoError(t, s.Write("testfile", bytes.NewReader([]byte("secret"))))
+	require.NoError(t, s.Write("previews/testfile", bytes.NewReader([]byte("secret"))))
 
 	for path, want := range map[string]os.FileMode{
 		basePath:                              0700,
 		filepath.Join(basePath, LocalTempDir): 0700,
+		filepath.Join(basePath, "previews"):   0700,
 		filepath.Join(basePath, "testfile"):   0600,
 	} {
 		info, err := os.Stat(path)
@@ -72,7 +56,7 @@ func TestLocalStorage_Permissions(t *testing.T) {
 func TestLocalStorage_OpenWithSize(t *testing.T) {
 	s := newLocalStorage(t.TempDir())
 	content := []byte("hello local")
-	require.NoError(t, s.Write("testfile", bytes.NewReader(content), uint64(len(content))))
+	require.NoError(t, s.Write("testfile", bytes.NewReader(content)))
 
 	rc, size, err := s.OpenWithSize("testfile")
 	require.NoError(t, err)
@@ -100,7 +84,7 @@ func TestLocalStorage_WriteIsAtomic(t *testing.T) {
 		dir := t.TempDir()
 		s := newLocalStorage(dir)
 
-		err := s.Write("testfile", failingReader{ReadSeeker: bytes.NewReader([]byte("content"))}, 7)
+		err := s.Write("testfile", failingReader{ReadSeeker: bytes.NewReader([]byte("content"))})
 		require.Error(t, err)
 
 		_, err = os.Stat(filepath.Join(dir, "testfile"))
@@ -111,12 +95,12 @@ func TestLocalStorage_WriteIsAtomic(t *testing.T) {
 	t.Run("a failed write keeps the previous content", func(t *testing.T) {
 		s := newLocalStorage(t.TempDir())
 		content := []byte("previous")
-		require.NoError(t, s.Write("testfile", bytes.NewReader(content), uint64(len(content))))
+		require.NoError(t, s.Write("testfile", bytes.NewReader(content)))
 
-		err := s.Write("testfile", failingReader{ReadSeeker: bytes.NewReader([]byte("new"))}, 3)
+		err := s.Write("testfile", failingReader{ReadSeeker: bytes.NewReader([]byte("new"))})
 		require.Error(t, err)
 
-		rc, err := s.Open("testfile")
+		rc, _, err := s.OpenWithSize("testfile")
 		require.NoError(t, err)
 		defer rc.Close()
 		got, err := io.ReadAll(rc)
@@ -127,8 +111,8 @@ func TestLocalStorage_WriteIsAtomic(t *testing.T) {
 	t.Run("overwrites and leaves no temporary file", func(t *testing.T) {
 		dir := t.TempDir()
 		s := newLocalStorage(dir)
-		require.NoError(t, s.Write("testfile", bytes.NewReader([]byte("previous")), 8))
-		require.NoError(t, s.Write("testfile", bytes.NewReader([]byte("new")), 3))
+		require.NoError(t, s.Write("testfile", bytes.NewReader([]byte("previous"))))
+		require.NoError(t, s.Write("testfile", bytes.NewReader([]byte("new"))))
 
 		got, err := os.ReadFile(filepath.Join(dir, "testfile"))
 		require.NoError(t, err)
@@ -147,8 +131,7 @@ func TestLocalStorage_WriteIsAtomic(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, s.MkdirAll("previews", 0755))
-		require.NoError(t, s.Write("previews/testfile", content, 7))
+		require.NoError(t, s.Write("previews/testfile", content))
 
 		assert.True(t, content.inspected)
 		entries, err := os.ReadDir(filepath.Join(dir, "previews"))
@@ -184,7 +167,7 @@ func TestLocalStorage_Stat(t *testing.T) {
 
 	content := []byte("stat me")
 
-	err := s.Write("statfile", bytes.NewReader(content), uint64(len(content)))
+	err := s.Write("statfile", bytes.NewReader(content))
 	require.NoError(t, err)
 
 	info, err := s.Stat("statfile")
@@ -198,7 +181,7 @@ func TestLocalStorage_Remove(t *testing.T) {
 
 	content := []byte("remove me")
 
-	err := s.Write("removefile", bytes.NewReader(content), uint64(len(content)))
+	err := s.Write("removefile", bytes.NewReader(content))
 	require.NoError(t, err)
 
 	err = s.Remove("removefile")
@@ -207,18 +190,6 @@ func TestLocalStorage_Remove(t *testing.T) {
 	_, err = s.Stat("removefile")
 	require.Error(t, err)
 	assert.True(t, os.IsNotExist(err))
-}
-
-func TestLocalStorage_MkdirAll(t *testing.T) {
-	dir := t.TempDir()
-	s := newLocalStorage(dir)
-
-	err := s.MkdirAll(filepath.Join("a", "b", "c"), 0755)
-	require.NoError(t, err)
-
-	info, err := os.Stat(filepath.Join(dir, "a", "b", "c"))
-	require.NoError(t, err)
-	assert.True(t, info.IsDir())
 }
 
 func TestLocalStorage_Ensure(t *testing.T) {

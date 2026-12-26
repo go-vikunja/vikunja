@@ -38,9 +38,3 @@ type Provider struct{}
 func (p *Provider) GetAvatar(_ context.Context, u *user.User, size int64) ([]byte, string, error) {
 	return marble.GenerateSVG(u, size, botColors)
 }
-
-func (p *Provider) AsDataURI(_ context.Context, u *user.User, size int64) (string, error) {
-	return marble.GenerateDataURI(u, size, botColors)
-}
-
-func (p *Provider) FlushCache(_ *user.User) error { return nil }

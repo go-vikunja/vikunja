@@ -18,6 +18,7 @@ package avatar
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -33,9 +34,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/avatar/empty"
 	"code.vikunja.io/api/pkg/modules/avatar/gravatar"
 	"code.vikunja.io/api/pkg/modules/avatar/initials"
-	"code.vikunja.io/api/pkg/modules/avatar/ldap"
 	"code.vikunja.io/api/pkg/modules/avatar/marble"
-	"code.vikunja.io/api/pkg/modules/avatar/openid"
 	"code.vikunja.io/api/pkg/modules/avatar/upload"
 	"code.vikunja.io/api/pkg/modules/imageutils"
 	"code.vikunja.io/api/pkg/user"
@@ -50,28 +49,13 @@ var ErrNotAnImage = errors.New("uploaded file is no image")
 type Provider interface {
 	// GetAvatar is the method used to get an actual avatar for a user
 	GetAvatar(ctx context.Context, user *user.User, size int64) (avatar []byte, mimeType string, err error)
-	// AsDataURI returns a base64-encoded string representation of the avatar suitable for inline use
-	AsDataURI(ctx context.Context, user *user.User, size int64) (inlineData string, err error)
-	// FlushCache removes cached avatar data for the user
-	FlushCache(u *user.User) error
 }
 
 // FlushAllCaches removes cached avatars for the given user for all providers
 func FlushAllCaches(u *user.User) {
-	providers := []Provider{
-		&upload.Provider{},
-		&gravatar.Provider{},
-		&initials.Provider{},
-		&ldap.Provider{},
-		&openid.Provider{},
-		&marble.Provider{},
-		&botmarble.Provider{},
-		&empty.Provider{},
-	}
-	for _, p := range providers {
-		if err := p.FlushCache(u); err != nil {
-			log.Errorf("Error flushing avatar cache: %v", err)
-		}
+	err := errors.Join((&upload.Provider{}).FlushCache(u), (&gravatar.Provider{}).FlushCache(u))
+	if err != nil {
+		log.Errorf("Error flushing avatar cache: %v", err)
 	}
 }
 
@@ -91,9 +75,6 @@ func GetAvatarForUsername(ctx context.Context, username string, size int64) (dat
 	if !found {
 		// Unknown user: serve the default placeholder.
 		provider = &empty.Provider{}
-	}
-	if found && u.IsBot() {
-		provider = &botmarble.Provider{}
 	}
 
 	data, mime, err = provider.GetAvatar(ctx, u, normalizeAvatarSize(size))
@@ -140,8 +121,21 @@ func avatarUser(username string) (u *user.User, found bool, err error) {
 	return u, err == nil || user.IsErrUserStatusError(err), nil
 }
 
+// DataURI returns the avatar for inline use in mails.
+func DataURI(ctx context.Context, u *user.User, size int64) (string, error) {
+	data, mimeType, err := GetProvider(u).GetAvatar(ctx, u, size)
+	if err != nil {
+		return "", err
+	}
+	return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
 // GetProvider returns the appropriate avatar provider for a user
 func GetProvider(u *user.User) Provider {
+	if u.IsBot() {
+		return &botmarble.Provider{}
+	}
+
 	provider := u.AvatarProvider
 	if provider == "" {
 		provider = "empty"
@@ -152,14 +146,10 @@ func GetProvider(u *user.User) Provider {
 		return &gravatar.Provider{}
 	case "initials":
 		return &initials.Provider{}
-	case "upload":
+	case "upload", "ldap", "openid":
 		return &upload.Provider{}
 	case "marble":
 		return &marble.Provider{}
-	case "ldap":
-		return &ldap.Provider{}
-	case "openid":
-		return &openid.Provider{}
 	default:
 		return &empty.Provider{}
 	}

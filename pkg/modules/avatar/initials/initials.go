@@ -18,7 +18,6 @@ package initials
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"html"
 	"strconv"
@@ -31,9 +30,6 @@ import (
 // Provider represents the provider implementation of the initials provider
 type Provider struct {
 }
-
-// FlushCache is a no-op for the initials provider since SVG generation is lightweight
-func (p *Provider) FlushCache(_ *user.User) error { return nil }
 
 var avatarBgColors = []string{
 	"#e0f8d9",
@@ -82,18 +78,4 @@ func (p *Provider) GetAvatar(_ context.Context, u *user.User, size int64) (avata
 </svg>`, sizeStr, sizeStr, bgColor, textColor, initial)
 
 	return []byte(svg), "image/svg+xml", nil
-}
-
-// AsDataURI returns a data URI for the SVG avatar
-func (p *Provider) AsDataURI(ctx context.Context, u *user.User, size int64) (string, error) {
-	avatarData, mimeType, err := p.GetAvatar(ctx, u, size)
-	if err != nil {
-		return "", err
-	}
-
-	// Encode the SVG as base64 and create a data URI
-	base64Data := base64.StdEncoding.EncodeToString(avatarData)
-	dataURI := fmt.Sprintf("data:%s;base64,%s", mimeType, base64Data)
-
-	return dataURI, nil
 }

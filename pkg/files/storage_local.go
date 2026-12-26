@@ -41,10 +41,6 @@ func (l *localStorage) path(name string) string {
 	return filepath.Join(l.basePath, name)
 }
 
-func (l *localStorage) Open(name string) (io.ReadCloser, error) {
-	return os.Open(l.path(name))
-}
-
 func (l *localStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	f, err := os.Open(l.path(name))
 	if err != nil {
@@ -60,11 +56,14 @@ func (l *localStorage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 }
 
 // Write goes through a temporary file, so no reader sees a partial file and a failed write leaves none behind.
-func (l *localStorage) Write(name string, content io.ReadSeeker, _ uint64) error {
+func (l *localStorage) Write(name string, content io.ReadSeeker) error {
 	if _, err := content.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
 
+	if err := os.MkdirAll(filepath.Dir(l.path(name)), 0700); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(l.path(LocalTempDir), 0700); err != nil {
 		return err
 	}
@@ -93,10 +92,6 @@ func (l *localStorage) Stat(name string) (os.FileInfo, error) {
 
 func (l *localStorage) Remove(name string) error {
 	return os.Remove(l.path(name))
-}
-
-func (l *localStorage) MkdirAll(p string, perm os.FileMode) error {
-	return os.MkdirAll(l.path(p), perm)
 }
 
 func (l *localStorage) Ensure() error {

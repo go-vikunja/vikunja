@@ -70,10 +70,6 @@ func InitEngines() {
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	err = files.SetEngine()
-	if err != nil {
-		log.Fatal(err.Error())
-	}
 
 	err = db.CreateParadeDBIndexes()
 	if err != nil {

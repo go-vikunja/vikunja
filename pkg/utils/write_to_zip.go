@@ -16,12 +16,7 @@
 
 package utils
 
-import (
-	"archive/zip"
-	"fmt"
-	"io"
-	"strconv"
-)
+import "archive/zip"
 
 // Change to deflate to gain better compression
 // see https://pkg.go.dev/archive/zip#pkg-constants
@@ -38,26 +33,4 @@ func WriteBytesToZip(filename string, data []byte, writer *zip.Writer) (err erro
 	}
 	_, err = w.Write(data)
 	return
-}
-
-// WriteFilesToZip writes a bunch of files from the db to a zip file. It expects a map with the file id
-// as key and its content as io.ReadCloser.
-func WriteFilesToZip(files map[int64]io.ReadCloser, wr *zip.Writer) (err error) {
-	for fid, file := range files {
-		header := &zip.FileHeader{
-			Name:   "files/" + strconv.FormatInt(fid, 10),
-			Method: CompressionUsed,
-		}
-		w, err := wr.CreateHeader(header)
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(w, file)
-		if err != nil {
-			return fmt.Errorf("error writing file %d: %w", fid, err)
-		}
-		_ = file.Close()
-	}
-
-	return nil
 }

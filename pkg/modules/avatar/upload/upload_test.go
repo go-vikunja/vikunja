@@ -47,7 +47,7 @@ func createFile(t *testing.T, content []byte, name string, u *user.User) *files.
 	s := db.NewSession()
 	defer s.Close()
 
-	file, err := files.CreateWithSession(s, bytes.NewReader(content), name, uint64(len(content)), u)
+	file, err := files.CreateWithSession(s, bytes.NewReader(content), name, u)
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
 	return file

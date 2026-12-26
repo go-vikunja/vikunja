@@ -104,14 +104,15 @@ func duplicateTaskAttachments(s *xorm.Session, newTaskIDs, covers map[int64]int6
 	return nil
 }
 
-// NewAttachment creates a new task attachment
-func (ta *TaskAttachment) NewAttachment(s *xorm.Session, f io.ReadSeeker, realname string, realsize uint64, a web.Auth) error {
+// NewAttachment creates a new task attachment. The unused size is kept for plugins.
+func (ta *TaskAttachment) NewAttachment(s *xorm.Session, f io.ReadSeeker, realname string, _ uint64, a web.Auth) error {
 
 	// Store the file using the existing session to avoid nested transactions
-	file, err := files.CreateWithSession(s, f, realname, realsize, a)
+	file, err := files.CreateWithSession(s, f, realname, a)
 	if err != nil {
-		if files.IsErrFileIsTooLarge(err) {
-			return ErrTaskAttachmentIsTooLarge{Size: realsize}
+		var tooLarge files.ErrFileIsTooLarge
+		if errors.As(err, &tooLarge) {
+			return ErrTaskAttachmentIsTooLarge{Size: tooLarge.Size}
 		}
 		return err
 	}
