@@ -144,22 +144,24 @@ func TestPlankaJobBudget(t *testing.T) {
 		assert.LessOrEqual(t, attempts, 2, "the request budget must stop outbound attempts")
 	})
 
-	t.Run("retained attachment bytes are bounded", func(t *testing.T) {
+	t.Run("downloaded attachment bytes are bounded", func(t *testing.T) {
 		c, _ := newBudgetClient(t)
 		c.budget.maxAttachmentBytes = 4 * 1024 * 1024
+		spool := testSpool(t)
 
-		buf, err := c.download("7", "big.bin")
+		attachment, err := c.download(spool, "7", "big.bin")
 		require.NoError(t, err)
-		assert.Equal(t, 3*1024*1024, buf.Len())
+		assert.Equal(t, uint64(3*1024*1024), attachment.File.Size)
 
-		_, err = c.download("7", "big.bin")
+		_, err = c.download(spool, "7", "big.bin")
 		assertBudgetErr(t, err)
+		assert.Equal(t, c.budget.maxAttachmentBytes+1, c.budget.attachmentBytes)
 	})
 
 	t.Run("ordinary attachment failures are still skipped, not budget errors", func(t *testing.T) {
 		c, _ := newBudgetClient(t)
 
-		_, err := c.download("missing", "404.bin")
+		_, err := c.download(testSpool(t), "missing", "404.bin")
 		require.Error(t, err)
 		var budgetErr *migration.ErrImportBudgetExceeded
 		assert.NotErrorAs(t, err, &budgetErr, "a missing attachment is an ordinary failure, got %v", err)
@@ -177,12 +179,13 @@ func TestPlankaJobBudget(t *testing.T) {
 		c, _ := newBudgetClient(t)
 		c.budget.maxAttachmentBytes = 2 * 1024 * 1024
 
-		_, err := c.download("7", "big.bin")
+		spool := testSpool(t)
+		_, err := c.download(spool, "7", "big.bin")
 		var tooLarge files.ErrFileIsTooLarge
 		require.ErrorAs(t, err, &tooLarge)
 		assert.Positive(t, c.budget.attachmentBytes)
 
-		_, err = c.download("7", "big.bin")
+		_, err = c.download(spool, "7", "big.bin")
 		assertBudgetErr(t, err)
 		assert.NotErrorAs(t, err, &tooLarge)
 	})

@@ -21,10 +21,10 @@ import (
 	"net/http"
 	"os"
 
-	"code.vikunja.io/api/pkg/user"
-
 	"code.vikunja.io/api/pkg/files"
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/user"
 )
 
 // SpooledFiles is a FileProvider which keeps downloaded attachments and backgrounds on disk, not in memory.
@@ -62,20 +62,22 @@ func newSpooledFiles(remaining int64) (*SpooledFiles, error) {
 	}, nil
 }
 
-func (s *SpooledFiles) Close() error {
-	return os.RemoveAll(s.dir)
+func (s *SpooledFiles) Close() {
+	if err := os.RemoveAll(s.dir); err != nil {
+		log.Errorf("[Migration] Could not remove the temporary files of an import: %s", err)
+	}
 }
 
 // DownloadAttachment returns files.ErrFileIsTooLarge for a file above files.maxsize.
-func (s *SpooledFiles) DownloadAttachment(hc *http.Client, url string, headers http.Header, name, mime string) (*models.TaskAttachment, error) {
-	return s.spool(name, mime, func(w io.Writer) (int64, error) {
+func (s *SpooledFiles) DownloadAttachment(hc *http.Client, url string, headers http.Header, name string) (*models.TaskAttachment, error) {
+	return s.spool(name, func(w io.Writer) (int64, error) {
 		return downloadTo(w, hc, url, headers, MaxDownloadSize())
 	})
 }
 
 // Spool returns files.ErrFileIsTooLarge for a file above files.maxsize.
-func (s *SpooledFiles) Spool(r io.Reader, name, mime string) (*models.TaskAttachment, error) {
-	return s.spool(name, mime, func(w io.Writer) (int64, error) {
+func (s *SpooledFiles) Spool(r io.Reader, name string) (*models.TaskAttachment, error) {
+	return s.spool(name, func(w io.Writer) (int64, error) {
 		return copyLimited(w, r, MaxDownloadSize())
 	})
 }
@@ -94,7 +96,7 @@ func (s *SpooledFiles) DownloadBackground(hc *http.Client, url string, project *
 	return nil
 }
 
-func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, error)) (*models.TaskAttachment, error) {
+func (s *SpooledFiles) spool(name string, write func(io.Writer) (int64, error)) (*models.TaskAttachment, error) {
 	spooled, err := s.spoolFile(write)
 	if err != nil {
 		return nil, err
@@ -103,11 +105,10 @@ func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, er
 	attachment := &models.TaskAttachment{
 		File: &files.File{
 			Name: name,
-			Mime: mime,
 			Size: uint64(spooled.size), //nolint:gosec // size is never negative
 		},
 	}
-	// Empty files are skipped, like InsertFromStructure does without a provider.
+	// The import skips attachments without an entry.
 	if spooled.size > 0 {
 		s.attachments[attachment] = spooled
 	}

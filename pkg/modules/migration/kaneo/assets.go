@@ -41,7 +41,7 @@ func (c *client) download(spool *migration.SpooledFiles, id string) (*models.Tas
 	}
 	defer resp.Body.Close()
 	_, params, _ := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
-	return spool.Spool(resp.Body, params["filename"], "")
+	return spool.Spool(resp.Body, params["filename"])
 }
 
 type taskAssets struct {

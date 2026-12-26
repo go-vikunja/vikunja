@@ -132,11 +132,7 @@ func TestInsertFromStructure(t *testing.T) {
 							Title: "Task with attachments",
 							Attachments: []*models.TaskAttachment{
 								{
-									File: &files.File{
-										Name:        "testfile",
-										Size:        4,
-										FileContent: []byte{1, 2, 3, 4},
-									},
+									File: &files.File{Name: "testfile"},
 								},
 							},
 						},
@@ -182,7 +178,7 @@ func TestInsertFromStructure(t *testing.T) {
 				},
 			},
 		}
-		err := InsertFromStructure(testStructure, u)
+		err := InsertFromStructureWithFileProvider(testStructure, u, &contentAttachmentProvider{})
 		require.NoError(t, err)
 		db.AssertExists(t, "projects", map[string]interface{}{
 			"title":       testStructure[1].Title,
@@ -809,72 +805,47 @@ func (p *contentAttachmentProvider) OpenAttachment(_ *models.TaskAttachment) (io
 }
 
 func TestInsertFromStructureCoverImage(t *testing.T) {
-	u := &user.User{ID: 1}
-	attachment := func(id int64) []*models.TaskAttachment {
-		return []*models.TaskAttachment{
-			{
-				ID: id,
-				File: &files.File{
-					Name:        "file.png",
-					Size:        4,
-					FileContent: []byte{1, 2, 3, 4},
-				},
+	db.LoadAndAssertFixtures(t)
+	noCover := &models.TaskWithComments{
+		Task: models.Task{
+			Title:       "without cover",
+			Attachments: []*models.TaskAttachment{{File: &files.File{Name: "file.png"}}},
+		},
+	}
+	withCover := &models.TaskWithComments{
+		Task: models.Task{
+			Title:                  "with cover",
+			Attachments:            []*models.TaskAttachment{{ID: 42, File: &files.File{Name: "file.png"}}},
+			CoverImageAttachmentID: 42,
+		},
+	}
+	structure := []*models.ProjectWithTasksAndBuckets{
+		{
+			Project: models.Project{Title: "cover import"},
+			Tasks: []*models.TaskWithComments{
+				noCover,
+				withCover,
 			},
-		}
+		},
 	}
 
-	for name, insert := range map[string]func([]*models.ProjectWithTasksAndBuckets) error{
-		"in-memory": func(str []*models.ProjectWithTasksAndBuckets) error {
-			return InsertFromStructure(str, u)
-		},
-		"file provider": func(str []*models.ProjectWithTasksAndBuckets) error {
-			return InsertFromStructureWithFileProvider(str, u, &contentAttachmentProvider{})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			db.LoadAndAssertFixtures(t)
-			noCover := &models.TaskWithComments{
-				Task: models.Task{
-					Title:       "without cover",
-					Attachments: attachment(0),
-				},
-			}
-			withCover := &models.TaskWithComments{
-				Task: models.Task{
-					Title:                  "with cover",
-					Attachments:            attachment(42),
-					CoverImageAttachmentID: 42,
-				},
-			}
-			structure := []*models.ProjectWithTasksAndBuckets{
-				{
-					Project: models.Project{Title: "cover import"},
-					Tasks: []*models.TaskWithComments{
-						noCover,
-						withCover,
-					},
-				},
-			}
+	require.NoError(t, InsertFromStructureWithFileProvider(structure, &user.User{ID: 1}, &contentAttachmentProvider{}))
 
-			require.NoError(t, insert(structure))
-
-			db.AssertExists(t, "task_attachments", map[string]interface{}{
-				"task_id": noCover.ID,
-			}, false)
-			db.AssertExists(t, "tasks", map[string]interface{}{
-				"id":                        noCover.ID,
-				"cover_image_attachment_id": 0,
-			}, false)
-			db.AssertExists(t, "task_attachments", map[string]interface{}{
-				"id":      withCover.Attachments[0].ID,
-				"task_id": withCover.ID,
-			}, false)
-			db.AssertExists(t, "tasks", map[string]interface{}{
-				"id":                        withCover.ID,
-				"cover_image_attachment_id": withCover.Attachments[0].ID,
-			}, false)
-		})
-	}
+	db.AssertExists(t, "task_attachments", map[string]interface{}{
+		"task_id": noCover.ID,
+	}, false)
+	db.AssertExists(t, "tasks", map[string]interface{}{
+		"id":                        noCover.ID,
+		"cover_image_attachment_id": 0,
+	}, false)
+	db.AssertExists(t, "task_attachments", map[string]interface{}{
+		"id":      withCover.Attachments[0].ID,
+		"task_id": withCover.ID,
+	}, false)
+	db.AssertExists(t, "tasks", map[string]interface{}{
+		"id":                        withCover.ID,
+		"cover_image_attachment_id": withCover.Attachments[0].ID,
+	}, false)
 }
 
 type panickingAttachmentProvider struct {

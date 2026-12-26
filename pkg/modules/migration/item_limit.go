@@ -93,7 +93,7 @@ func CheckItemLimit(str []*models.ProjectWithTasksAndBuckets) error {
 	return walk(str)
 }
 
-// countTasks mirrors the queueing in createProjectWithEverything, so nested related tasks count too.
+// countTasks mirrors projectImporter.queueTasks, so nested related tasks count too.
 // Returns how many tasks will be created.
 func countTasks(tasks []*models.TaskWithComments, count *int64) (int64, error) {
 	queued := make([]*models.Task, 0, len(tasks))
