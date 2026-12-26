@@ -61,91 +61,70 @@ func getRawTaskAssigneesForTasks(s *xorm.Session, taskIDs []int64) (taskAssignee
 }
 
 // Create or update a bunch of task assignees
-func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer web.Auth) (err error) {
+func (t *Task) updateTaskAssignees(s *xorm.Session, assignees []*user.User, doer web.Auth) (added int, removed []int64, err error) {
 
 	// Load the current assignees
 	currentAssignees, err := getRawTaskAssigneesForTasks(s, []int64{t.ID})
 	if err != nil {
-		return err
-	}
-
-	t.Assignees = make([]*user.User, 0, len(currentAssignees))
-	for i := range currentAssignees {
-		t.Assignees = append(t.Assignees, &currentAssignees[i].User)
-	}
-
-	// If we don't have any new assignees, delete everything right away. Saves us some hassle.
-	if len(assignees) == 0 && len(t.Assignees) > 0 {
-		_, err = s.Where("task_id = ?", t.ID).
-			Delete(&TaskAssginee{})
-		t.setTaskAssignees(assignees)
-		return err
+		return 0, nil, err
 	}
 
 	// If we didn't change anything (from 0 to zero) don't do anything.
-	if len(assignees) == 0 && len(t.Assignees) == 0 {
-		return nil
+	if len(assignees) == 0 && len(currentAssignees) == 0 {
+		t.Assignees = []*user.User{}
+		return 0, nil, nil
 	}
 
 	// Make a hashmap of the new assignees for easier comparison
-	newAssignees := make(map[int64]*user.User, len(assignees))
+	newAssignees := make(map[int64]bool, len(assignees))
 	for _, newAssignee := range assignees {
-		newAssignees[newAssignee.ID] = newAssignee
+		newAssignees[newAssignee.ID] = true
 	}
 
-	// Get old assignees to delete
-	var found bool
-	var assigneesToDelete []int64
-	oldAssignees := make(map[int64]*user.User, len(t.Assignees))
-	for _, oldAssignee := range t.Assignees {
-		found = false
-		if newAssignees[oldAssignee.ID] != nil {
-			found = true // If a new assignee is already in the project with old assignees
+	oldAssignees := make(map[int64]bool, len(currentAssignees))
+	for _, oldAssignee := range currentAssignees {
+		if !newAssignees[oldAssignee.ID] {
+			removed = append(removed, oldAssignee.ID)
 		}
 
-		// Put all assignees which are only on the old project to the trash
-		if !found {
-			assigneesToDelete = append(assigneesToDelete, oldAssignee.ID)
-		}
-
-		oldAssignees[oldAssignee.ID] = oldAssignee
+		oldAssignees[oldAssignee.ID] = true
 	}
 
 	// Delete all assignees not passed
-	if len(assigneesToDelete) > 0 {
-		_, err = s.In("user_id", assigneesToDelete).
+	if len(removed) > 0 {
+		_, err = s.In("user_id", removed).
 			And("task_id = ?", t.ID).
 			Delete(&TaskAssginee{})
 		if err != nil {
-			return err
+			return 0, nil, err
 		}
 	}
 
 	// Get the project to perform later checks
 	project, err := GetProjectSimpleByID(s, t.ProjectID)
 	if err != nil {
-		return
+		return 0, nil, err
 	}
 
 	// Loop through our users and add them
 	for _, u := range assignees {
 		// Check if the user is already assigned and assign him only if not
-		if oldAssignees[u.ID] != nil {
-			// continue outer loop
+		if oldAssignees[u.ID] {
 			continue
 		}
 
 		// Add the new assignee
 		err = t.addNewAssigneeByID(s, u.ID, project, doer)
 		if err != nil {
-			return err
+			return 0, nil, err
 		}
+		added++
 	}
 
 	t.setTaskAssignees(assignees)
 
 	err = updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
-	return
+	return added, removed, err
 }
 
 // Small helper functions to set the new assignees in various places
@@ -382,18 +361,38 @@ type BulkAssignees struct {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /tasks/{taskID}/assignees/bulk [post]
 func (ba *BulkAssignees) Create(s *xorm.Session, a web.Auth) (err error) {
-	task, err := lockTaskForWrite(s, a, ba.TaskID)
+	locked, err := lockTaskForWrite(s, a, ba.TaskID)
 	if err != nil {
 		return
 	}
-	assignees, err := getRawTaskAssigneesForTasks(s, []int64{task.ID})
+
+	added, removed, err := locked.updateTaskAssignees(s, ba.Assignees, a)
+	if err != nil || len(removed) == 0 {
+		return err
+	}
+
+	doer := doerFromAuth(s, a)
+	task, err := GetTaskByIDSimple(s, ba.TaskID)
 	if err != nil {
 		return err
 	}
-	for i := range assignees {
-		task.Assignees = append(task.Assignees, &assignees[i].User)
+	if err = touchTaskAndProject(s, &task); err != nil {
+		return err
 	}
 
-	err = task.updateTaskAssignees(s, ba.Assignees, a)
-	return
+	for _, userID := range removed {
+		events.DispatchOnCommit(s, &TaskAssigneeDeletedEvent{
+			Task:     &task,
+			Assignee: &user.User{ID: userID},
+			Doer:     doer,
+		})
+	}
+	// Every added assignee already dispatched the update.
+	if added == 0 {
+		events.DispatchOnCommit(s, &TaskUpdatedEvent{
+			Task: &task,
+			Doer: doer,
+		})
+	}
+	return nil
 }

@@ -22,6 +22,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"xorm.io/builder"
 )
@@ -50,4 +51,22 @@ func TestTask_SetLabelsByTitle(t *testing.T) {
 		"task_id":  1,
 		"label_id": created.ID,
 	}, false)
+}
+
+// CalDAV answers a PUT with an ETag made from the task in memory.
+func TestTask_SetLabelsByTitleKeepsUpdatedInSync(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	task, err := GetTaskByIDSimple(s, 1)
+	require.NoError(t, err)
+	before := task.Updated
+
+	require.NoError(t, task.SetLabelsByTitle(s, &user.User{ID: 1}, nil))
+	require.NoError(t, s.Commit())
+
+	stored, err := GetTaskByIDSimple(s, 1)
+	require.NoError(t, err)
+	assert.True(t, stored.Updated.After(before))
+	assert.Equal(t, stored.Updated.Unix(), task.Updated.Unix())
 }

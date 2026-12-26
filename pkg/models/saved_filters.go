@@ -457,7 +457,7 @@ func addTaskToFilterView(s *xorm.Session, filter *SavedFilter, view *ProjectView
 	return
 }
 
-// Keeps IN clauses well below the parameter limits of all supported databases.
+// Keeps statements well below the parameter limits of all supported databases.
 const idChunkSize = 100
 
 func getActiveSavedFiltersOwnedBy(s *xorm.Session, ownerIDs []int64) (filters map[int64]*SavedFilter, timezoneByOwner map[int64]string, err error) {

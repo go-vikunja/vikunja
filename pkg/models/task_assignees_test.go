@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"xorm.io/builder"
 )
@@ -150,4 +151,61 @@ func TestTaskAssigneeReadAll_BlanksEmails(t *testing.T) {
 	require.Len(t, assignees, 1)
 	require.Equal(t, "user2", assignees[0].Username)
 	require.Empty(t, assignees[0].Email)
+}
+
+func TestBulkAssignees_CreateAnnouncesRemovals(t *testing.T) {
+	for name, tt := range map[string]struct {
+		assignees []*user.User
+		removed   int
+		updates   int
+	}{
+		"everyone": {
+			removed: 2,
+			updates: 1,
+		},
+		"one": {
+			assignees: []*user.User{{ID: 1}},
+			removed:   1,
+			updates:   1,
+		},
+		"everyone but with a new assignee": {
+			assignees: []*user.User{{ID: 3}},
+			removed:   2,
+			updates:   1,
+		},
+		"nobody": {
+			assignees: []*user.User{
+				{ID: 1},
+				{ID: 2},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			events.ClearDispatchedEvents()
+			s := db.NewSession()
+			defer s.Close()
+			_, err := s.Insert(&ProjectUser{
+				UserID:    3,
+				ProjectID: 1,
+			})
+			require.NoError(t, err)
+			before, err := GetTaskByIDSimple(s, 30)
+			require.NoError(t, err)
+
+			bulk := &BulkAssignees{
+				TaskID:    30,
+				Assignees: tt.assignees,
+			}
+			require.NoError(t, bulk.Create(s, &user.User{ID: 1}))
+			require.NoError(t, s.Commit())
+			events.DispatchPending(context.Background(), s)
+
+			after, err := GetTaskByIDSimple(s, 30)
+			require.NoError(t, err)
+			assert.Equal(t, tt.removed > 0, after.Updated.After(before.Updated))
+			assert.Equal(t, tt.removed, events.CountDispatchedEvents((&TaskAssigneeDeletedEvent{}).Name()))
+			assert.Equal(t, tt.updates, events.CountDispatchedEvents((&TaskUpdatedEvent{}).Name()))
+		})
+	}
 }

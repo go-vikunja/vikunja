@@ -1466,16 +1466,6 @@ func updateProjectLastUpdated(s *xorm.Session, project *Project) error {
 	return err
 }
 
-func updateProjectByTaskID(s *xorm.Session, taskID int64) (err error) {
-	// need to get the task to update the project last updated timestamp
-	task, err := GetTaskByIDSimple(s, taskID)
-	if err != nil {
-		return err
-	}
-
-	return updateProjectLastUpdated(s, &Project{ID: task.ProjectID})
-}
-
 // Create implements the create method of CRUDable
 // @Summary Creates a new project
 // @Description Creates a new project. If a parent project is provided the user needs to have write access to that project.

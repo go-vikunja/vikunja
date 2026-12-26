@@ -141,10 +141,7 @@ func finishBulkLabelUpdate(s *xorm.Session, a web.Auth, ids []int64, existing ma
 		tasks = append(tasks, &task)
 		taskMap[id] = &task
 		if changed[id] {
-			if err := updateTaskLastUpdated(s, &task); err != nil {
-				return nil, err
-			}
-			if err := updateProjectLastUpdated(s, &Project{ID: task.ProjectID}); err != nil {
+			if err := touchTaskAndProject(s, &task); err != nil {
 				return nil, err
 			}
 			events.DispatchOnCommit(s, &TaskUpdatedEvent{Task: &task, Doer: doerFromAuth(s, a)})
