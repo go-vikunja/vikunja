@@ -50,15 +50,15 @@ func TestPropfindCollection(t *testing.T) {
 		rec := caldavPROPFIND(t, e, "/dav/projects/36", "1", PropfindResourceProperties)
 
 		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
+		ms := parseDAVResponses(t, rec)
 
 		taskCount := 0
-		for _, r := range ms.Responses {
+		for _, r := range ms {
 			prop := getSuccessfulProp(t, r)
-			if prop.CalendarData != "" {
+			if prop[calName("calendar-data")].Text != "" {
 				taskCount++
 				// Each calendar-data should be valid iCalendar
-				cal := parseICalFromString(t, prop.CalendarData)
+				cal := parseICalFromString(t, prop[calName("calendar-data")].Text)
 				vtodo := getVTodo(t, cal)
 				uid := getVTodoProperty(vtodo, ics.ComponentPropertyUniqueId)
 				assert.NotEmpty(t, uid, "Each VTODO should have a UID")
@@ -76,19 +76,19 @@ func TestPropfindResource(t *testing.T) {
 		rec := caldavPROPFIND(t, e, "/dav/projects/36/uid-caldav-test.ics", "0", PropfindResourceProperties)
 
 		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
+		ms := parseDAVResponses(t, rec)
 
-		assert.Len(t, ms.Responses, 1,
+		assert.Len(t, ms, 1,
 			"Depth 0 on a task should return exactly 1 response")
 
-		r := ms.Responses[0]
+		r := ms[0]
 		prop := getSuccessfulProp(t, r)
 
-		assert.NotEmpty(t, prop.GetETag, "Task should have an ETag")
-		assert.NotEmpty(t, prop.CalendarData, "Task should have calendar-data")
+		assert.NotEmpty(t, prop[davName("getetag")].Text, "Task should have an ETag")
+		assert.NotEmpty(t, prop[calName("calendar-data")].Text, "Task should have calendar-data")
 
 		// Parse and validate the calendar data
-		cal := parseICalFromString(t, prop.CalendarData)
+		cal := parseICalFromString(t, prop[calName("calendar-data")].Text)
 		vtodo := getVTodo(t, cal)
 		assert.Equal(t, "uid-caldav-test", getVTodoProperty(vtodo, ics.ComponentPropertyUniqueId))
 		assert.Equal(t, "Title Caldav Test", getVTodoProperty(vtodo, ics.ComponentPropertySummary))

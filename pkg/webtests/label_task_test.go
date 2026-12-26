@@ -37,29 +37,29 @@ func TestLabelTaskBulk(t *testing.T) {
 
 	t.Run("Create", func(t *testing.T) {
 		t.Run("Normal", func(t *testing.T) {
-			rec, err := testHandlerBulk.testCreateWithUser(nil, map[string]string{"projecttask": "1"}, `{"labels":[{"id":1}]}`)
+			rec, err := testHandlerBulk.testCreateWithUser(map[string]string{"projecttask": "1"}, `{"labels":[{"id":1}]}`)
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"labels"`)
 		})
 		t.Run("Nonexisting task", func(t *testing.T) {
-			_, err := testHandlerBulk.testCreateWithUser(nil, map[string]string{"projecttask": "9999"}, `{"labels":[{"id":1}]}`)
+			_, err := testHandlerBulk.testCreateWithUser(map[string]string{"projecttask": "9999"}, `{"labels":[{"id":1}]}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeTaskDoesNotExist)
 		})
 		t.Run("Rights check", func(t *testing.T) {
 			t.Run("Forbidden", func(t *testing.T) {
 				// Task 34 is owned by user13, user1 has no access
-				_, err := testHandlerBulk.testCreateWithUser(nil, map[string]string{"projecttask": "34"}, `{"labels":[{"id":1}]}`)
+				_, err := testHandlerBulk.testCreateWithUser(map[string]string{"projecttask": "34"}, `{"labels":[{"id":1}]}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared Via Team write", func(t *testing.T) {
-				rec, err := testHandlerBulk.testCreateWithUser(nil, map[string]string{"projecttask": "16"}, `{"labels":[{"id":1}]}`)
+				rec, err := testHandlerBulk.testCreateWithUser(map[string]string{"projecttask": "16"}, `{"labels":[{"id":1}]}`)
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"labels"`)
 			})
 			t.Run("Shared Via Team readonly", func(t *testing.T) {
-				_, err := testHandlerBulk.testCreateWithUser(nil, map[string]string{"projecttask": "15"}, `{"labels":[{"id":1}]}`)
+				_, err := testHandlerBulk.testCreateWithUser(map[string]string{"projecttask": "15"}, `{"labels":[{"id":1}]}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})

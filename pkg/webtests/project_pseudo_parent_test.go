@@ -82,7 +82,7 @@ func TestProjectPseudoParentProjectIDV1(t *testing.T) {
 
 	for _, id := range []int64{favoritesProjectID, savedFilterProjectID} {
 		t.Run(fmt.Sprintf("ReadOne %d", id), func(t *testing.T) {
-			rec, err := testHandler.testReadOneWithUser(nil, map[string]string{"project": strconv.FormatInt(id, 10)})
+			rec, err := testHandler.testReadOneWithUser(map[string]string{"project": strconv.FormatInt(id, 10)})
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"parent_project_id":0`)
 		})

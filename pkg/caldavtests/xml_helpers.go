@@ -31,74 +31,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Multistatus represents a WebDAV multistatus response (RFC 4918 §13)
-type Multistatus struct {
-	XMLName   xml.Name   `xml:"DAV: multistatus"`
-	Responses []Response `xml:"response"`
-}
-
-// Response represents a single response within a multistatus
-type Response struct {
-	Href     string     `xml:"href"`
-	Propstat []Propstat `xml:"propstat"`
-}
-
-// Propstat groups a set of properties with a status
-type Propstat struct {
-	Prop   Prop   `xml:"prop"`
-	Status string `xml:"status"`
-}
-
-// Prop holds the actual property values returned by PROPFIND/REPORT.
-type Prop struct {
-	// Standard DAV properties
-	DisplayName  string `xml:"displayname,omitempty"`
-	ResourceType RawXML `xml:"resourcetype,omitempty"`
-	GetETag      string `xml:"getetag,omitempty"`
-	GetCTag      string `xml:"http://calendarserver.org/ns/ getctag,omitempty"`
-
-	// CalDAV properties
-	CalendarData        string `xml:"urn:ietf:params:xml:ns:caldav calendar-data,omitempty"`
-	CalendarHomeSet     RawXML `xml:"urn:ietf:params:xml:ns:caldav calendar-home-set,omitempty"`
-	SupportedComponents RawXML `xml:"urn:ietf:params:xml:ns:caldav supported-calendar-component-set,omitempty"`
-	CalendarDescription string `xml:"urn:ietf:params:xml:ns:caldav calendar-description,omitempty"`
-
-	// Principal properties
-	CurrentUserPrincipal RawXML `xml:"current-user-principal,omitempty"`
-
-	// ACL properties
-	CurrentUserPrivilegeSet RawXML `xml:"current-user-privilege-set,omitempty"`
-
-	// Catch-all for unexpected properties
-	InnerXML string `xml:",innerxml"`
-}
-
-// RawXML captures raw XML content for properties we want to inspect flexibly
-type RawXML struct {
-	InnerXML string `xml:",innerxml"`
-}
-
-// parseMultistatus parses a WebDAV multistatus XML response body.
-func parseMultistatus(t *testing.T, rec *httptest.ResponseRecorder) Multistatus {
-	t.Helper()
-	var ms Multistatus
-	err := xml.Unmarshal(rec.Body.Bytes(), &ms)
-	require.NoError(t, err, "Failed to parse multistatus XML. Body:\n%s", rec.Body.String())
-	return ms
-}
-
-// getSuccessfulProp returns the Prop from the first propstat with a 200 status.
-func getSuccessfulProp(t *testing.T, r Response) Prop {
-	t.Helper()
-	for _, ps := range r.Propstat {
-		if strings.Contains(ps.Status, "200") {
-			return ps.Prop
-		}
-	}
-	t.Fatalf("No successful (200) propstat found in response for href %s", r.Href)
-	return Prop{} // unreachable
-}
-
 // parseICalFromResponse parses iCalendar data from a response body.
 func parseICalFromResponse(t *testing.T, rec *httptest.ResponseRecorder) *ics.Calendar {
 	t.Helper()
@@ -247,6 +179,12 @@ func parseDAVResponses(t *testing.T, rec *httptest.ResponseRecorder) []davRespon
 		out = append(out, resp)
 	}
 	return out
+}
+
+func getSuccessfulProp(t *testing.T, r davResponse) map[xml.Name]xmlNode {
+	t.Helper()
+	require.Contains(t, r.Propstats, 200, "no successful propstat for %s", r.Href)
+	return r.Propstats[200]
 }
 
 // Matches any non-empty value.

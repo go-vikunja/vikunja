@@ -103,47 +103,47 @@ func TestArchived(t *testing.T) {
 	taskTests := func(taskID string, errCode int, t *testing.T) {
 		t.Run("task", func(t *testing.T) {
 			t.Run("edit task", func(t *testing.T) {
-				_, err := testTaskHandler.testUpdateWithUser(nil, map[string]string{"projecttask": taskID}, `{"title":"TestIpsum"}`)
+				_, err := testTaskHandler.testUpdateWithUser(map[string]string{"projecttask": taskID}, `{"title":"TestIpsum"}`)
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("delete", func(t *testing.T) {
-				_, err := testTaskHandler.testDeleteWithUser(nil, map[string]string{"projecttask": taskID})
+				_, err := testTaskHandler.testDeleteWithUser(map[string]string{"projecttask": taskID})
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("add new labels", func(t *testing.T) {
-				_, err := testLabelHandler.testCreateWithUser(nil, map[string]string{"projecttask": taskID}, `{"label_id":1}`)
+				_, err := testLabelHandler.testCreateWithUser(map[string]string{"projecttask": taskID}, `{"label_id":1}`)
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("remove labels", func(t *testing.T) {
-				_, err := testLabelHandler.testDeleteWithUser(nil, map[string]string{"projecttask": taskID, "label": "4"})
+				_, err := testLabelHandler.testDeleteWithUser(map[string]string{"projecttask": taskID, "label": "4"})
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("add assignees", func(t *testing.T) {
-				_, err := testAssigneeHandler.testCreateWithUser(nil, map[string]string{"projecttask": taskID}, `{"user_id":3}`)
+				_, err := testAssigneeHandler.testCreateWithUser(map[string]string{"projecttask": taskID}, `{"user_id":3}`)
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("remove assignees", func(t *testing.T) {
-				_, err := testAssigneeHandler.testDeleteWithUser(nil, map[string]string{"projecttask": taskID, "user": "2"})
+				_, err := testAssigneeHandler.testDeleteWithUser(map[string]string{"projecttask": taskID, "user": "2"})
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("add relation", func(t *testing.T) {
-				_, err := testRelationHandler.testCreateWithUser(nil, map[string]string{"task": taskID}, `{"other_task_id":1,"relation_kind":"related"}`)
+				_, err := testRelationHandler.testCreateWithUser(map[string]string{"task": taskID}, `{"other_task_id":1,"relation_kind":"related"}`)
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("remove relation", func(t *testing.T) {
-				_, err := testRelationHandler.testDeleteWithUser(nil, map[string]string{"task": taskID}, `{"other_task_id":2,"relation_kind":"related"}`)
+				_, err := testRelationHandler.testDeleteWithUser(map[string]string{"task": taskID}, `{"other_task_id":2,"relation_kind":"related"}`)
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("add comment", func(t *testing.T) {
-				_, err := testCommentHandler.testCreateWithUser(nil, map[string]string{"task": taskID}, `{"comment":"Lorem"}`)
+				_, err := testCommentHandler.testCreateWithUser(map[string]string{"task": taskID}, `{"comment":"Lorem"}`)
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
@@ -152,7 +152,7 @@ func TestArchived(t *testing.T) {
 				if taskID == "36" {
 					commentID = "16"
 				}
-				_, err := testCommentHandler.testDeleteWithUser(nil, map[string]string{"task": taskID, "commentid": commentID})
+				_, err := testCommentHandler.testDeleteWithUser(map[string]string{"task": taskID, "commentid": commentID})
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
@@ -162,23 +162,23 @@ func TestArchived(t *testing.T) {
 	// The project belongs to an archived parent project
 	t.Run("archived parent project", func(t *testing.T) {
 		t.Run("not editable", func(t *testing.T) {
-			_, err := testProjectHandler.testUpdateWithUser(nil, map[string]string{"project": "21"}, `{"title":"TestIpsum","is_archived":true}`)
+			_, err := testProjectHandler.testUpdateWithUser(map[string]string{"project": "21"}, `{"title":"TestIpsum","is_archived":true}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectIsArchived)
 		})
 		t.Run("no new tasks", func(t *testing.T) {
-			_, err := testTaskHandler.testCreateWithUser(nil, map[string]string{"project": "21"}, `{"title":"Lorem"}`)
+			_, err := testTaskHandler.testCreateWithUser(map[string]string{"project": "21"}, `{"title":"Lorem"}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectIsArchived)
 		})
 		t.Run("not unarchivable", func(t *testing.T) {
-			_, err := testProjectHandler.testUpdateWithUser(nil, map[string]string{"project": "21"}, `{"title":"LoremIpsum","is_archived":false}`)
+			_, err := testProjectHandler.testUpdateWithUser(map[string]string{"project": "21"}, `{"title":"LoremIpsum","is_archived":false}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeParentProjectIsArchived)
 		})
 
 		t.Run("no new buckets", func(t *testing.T) {
-			_, err := testBucketHandler.testCreateWithUser(nil, map[string]string{"project": "21", "view": "84"}, `{"title":"Lorem"}`)
+			_, err := testBucketHandler.testCreateWithUser(map[string]string{"project": "21", "view": "84"}, `{"title":"Lorem"}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectIsArchived)
 		})
@@ -188,22 +188,22 @@ func TestArchived(t *testing.T) {
 	// The project itself is archived
 	t.Run("archived individually", func(t *testing.T) {
 		t.Run("not editable", func(t *testing.T) {
-			_, err := testProjectHandler.testUpdateWithUser(nil, map[string]string{"project": "22"}, `{"title":"TestIpsum","is_archived":true}`)
+			_, err := testProjectHandler.testUpdateWithUser(map[string]string{"project": "22"}, `{"title":"TestIpsum","is_archived":true}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectIsArchived)
 		})
 		t.Run("no new tasks", func(t *testing.T) {
-			_, err := testTaskHandler.testCreateWithUser(nil, map[string]string{"project": "22"}, `{"title":"Lorem"}`)
+			_, err := testTaskHandler.testCreateWithUser(map[string]string{"project": "22"}, `{"title":"Lorem"}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectIsArchived)
 		})
 		t.Run("no new buckets", func(t *testing.T) {
-			_, err := testBucketHandler.testCreateWithUser(nil, map[string]string{"project": "22", "view": "88"}, `{"title":"Lorem"}`)
+			_, err := testBucketHandler.testCreateWithUser(map[string]string{"project": "22", "view": "88"}, `{"title":"Lorem"}`)
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectIsArchived)
 		})
 		t.Run("unarchivable", func(t *testing.T) {
-			rec, err := testProjectHandler.testUpdateWithUser(nil, map[string]string{"project": "22"}, `{"title":"LoremIpsum","is_archived":false}`)
+			rec, err := testProjectHandler.testUpdateWithUser(map[string]string{"project": "22"}, `{"title":"LoremIpsum","is_archived":false}`)
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"is_archived":false`)
 		})
@@ -212,7 +212,7 @@ func TestArchived(t *testing.T) {
 	})
 	// Archiving a non-archived project should work
 	t.Run("archive non-archived project", func(t *testing.T) {
-		rec, err := testProjectHandler.testUpdateWithUser(nil, map[string]string{"project": "1"}, `{"title":"Test1","is_archived":true}`)
+		rec, err := testProjectHandler.testUpdateWithUser(map[string]string{"project": "1"}, `{"title":"Test1","is_archived":true}`)
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `"is_archived":true`)
 	})
