@@ -124,7 +124,7 @@ func assertOpen(t *testing.T, c *websocket.Conn, userID int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	require.NoError(t, wsjson.Write(ctx, c, IncomingMessage{Action: ActionSubscribe, Event: "timer.created"}))
-	// The server never acks a subscribe; wait until the hub sees it.
+	// The server only acks scopes; wait until the hub sees it.
 	require.Eventually(t, func() bool {
 		GetHub().mu.RLock()
 		defer GetHub().mu.RUnlock()
