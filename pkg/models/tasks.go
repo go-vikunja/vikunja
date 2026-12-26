@@ -321,8 +321,6 @@ func getFilterCond(f *taskFilter, includeNulls bool) (cond builder.Cond, err err
 		cond = builder.In(field, f.value)
 	case taskFilterComparatorNotIn:
 		cond = builder.NotIn(field, f.value)
-	case taskFilterComparatorInvalid:
-		// Nothing to do
 	}
 
 	if includeNulls {
@@ -874,7 +872,7 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 
 	var positionsMap = make(map[int64]*TaskPosition)
 	if view != nil {
-		positions, err := getPositionsForView(s, view)
+		positions, err := getPositionsForView(s, view, taskIDs)
 		if err != nil {
 			return err
 		}
@@ -884,49 +882,47 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 	}
 
 	var reactions map[int64]ReactionMap
-	if expand != nil {
-		expanded := make(map[TaskCollectionExpandable]bool)
-		for _, expandable := range expand {
-			if expanded[expandable] {
-				continue
-			}
-
-			switch expandable {
-			case TaskCollectionExpandSubtasks:
-				// already dealt with earlier
-			case TaskCollectionExpandBuckets:
-				err = addBucketsToTasks(s, a, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandReactions:
-				reactions, err = getReactionsForEntityIDs(s, ReactionKindTask, taskIDs)
-				if err != nil {
-					return
-				}
-			case TaskCollectionExpandComments:
-				err = addCommentsToTasks(s, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandCommentCount:
-				err = addCommentCountToTasks(s, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandTimeEntriesCount:
-				err = addTimeEntriesCountToTasks(s, a, taskIDs, taskMap)
-				if err != nil {
-					return err
-				}
-			case TaskCollectionExpandIsUnread:
-				err = addIsUnreadToTasks(s, taskIDs, taskMap, a)
-				if err != nil {
-					return
-				}
-			}
-			expanded[expandable] = true
+	expanded := make(map[TaskCollectionExpandable]bool)
+	for _, expandable := range expand {
+		if expanded[expandable] {
+			continue
 		}
+
+		switch expandable {
+		case TaskCollectionExpandSubtasks:
+			// already dealt with earlier
+		case TaskCollectionExpandBuckets:
+			err = addBucketsToTasks(s, a, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandReactions:
+			reactions, err = getReactionsForEntityIDs(s, ReactionKindTask, taskIDs)
+			if err != nil {
+				return
+			}
+		case TaskCollectionExpandComments:
+			err = addCommentsToTasks(s, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandCommentCount:
+			err = addCommentCountToTasks(s, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandTimeEntriesCount:
+			err = addTimeEntriesCountToTasks(s, a, taskIDs, taskMap)
+			if err != nil {
+				return err
+			}
+		case TaskCollectionExpandIsUnread:
+			err = addIsUnreadToTasks(s, taskIDs, taskMap, a)
+			if err != nil {
+				return
+			}
+		}
+		expanded[expandable] = true
 	}
 
 	// Add all objects to their tasks
@@ -1328,13 +1324,7 @@ func placeTasksInViews(s *xorm.Session, a web.Auth, views []*ProjectView, tasks 
 	}
 
 	if len(positions) > 0 {
-		positions, err = filterNewTaskPositions(s, positions)
-		if err != nil {
-			return err
-		}
-	}
-
-	if len(positions) > 0 {
+		// Keeps positions moveTaskToDoneBuckets has already stored.
 		err = bulkInsertTaskPositions(s, positions, false)
 		if err != nil {
 			return err
@@ -2693,12 +2683,6 @@ func (t *Task) ReadOne(s *xorm.Session, a web.Auth) (err error) {
 	if err != nil {
 		return
 	}
-
-	if len(taskMap) == 0 {
-		return ErrTaskDoesNotExist{t.ID}
-	}
-
-	*t = *taskMap[t.ID]
 
 	subs, err := GetSubscriptionForUser(s, SubscriptionEntityTask, t.ID, a)
 	if err != nil && IsErrProjectDoesNotExist(err) {

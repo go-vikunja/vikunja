@@ -594,12 +594,8 @@ func (te *TimeEntry) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	return can, err
 }
 
+// CanDelete needs read access to the container plus being the author.
 func (te *TimeEntry) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
-	return te.canModify(s, a)
-}
-
-// canModify gates delete: read access to the container plus being the author.
-func (te *TimeEntry) canModify(s *xorm.Session, a web.Auth) (bool, error) {
 	if _, isShareAuth := a.(*LinkSharing); isShareAuth {
 		return false, nil
 	}

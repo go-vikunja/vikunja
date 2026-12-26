@@ -566,16 +566,13 @@ func notifyMentionedUsers(sess *xorm.Session, task *Task, text string, n notific
 	return
 }
 
-// SendTaskCommentNotification  represents a listener
 type SendTaskCommentNotification struct {
 }
 
-// Name defines the name for the SendTaskCommentNotification listener
 func (s *SendTaskCommentNotification) Name() string {
 	return "task.comment.notification.send"
 }
 
-// Handle is executed when the event SendTaskCommentNotification listens on is fired
 func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 	event := &TaskCommentCreatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -678,16 +675,13 @@ func (s *SendTaskCommentNotification) Handle(msg *message.Message) (err error) {
 	return sess.Commit()
 }
 
-// HandleTaskCommentEditMentions  represents a listener
 type HandleTaskCommentEditMentions struct {
 }
 
-// Name defines the name for the HandleTaskCommentEditMentions listener
 func (s *HandleTaskCommentEditMentions) Name() string {
 	return "handle.task.comment.edit.mentions"
 }
 
-// Handle is executed when the event HandleTaskCommentEditMentions listens on is fired
 func (s *HandleTaskCommentEditMentions) Handle(msg *message.Message) (err error) {
 	event := &TaskCommentUpdatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -723,16 +717,13 @@ func (s *HandleTaskCommentEditMentions) Handle(msg *message.Message) (err error)
 	return sess.Commit()
 }
 
-// SendTaskAssignedNotification  represents a listener
 type SendTaskAssignedNotification struct {
 }
 
-// Name defines the name for the SendTaskAssignedNotification listener
 func (s *SendTaskAssignedNotification) Name() string {
 	return "task.assigned.notification.send"
 }
 
-// Handle is executed when the event SendTaskAssignedNotification listens on is fired
 func (s *SendTaskAssignedNotification) Handle(msg *message.Message) (err error) {
 	event := &TaskAssigneeCreatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -793,16 +784,13 @@ func (s *SendTaskAssignedNotification) Handle(msg *message.Message) (err error) 
 	return sess.Commit()
 }
 
-// SendTaskCreatedNotification  represents a listener
 type SendTaskCreatedNotification struct {
 }
 
-// Name defines the name for the SendTaskCreatedNotification listener
 func (s *SendTaskCreatedNotification) Name() string {
 	return "task.created.notification.send"
 }
 
-// Handle is executed when the event SendTaskCreatedNotification listens on is fired
 func (s *SendTaskCreatedNotification) Handle(msg *message.Message) (err error) {
 	event := &TaskCreatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -873,16 +861,13 @@ func (s *SendTaskCreatedNotification) Handle(msg *message.Message) (err error) {
 	return sess.Commit()
 }
 
-// SendTaskDeletedNotification  represents a listener
 type SendTaskDeletedNotification struct {
 }
 
-// Name defines the name for the SendTaskDeletedNotification listener
 func (s *SendTaskDeletedNotification) Name() string {
 	return "task.deleted.notification.send"
 }
 
-// Handle is executed when the event SendTaskDeletedNotification listens on is fired
 func (s *SendTaskDeletedNotification) Handle(msg *message.Message) (err error) {
 	event := &TaskDeletedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -923,16 +908,13 @@ func (s *SendTaskDeletedNotification) Handle(msg *message.Message) (err error) {
 	return sess.Commit()
 }
 
-// HandleTaskCreateMentions  represents a listener
 type HandleTaskCreateMentions struct {
 }
 
-// Name defines the name for the HandleTaskCreateMentions listener
 func (s *HandleTaskCreateMentions) Name() string {
 	return "task.created.mentions"
 }
 
-// Handle is executed when the event HandleTaskCreateMentions listens on is fired
 func (s *HandleTaskCreateMentions) Handle(msg *message.Message) (err error) {
 	event := &TaskCreatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -967,16 +949,13 @@ func (s *HandleTaskCreateMentions) Handle(msg *message.Message) (err error) {
 	return sess.Commit()
 }
 
-// HandleTaskUpdatedMentions  represents a listener
 type HandleTaskUpdatedMentions struct {
 }
 
-// Name defines the name for the HandleTaskUpdatedMentions listener
 func (s *HandleTaskUpdatedMentions) Name() string {
 	return "task.updated.mentions"
 }
 
-// Handle is executed when the event HandleTaskUpdatedMentions listens on is fired
 func (s *HandleTaskUpdatedMentions) Handle(msg *message.Message) (err error) {
 	event := &TaskUpdatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -1012,16 +991,13 @@ func (s *HandleTaskUpdatedMentions) Handle(msg *message.Message) (err error) {
 	return sess.Commit()
 }
 
-// UpdateTaskInSavedFilterViews  represents a listener
 type UpdateTaskInSavedFilterViews struct {
 }
 
-// Name defines the name for the UpdateTaskInSavedFilterViews listener
 func (l *UpdateTaskInSavedFilterViews) Name() string {
 	return "task.set.saved.filter.views"
 }
 
-// Handle is executed when the event UpdateTaskInSavedFilterViews listens on is fired
 func (l *UpdateTaskInSavedFilterViews) Handle(msg *message.Message) (err error) {
 	event := &TaskUpdatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -1040,12 +1016,10 @@ func (l *UpdateTaskInSavedFilterViews) Handle(msg *message.Message) (err error) 
 type UpdateTasksBatchInSavedFilterViews struct {
 }
 
-// Name defines the name for the UpdateTasksBatchInSavedFilterViews listener
 func (l *UpdateTasksBatchInSavedFilterViews) Name() string {
 	return "tasks.batch.set.saved.filter.views"
 }
 
-// Handle is executed when the event UpdateTasksBatchInSavedFilterViews listens on is fired
 func (l *UpdateTasksBatchInSavedFilterViews) Handle(msg *message.Message) (err error) {
 	event := &TasksBatchCreatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -1132,16 +1106,13 @@ func updateTasksInSavedFilterViews(tasks []*Task) (err error) {
 ///////
 // Project Event Listeners
 
-// SendProjectCreatedNotification  represents a listener
 type SendProjectCreatedNotification struct {
 }
 
-// Name defines the name for the SendProjectCreatedNotification listener
 func (s *SendProjectCreatedNotification) Name() string {
 	return "send.project.created.notification"
 }
 
-// Handle is executed when the event SendProjectCreatedNotification listens on is fired
 func (s *SendProjectCreatedNotification) Handle(msg *message.Message) (err error) {
 	event := &ProjectCreatedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -1178,12 +1149,10 @@ func (s *SendProjectCreatedNotification) Handle(msg *message.Message) (err error
 	return sess.Commit()
 }
 
-// WebhookListener represents a listener
 type WebhookListener struct {
 	EventName string
 }
 
-// Name defines the name for the WebhookListener listener
 func (wl *WebhookListener) Name() string {
 	return "webhook.listener"
 }
@@ -1201,7 +1170,6 @@ type WebhookPayload struct {
 // webhooks on the same parent event.
 type WebhookDeliveryListener struct{}
 
-// Name defines the name for the WebhookDeliveryListener listener
 func (wdl *WebhookDeliveryListener) Name() string {
 	return "webhook.delivery.listener"
 }
@@ -1664,7 +1632,6 @@ func attachWebhookProject(s *xorm.Session, event map[string]interface{}, project
 	return nil
 }
 
-// Handle is executed when the event WebhookListener listens on is fired
 func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 	var event map[string]interface{}
 	err = json.Unmarshal(msg.Payload, &event)
@@ -1784,16 +1751,13 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 ///////
 // Team Events
 
-// SendTeamMemberAddedNotification  represents a listener
 type SendTeamMemberAddedNotification struct {
 }
 
-// Name defines the name for the SendTeamMemberAddedNotification listener
 func (s *SendTeamMemberAddedNotification) Name() string {
 	return "team.member.added.notification"
 }
 
-// Handle is executed when the event SendTeamMemberAddedNotification listens on is fired
 func (s *SendTeamMemberAddedNotification) Handle(msg *message.Message) (err error) {
 	event := &TeamMemberAddedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -1813,16 +1777,13 @@ func (s *SendTeamMemberAddedNotification) Handle(msg *message.Message) (err erro
 	})
 }
 
-// HandleUserDataExport  represents a listener
 type HandleUserDataExport struct {
 }
 
-// Name defines the name for the HandleUserDataExport listener
 func (s *HandleUserDataExport) Name() string {
 	return "handle.user.data.export"
 }
 
-// Handle is executed when the event HandleUserDataExport listens on is fired
 func (s *HandleUserDataExport) Handle(msg *message.Message) (err error) {
 	event := &UserDataExportRequestedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
@@ -1929,12 +1890,10 @@ func (s *MarkTaskUnreadOnComment) Handle(msg *message.Message) (err error) {
 type RevokeSessionsOnAccountLock struct {
 }
 
-// Name defines the name for the RevokeSessionsOnAccountLock listener
 func (s *RevokeSessionsOnAccountLock) Name() string {
 	return "user.account.locked.revoke.sessions"
 }
 
-// Handle is executed when the event RevokeSessionsOnAccountLock listens on is fired
 func (s *RevokeSessionsOnAccountLock) Handle(msg *message.Message) (err error) {
 	event := &user.AccountLockedEvent{}
 	err = json.Unmarshal(msg.Payload, event)
