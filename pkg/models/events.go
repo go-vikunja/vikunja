@@ -378,6 +378,23 @@ func (p *ProjectSharedWithTeamEvent) Name() string {
 	return "project.shared.team"
 }
 
+// ProjectAccessChange never names a project its users could read neither before nor after the change.
+type ProjectAccessChange struct {
+	UserIDs    []int64 `json:"user_ids"`
+	ProjectIDs []int64 `json:"project_ids"`
+}
+
+// ProjectAccessChangedEvent tells users to recheck their access to projects. Each user is in one change only.
+// Internal: must not be registered for webhooks or the audit log.
+type ProjectAccessChangedEvent struct {
+	Changes []*ProjectAccessChange `json:"changes"`
+}
+
+// Name defines the name for ProjectAccessChangedEvent
+func (p *ProjectAccessChangedEvent) Name() string {
+	return "project.access.changed"
+}
+
 /////////////////
 // Team Events //
 /////////////////

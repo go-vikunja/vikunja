@@ -48,6 +48,17 @@ func isScope(event string) bool {
 	return event == projectScope(id) || event == taskScope(id)
 }
 
+func (c *Connection) hasScope() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for event := range c.subscriptions {
+		if isScope(event) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Connection) sendSubscribed(scope string) {
 	c.enqueue(OutgoingMessage{
 		Action: ActionSubscribed,

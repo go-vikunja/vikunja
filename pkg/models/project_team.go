@@ -118,9 +118,21 @@ func (tl *TeamProject) Create(s *xorm.Session, a web.Auth) (err error) {
 		Team:    team,
 		Doer:    doerFromAuth(s, a),
 	})
+	err = tl.dispatchAccessChanged(s)
+	if err != nil {
+		return err
+	}
 
 	err = updateProjectLastUpdated(s, l)
 	return
+}
+
+func (tl *TeamProject) dispatchAccessChanged(s *xorm.Session) error {
+	memberIDs, err := teamMemberIDs(s, tl.TeamID)
+	if err != nil {
+		return err
+	}
+	return dispatchProjectAccessChanged(s, memberIDs, []int64{tl.ProjectID})
 }
 
 // Delete deletes a team <-> project relation based on the project & team id
@@ -283,12 +295,18 @@ func (tl *TeamProject) Update(s *xorm.Session, _ web.Auth) (err error) {
 		return err
 	}
 
-	_, err = s.
+	updated, err := s.
 		Where("project_id = ? AND team_id = ?", tl.ProjectID, tl.TeamID).
 		Cols("permission").
 		Update(tl)
 	if err != nil {
 		return err
+	}
+	if updated > 0 {
+		err = tl.dispatchAccessChanged(s)
+		if err != nil {
+			return err
+		}
 	}
 
 	err = updateProjectLastUpdated(s, &Project{ID: tl.ProjectID})
