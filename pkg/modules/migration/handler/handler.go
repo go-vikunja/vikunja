@@ -28,11 +28,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-var registeredMigrators map[string]func() migration.Migrator
-
-func init() {
-	registeredMigrators = make(map[string]func() migration.Migrator)
-}
+var registeredMigrators = map[string]func() migration.Migrator{}
 
 // MigrationWeb holds the web migration handler
 type MigrationWeb struct {
@@ -140,5 +136,5 @@ func (mw *MigrationWeb) Migrate(c *echo.Context) error {
 func (mw *MigrationWeb) Status(c *echo.Context) error {
 	ms := mw.MigrationStruct()
 
-	return status(ms, c)
+	return Status(ms, c)
 }
