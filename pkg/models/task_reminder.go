@@ -301,7 +301,7 @@ func RegisterReminderCron() {
 	tz := config.GetTimeZone()
 	log.Debugf("[Task Reminder Cron] Timezone is %s", tz)
 
-	err := cron.Schedule("* * * * *", func() {
+	cron.Schedule("* * * * *", func() {
 		s := db.NewSession()
 		defer s.Close()
 
@@ -315,7 +315,4 @@ func RegisterReminderCron() {
 			log.Errorf("[Task Reminder Cron] Could not commit: %s", err)
 		}
 	})
-	if err != nil {
-		log.Fatalf("Could not register reminder cron: %s", err)
-	}
 }

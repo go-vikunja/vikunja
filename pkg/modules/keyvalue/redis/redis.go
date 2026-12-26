@@ -53,31 +53,18 @@ func (s *Storage) PutWithTTL(key string, value interface{}, ttl time.Duration) (
 }
 
 func (s *Storage) put(key string, value interface{}, ttl time.Duration) (err error) {
-
-	var v interface{}
-
 	switch value.(type) {
-	case int:
-		v = value
-	case int8:
-		v = value
-	case int16:
-		v = value
-	case int32:
-		v = value
-	case int64:
-		v = value
-	default:
-		var buf bytes.Buffer
-		enc := gob.NewEncoder(&buf)
-		err = enc.Encode(value)
-		if err != nil {
-			return err
-		}
-		return s.client.Set(context.Background(), key, buf.Bytes(), ttl).Err()
+	case int, int8, int16, int32, int64:
+		return s.client.Set(context.Background(), key, value, ttl).Err()
 	}
 
-	return s.client.Set(context.Background(), key, v, ttl).Err()
+	var buf bytes.Buffer
+	enc := gob.NewEncoder(&buf)
+	err = enc.Encode(value)
+	if err != nil {
+		return err
+	}
+	return s.client.Set(context.Background(), key, buf.Bytes(), ttl).Err()
 }
 
 // Claim creates key unless it already exists.

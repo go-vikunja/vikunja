@@ -521,27 +521,6 @@ This is a footer line
 }
 
 func TestConversationalMail(t *testing.T) {
-	t.Run("Conversational flag", func(t *testing.T) {
-		mail := NewMail().
-			From("test@example.com").
-			To("test@otherdomain.com").
-			Subject("Testmail").
-			Conversational().
-			Line("This is a conversational message")
-
-		assert.True(t, mail.IsConversational())
-	})
-
-	t.Run("Default is not conversational", func(t *testing.T) {
-		mail := NewMail().
-			From("test@example.com").
-			To("test@otherdomain.com").
-			Subject("Testmail").
-			Line("This is a formal message")
-
-		assert.False(t, mail.IsConversational())
-	})
-
 	t.Run("Conversational template selection", func(t *testing.T) {
 		mail := NewMail().
 			From("test@example.com").

@@ -23,7 +23,6 @@ import (
 	"io/fs"
 	"path"
 	"strings"
-	"sync"
 
 	"code.vikunja.io/api/pkg/log"
 )
@@ -38,7 +37,6 @@ type TranslationStore map[string]string
 type Translator struct {
 	translations map[string]TranslationStore // language code -> flattened key-value pairs
 	fallbackLang string
-	mu           sync.RWMutex
 }
 
 var translator = &Translator{
@@ -121,7 +119,6 @@ func (t *Translator) loadFile(fs embed.FS, langCode, filePath string) error {
 		return fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
-	t.mu.Lock()
 	// Create or get the flattened map for this language
 	if _, exists := t.translations[langCode]; !exists {
 		t.translations[langCode] = make(TranslationStore)
@@ -129,7 +126,6 @@ func (t *Translator) loadFile(fs embed.FS, langCode, filePath string) error {
 
 	// Flatten the nested structure
 	t.flattenTranslations(langCode, nestedData, "")
-	t.mu.Unlock()
 
 	return nil
 }
@@ -153,35 +149,24 @@ func (t *Translator) flattenTranslations(langCode string, data map[string]interf
 	}
 }
 
+func (t *Translator) lookup(lang, key string) (translation string, found bool) {
+	translation, found = t.translations[lang][key]
+	if !found {
+		translation, found = t.translations[t.fallbackLang][key]
+	}
+	return translation, found
+}
+
 // T returns the translation for the specified key using dot notation in the specified language
 func T(lang, key string, params ...any) string {
-	translator.mu.RLock()
-	defer translator.mu.RUnlock()
-
-	// Try requested language
-	if langMap, exists := translator.translations[lang]; exists {
-		if translation, found := langMap[key]; found {
-			if len(params) > 0 {
-				return fmt.Sprintf(translation, params...)
-			}
-			return translation
-		}
+	translation, found := translator.lookup(lang, key)
+	if !found {
+		return key
 	}
-
-	// Try fallback language if different from requested
-	if translator.fallbackLang != lang {
-		if langMap, exists := translator.translations[translator.fallbackLang]; exists {
-			if translation, found := langMap[key]; found {
-				if len(params) > 0 {
-					return fmt.Sprintf(translation, params...)
-				}
-				return translation
-			}
-		}
+	if len(params) > 0 {
+		return fmt.Sprintf(translation, params...)
 	}
-
-	// Return the key if no translation found
-	return key
+	return translation
 }
 
 func HasLanguage(lang string) bool {
@@ -189,126 +174,45 @@ func HasLanguage(lang string) bool {
 	return exists
 }
 
-// TP returns the appropriate pluralized translation string for the specified key, count, and language.
-// It expects pluralization rules to be encoded in the translation string using '|' as a separator.
-// The specific use of the rules depends on the language.
-// For Russian:
-//   - 3 forms: "one | few | many"
-//   - 4 forms: "zero | one | few | many"
-//
-// For other languages:
-//   - For "singular | plural" (2 forms): uses the first for count 1, second otherwise.
-//   - For "zero | one | other" (3 forms): uses the first for count 0, second for count 1, third otherwise.
-//
-// If the translation string for the key does not contain '|', it's returned as is.
-// If the key is not found, the key itself is returned.
-// If the pluralization string is malformed (e.g. contains '|' but not the expected number of parts), the key is returned and a warning is logged.
-// This function does NOT perform any variable interpolation (e.g., replacing "{count}" with the actual number).
+// TP returns the translation of the key that fits the count. The translation contains its forms
+// separated by '|', either "one | other" or "one | few | many".
+// Without a translation, or if it has more forms, the key is returned.
 func TP(lang, key string, count int64, params ...any) string {
-	translator.mu.RLock()
-	defer translator.mu.RUnlock()
-
-	var rawTranslation string
-	var found bool
-	var usedLang string
-
-	// Try requested language
-	if langMap, exists := translator.translations[lang]; exists {
-		if translation, keyFound := langMap[key]; keyFound {
-			rawTranslation = translation
-			found = true
-			usedLang = lang
-		}
-	}
-
-	// Try fallback language if different from requested and not found yet
-	if !found && translator.fallbackLang != lang {
-		if langMap, exists := translator.translations[translator.fallbackLang]; exists {
-			if translation, keyFound := langMap[key]; keyFound {
-				rawTranslation = translation
-				found = true
-				usedLang = translator.fallbackLang
-			}
-		}
-	}
-
+	translation, found := translator.lookup(lang, key)
 	if !found {
-		return key // Return the key if no translation found
+		return key
 	}
 
-	// If the string doesn't contain a pipe, it's not a pluralized string according to convention.
-	// Return it as is.
-	if !strings.Contains(rawTranslation, "|") {
-		if len(params) > 0 && strings.Contains(rawTranslation, "%") {
-			return fmt.Sprintf(rawTranslation, params...)
+	forms := strings.Split(translation, "|")
+	if len(forms) > 3 {
+		log.Errorf("Malformed plural string for key '%s' in lang '%s': %d parts found (expected 2 or 3). Raw string: '%s'", key, lang, len(forms), translation)
+		return key
+	}
+
+	form := strings.TrimSpace(forms[pluralForm(forms, count)])
+	if len(params) > 0 && strings.Contains(form, "%") {
+		return fmt.Sprintf(form, params...)
+	}
+	return form
+}
+
+func pluralForm(forms []string, count int64) int {
+	last := len(forms) - 1
+	if count == 1 {
+		return 0
+	}
+	if last < 2 || (count%100 > 10 && count%100 < 20) {
+		return last
+	}
+
+	switch count % 10 {
+	case 1:
+		// 21 takes the form of 1, unless that one spells out the number ("один день", one day).
+		if strings.Contains(forms[0], "%") {
+			return 0
 		}
-		return rawTranslation
+	case 2, 3, 4:
+		return 1
 	}
-
-	choices := strings.Split(rawTranslation, "|")
-	numChoices := len(choices)
-
-	var selectedChoiceIndex int
-
-	switch usedLang {
-	case "ru-RU":
-		switch {
-		case numChoices == 4 && count == 0:
-			selectedChoiceIndex = 0
-		case numChoices == 3 || numChoices == 4:
-			n := count % 100
-			if n < 0 {
-				n = -n
-			}
-			switch {
-			case n > 10 && n < 20:
-				selectedChoiceIndex = 2
-			case n%10 == 1:
-				selectedChoiceIndex = 0
-			case n%10 >= 2 && n%10 <= 4:
-				selectedChoiceIndex = 1
-			default:
-				selectedChoiceIndex = 2
-			}
-			if numChoices == 4 {
-				selectedChoiceIndex++
-			}
-		default:
-			log.Errorf("Malformed plural string for key '%s' in lang '%s': %d parts found (expected 3 or 4). Raw string: '%s'", key, usedLang, numChoices, rawTranslation)
-			return key
-		}
-	default:
-		switch numChoices {
-		case 2: // Example: "car | cars" (singular | plural)
-			// Handles cases like "1 car" vs "0 cars", "2 cars".
-			if count == 1 {
-				selectedChoiceIndex = 0
-			} else {
-				selectedChoiceIndex = 1
-			}
-		case 3: // Example: "no apples | one apple | {count} apples" (zero | one | other)
-			// Handles cases like "0 apples", "1 apple", "10 apples".
-			switch count {
-			case 0:
-				selectedChoiceIndex = 0
-			case 1:
-				selectedChoiceIndex = 1
-			default:
-				selectedChoiceIndex = 2
-			}
-		default:
-			// This case is reached if strings.Contains(rawTranslation, "|") is true,
-			// but the number of resulting parts from split is not 2 or 3.
-			// This indicates a malformed pluralization string in the translation file.
-			log.Errorf("Malformed plural string for key '%s' in lang '%s': %d parts found (expected 2 or 3). Raw string: '%s'", key, usedLang, numChoices, rawTranslation)
-			return key // Return the key to indicate an issue with the translation data.
-		}
-	}
-
-	selectedChoice := strings.TrimSpace(choices[selectedChoiceIndex])
-
-	if len(params) > 0 && strings.Contains(selectedChoice, "%") {
-		return fmt.Sprintf(selectedChoice, params...)
-	}
-	return selectedChoice
+	return last
 }

@@ -635,7 +635,7 @@ func addTaskToFilterViews(s *xorm.Session, task *Task, views []filterView, state
 func RegisterAddTaskToFilterViewCron() {
 	const logPrefix = "[Add Task To Filter View Cron] "
 
-	err := cron.Schedule("* * * * *", func() {
+	cron.Schedule("* * * * *", func() {
 		s := db.NewSession()
 		defer s.Close()
 
@@ -790,9 +790,6 @@ func RegisterAddTaskToFilterViewCron() {
 			log.Errorf("%sError committing: %s", logPrefix, err)
 		}
 	})
-	if err != nil {
-		log.Fatalf("Could register add task to filter view cron: %s", err)
-	}
 }
 
 func upsertRelatedTaskProperties(s *xorm.Session, logPrefix string, newTaskBuckets []*TaskBucket, newTaskPositions []*TaskPosition) {

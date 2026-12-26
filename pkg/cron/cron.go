@@ -32,9 +32,10 @@ func Init() {
 }
 
 // Schedule schedules a job as a cron job
-func Schedule(schedule string, f func()) (err error) {
-	_, err = c.AddFunc(schedule, recovered(f))
-	return
+func Schedule(schedule string, f func()) {
+	if _, err := c.AddFunc(schedule, recovered(f)); err != nil {
+		log.Fatalf("Could not schedule a cron job at %q: %s", schedule, err)
+	}
 }
 
 // recovered keeps a panicking job from taking the whole process down with it.
