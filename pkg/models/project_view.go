@@ -444,7 +444,11 @@ func createProjectView(s *xorm.Session, p *ProjectView, a web.Auth, createBacklo
 	}
 
 	if p.ViewKind == ProjectViewKindKanban && createBacklogBucket && p.BucketConfigurationMode == BucketConfigurationModeManual {
-		err = createDefaultKanbanBuckets(s, a, p, addExistingTasksToView)
+		err = createDefaultKanbanBuckets(s, a, p)
+		if err != nil {
+			return
+		}
+		_, err = addTasksToView(s, p, p.DefaultBucketID)
 		if err != nil {
 			return
 		}
@@ -457,7 +461,7 @@ func createProjectView(s *xorm.Session, p *ProjectView, a web.Auth, createBacklo
 	return
 }
 
-func createDefaultKanbanBuckets(s *xorm.Session, a web.Auth, p *ProjectView, addExistingTasksToView bool) (err error) {
+func createDefaultKanbanBuckets(s *xorm.Session, a web.Auth, p *ProjectView) (err error) {
 	backlog := &Bucket{
 		ProjectViewID: p.ID,
 		Title:         "To-Do",
@@ -491,17 +495,6 @@ func createDefaultKanbanBuckets(s *xorm.Session, a web.Auth, p *ProjectView, add
 	p.DefaultBucketID = backlog.ID
 	p.DoneBucketID = done.ID
 	_, err = s.ID(p.ID).Cols("default_bucket_id", "done_bucket_id").Update(p)
-	if err != nil {
-		return
-	}
-
-	if addExistingTasksToView {
-		_, err = addTasksToView(s, p, backlog.ID)
-		if err != nil {
-			return
-		}
-	}
-
 	return
 }
 
@@ -716,7 +709,7 @@ func syncManualKanbanBuckets(s *xorm.Session, a web.Auth, pv, oldView *ProjectVi
 	if hasBuckets {
 		err = healBucketIDs(s, pv, oldView)
 	} else {
-		err = createDefaultKanbanBuckets(s, a, pv, false)
+		err = createDefaultKanbanBuckets(s, a, pv)
 	}
 	if err != nil {
 		return

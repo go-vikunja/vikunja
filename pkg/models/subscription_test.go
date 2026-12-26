@@ -337,6 +337,15 @@ func TestSubscriptionGet(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrUnknownSubscriptionEntityType(err))
 	})
+	t.Run("no user", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := GetSubscriptionsForEntitiesAndUser(s, SubscriptionEntityTask, []int64{21}, nil)
+		require.Error(t, err)
+		assert.True(t, IsErrMustProvideUser(err))
+	})
 	t.Run("double subscription should be returned once", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -351,7 +360,7 @@ func TestSubscriptionGet(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		// Task 51 is soft-deleted; the raw CTE must not resolve its subscription (id 11)
+		// Task 51 is soft-deleted, subscription 11 belongs to it
 		sub, err := GetSubscriptionForUser(s, SubscriptionEntityTask, 51, &user.User{ID: 1})
 		require.NoError(t, err)
 		assert.Nil(t, sub)
@@ -502,7 +511,7 @@ func TestSubscription_Mute(t *testing.T) {
 		require.Len(t, subs, 1)
 		assert.Equal(t, owner.ID, subs[0].UserID)
 	})
-	t.Run("muting a project also mutes its children", func(t *testing.T) {
+	t.Run("muting a project also mutes its children and tasks", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()
@@ -517,7 +526,12 @@ func TestSubscription_Mute(t *testing.T) {
 			assert.Nil(t, sub)
 		}
 
-		sub, err := GetSubscriptionForUser(s, SubscriptionEntityProject, 12, u)
+		// Task 39 belongs to project 25
+		sub, err := GetSubscriptionForUser(s, SubscriptionEntityTask, 39, u)
+		require.NoError(t, err)
+		assert.Nil(t, sub)
+
+		sub, err = GetSubscriptionForUser(s, SubscriptionEntityProject, 12, u)
 		require.NoError(t, err)
 		require.NotNil(t, sub)
 		assert.Equal(t, int64(3), sub.ID)

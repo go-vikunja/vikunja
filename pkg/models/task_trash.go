@@ -184,6 +184,27 @@ func purgeTrashedTask(s *xorm.Session, t *Task, doer *user.User) error {
 	return nil
 }
 
+func advanceProjectPurgeMarker(s *xorm.Session, projectID int64) error {
+	project := &Project{}
+	found, err := lockingSession(s).ID(projectID).Get(project)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrProjectDoesNotExist{ID: projectID}
+	}
+
+	marker := time.Now().UTC().Truncate(time.Second)
+	// Whole seconds keep purge generations distinct across database precisions.
+	if !marker.After(project.LastPurgedAt) {
+		marker = project.LastPurgedAt.Add(time.Second)
+	}
+	_, err = s.ID(projectID).Cols("last_purged_at").NoAutoTime().Update(&Project{
+		LastPurgedAt: marker,
+	})
+	return err
+}
+
 func trashedTasksCond(s *xorm.Session, a web.Auth, minPermission Permission) (builder.Cond, *projectAccess, error) {
 	if _, isShare := a.(*LinkSharing); isShare {
 		return nil, nil, ErrGenericForbidden{}

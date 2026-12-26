@@ -778,7 +778,9 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 	for _, p := range projects {
 		ownerIDs = append(ownerIDs, p.OwnerID)
 		projectIDs = append(projectIDs, p.ID)
-		fileIDs = append(fileIDs, p.BackgroundFileID)
+		if p.BackgroundFileID != 0 {
+			fileIDs = append(fileIDs, p.BackgroundFileID)
+		}
 	}
 
 	owners, err := user.GetUsersByIDs(s, ownerIDs)
@@ -791,22 +793,12 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 		return err
 	}
 
-	var subscriptions = make(map[int64][]*Subscription)
+	var subscriptions map[int64][]*SubscriptionWithUser
 	u, is := a.(*user.User)
 	if is {
-		subscriptionsWithUser, err := GetSubscriptionsForEntitiesAndUser(s, SubscriptionEntityProject, projectIDs, u)
+		subscriptions, err = GetSubscriptionsForEntitiesAndUser(s, SubscriptionEntityProject, projectIDs, u)
 		if err != nil {
 			log.Errorf("An error occurred while getting project subscriptions for a project: %s", err.Error())
-		}
-		if err == nil {
-			for pID, subs := range subscriptionsWithUser {
-				for _, sub := range subs {
-					if _, has := subscriptions[pID]; !has {
-						subscriptions[pID] = []*Subscription{}
-					}
-					subscriptions[pID] = append(subscriptions[pID], &sub.Subscription)
-				}
-			}
 		}
 	}
 
@@ -826,10 +818,6 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 
 	viewMap := make(map[int64][]*ProjectView)
 	for _, v := range views {
-		if _, has := viewMap[v.ProjectID]; !has {
-			viewMap[v.ProjectID] = []*ProjectView{}
-		}
-
 		viewMap[v.ProjectID] = append(viewMap[v.ProjectID], v)
 	}
 
@@ -841,20 +829,21 @@ func addProjectDetails(s *xorm.Session, projects []*Project, a web.Auth) (err er
 			p.BackgroundInformation = &ProjectBackgroundType{Type: ProjectBackgroundUpload}
 		}
 
-		// Don't override the favorite state if it was already set from before (favorite saved filters do this)
-		if p.IsFavorite {
+		// Brings its own favorite state and views
+		if p.ID == FavoritesPseudoProjectID {
 			continue
 		}
-		p.IsFavorite = favs[p.ID]
 
-		if subscription, exists := subscriptions[p.ID]; exists && len(subscription) > 0 {
-			p.Subscription = subscription[0]
+		// Don't override the favorite state if it was already set from before (favorite saved filters do this)
+		if !p.IsFavorite {
+			p.IsFavorite = favs[p.ID]
 		}
 
-		vs, has := viewMap[p.ID]
-		if has {
-			p.Views = vs
+		if subs := subscriptions[p.ID]; len(subs) > 0 {
+			p.Subscription = &subs[0].Subscription
 		}
+
+		p.Views = viewMap[p.ID]
 	}
 
 	if len(fileIDs) == 0 {
@@ -983,59 +972,15 @@ func (p *Project) CheckIsArchived(s *xorm.Session) (err error) {
 	return nil
 }
 
-func checkProjectBeforeUpdateOrDelete(s *xorm.Session, project *Project) (err error) {
+func checkProjectBeforeSave(project *Project) error {
 	parentID := project.parentID()
 	if parentID < 0 {
 		return &ErrProjectCannotBelongToAPseudoParentProject{ProjectID: project.ID, ParentProjectID: parentID}
 	}
 
-	// Check if the parent project exists
-	if parentID > 0 {
-		if parentID == project.ID {
-			return &ErrProjectCannotBeChildOfItself{
-				ProjectID: project.ID,
-			}
-		}
-
-		allProjects, err := GetAllParentProjects(s, parentID)
-		if err != nil {
-			return err
-		}
-
-		parent := allProjects[parentID]
-		if parent == nil {
-			// Un-archiving sends the whole project back, so a dangling stored parent
-			// must pass; a newly requested parent still has to exist.
-			echoesStoredParent := false
-			if project.ID != 0 {
-				stored, err := GetProjectSimpleByID(s, project.ID)
-				if err != nil {
-					return err
-				}
-				echoesStoredParent = stored.parentID() == parentID
-			}
-			if !echoesStoredParent {
-				return ErrProjectDoesNotExist{ID: parentID}
-			}
-		}
-
-		// Check if there's a cycle in the parent relation
-		parentsVisited := make(map[int64]bool)
-		parentsVisited[project.ID] = true
-		for parent != nil && parent.parentID() != 0 {
-
-			parent = allProjects[parent.parentID()]
-			if parent == nil {
-				break
-			}
-
-			if parentsVisited[parent.ID] {
-				return &ErrProjectCannotHaveACyclicRelationship{
-					ProjectID: project.ID,
-				}
-			}
-
-			parentsVisited[parent.ID] = true
+	if parentID > 0 && parentID == project.ID {
+		return &ErrProjectCannotBeChildOfItself{
+			ProjectID: project.ID,
 		}
 	}
 
@@ -1077,6 +1022,7 @@ func checkProjectIdentifierIsAvailable(s *xorm.Session, project *Project, userID
 }
 
 func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBacklogBucket bool, createDefaultViews bool) (err error) {
+	project.ID = 0
 	err = project.CheckIsArchived(s)
 	if err != nil {
 		return err
@@ -1087,7 +1033,6 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 		return err
 	}
 
-	project.ID = 0
 	project.BackgroundFileID = 0
 	project.BackgroundBlurHash = ""
 	if doer.IsBot() {
@@ -1102,7 +1047,7 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 		project.Owner = doer
 	}
 
-	err = checkProjectBeforeUpdateOrDelete(s, project)
+	err = checkProjectBeforeSave(project)
 	if err != nil {
 		return
 	}
@@ -1257,6 +1202,20 @@ func checkProjectHierarchyBeforeUpdate(s *xorm.Session, project, storedProject *
 	}
 
 	if reparenting {
+		if parent != nil {
+			createsCycle, err := s.
+				Where("ancestor_id = ? AND project_id = ?", project.ID, parent.ID).
+				Exist(&ProjectAncestor{})
+			if err != nil {
+				return err
+			}
+			if createsCycle {
+				return &ErrProjectCannotHaveACyclicRelationship{
+					ProjectID: project.ID,
+				}
+			}
+		}
+
 		canAdminMoved, err := project.IsAdmin(s, auth)
 		if err != nil {
 			return err
@@ -1290,7 +1249,7 @@ func checkProjectHierarchyBeforeUpdate(s *xorm.Session, project, storedProject *
 }
 
 func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProjectBackground bool) (err error) {
-	err = checkProjectBeforeUpdateOrDelete(s, project)
+	err = checkProjectBeforeSave(project)
 	if err != nil {
 		return
 	}
