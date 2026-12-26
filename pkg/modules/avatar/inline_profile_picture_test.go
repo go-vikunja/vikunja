@@ -68,10 +68,4 @@ func TestAsDataURI(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("Gravatar Provider - Base64 Format", func(t *testing.T) {
-		// Skip this test as it requires keyvalue store initialization
-		// and network access to gravatar service
-		t.Skip("Gravatar provider test requires full application setup")
-	})
 }
