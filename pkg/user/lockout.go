@@ -28,6 +28,32 @@ import (
 
 const maxFailedLoginAttempts = 10
 
+func countFailedAttempt(user *User, attemptsKey string, warning, lockout notifications.Notification) {
+	if err := keyvalue.IncrBy(attemptsKey, 1); err != nil {
+		log.Errorf("Could not increase %s: %s", attemptsKey, err)
+		return
+	}
+
+	attempts, _, err := keyvalue.GetInt64(attemptsKey)
+	if err != nil {
+		log.Errorf("Could not get %s: %s", attemptsKey, err)
+		return
+	}
+
+	if attempts == 3 {
+		if err := notifications.Notify(user, warning); err != nil {
+			log.Errorf("Could not send %s mail to user %d: %s", warning.Name(), user.ID, err)
+		}
+		return
+	}
+
+	if attempts < maxFailedLoginAttempts {
+		return
+	}
+
+	lockAccount(user, attemptsKey, lockout)
+}
+
 // lockAccount locks the user, issues a password reset token and sends n.
 //
 // Must not share the caller's session: login handlers roll back on auth

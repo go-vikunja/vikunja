@@ -21,6 +21,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -403,5 +405,32 @@ func TestUnreachableRequiredProviderDoesNotExit(t *testing.T) {
 	require.Error(t, err)
 
 	// Startup decides whether to fail.
+	require.Error(t, RequiredProviderUnavailable())
+}
+
+func TestRequireAvailabilityFromFile(t *testing.T) {
+	defer func() {
+		config.AuthOpenIDEnabled.Set(false)
+		config.AuthOpenIDProviders.Set(nil)
+		CleanupSavedOpenIDProviders()
+	}()
+	CleanupSavedOpenIDProviders()
+
+	path := filepath.Join(t.TempDir(), "requireavailability")
+	require.NoError(t, os.WriteFile(path, []byte("true\n"), 0o600))
+
+	config.AuthOpenIDEnabled.Set(true)
+	config.AuthOpenIDProviders.Set(map[string]interface{}{
+		"required": map[string]interface{}{
+			"name":                "Required Provider",
+			"authurl":             "http://127.0.0.1:1",
+			"clientid":            "client1",
+			"clientsecret":        "secret1",
+			"requireavailability": map[string]interface{}{"file": path},
+		},
+	})
+
+	_, err := GetAllProviders()
+	require.NoError(t, err)
 	require.Error(t, RequiredProviderUnavailable())
 }

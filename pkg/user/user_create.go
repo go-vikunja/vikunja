@@ -17,7 +17,6 @@
 package user
 
 import (
-	"regexp"
 	"strings"
 
 	"code.vikunja.io/api/pkg/config"
@@ -213,7 +212,6 @@ func checkUsernameFormat(username string) error {
 	}
 
 	// Check if username matches the reserved link-share pattern
-	linkSharePattern := regexp.MustCompile(`^link-share-\d+$`)
 	if linkSharePattern.MatchString(username) {
 		return ErrUsernameReserved{
 			Username: username,

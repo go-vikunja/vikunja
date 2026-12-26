@@ -25,6 +25,8 @@ import (
 	"github.com/asaskevich/govalidator"
 )
 
+var linkSharePattern = regexp.MustCompile(`^link-share-\d+$`)
+
 func init() {
 	govalidator.TagMap["username"] = func(i string) bool {
 		// To avoid making this overly complicated, we only check a few things:
@@ -45,7 +47,6 @@ func init() {
 		}
 
 		// Check if username matches the reserved link-share pattern
-		linkSharePattern := regexp.MustCompile(`^link-share-\d+$`)
 		return !linkSharePattern.MatchString(i)
 	}
 
