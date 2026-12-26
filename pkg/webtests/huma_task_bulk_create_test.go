@@ -23,7 +23,6 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -178,15 +177,7 @@ func TestHumaTaskBulkCreate(t *testing.T) {
 
 	t.Run("Link share with write access", func(t *testing.T) {
 		// Link share 2 has write access to project 2.
-		token, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-			ID:          2,
-			Hash:        "test2",
-			ProjectID:   2,
-			Permission:  models.PermissionWrite,
-			SharingType: models.SharingTypeWithoutPassword,
-			SharedByID:  1,
-		})
-		require.NoError(t, err)
+		token := linkShareToken(t, 2, "test2", 2, models.PermissionWrite)
 		rec := humaRequest(t, base.e, http.MethodPost, "/api/v2/projects/2/tasks/bulk", `{"tasks":[{"title":"via link share"}]}`, token, "")
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), `"via link share"`)
@@ -194,15 +185,7 @@ func TestHumaTaskBulkCreate(t *testing.T) {
 
 	t.Run("Link share read-only is forbidden", func(t *testing.T) {
 		// Link share 1 has read-only access to project 1.
-		token, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-			ID:          1,
-			Hash:        "test",
-			ProjectID:   1,
-			Permission:  models.PermissionRead,
-			SharingType: models.SharingTypeWithoutPassword,
-			SharedByID:  1,
-		})
-		require.NoError(t, err)
+		token := linkShareToken(t, 1, "test", 1, models.PermissionRead)
 		rec := humaRequest(t, base.e, http.MethodPost, "/api/v2/projects/1/tasks/bulk", `{"tasks":[{"title":"nope"}]}`, token, "")
 		assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	})

@@ -36,14 +36,11 @@ import (
 // in pkg/models/teams_test.go but at the HTTP layer.
 func teamNamesFromListBody(t *testing.T, body string) []string {
 	t.Helper()
-	var env struct {
-		Items []struct {
-			Name string `json:"name"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &env))
-	names := make([]string, 0, len(env.Items))
-	for _, it := range env.Items {
+	items := listItems[struct {
+		Name string `json:"name"`
+	}](t, []byte(body))
+	names := make([]string, 0, len(items))
+	for _, it := range items {
 		names = append(names, it.Name)
 	}
 	return names

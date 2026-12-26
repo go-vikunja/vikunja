@@ -21,7 +21,6 @@ import (
 	"testing"
 
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,16 +29,7 @@ import (
 // collidingLinkShareJWT builds a real link-share JWT for share id 2 (hash test2),
 // which has write access to project 2 (task 13) and whose id collides with user 2.
 func collidingLinkShareJWT(t *testing.T) string {
-	jwt, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-		ID:          2,
-		Hash:        "test2",
-		ProjectID:   2,
-		Permission:  models.PermissionWrite,
-		SharingType: models.SharingTypeWithoutPassword,
-		SharedByID:  1,
-	})
-	require.NoError(t, err)
-	return jwt
+	return linkShareToken(t, 2, "test2", 2, models.PermissionWrite)
 }
 
 // GHSA-vvcv-vpph-h844 consistency hardening: reactions are per-user, so a link

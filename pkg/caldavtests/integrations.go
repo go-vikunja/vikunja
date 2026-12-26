@@ -24,34 +24,24 @@ import (
 	"strings"
 	"testing"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/events"
-	"code.vikunja.io/api/pkg/files"
-	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/routes"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/webtests"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/require"
 )
 
 var (
-	testuser1 = user.User{ //nolint:gosec // test fixture credentials
+	testuser1 = user.User{
 		ID:       1,
 		Username: "user1",
-		Password: "$2a$14$dcadBoMBL9jQoOcZK8Fju.cy0Ptx2oZECkKLnaa8ekRoTFe1w7To.",
-		Email:    "user1@example.com",
-		Issuer:   "local",
 	}
-	testuser15 = user.User{ //nolint:gosec // test fixture credentials
+	testuser15 = user.User{
 		ID:       15,
 		Username: "user15",
-		Password: "$2a$14$dcadBoMBL9jQoOcZK8Fju.cy0Ptx2oZECkKLnaa8ekRoTFe1w7To.",
-		Email:    "user15@example.com",
-		Issuer:   "local",
 	}
 )
 
@@ -60,18 +50,7 @@ const fixturePassword = "12345678"
 func setupTestEnv(t *testing.T) *echo.Echo {
 	t.Helper()
 
-	config.InitDefaultConfig()
-	config.ServicePublicURL.Set("https://localhost")
-
-	log.InitLogger()
-	files.InitTests()
-	user.InitTests()
-	models.SetupTests()
-	events.Fake()
-	keyvalue.InitStorage()
-
-	err := db.LoadFixtures()
-	require.NoError(t, err)
+	require.NoError(t, webtests.InitTestEnv())
 
 	e := routes.NewEcho()
 	routes.RegisterRoutes(e)

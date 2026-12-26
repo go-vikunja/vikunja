@@ -17,6 +17,7 @@
 package webtests
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -39,15 +40,9 @@ func humaTokenFor(t *testing.T, u *user.User) string {
 
 // humaRequest dispatches one request against a pre-built echo.Echo so
 // chained calls (create → patch → get) share one fixture load.
-func humaRequest(t *testing.T, e *echo.Echo, method, path, body, token, contentType string) *httptest.ResponseRecorder {
+func humaRequest(t *testing.T, e *echo.Echo, method, path, body, token, contentType string, headers ...map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
-	var reader *strings.Reader
-	if body != "" {
-		reader = strings.NewReader(body)
-	} else {
-		reader = strings.NewReader("")
-	}
-	req := httptest.NewRequest(method, path, reader)
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if contentType == "" {
 		contentType = "application/json"
 	}
@@ -55,7 +50,33 @@ func humaRequest(t *testing.T, e *echo.Echo, method, path, body, token, contentT
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	for _, h := range headers {
+		for name, value := range h {
+			req.Header.Set(name, value)
+		}
+	}
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	return rec
+}
+
+func listItems[T any](t *testing.T, body []byte) []T {
+	t.Helper()
+	var resp struct {
+		Items []T `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(body, &resp), "list body must be a paginated envelope: %s", string(body))
+	return resp.Items
+}
+
+func listIDs(t *testing.T, body []byte) []int64 {
+	t.Helper()
+	items := listItems[struct {
+		ID int64 `json:"id"`
+	}](t, body)
+	ids := make([]int64, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return ids
 }

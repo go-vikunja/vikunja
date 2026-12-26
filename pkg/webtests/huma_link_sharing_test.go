@@ -25,7 +25,6 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -239,15 +238,7 @@ func TestHumaLinkSharing(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 		t.Run("Forbidden link share principal", func(t *testing.T) {
-			jwt, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-				ID:          3,
-				Hash:        "test3",
-				ProjectID:   3,
-				Permission:  models.PermissionAdmin,
-				SharingType: models.SharingTypeWithoutPassword,
-				SharedByID:  1,
-			})
-			require.NoError(t, err)
+			jwt := linkShareToken(t, 3, "test3", 3, models.PermissionAdmin)
 			rec := apiTokenReq(base.e, http.MethodDelete, "/api/v2/projects/3/shares/3", jwt, "")
 			assert.Equal(t, http.StatusForbidden, rec.Code)
 			db.AssertExists(t, "link_shares", map[string]interface{}{"id": 3}, false)

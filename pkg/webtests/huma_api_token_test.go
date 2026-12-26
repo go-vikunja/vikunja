@@ -173,26 +173,12 @@ func TestHumaAPIToken(t *testing.T) {
 
 func apiTokenIDsFromReadAll(t *testing.T, body []byte) []int64 {
 	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
+	return listIDs(t, body)
 }
 
 func apiTokenTotalFromReadAll(t *testing.T, body []byte) int64 {
 	t.Helper()
-	var resp struct {
-		Total int64 `json:"total"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	return resp.Total
+	return paginationEnvelopeFrom(t, body).Total
 }
 
 func TestHumaAPITokenRotate(t *testing.T) {

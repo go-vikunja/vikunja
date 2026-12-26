@@ -17,16 +17,12 @@
 package webtests
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/routes"
 	webfiles "code.vikunja.io/api/pkg/web/files"
 
@@ -80,26 +76,15 @@ func TestTaskAttachmentUploadSize(t *testing.T) {
 			e := routes.NewEcho()
 			routes.RegisterRoutes(e)
 
-			// Create multipart form data
-			body := &bytes.Buffer{}
-			writer := multipart.NewWriter(body)
-			part, err := writer.CreateFormFile("files", "test.pdf")
-			require.NoError(t, err)
-
-			// Write dummy data of specified size
-			_, err = io.CopyN(part, bytes.NewReader(make([]byte, tt.fileSize)), tt.fileSize)
-			require.NoError(t, err)
-
-			err = writer.Close()
-			require.NoError(t, err)
+			// Dummy data of the specified size
+			body, contentType := multipartFilesBody(t, map[string][]byte{"test.pdf": make([]byte, tt.fileSize)})
 
 			// Create request
 			req := httptest.NewRequest(http.MethodPut, "/api/v1/tasks/1/attachments", body)
-			req.Header.Set(echo.HeaderContentType, writer.FormDataContentType())
+			req.Header.Set(echo.HeaderContentType, contentType)
 
 			// Add JWT token to request header for authentication
-			token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-			require.NoError(t, err)
+			token := humaTokenFor(t, &testuser1)
 			req.Header.Set("Authorization", "Bearer "+token)
 
 			rec := httptest.NewRecorder()
@@ -126,8 +111,7 @@ func TestTaskAttachmentUploadDispatchesCreatedEvent(t *testing.T) {
 	body, contentType := multipartFilesBody(t, map[string][]byte{"event.txt": []byte("event")})
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/tasks/1/attachments", body)
 	req.Header.Set(echo.HeaderContentType, contentType)
-	token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)

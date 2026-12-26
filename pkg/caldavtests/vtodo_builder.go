@@ -35,7 +35,6 @@ type VTodoBuilder struct {
 	categories  []string
 	relatedTo   []relatedToEntry
 	alarms      []alarmEntry
-	rrule       string
 	color       string
 	duration    string
 	dtstamp     time.Time
@@ -73,7 +72,6 @@ func (b *VTodoBuilder) DtStart(t time.Time) *VTodoBuilder    { b.dtstart = t; re
 func (b *VTodoBuilder) Completed(t time.Time) *VTodoBuilder  { b.completed = t; return b }
 func (b *VTodoBuilder) Status(s string) *VTodoBuilder        { b.status = s; return b }
 func (b *VTodoBuilder) Categories(c ...string) *VTodoBuilder { b.categories = c; return b }
-func (b *VTodoBuilder) Rrule(r string) *VTodoBuilder         { b.rrule = r; return b }
 func (b *VTodoBuilder) Color(c string) *VTodoBuilder         { b.color = c; return b }
 func (b *VTodoBuilder) Duration(d string) *VTodoBuilder      { b.duration = d; return b }
 func (b *VTodoBuilder) DtStamp(t time.Time) *VTodoBuilder    { b.dtstamp = t; return b }
@@ -157,9 +155,6 @@ func (b *VTodoBuilder) Build() string {
 	}
 	if len(b.categories) > 0 {
 		fmt.Fprintf(&sb, "CATEGORIES:%s\r\n", strings.Join(b.categories, ","))
-	}
-	if b.rrule != "" {
-		fmt.Fprintf(&sb, "RRULE:%s\r\n", b.rrule)
 	}
 	if b.color != "" {
 		fmt.Fprintf(&sb, "X-APPLE-CALENDAR-COLOR:%s\r\n", b.color)

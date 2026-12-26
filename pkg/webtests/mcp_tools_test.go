@@ -25,7 +25,6 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -381,8 +380,7 @@ func TestMCP_Tools_LoopbackUsesTheAuthorisedToken(t *testing.T) {
 	defer s.Close()
 	u, err := user.GetUserByID(s, 1)
 	require.NoError(t, err)
-	jwt, err := auth.NewUserJWTAuthtoken(u, testSessionID(u))
-	require.NoError(t, err)
+	jwt := humaTokenFor(t, u)
 	c.authorizations = []string{
 		"Bearer " + jwt,
 		"Bearer " + mcpFullToken,

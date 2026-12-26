@@ -16,13 +16,6 @@
 
 package mail
 
-import (
-	"reflect"
-	"testing"
-
-	"github.com/stretchr/testify/assert"
-)
-
 var (
 	isUnderTest bool
 	sentMails   []*Opts
@@ -32,19 +25,6 @@ var (
 func Fake() {
 	isUnderTest = true
 	sentMails = nil
-}
-
-// AssertSent asserts if a mail has been sent
-func AssertSent(t *testing.T, opts *Opts) {
-	var found bool
-	for _, testMail := range sentMails {
-		if reflect.DeepEqual(testMail, opts) {
-			found = true
-			break
-		}
-	}
-
-	assert.True(t, found, "Failed to assert mail '%v' has been sent.", opts)
 }
 
 // LastSent returns the most recently captured mail when running under Fake(),

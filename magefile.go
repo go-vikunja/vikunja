@@ -390,7 +390,11 @@ func Fmt(ctx context.Context) error {
 
 type Test mg.Namespace
 
-const webtestsPackage = "./pkg/webtests"
+const (
+	webtestsPackage    = "./pkg/webtests"
+	caldavtestsPackage = "./pkg/caldavtests"
+	e2etestsPackage    = "./pkg/e2etests"
+)
 
 // goTestPackagesExcept expands ./... minus the given package patterns.
 func goTestPackagesExcept(ctx context.Context, exclude ...string) ([]string, error) {
@@ -420,26 +424,31 @@ func runGoTest(ctx context.Context, args ...string) error {
 	return runAndStreamOutput(ctx, "go", full...)
 }
 
-func featureTestArgs(extra ...string) []string {
-	return append(extra, "-timeout", "45m", "-short", "./...")
+// runFeatureTests leaves out the packages which have their own target.
+func runFeatureTests(ctx context.Context, args ...string) error {
+	packages, err := goTestPackagesExcept(ctx, webtestsPackage, caldavtestsPackage, e2etestsPackage)
+	if err != nil {
+		return err
+	}
+	return runGoTest(ctx, append(append(args, "-timeout", "45m"), packages...)...)
 }
 
 // Feature runs the feature tests
 func (Test) Feature(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	return runGoTest(ctx, featureTestArgs()...)
+	return runFeatureTests(ctx)
 }
 
 // Race runs the feature tests with the race detector
 func (Test) Race(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	return runGoTest(ctx, featureTestArgs("-race")...)
+	return runFeatureTests(ctx, "-race")
 }
 
 // Coverage runs the tests and builds the coverage html file from coverage output
 func (Test) Coverage(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	if err := runGoTest(ctx, featureTestArgs("-coverprofile", "cover.out")...); err != nil {
+	if err := runFeatureTests(ctx, "-coverprofile", "cover.out"); err != nil {
 		return err
 	}
 	return runAndStreamOutput(ctx, "go", "tool", "cover", "-html=cover.out", "-o", "cover.html")
@@ -448,29 +457,13 @@ func (Test) Coverage(ctx context.Context) error {
 // Web runs the web tests
 func (Test) Web(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	return runGoTest(ctx, "-timeout", "45m", "./pkg/webtests")
+	return runGoTest(ctx, "-timeout", "45m", webtestsPackage)
 }
 
 // Filter runs every test matching the given `go test -run` filter.
-//
-// Most packages run with -short, but pkg/webtests is run in a second pass without
-// it: its TestMain skips the entire package under -short, so a filter naming a web
-// test would otherwise report "ok" without having run anything. The second pass is
-// a no-op when the filter matches nothing there.
 func (Test) Filter(ctx context.Context, filter string) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-
-	packages, err := goTestPackagesExcept(ctx, webtestsPackage)
-	if err != nil {
-		return err
-	}
-
-	args := append([]string{"-timeout", "45m", "-run", filter, "-short"}, packages...)
-	if err := runGoTest(ctx, args...); err != nil {
-		return err
-	}
-
-	return runGoTest(ctx, "-timeout", "45m", "-run", filter, webtestsPackage)
+	return runGoTest(ctx, "-timeout", "45m", "-run", filter, "./...")
 }
 
 func (Test) All() {
@@ -482,7 +475,7 @@ func (Test) All() {
 // These tests exercise the full HTTP router with WebDAV/CalDAV requests.
 func (Test) Caldav(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	return runGoTest(ctx, "-timeout", "45m", "./pkg/caldavtests")
+	return runGoTest(ctx, "-timeout", "45m", caldavtestsPackage)
 }
 
 // E2EApi runs the end-to-end API tests in pkg/e2etests.
@@ -490,7 +483,7 @@ func (Test) Caldav(ctx context.Context) error {
 // the full async pipeline: web handler → DB → event dispatch → watermill → listener.
 func (Test) E2EApi(ctx context.Context) error {
 	mg.Deps(initVars, ensureFrontendDistExists)
-	return runGoTest(ctx, "-timeout", "45m", "./pkg/e2etests")
+	return runGoTest(ctx, "-timeout", "45m", e2etestsPackage)
 }
 
 // E2E builds the API, starts it with an in-memory database and the frontend dev server,

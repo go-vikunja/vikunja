@@ -70,7 +70,7 @@ func TestHumaBotUser(t *testing.T) {
 		t.Run("Normal - only own bots", func(t *testing.T) {
 			rec, err := h.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
-			ids := botIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.ElementsMatch(t, []int64{23, 25}, ids,
 				"ReadAll must return exactly {23,25}; body: %s", rec.Body.String())
 			assert.NotContains(t, ids, int64(24), "bot #24 (other owner) must be hidden")
@@ -78,17 +78,17 @@ func TestHumaBotUser(t *testing.T) {
 		t.Run("Search filters by username", func(t *testing.T) {
 			rec, err := h.testReadAllWithUser(map[string][]string{"q": {"nomatch-xyz"}}, nil)
 			require.NoError(t, err)
-			ids := botIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.Empty(t, ids, "a non-matching search must return no bots; body: %s", rec.Body.String())
 		})
 		t.Run("Pages are ordered by id", func(t *testing.T) {
 			rec, err := h.testReadAllWithUser(url.Values{"page": {"1"}, "per_page": {"1"}}, nil)
 			require.NoError(t, err)
-			assert.Equal(t, []int64{23}, botIDsFromReadAll(t, rec.Body.Bytes()), "body: %s", rec.Body.String())
+			assert.Equal(t, []int64{23}, listIDs(t, rec.Body.Bytes()), "body: %s", rec.Body.String())
 
 			rec, err = h.testReadAllWithUser(url.Values{"page": {"2"}, "per_page": {"1"}}, nil)
 			require.NoError(t, err)
-			assert.Equal(t, []int64{25}, botIDsFromReadAll(t, rec.Body.Bytes()), "body: %s", rec.Body.String())
+			assert.Equal(t, []int64{25}, listIDs(t, rec.Body.Bytes()), "body: %s", rec.Body.String())
 		})
 	})
 
@@ -243,23 +243,6 @@ func botID(t *testing.T, body []byte) string {
 	require.NoError(t, json.Unmarshal(body, &resp), "body must carry an id: %s", string(body))
 	require.NotZero(t, resp.ID, "created bot must have an id: %s", string(body))
 	return strconv.FormatInt(resp.ID, 10)
-}
-
-// botIDsFromReadAll extracts the bot user IDs from a v2 paginated list body so
-// the owned set can be asserted exactly rather than via substring matching.
-func botIDsFromReadAll(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
 }
 
 // Anyone who can see a bot's work can see who owns it, even outside /user/bots.
