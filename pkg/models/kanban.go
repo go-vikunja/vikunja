@@ -17,11 +17,8 @@
 package models
 
 import (
-	"strconv"
-	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 	"xorm.io/xorm"
@@ -230,52 +227,37 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
 		},
 	}
 
-	for _, filter := range opts.parsedFilters {
-		if filter.field == taskPropertyBucketID {
-
-			// Limiting the map to the one filter we're looking for is the easiest way to ensure we only
-			// get tasks in this bucket
-			bucketID := filter.value.(int64)
-			bucket := bucketMap[bucketID]
-
-			bucketMap = make(map[int64]*Bucket, 1)
-			bucketMap[bucketID] = bucket
-			break
-		}
-	}
-
-	originalFilter := opts.filter
 	originalParsedFilters := opts.parsedFilters
 	originalSearch := opts.search
 	for id, bucket := range bucketMap {
-
-		if !strings.Contains(originalFilter, taskPropertyBucketID) {
-
-			if view.BucketConfigurationMode == BucketConfigurationModeFilter {
-				opts.search = originalSearch
-				if view.BucketConfiguration[id].Filter.Search != "" {
-					opts.search = view.BucketConfiguration[id].Filter.Search
-				}
-
-				bucketGroup, err := bucketFilterGroup(view.BucketConfiguration[id], filterConcatAnd, opts.filterTimezone)
-				if err != nil {
-					return nil, err
-				}
-				// Cloned because fetching the tasks rewrites the field names in place.
-				opts.parsedFilters = []*taskFilter{
-					{value: cloneTaskFilters(originalParsedFilters), join: filterConcatAnd},
-					bucketGroup,
-				}
-			} else {
-				var filterString = taskPropertyBucketID + " = " + strconv.FormatInt(id, 10)
-				if originalFilter != "" {
-					filterString = "(" + originalFilter + ") && " + filterString
-				}
-				opts.parsedFilters, err = getTaskFiltersFromFilterString(filterString, opts.filterTimezone)
-				if err != nil {
-					return
-				}
+		var bucketGroup *taskFilter
+		if view.BucketConfigurationMode == BucketConfigurationModeFilter {
+			opts.search = originalSearch
+			if view.BucketConfiguration[id].Filter.Search != "" {
+				opts.search = view.BucketConfiguration[id].Filter.Search
 			}
+
+			bucketGroup, err = bucketFilterGroup(view.BucketConfiguration[id], filterConcatAnd, opts.filterTimezone)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			bucketGroup = &taskFilter{
+				value: []*taskFilter{
+					{
+						field:      taskPropertyBucketID,
+						value:      id,
+						comparator: taskFilterComparatorEquals,
+					},
+				},
+				join: filterConcatAnd,
+				// Tasks without a bucket would be in every bucket.
+				includeNulls: new(false),
+			}
+		}
+		opts.parsedFilters = []*taskFilter{
+			{value: originalParsedFilters, join: filterConcatAnd},
+			bucketGroup,
 		}
 
 		ts, _, total, err := getRawTasksForProjects(s, projects, auth, opts)
@@ -316,11 +298,6 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
 	// Tasks without a bucket association are not returned by the query above
 	// and therefore will not be part of any bucket in the result.
 	for _, task := range tasks {
-		// Check if the bucket exists in the map to prevent nil pointer panics
-		if _, exists := bucketMap[task.BucketID]; !exists {
-			log.Debugf("Tried to put task %d into bucket %d which does not exist in project %d", task.ID, task.BucketID, view.ProjectID)
-			continue
-		}
 		bucketMap[task.BucketID].Tasks = append(bucketMap[task.BucketID].Tasks, task)
 	}
 

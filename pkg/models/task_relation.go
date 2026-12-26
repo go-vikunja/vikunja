@@ -59,7 +59,7 @@ const (
  * which has task_id set to the task ID I care about.
  *
  * For example, when I create a relation where I define task 2 as a subtask of task 1, it would actually
- * create two relations. One from Task 2 -> Task 1 with relation kind subtask and one from Task 1 -> Task 2
+ * create two relations. One from Task 1 -> Task 2 with relation kind subtask and one from Task 2 -> Task 1
  * with relation kind parent task.
  * When I now want to have all relations task 1 is a part of, I just ask "Give me all relations where
  * task_id = 1".

@@ -808,9 +808,6 @@ func addBucketsToTasks(s *xorm.Session, a web.Auth, taskIDs []int64, taskMap map
 	return nil
 }
 
-// This function takes a map with pointers and returns a slice with pointers to tasks
-// It adds more stuff like assignees/labels/etc to a bunch of tasks
-//
 //nolint:gocyclo // over the gocyclo threshold; not split yet
 func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, view *ProjectView, expand []TaskCollectionExpandable) (err error) {
 
@@ -2367,7 +2364,6 @@ func updateRelativeReminderDates(task *Task) (err error) {
 // Removes all old reminders and adds the new ones. This is a lot easier and less buggy than
 // trying to figure out which reminders changed and then only re-add those needed. And since it does
 // not make a performance difference we'll just do that.
-// The parameter is a slice which holds the new reminders.
 func (t *Task) updateReminders(s *xorm.Session, task *Task) (err error) {
 
 	_, err = s.

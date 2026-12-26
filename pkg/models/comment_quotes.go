@@ -22,6 +22,7 @@ import (
 
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/JohannesKaufmann/dom"
 	"golang.org/x/net/html"
 	"xorm.io/xorm"
 )
@@ -42,26 +43,16 @@ func extractQuotedCommentIDs(htmlText string) []int64 {
 	ids := []int64{}
 	seen := make(map[int64]bool)
 
-	var traverse func(*html.Node)
-	traverse = func(n *html.Node) {
-		if n.Type == html.ElementNode && n.Data == "blockquote" {
-			for _, attr := range n.Attr {
-				if attr.Key != "data-comment-id" {
-					continue
-				}
-				id, err := strconv.ParseInt(strings.TrimSpace(attr.Val), 10, 64)
-				if err == nil && id > 0 && !seen[id] {
-					ids = append(ids, id)
-					seen[id] = true
-				}
-				break
-			}
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || n.Data != "blockquote" {
+			continue
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			traverse(c)
+		id, err := strconv.ParseInt(strings.TrimSpace(dom.GetAttributeOr(n, "data-comment-id", "")), 10, 64)
+		if err == nil && id > 0 && !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
 		}
 	}
-	traverse(doc)
 	return ids
 }
 

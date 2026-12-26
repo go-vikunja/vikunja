@@ -163,6 +163,12 @@ func TestTaskAttachment_ReadAll(t *testing.T) {
 	}
 	assert.Equal(t, int64(-2), attachments[2].CreatedByID)
 	assert.Equal(t, int64(-2), attachments[2].CreatedBy.ID)
+
+	pastTheEnd, count, total, err := ta.ReadAll(s, &user.User{ID: 1}, "", 2, 50)
+	require.NoError(t, err)
+	assert.Empty(t, pastTheEnd)
+	assert.Equal(t, 0, count)
+	assert.Equal(t, int64(3), total)
 }
 
 func TestTaskAttachment_Delete(t *testing.T) {

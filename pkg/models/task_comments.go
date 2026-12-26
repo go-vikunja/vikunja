@@ -362,13 +362,6 @@ func addCommentCountToTasks(s *xorm.Session, taskIDs []int64, taskMap map[int64]
 }
 
 func getAllCommentsForTasksWithoutPermissionCheck(s *xorm.Session, taskIDs []int64, search string, page int, perPage int, orderBy string) (result []*TaskComment, resultCount int, numberOfTotalItems int64, err error) {
-	// Because we can't extend the type in general, we need to do this here.
-	// Not a good solution, but saves performance.
-	type TaskCommentWithAuthor struct {
-		TaskComment
-		AuthorFromDB *user.User `xorm:"extends" json:"-"`
-	}
-
 	order := "asc"
 	if orderBy == "desc" {
 		order = "desc"
@@ -376,16 +369,12 @@ func getAllCommentsForTasksWithoutPermissionCheck(s *xorm.Session, taskIDs []int
 
 	limit, start := getLimitFromPageIndex(page, perPage)
 	comments := []*TaskComment{}
-	where := []builder.Cond{
-		builder.In("task_id", taskIDs),
-	}
-
+	cond := builder.In("task_id", taskIDs)
 	if search != "" {
-		where = append(where, db.ILIKE("comment", search))
+		cond = builder.And(cond, db.ILIKE("comment", search))
 	}
 	query := s.
-		Where(builder.And(where...)).
-		Join("LEFT", "users", "users.id = task_comments.author_id").
+		Where(cond).
 		OrderBy("task_comments.created " + order)
 	if limit > 0 {
 		query = query.Limit(limit, start)
@@ -420,10 +409,6 @@ func getAllCommentsForTasksWithoutPermissionCheck(s *xorm.Session, taskIDs []int
 		}
 	}
 
-	var totalItemsQuery = s.In("task_id", taskIDs)
-	if search != "" {
-		totalItemsQuery = totalItemsQuery.And("comment like ?", "%"+search+"%")
-	}
-	numberOfTotalItems, err = totalItemsQuery.Count(&TaskCommentWithAuthor{})
+	numberOfTotalItems, err = s.Where(cond).Count(&TaskComment{})
 	return comments, len(comments), numberOfTotalItems, err
 }

@@ -108,7 +108,7 @@ func parseTimeFromUserInput(timeString string, loc *time.Location) (value time.T
 		}
 		value = time.Date(year, time.Month(month), day, 0, 0, 0, 0, loc)
 	}
-	// UTC, not service timezone — see getValueForField.
+	// UTC, not service timezone — see filterDateValue.
 	value = value.UTC()
 	value = clampDateToDriverRange(value)
 	return value, err
@@ -309,34 +309,43 @@ func prepareFilterForParsing(filter string) (string, error) {
 	return filter, nil
 }
 
+func parseFilterExpression(filter, timezone string) (parsed []fexpr.ExprGroup, loc *time.Location, err error) {
+	filter, err = prepareFilterForParsing(filter)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	parsed, err = fexpr.Parse(filter)
+	if err != nil {
+		return nil, nil, &ErrInvalidFilterExpression{
+			Expression:      filter,
+			ExpressionError: err,
+		}
+	}
+
+	if timezone == "" {
+		return parsed, config.GetTimeZone(), nil
+	}
+
+	loc, err = time.LoadLocation(timezone)
+	if err != nil {
+		return nil, nil, &ErrInvalidTimezone{
+			Name:      timezone,
+			LoadError: err,
+		}
+	}
+	return parsed, loc, nil
+}
+
 func getTaskFiltersFromFilterString(filter string, filterTimezone string) (filters []*taskFilter, err error) {
 
 	if filter == "" {
 		return
 	}
 
-	filter, err = prepareFilterForParsing(filter)
+	parsedFilter, loc, err := parseFilterExpression(filter, filterTimezone)
 	if err != nil {
 		return nil, err
-	}
-
-	parsedFilter, err := fexpr.Parse(filter)
-	if err != nil {
-		return nil, &ErrInvalidFilterExpression{
-			Expression:      filter,
-			ExpressionError: err,
-		}
-	}
-
-	var loc *time.Location
-	if filterTimezone != "" {
-		loc, err = time.LoadLocation(filterTimezone)
-		if err != nil {
-			return nil, &ErrInvalidTimezone{
-				Name:      filterTimezone,
-				LoadError: err,
-			}
-		}
 	}
 
 	var budget businessDayBudget
@@ -424,11 +433,24 @@ func safeDatemathParse(s string) (expr datemath.Expression, err error) {
 	return datemath.Parse(s)
 }
 
-func getValueForField(field reflect.StructField, rawValue string, loc *time.Location, budget *businessDayBudget) (value interface{}, err error) {
-
-	if loc == nil {
-		loc = config.GetTimeZone()
+// filterDateValue tries datemath (now, now-7d) first, then explicit date formats.
+func filterDateValue(raw string, loc *time.Location, budget *businessDayBudget) (time.Time, error) {
+	if err := budget.spend(raw); err != nil {
+		return time.Time{}, err
 	}
+
+	expr, err := safeDatemathParse(raw)
+	if err != nil {
+		return parseTimeFromUserInput(raw, loc)
+	}
+
+	// UTC, not service timezone: due dates live in a naive UTC column and
+	// the driver drops a bound parameter's offset, so a non-UTC wall clock
+	// shifts the boundary. loc still controls how the datemath rounds.
+	return clampDateToDriverRange(expr.Time(datemath.WithLocation(loc)).UTC()), nil
+}
+
+func getValueForField(field reflect.StructField, rawValue string, loc *time.Location, budget *businessDayBudget) (value interface{}, err error) {
 
 	rawValue = strings.TrimSpace(rawValue)
 
@@ -443,25 +465,7 @@ func getValueForField(field reflect.StructField, rawValue string, loc *time.Loca
 		value, err = strconv.ParseBool(rawValue)
 	case reflect.Struct:
 		if field.Type == schemas.TimeType {
-			if err = budget.spend(rawValue); err != nil {
-				return
-			}
-			var t datemath.Expression
-			var tt time.Time
-			t, err = safeDatemathParse(rawValue)
-			if err == nil {
-				// UTC, not service timezone: due dates live in a naive UTC column and
-				// the driver drops a bound parameter's offset, so a non-UTC wall clock
-				// shifts the boundary. loc still controls how the datemath rounds.
-				tt = t.Time(datemath.WithLocation(loc)).UTC()
-				tt = clampDateToDriverRange(tt)
-			} else {
-				tt, err = parseTimeFromUserInput(rawValue, loc)
-			}
-			if err != nil {
-				return
-			}
-			value = tt
+			value, err = filterDateValue(rawValue, loc, budget)
 		}
 	case reflect.Slice:
 		// If this is a slice of pointers we're dealing with some property which is a relation
