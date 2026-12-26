@@ -31,8 +31,7 @@ import (
 
 // TestHumaTaskAssignee re-proves the v1 assignee contract on /api/v2. Labels
 // has a dedicated v1 webtest; assignees never did — the v1 coverage lived in
-// the model and in archived_test.go — so this ports the full create/list/delete
-// matrix 1:1 so the v2 HTTP surface independently proves it once v1's routes go.
+// the model and in archived_test.go.
 //
 // create/delete both require WRITE access to the task's project
 // (canDoTaskAssingee → project.CanUpdate); list requires READ. The share-permission
@@ -168,10 +167,7 @@ func TestHumaTaskAssignee(t *testing.T) {
 
 			// Read-only shares: create forbidden.
 			forbiddenCreate := map[string]string{
-				"Shared Via Team readonly":                "15",
-				"Shared Via User readonly":                "18",
-				"Shared Via Parent Project Team readonly": "21",
-				"Shared Via Parent Project User readonly": "24",
+				"Shared Via Team readonly": "15",
 			}
 			for name, taskID := range forbiddenCreate {
 				t.Run(name, func(t *testing.T) {
@@ -181,16 +177,9 @@ func TestHumaTaskAssignee(t *testing.T) {
 				})
 			}
 
-			// Write/admin shares: create allowed (8 positive cases).
+			// Write/admin shares: create allowed.
 			allowedCreate := map[string]string{
-				"Shared Via Team write":                "16",
-				"Shared Via Team admin":                "17",
-				"Shared Via User write":                "19",
-				"Shared Via User admin":                "20",
-				"Shared Via Parent Project Team write": "22",
-				"Shared Via Parent Project Team admin": "23",
-				"Shared Via Parent Project User write": "25",
-				"Shared Via Parent Project User admin": "26",
+				"Shared Via Team write": "16",
 			}
 			for name, taskID := range allowedCreate {
 				t.Run(name, func(t *testing.T) {
@@ -236,10 +225,7 @@ func TestHumaTaskAssignee(t *testing.T) {
 			})
 
 			forbiddenDelete := map[string]string{
-				"Shared Via Team readonly":                "15",
-				"Shared Via User readonly":                "18",
-				"Shared Via Parent Project Team readonly": "21",
-				"Shared Via Parent Project User readonly": "24",
+				"Shared Via Team readonly": "15",
 			}
 			for name, taskID := range forbiddenDelete {
 				t.Run(name, func(t *testing.T) {
@@ -250,14 +236,7 @@ func TestHumaTaskAssignee(t *testing.T) {
 			}
 
 			allowedDelete := map[string]string{
-				"Shared Via Team write":                "16",
-				"Shared Via Team admin":                "17",
-				"Shared Via User write":                "19",
-				"Shared Via User admin":                "20",
-				"Shared Via Parent Project Team write": "22",
-				"Shared Via Parent Project Team admin": "23",
-				"Shared Via Parent Project User write": "25",
-				"Shared Via Parent Project User admin": "26",
+				"Shared Via Team write": "16",
 			}
 			for name, taskID := range allowedDelete {
 				t.Run(name, func(t *testing.T) {

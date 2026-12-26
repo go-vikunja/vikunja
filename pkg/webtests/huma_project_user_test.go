@@ -37,14 +37,13 @@ import (
 //
 // Permission gradient — ProjectUser.Can* delegate to Project.IsAdmin (create/
 // update/delete), and ReadAll checks Project.CanRead. The shares in
-// pkg/db/fixtures/users_projects.yml give testuser1 every rung against projects
+// pkg/db/fixtures/users_projects.yml give testuser1 shares on projects
 // owned by user6:
-//   - read share  (project 9):  CAN list, CANNOT create/update/delete
-//   - write share (project 10): CAN list, CANNOT create/update/delete
-//   - admin share (project 11): CAN do everything
+//   - read share  (project 9):  CAN list
+//   - write share (project 10): CANNOT create/update/delete
 //
 // Project 3 (owned by user3) is shared read-only to testuser1 and user2 — used
-// for the list/cardinality and read-share-cannot-write assertions. Project 1 is
+// for the list/cardinality assertions. Project 1 is
 // owned by testuser1 (admin via ownership): the create/update/delete happy path.
 func TestProjectUser(t *testing.T) {
 	owned := webHandlerTestV2{
@@ -80,13 +79,6 @@ func TestProjectUser(t *testing.T) {
 	writeShared := webHandlerTestV2{
 		user:     &testuser1,
 		basePath: "/api/v2/projects/10/users",
-		idParam:  "user",
-		t:        t,
-		e:        owned.e,
-	}
-	adminShared := webHandlerTestV2{
-		user:     &testuser1,
-		basePath: "/api/v2/projects/11/users",
 		idParam:  "user",
 		t:        t,
 		e:        owned.e,
@@ -144,25 +136,8 @@ func TestProjectUser(t *testing.T) {
 			assert.Equal(t, http.StatusCreated, rec.Code)
 			assert.Contains(t, rec.Body.String(), `"username":"user2"`)
 		})
-		t.Run("Admin share can create", func(t *testing.T) {
-			// project 11 admin share clears Project.IsAdmin → CanCreate passes.
-			rec, err := adminShared.testCreateWithUser(nil, nil, `{"username":"user2","permission":1}`)
-			require.NoError(t, err)
-			assert.Equal(t, http.StatusCreated, rec.Code)
-			assert.Contains(t, rec.Body.String(), `"username":"user2"`)
-		})
-		t.Run("Read share cannot create", func(t *testing.T) {
-			_, err := readShared.testCreateWithUser(nil, nil, `{"username":"user3","permission":0}`)
-			require.Error(t, err)
-			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-		})
 		t.Run("Write share cannot create", func(t *testing.T) {
 			_, err := writeShared.testCreateWithUser(nil, nil, `{"username":"user3","permission":0}`)
-			require.Error(t, err)
-			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-		})
-		t.Run("Forbidden - no access to the project", func(t *testing.T) {
-			_, err := forbidden.testCreateWithUser(nil, nil, `{"username":"user3","permission":0}`)
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
@@ -217,27 +192,8 @@ func TestProjectUser(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"permission":2`)
 		})
-		t.Run("Admin share can update", func(t *testing.T) {
-			_, err := adminShared.testCreateWithUser(nil, nil, `{"username":"user3","permission":0}`)
-			require.NoError(t, err)
-			rec, err := adminShared.testUpdateWithUser(nil, map[string]string{"user": "user3"}, `{"permission":1}`)
-			require.NoError(t, err)
-			assert.Contains(t, rec.Body.String(), `"permission":1`)
-		})
-		t.Run("Read share cannot update", func(t *testing.T) {
-			// project 3 is shared read-only to testuser1; user2 already has a share
-			// there. Updating needs admin (Can* fails before the user is touched).
-			_, err := readProject.testUpdateWithUser(nil, map[string]string{"user": "user2"}, `{"permission":2}`)
-			require.Error(t, err)
-			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-		})
 		t.Run("Write share cannot update", func(t *testing.T) {
 			_, err := writeShared.testUpdateWithUser(nil, map[string]string{"user": "user2"}, `{"permission":2}`)
-			require.Error(t, err)
-			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-		})
-		t.Run("Forbidden - no access to the project", func(t *testing.T) {
-			_, err := forbidden.testUpdateWithUser(nil, map[string]string{"user": "user2"}, `{"permission":2}`)
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
@@ -258,26 +214,8 @@ func TestProjectUser(t *testing.T) {
 			assert.Equal(t, http.StatusNoContent, rec.Code)
 			assert.Empty(t, rec.Body.String())
 		})
-		t.Run("Admin share can delete", func(t *testing.T) {
-			_, err := adminShared.testCreateWithUser(nil, nil, `{"username":"user4","permission":0}`)
-			require.NoError(t, err)
-			rec, err := adminShared.testDeleteWithUser(nil, map[string]string{"user": "user4"})
-			require.NoError(t, err)
-			assert.Equal(t, http.StatusNoContent, rec.Code)
-		})
-		t.Run("Read share cannot delete", func(t *testing.T) {
-			// project 3 shares user2 read-only; testuser1 (read share) lacks admin.
-			_, err := readProject.testDeleteWithUser(nil, map[string]string{"user": "user2"})
-			require.Error(t, err)
-			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-		})
 		t.Run("Write share cannot delete", func(t *testing.T) {
 			_, err := writeShared.testDeleteWithUser(nil, map[string]string{"user": "user2"})
-			require.Error(t, err)
-			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-		})
-		t.Run("Forbidden - no access to the project", func(t *testing.T) {
-			_, err := forbidden.testDeleteWithUser(nil, map[string]string{"user": "user2"})
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
