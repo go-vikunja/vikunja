@@ -19,8 +19,10 @@ package doctor
 import (
 	"fmt"
 	"os"
+	osuser "os/user"
 	"runtime"
 
+	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/version"
 )
 
@@ -42,42 +44,46 @@ func CheckSystem() CheckGroup {
 }
 
 func checkVersion() CheckResult {
-	return CheckResult{
-		Name:   "Version",
-		Passed: true,
-		Value:  version.Version,
-	}
+	return pass("Version", version.Version)
 }
 
 func checkGoVersion() CheckResult {
-	return CheckResult{
-		Name:   "Go",
-		Passed: true,
-		Value:  runtime.Version(),
-	}
+	return pass("Go", runtime.Version())
 }
 
 func checkOS() CheckResult {
-	return CheckResult{
-		Name:   "OS",
-		Passed: true,
-		Value:  fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH),
+	return pass("OS", fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH))
+}
+
+func checkUser() CheckResult {
+	value := "unknown"
+	if u, err := osuser.Current(); err == nil {
+		value = u.Username
 	}
+
+	// Windows has no numeric user id, Getuid returns -1 there.
+	if uid := os.Getuid(); uid != -1 {
+		value = fmt.Sprintf("%s (uid=%d)", value, uid)
+	}
+
+	return pass("User", value)
 }
 
 func checkWorkingDirectory() CheckResult {
 	wd, err := os.Getwd()
 	if err != nil {
-		return CheckResult{
-			Name:   "Working directory",
-			Passed: false,
-			Error:  err.Error(),
-		}
+		return fail("Working directory", err)
 	}
 
-	return CheckResult{
-		Name:   "Working directory",
-		Passed: true,
-		Value:  wd,
+	return pass("Working directory", wd)
+}
+
+func checkUserNamespace() CheckResult {
+	if !utils.IsUserNamespaceActive() {
+		return pass("User namespace", "not active")
 	}
+
+	result := pass("User namespace", "active ("+utils.UIDMappingSummary()+")")
+	result.Lines = []string{"UIDs inside this container are remapped. See directory ownership check for details."}
+	return result
 }

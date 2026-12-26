@@ -17,7 +17,11 @@
 package cmd
 
 import (
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/log"
+
 	"github.com/spf13/cobra"
+	"xorm.io/xorm"
 )
 
 func init() {
@@ -30,12 +34,30 @@ var repairCmd = &cobra.Command{
 	Long: `The repair command provides subcommands to detect and fix various
 data integrity issues in your Vikunja installation.
 
-Available repair operations:
-  task-positions   - Fix duplicate task positions in project views
-  projects         - Fix orphaned projects with missing parents
-  file-mime-types  - Detect and set MIME types for files
-  orphan-positions - Remove orphaned task position records
-  attachment-previews - Remove legacy attachment previews from the keyvalue store
-
 Most subcommands support --dry-run to preview changes without applying them.`,
+}
+
+func runRepair[T any](cmd *cobra.Command, failure string, repair func(s *xorm.Session, dryRun bool) (T, error)) (result T, dryRun bool) {
+	dryRun, _ = cmd.Flags().GetBool("dry-run")
+
+	s := db.NewSession()
+
+	if dryRun {
+		log.Infof("Running in dry-run mode - no changes will be made")
+	}
+
+	result, err := repair(s, dryRun)
+	if err != nil {
+		_ = s.Rollback()
+		log.Fatalf("%s: %s", failure, err)
+	}
+
+	if !dryRun {
+		if err := s.Commit(); err != nil {
+			log.Fatalf("Failed to commit changes: %s", err)
+		}
+	}
+	_ = s.Close()
+
+	return result, dryRun
 }

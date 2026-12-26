@@ -63,6 +63,11 @@ func TestServiceSecret(t *testing.T) {
 
 		assert.Equal(t, "new-secret", ServiceSecret.GetString())
 	})
+	t.Run("service.jwtsecret wins over an empty service.secret", func(t *testing.T) {
+		initConfigFromYAML(t, "service:\n  secret: \"\"\n  jwtsecret: legacy-secret\n")
+
+		assert.Equal(t, "legacy-secret", ServiceSecret.GetString())
+	})
 	t.Run("a secret is generated when none is configured", func(t *testing.T) {
 		initConfigFromYAML(t, "")
 
@@ -169,10 +174,11 @@ func TestDeprecatedWebhookKeysMigration(t *testing.T) {
 		assert.True(t, OutgoingRequestsAllowNonRoutableIPs.GetBool())
 	})
 	t.Run("outgoingrequests.* wins over webhooks.*", func(t *testing.T) {
-		initConfigFromYAML(t, "webhooks:\n  proxyurl: http://old:8080\n  proxypassword: old\noutgoingrequests:\n  proxyurl: http://new:8080\n  proxypassword: new\n")
+		initConfigFromYAML(t, "webhooks:\n  proxyurl: http://old:8080\n  proxypassword: old\n  allownonroutableips: true\noutgoingrequests:\n  proxyurl: http://new:8080\n  proxypassword: new\n  allownonroutableips: false\n")
 
 		assert.Equal(t, "http://new:8080", OutgoingRequestsProxyURL.GetString())
 		assert.Equal(t, "new", OutgoingRequestsProxyPassword.GetString())
+		assert.False(t, OutgoingRequestsAllowNonRoutableIPs.GetBool())
 	})
 }
 

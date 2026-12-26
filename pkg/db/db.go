@@ -720,67 +720,66 @@ func checkUnaccent(engine *xorm.Engine) {
 	log.Info("unaccent extension detected, search is accent-insensitive")
 }
 
+// ParadeDB only allows one bm25 index per table, so each one covers all searched fields.
+// Fast fields speed up scoring; no field boosting is configured, title and description weigh the same.
+var paradeDBIndexes = []struct {
+	name       string
+	entity     string
+	definition string
+}{
+	{
+		name:   "idx_tasks_paradedb",
+		entity: "task",
+		definition: `ON tasks USING bm25 (id, title, description, project_id, done) WITH (
+			key_field='id',
+			text_fields='{"title": {"fast": true, "record": "freq"}, "description": {"fast": true, "record": "freq"}}',
+			numeric_fields='{"project_id": {"fast": true}}',
+			boolean_fields='{"done": {"fast": true}}'
+		)`,
+	},
+	{
+		name:   "idx_projects_paradedb",
+		entity: "project",
+		definition: `ON projects USING bm25 (id, title, description, identifier) WITH (
+			key_field='id',
+			text_fields='{"title": {"fast": true, "record": "freq"}, "description": {"fast": true, "record": "freq"}, "identifier": {"fast": true, "record": "freq"}}'
+		)`,
+	},
+	{
+		name:   "idx_time_entries_paradedb",
+		entity: "time entry",
+		definition: `ON time_entries USING bm25 (id, comment) WITH (
+			key_field='id',
+			text_fields='{"comment": {"fast": true, "record": "freq"}}'
+		)`,
+	},
+	{
+		name:   "idx_labels_paradedb",
+		entity: "label",
+		definition: `ON labels USING bm25 (id, title, description) WITH (
+			key_field='id',
+			text_fields='{"title": {"fast": true, "record": "freq"}, "description": {"fast": true, "record": "freq"}}'
+		)`,
+	},
+}
+
+func ParadeDBIndexNames() []string {
+	names := make([]string, 0, len(paradeDBIndexes))
+	for _, index := range paradeDBIndexes {
+		names = append(names, index.name)
+	}
+	return names
+}
+
 func CreateParadeDBIndexes() error {
 	if !paradedbInstalled {
 		return nil
 	}
-	// ParadeDB only allows one bm25 index per table, so we create a single index covering both fields.
-	// Fast fields speed up scoring; no field boosting is configured, title and description weigh the same.
-	indexSQL := `CREATE INDEX IF NOT EXISTS idx_tasks_paradedb ON tasks USING bm25 (id, title, description, project_id, done) 
-	WITH (
-		key_field='id',
-		text_fields='{
-			"title": {"fast": true, "record": "freq"}, 
-			"description": {"fast": true, "record": "freq"}
-		}',
-		numeric_fields='{
-			"project_id": {"fast": true}
-		}',
-		boolean_fields='{
-			"done": {"fast": true}
-		}'
-	)`
-	if _, err := x.Exec(indexSQL); err != nil {
-		return fmt.Errorf("could not ensure paradedb task index: %w", err)
-	}
 
-	// Create ParadeDB index for projects table
-	projectIndexSQL := `CREATE INDEX IF NOT EXISTS idx_projects_paradedb ON projects USING bm25 (id, title, description, identifier) 
-	WITH (
-		key_field='id',
-		text_fields='{
-			"title": {"fast": true, "record": "freq"}, 
-			"description": {"fast": true, "record": "freq"},
-			"identifier": {"fast": true, "record": "freq"}
-		}'
-	)`
-	if _, err := x.Exec(projectIndexSQL); err != nil {
-		return fmt.Errorf("could not ensure paradedb project index: %w", err)
-	}
-
-	// Create ParadeDB index for time_entries (comment search via MultiFieldSearch)
-	timeEntriesIndexSQL := `CREATE INDEX IF NOT EXISTS idx_time_entries_paradedb ON time_entries USING bm25 (id, comment)
-	WITH (
-		key_field='id',
-		text_fields='{
-			"comment": {"fast": true, "record": "freq"}
-		}'
-	)`
-	if _, err := x.Exec(timeEntriesIndexSQL); err != nil {
-		return fmt.Errorf("could not ensure paradedb time entry index: %w", err)
-	}
-
-	// Create ParadeDB index for labels (title/description search via MultiFieldSearch)
-	labelsIndexSQL := `CREATE INDEX IF NOT EXISTS idx_labels_paradedb ON labels USING bm25 (id, title, description)
-	WITH (
-		key_field='id',
-		text_fields='{
-			"title": {"fast": true, "record": "freq"},
-			"description": {"fast": true, "record": "freq"}
-		}'
-	)`
-	if _, err := x.Exec(labelsIndexSQL); err != nil {
-		return fmt.Errorf("could not ensure paradedb label index: %w", err)
+	for _, index := range paradeDBIndexes {
+		if _, err := x.Exec("CREATE INDEX IF NOT EXISTS " + index.name + " " + index.definition); err != nil {
+			return fmt.Errorf("could not ensure paradedb %s index: %w", index.entity, err)
+		}
 	}
 
 	return nil

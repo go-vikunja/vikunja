@@ -70,52 +70,36 @@ func FindDuplicateIssuers(providerIssuers map[string]string) []ErrDuplicateOIDCI
 	return duplicates
 }
 
-// rawProviderConfigs returns the normalized per-provider config maps, keyed by
-// provider key. Both the outer map and each provider map arrive as
-// map[interface{}]interface{} from YAML configs and as map[string]interface{}
-// from JSON — this handles both. Returns nil when nothing is configured.
-func rawProviderConfigs() map[string]map[string]interface{} {
+// ParseProviderConfigs returns the config of each provider by its key, nil for one that is not a map.
+func ParseProviderConfigs() (map[string]map[string]interface{}, error) {
 	rawProviders := config.AuthOpenIDProviders.Get()
-	if rawProviders == nil {
+	providers, is := rawProviders.(map[string]interface{})
+	if !is && rawProviders != nil {
+		return nil, errors.New("invalid provider configuration format")
+	}
+
+	configs := make(map[string]map[string]interface{}, len(providers))
+	for key, p := range providers {
+		configs[key], _ = p.(map[string]interface{})
+	}
+	return configs, nil
+}
+
+func rawProviderConfigs() map[string]map[string]interface{} {
+	configs, err := ParseProviderConfigs()
+	if err != nil {
+		log.Criticalf("It looks like your openid configuration is in the wrong format. Please check the docs for the correct format.")
 		return nil
 	}
 
-	rawProvider, is := rawProviders.(map[string]interface{})
-	if !is {
-		rawProviderInterface, ok := rawProviders.(map[interface{}]interface{})
-		if !ok {
-			log.Criticalf("It looks like your openid configuration is in the wrong format. Please check the docs for the correct format.")
-			return nil
+	for key, pi := range configs {
+		if pi == nil {
+			log.Errorf("Provider %s has invalid configuration format", key)
+			// Keep the key with an empty config so the provider shows up
+			// as configured but unavailable in the healthcheck instead of
+			// silently disappearing.
+			configs[key] = map[string]interface{}{}
 		}
-		rawProvider = make(map[string]interface{}, len(rawProviderInterface))
-		for k, v := range rawProviderInterface {
-			if key, keyOK := k.(string); keyOK {
-				rawProvider[key] = v
-			}
-		}
-	}
-
-	configs := make(map[string]map[string]interface{}, len(rawProvider))
-	for key, p := range rawProvider {
-		pi, is := p.(map[string]interface{})
-		if !is {
-			pis, pisOK := p.(map[interface{}]interface{})
-			if !pisOK {
-				log.Errorf("Provider %s has invalid configuration format", key)
-				// Keep the key with an empty config so the provider shows up
-				// as configured but unavailable in the healthcheck instead of
-				// silently disappearing.
-				configs[key] = map[string]interface{}{}
-				continue
-			}
-			pi = make(map[string]interface{}, len(pis))
-			for i, s := range pis {
-				if k, keyOK := i.(string); keyOK {
-					pi[k] = s
-				}
-			}
-		}
-		configs[key] = pi
 	}
 	return configs
 }

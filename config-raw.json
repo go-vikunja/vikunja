@@ -11,7 +11,7 @@
                 {
                     "key": "JWTSecret",
                     "default_value": "\u003cjwt-secret\u003e",
-                    "comment": "Deprecated: use service.secret instead. If set, its value will be copied to service.secret."
+                    "comment": "Deprecated since 2.3.0: use service.secret instead. Only used when service.secret is not set."
                 },
                 {
                     "key": "jwtttl",
@@ -603,7 +603,7 @@
                         {
                             "key": "maxuserstorage",
                             "default_value": "",
-                            "comment": "Deprecated: use migration.maxuserstorage instead. If set, its value will be copied to migration.maxuserstorage."
+                            "comment": "Deprecated since 2.9.0: use migration.maxuserstorage instead. Only used when migration.maxuserstorage is not set."
                         }
                     ]
                 },
@@ -751,12 +751,12 @@
                 {
                     "key": "imprinturl",
                     "default_value": "",
-                    "comment": "Deprecated: add a legal.<link key> entry with the text \"Imprint\" instead."
+                    "comment": "Deprecated since 2.8.0: add a legal.<link key> entry with the text \"Imprint\" instead."
                 },
                 {
                     "key": "privacyurl",
                     "default_value": "",
-                    "comment": "Deprecated: add a legal.<link key> entry with the text \"Privacy Policy\" instead."
+                    "comment": "Deprecated since 2.8.0: add a legal.<link key> entry with the text \"Privacy Policy\" instead."
                 },
                 {
                     "key": "<link key>",
@@ -850,12 +850,12 @@
                                         {
                                             "key": "usernamefallback",
                                             "default_value": "false",
-                                            "comment": "Deprecated: will be removed in a future release. Users should link their provider from their account settings instead. This option allows to look for a local account where the OIDC Issuer match the Vikunja local username. Allowed value is either `true` or `false`. If `emailfallback` is also enabled, a local account matching both username and email is preferred, then one matching the email alone.\nUse with caution, this can allow the 3rd party provider to connect to *any* local account and therefore potential account hijaking."
+                                            "comment": "Deprecated since 2.8.0, will be removed in the next major release. Users should link their provider from their account settings instead. This option allows to look for a local account where the OIDC Issuer match the Vikunja local username. Allowed value is either `true` or `false`. If `emailfallback` is also enabled, a local account matching both username and email is preferred, then one matching the email alone.\nUse with caution, this can allow the 3rd party provider to connect to *any* local account and therefore potential account hijaking."
                                         },
                                         {
                                             "key": "emailfallback",
                                             "default_value": "false",
-                                            "comment": "Deprecated: will be removed in a future release. Users should link their provider from their account settings instead. This option allows to look for a local account where the OIDC user's email match the Vikunja local email. Allowed value is either `true` or `false`. Requires the provider to send `email_verified: true`. Also applies when `usernamefallback` is enabled.\nUse with caution, this can allow the 3rd party provider to connect to *any* local account and therefore potential account hijaking."
+                                            "comment": "Deprecated since 2.8.0, will be removed in the next major release. Users should link their provider from their account settings instead. This option allows to look for a local account where the OIDC user's email match the Vikunja local email. Allowed value is either `true` or `false`. Requires the provider to send `email_verified: true`. Also applies when `usernamefallback` is enabled.\nUse with caution, this can allow the 3rd party provider to connect to *any* local account and therefore potential account hijaking."
                                         },
                                         {
                                             "key": "forceuserinfo",
@@ -1097,17 +1097,17 @@
                 {
                     "key": "proxyurl",
                     "default_value": "",
-                    "comment": "Deprecated: use outgoingrequests.proxyurl instead. The URL of [a mole instance](https://github.com/frain-dev/mole) to use to proxy outgoing webhook requests. You should use this and configure appropriately if you're not the only one using your Vikunja instance. More info about why: https://webhooks.fyi/best-practices/webhook-providers#implement-security-on-egress-communication. Must be used in combination with `webhooks.password` (see below)."
+                    "comment": "Deprecated since 2.2.1: use outgoingrequests.proxyurl instead. Only used when outgoingrequests.proxyurl is not set."
                 },
                 {
                     "key": "proxypassword",
                     "default_value": "",
-                    "comment": "Deprecated: use outgoingrequests.proxypassword instead. The proxy password to use when authenticating against the proxy."
+                    "comment": "Deprecated since 2.2.1: use outgoingrequests.proxypassword instead. Only used when outgoingrequests.proxypassword is not set."
                 },
                 {
                     "key": "allownonroutableips",
                     "default_value": "false",
-                    "comment": "Deprecated: use outgoingrequests.allownonroutableips instead. If set to true, webhook target URLs may resolve to non-globally-routable IP addresses (private networks, loopback, link-local, etc). When false (the default), Vikunja blocks outgoing webhook requests to these addresses to prevent SSRF attacks. Set this to true if you need webhooks to reach services on your internal network."
+                    "comment": "Deprecated since 2.2.1: use outgoingrequests.allownonroutableips instead. Only used when outgoingrequests.allownonroutableips is not set."
                 }
             ]
         },
@@ -1198,7 +1198,7 @@
                 {
                     "key": "loader",
                     "default_value": "native",
-                    "comment": "The plugin loader to use. \"yaegi\" loads plugins from Go source files (directories of .go files). \"native\" (deprecated) loads compiled Go plugin shared libraries (.so files)."
+                    "comment": "The plugin loader to use. \"yaegi\" loads plugins from Go source files (directories of .go files). \"native\" (deprecated since 2.3.0, will be removed in the next major release) loads compiled Go plugin shared libraries (.so files)."
                 }
             ]
         },
