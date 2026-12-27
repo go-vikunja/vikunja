@@ -158,23 +158,31 @@ const descriptionStorageKey = computed(() => `task-description-${props.modelValu
 
 const isEmpty = computed(() => isEditorContentEmpty(description.value))
 
+const SAVE_DELAY = 5000
+
+function clearScheduledSave() {
+	if (changeTimeout.value !== null) {
+		clearTimeout(changeTimeout.value)
+		changeTimeout.value = null
+	}
+}
+
+function scheduleSave() {
+	clearScheduledSave()
+	changeTimeout.value = setTimeout(async () => {
+		await save()
+	}, SAVE_DELAY)
+}
+
 async function saveWithDelay() {
 	if (description.value === props.modelValue.description) {
 		hasChanges.value = false
-		if (changeTimeout.value !== null) {
-			clearTimeout(changeTimeout.value)
-		}
+		clearScheduledSave()
 		return
 	}
 
 	hasChanges.value = true
-	if (changeTimeout.value !== null) {
-		clearTimeout(changeTimeout.value)
-	}
-
-	changeTimeout.value = setTimeout(async () => {
-		await save()
-	}, 5000)
+	scheduleSave()
 }
 
 onBeforeUnmount(async () => {
@@ -198,9 +206,7 @@ async function save() {
 	}
 
 	hasChanges.value = false
-	if (changeTimeout.value !== null) {
-		clearTimeout(changeTimeout.value)
-	}
+	clearScheduledSave()
 	saved.value = false
 	saving.value = true
 
@@ -227,6 +233,10 @@ async function save() {
 		saving.value = false
 	}
 }
+
+defineExpose({
+	save,
+})
 
 // the editor toasts the rejection itself, a mutation toast would duplicate it
 const uploadAttachments = useUploadAttachmentsMutation(() => false)
