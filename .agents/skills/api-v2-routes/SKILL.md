@@ -6,7 +6,7 @@ user-invocable: true
 
 # Adding /api/v2 routes for a CRUDable resource
 
-`/api/v2` is served by [Huma v2](https://github.com/danielgtaylor/huma) mounted on an Echo group via Huma's upstream `humaecho` adapter plus the `pkg/modules/humabridge` glue (echo-context stashing, group-prefix rewriting for AutoPatch). Unlike v1's generic `WebHandler`, each operation is a typed Huma handler registered explicitly. The handlers are thin: they pull auth off the context, call the same `pkg/web/handler.Do*` functions v1 uses, and translate domain errors into RFC 9457 responses.
+`/api/v2` is served by [Huma v2](https://github.com/danielgtaylor/huma) mounted on an Echo group via Huma's upstream `humaecho` adapter plus the `pkg/modules/humabridge` glue (echo-context stashing, group-prefix rewriting for AutoPatch). Unlike v1's generic `WebHandler`, each operation is a typed Huma handler registered explicitly. The handlers are thin: they get the caller as a parameter, call the same `pkg/web/handler.Do*` functions v1 uses, and return their errors; the register wrapper turns domain errors into RFC 9457 responses.
 
 **Reference implementation:** `pkg/routes/api/v2/labels.go` is the canonical example — copy its shape. Shared envelopes live in `pkg/routes/api/v2/types.go`; the auth/error bridge in `pkg/routes/api/v2/errors.go`; config in `pkg/routes/api/v2/huma.go`.
 
@@ -37,32 +37,26 @@ The tag is **documentation only** — Huma does *not* reject these fields if a c
 
 ### 1. Create `pkg/routes/api/v2/<resource>.go`
 
-Define the list-response body, a `Register<Resource>Routes(api huma.API)` function, and one handler per operation. Mirror `labels.go` exactly:
+Define a `Register<Resource>Routes(api huma.API)` function and one handler per operation. Mirror `labels.go` exactly:
 
 ```go
-// Element type matches what models.<Model>.ReadAll returns; extra fields
-// tagged json:"-" keep the wire shape identical to the plain model.
-type fooListBody struct {
-	Body Paginated[*models.Foo]
-}
-
 func RegisterFooRoutes(api huma.API) {
 	tags := []string{"foos"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "foos-list",
 		Summary:     "List foos",
 		Description: "Returns the foos the authenticated user has access to, paginated.",
 		Method:      http.MethodGet, Path: "/foos", Tags: tags,
 	}, foosList)
-	Register(api, huma.Operation{OperationID: "foos-read", Summary: "Get a foo", Description: "...", Method: http.MethodGet, Path: "/foos/{id}", Tags: tags}, foosRead)
-	Register(api, huma.Operation{OperationID: "foos-create", Summary: "Create a foo", Description: "...", Method: http.MethodPost, Path: "/foos", Tags: tags}, foosCreate)
-	Register(api, huma.Operation{OperationID: "foos-update", Summary: "Update a foo", Description: "...", Method: http.MethodPut, Path: "/foos/{id}", Tags: tags}, foosUpdate)
-	Register(api, huma.Operation{OperationID: "foos-delete", Summary: "Delete a foo", Description: "...", Method: http.MethodDelete, Path: "/foos/{id}", Tags: tags}, foosDelete)
+	RegisterAuthed(api, huma.Operation{OperationID: "foos-read", Summary: "Get a foo", Description: "...", Method: http.MethodGet, Path: "/foos/{id}", Tags: tags}, foosRead)
+	RegisterAuthed(api, huma.Operation{OperationID: "foos-create", Summary: "Create a foo", Description: "...", Method: http.MethodPost, Path: "/foos", Tags: tags}, foosCreate)
+	RegisterAuthed(api, huma.Operation{OperationID: "foos-update", Summary: "Update a foo", Description: "...", Method: http.MethodPut, Path: "/foos/{id}", Tags: tags}, foosUpdate)
+	RegisterAuthed(api, huma.Operation{OperationID: "foos-delete", Summary: "Delete a foo", Description: "...", Method: http.MethodDelete, Path: "/foos/{id}", Tags: tags}, foosDelete)
 }
 ```
 
-Use the package's `Register` wrapper, **not** `huma.Register` directly — it sets `DefaultStatus` from the verb (POST → 201, DELETE → 204). Don't spell out `DefaultStatus` unless you need a non-default code. Don't set `Security:` per operation — it's applied globally in `NewAPI`.
+Use the package's `RegisterAuthed` wrapper, or `Register` for public endpoints, **not** `huma.Register` directly. `Register` validates the body, sets `DefaultStatus` from the verb (POST → 201, DELETE → 204) and translates the errors your handler returns; `RegisterAuthed` also resolves the caller. Keep `RegisterAuthed` when a handler ignores the caller (`_ web.Auth`): it is what rejects tokens of deleted link shares. Don't spell out `DefaultStatus` unless you need a non-default code. Don't set `Security:` per operation — it's applied globally in `NewAPI`.
 
 **Every operation needs a `Summary` and `Description`.** v2's OpenAPI spec is generated from these `Operation` fields at runtime — unlike v1's swaggo, Huma cannot read Go doc comments, so anything you don't put in the `Operation` (or in a `doc:` tag, see below) is simply absent from the spec and the docs UI. An operation without them ships undocumented.
 
@@ -70,15 +64,13 @@ Use the package's `Register` wrapper, **not** `huma.Register` directly — it se
 
 ### 2. Write the handlers
 
-Every handler: pull auth with `authFromCtx(ctx)`, call the matching `handler.Do*`, wrap returned errors in `translateDomainError`. Use the shared envelopes from `types.go` (`singleBody`, `singleReadBody`, `emptyBody`, `ListParams`, `Paginated`/`NewPaginated`).
+Every handler is a `func(ctx context.Context, a web.Auth, in *Input) (*Output, error)` that calls the matching `handler.Do*` and returns its error as is. Use the shared envelopes from `types.go` (`singleBody`, `singleReadBody`, `listBody`, `emptyBody`, `ListParams`).
 
-- **List** takes `*ListParams` (gives you `page`/`per_page`/`q` for free, already `doc:`-tagged in `types.go` — no need to re-document them) and returns `*fooListBody`. **You must type-assert the `DoReadAll` result to the concrete slice** — `result` is `any`, and a blind cast or a generic wrapper silently serialises `[]` (the "generic-any silent-empty trap"). Return a hard error on mismatch:
+- **List** takes `*ListParams` (gives you `page`/`per_page`/`q` for free, already `doc:`-tagged in `types.go` — no need to re-document them) and returns `listAll` with the element type the model's `ReadAll` returns. A wrong element type is a 500 at runtime, not a compile error. To convert the items, loop over `out.Body.Items` before returning, like `labels.go`.
   ```go
-  items, ok := result.([]*models.Foo)
-  if !ok {
-      return nil, fmt.Errorf("foos.ReadAll returned unexpected type %T", result)
+  func foosList(ctx context.Context, a web.Auth, in *ListParams) (*listBody[*models.Foo], error) {
+      return listAll[*models.Foo](ctx, &models.Foo{}, a, *in)
   }
-  return &fooListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
   ```
 - **Extra query params go *directly* on the handler's input struct — not in a shared/embedded helper.** Beyond `ListParams`, if an operation needs its own query params (`expand`, `order_by`, `include_public`, …), declare each as a direct field with its own `query:"…"` tag on that operation's input struct, then bind it onto the model. A shared or embedded struct of query fields silently **fails to bind** under Huma when combined with other query params/embeds — the field arrives empty (hit while implementing Project's `expand`). Flatten them into the input struct.
 - **Read** embeds `conditional.Params` in its input. To surface the caller's permission, define a small per-resource response struct that **embeds the model by value** and adds the permission: `type fooReadBody struct { models.Foo; MaxPermission models.Permission \`json:"max_permission" readOnly:"true" doc:"..."\` }`. Go and Huma both promote the embedded model's fields, so the wire shape is flat (model fields + `max_permission`) with no custom marshaler and nothing added to the shared model struct. Capture `DoReadOne`'s returned max permission (it is `0`/`1`/`2` on success — **never discard it as `_`**), build the body, and `return conditionalReadResponse(&in.Params, body, foo.Updated, maxPermission)`. The shared helper (in `types.go`) folds the permission into the ETag (so a share/role change invalidates the cache), applies the conditional precondition (304/412), and returns `*singleReadBody[fooReadBody]`. See `labels.go`/`project_views.go`. (A generic `struct{ T; ... }` is impossible — Go forbids embedding a type parameter — so the per-resource struct is the price of a flat shape without a marshaler.)
@@ -117,11 +109,7 @@ Not everything is plain CRUD — bulk operations, custom actions (`POST /tasks/{
 
 1. **Permission enforcement is now yours.** This is the one place the "never check permissions in the handler" rule inverts. With no generic `Do*` to call the model's `Can*`, the handler must do it explicitly — load the relevant entity and call its permission method, then refuse on denial. Mirror the v1 custom-handler shape (`pkg/routes/api/v1/task_attachment.go`):
    ```go
-   func tasksDuplicate(ctx context.Context, in *struct{ ID int64 `path:"id"` }) (*singleBody[models.Task], error) {
-       a, err := authFromCtx(ctx)
-       if err != nil {
-           return nil, err
-       }
+   func tasksDuplicate(_ context.Context, a web.Auth, in *struct{ ID int64 `path:"id"` }) (*singleBody[models.Task], error) {
        s := db.NewSession()
        defer s.Close()
 
@@ -129,21 +117,21 @@ Not everything is plain CRUD — bulk operations, custom actions (`POST /tasks/{
        can, err := t.CanUpdate(s, a) // or whichever Can* gates this action
        if err != nil {
            _ = s.Rollback()
-           return nil, translateDomainError(err)
+           return nil, err
        }
        if !can {
            return nil, huma.Error403Forbidden("forbidden")
        }
        // ... do the work against s ...
        if err := s.Commit(); err != nil {
-           return nil, translateDomainError(err)
+           return nil, err
        }
        return &singleBody[models.Task]{Body: t}, nil
    }
    ```
 2. **Session / transaction management is now yours.** The `Do*` helpers open and commit their own `xorm.Session`; custom handlers open one with `db.NewSession()`, `defer s.Close()`, and `Commit`/`Rollback` explicitly for anything that writes.
 
-Otherwise the same rules apply: register with the `Register` wrapper, pull auth via `authFromCtx`, route every error through `translateDomainError`, and reuse the `types.go` envelopes — or define a small body struct when none fits (don't bend a custom response into `singleBody` if it's awkward).
+Otherwise the same rules apply: register with `RegisterAuthed`, return errors as they are, and reuse the `types.go` envelopes — or define a small body struct when none fits (don't bend a custom response into `singleBody` if it's awkward).
 
 **Verb choice:** pick by semantics, not the CRUD table. Non-idempotent actions are `POST`. AutoPatch only synthesises PATCH for GET+PUT *pairs*, so standalone custom routes are never touched.
 
@@ -153,18 +141,18 @@ Otherwise the same rules apply: register with the `Register` wrapper, pull auth 
 
 - **PATCH** — `EnableAutoPatch` synthesises a JSON-Merge-Patch PATCH for every GET+PUT pair. `RegisterAll` invokes it after all registrars, so it's automatic — don't call `EnableAutoPatch` and don't register PATCH yourself.
 - **API token permissions** — `collectRoutesForAPITokens` walks the Echo router after registration, so your new routes land in the v2 token table automatically under the same `(group, permission)` keys as their v1 names. PATCH is intentionally not stored; `CanDoAPIRoute` accepts it as an alias for the stored PUT (see `pkg/models/api_routes.go`).
-- **Security schemes** — `JWTKeyAuth` + `APITokenAuth` are declared globally in `NewAPI`. For a public endpoint, set `Security: []map[string][]string{}` on that operation and add its path to `unauthenticatedAPIPaths` in `routes.go`.
-- **Error shape** — `translateDomainError` maps any `web.HTTPErrorProcessor` (e.g. `ErrFooDoesNotExist`) onto Huma's status error, producing RFC 9457 `application/problem+json`. Errors without HTTP semantics become 500.
+- **Security schemes** — `JWTKeyAuth` + `APITokenAuth` are declared globally in `NewAPI`. For a public endpoint, use `Register`, set `Security: []map[string][]string{}` on that operation and add its path to `unauthenticatedAPIPaths` in `routes.go`.
+- **Error shape** — `Register` runs returned errors through `translateDomainError`, which maps any `web.HTTPErrorProcessor` (e.g. `ErrFooDoesNotExist`) onto Huma's status error, producing RFC 9457 `application/problem+json`. Errors without HTTP semantics become 500.
 - **OpenAPI spec / Scalar docs / `$schema` URLs** — handled in `huma.go`. Leave `Servers` alone (the relative entry must stay at index 0).
 - **MCP exposure** — new v2 operations are not exposed over MCP unless you add their operation ID to the allow-list in `pkg/modules/mcp/exposure.go`, as either a typed tool or a catalog action (`find_action`/`do_action`).
 
 ## Anti-patterns (these get flagged)
 
 - Re-checking permissions in the handler instead of trusting `handler.Do*` → the model's `Can*`.
-- Blind `result.([]*models.Foo)` without the `ok` check, or returning the `any` straight into the envelope — silent empty lists.
-- `huma.Register` instead of the package `Register` wrapper (loses the verb-based status).
+- Calling `handler.DoReadAll` and putting the `any` into the envelope yourself instead of using `listAll` — silent empty lists.
+- `huma.Register` instead of the package wrappers (loses the body validation, the verb-based status and the error translation).
 - Per-operation `Security:` lines (now global) or registering a manual PATCH (AutoPatch does it).
-- Returning a raw model error instead of routing it through `translateDomainError` → leaks a 500 instead of the right code.
+- Calling `authFromCtx` or `translateDomainError` in a handler — the wrappers do both.
 - Unquoted ETag in the response header.
 - Operations without `Summary`/`Description`, or model fields without `doc:` tags — they ship undocumented because Huma can't read Go comments.
 - Server-controlled fields (`id`, `created`, `updated`, `created_by`) on a shared input/output model left without `readOnly:"true"` — the docs then present them as writable request fields.

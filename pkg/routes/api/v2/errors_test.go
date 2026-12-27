@@ -17,16 +17,22 @@
 package apiv2
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -108,6 +114,53 @@ func TestNewError_StripsServerErrorDetail(t *testing.T) {
 		assert.Equal(t, models.ErrCodeAPITokenDoesNotExist, vm.Code)
 		assert.Equal(t, "This API token does not exist.", vm.Detail)
 	})
+}
+
+func TestRegister_TranslatesDomainErrors(t *testing.T) {
+	config.InitDefaultConfig()
+	e := echo.New()
+	Register(NewAPI(e, e.Group(GroupPrefix)), huma.Operation{
+		OperationID: "domain-error",
+		Method:      http.MethodGet,
+		Path:        "/domain-error",
+	}, func(context.Context, *struct{}) (*emptyBody, error) {
+		return nil, models.ErrLabelDoesNotExist{LabelID: 42}
+	})
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, GroupPrefix+"/domain-error", nil))
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	var body vikunjaErrorModel
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, models.ErrCodeLabelDoesNotExist, body.Code)
+}
+
+func TestRegisterAuthed_ValidatesThenResolvesAuth(t *testing.T) {
+	config.InitDefaultConfig()
+	e := echo.New()
+	RegisterAuthed(NewAPI(e, e.Group(GroupPrefix)), huma.Operation{
+		OperationID: "authed",
+		Method:      http.MethodPost,
+		Path:        "/authed",
+	}, func(context.Context, web.Auth, *struct {
+		Body struct {
+			Title string `json:"title" valid:"required"`
+		}
+	}) (*emptyBody, error) {
+		t.Error("the handler must not run without a caller")
+		return &emptyBody{}, nil
+	})
+	status := func(body string) int {
+		req := httptest.NewRequest(http.MethodPost, GroupPrefix+"/authed", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	assert.Equal(t, http.StatusUnprocessableEntity, status(`{}`))
+	assert.Equal(t, http.StatusUnauthorized, status(`{"title":"a"}`))
 }
 
 // The schema huma derives at registration time comes from NewError(0, ""), so

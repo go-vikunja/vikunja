@@ -48,12 +48,12 @@ func RegisterRefreshTokenRoutes(api huma.API) {
 func authRefreshToken(ctx context.Context, _ *struct{}) (*authTokenBody, error) {
 	ec := humabridge.EchoContextFrom(ctx)
 	if ec == nil {
-		return nil, translateDomainError(&models.ErrNoRefreshToken{})
+		return nil, &models.ErrNoRefreshToken{}
 	}
 
 	cookie, err := ec.Cookie(auth.RefreshTokenCookieName)
 	if err != nil || cookie.Value == "" {
-		return nil, translateDomainError(&models.ErrNoRefreshToken{})
+		return nil, &models.ErrNoRefreshToken{}
 	}
 
 	result, err := auth.RefreshSession(cookie.Value)
@@ -61,7 +61,7 @@ func authRefreshToken(ctx context.Context, _ *struct{}) (*authTokenBody, error) 
 		if auth.IsUnusableRefreshToken(err) {
 			auth.ClearRefreshTokenCookie(ec)
 		}
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	cookieMaxAge := int(config.ServiceJWTTTL.GetInt64())

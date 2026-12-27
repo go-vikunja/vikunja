@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 	webfiles "code.vikunja.io/api/pkg/web/files"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -44,7 +45,7 @@ type userExportStatusBody struct {
 func RegisterUserExportRoutes(api huma.API) {
 	tags := []string{"user"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "user-export-request",
 		Summary:       "Request a data export",
 		Description:   "Starts building a full export of the authenticated user's data. Local users must confirm with their password. The export runs in the background; an email is sent when it is ready to download.",
@@ -54,7 +55,7 @@ func RegisterUserExportRoutes(api huma.API) {
 		DefaultStatus: http.StatusOK,
 	}, userExportRequest)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID:   "user-export-download",
 		Summary:       "Download the data export",
 		Description:   "Streams the authenticated user's prepared data export as a zip file. Local users must confirm with their password. Fails with 404 if no export has been prepared. A POST (not GET) because the password is sent in the body.",
@@ -75,7 +76,7 @@ func RegisterUserExportRoutes(api huma.API) {
 		},
 	}, userExportDownload)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "user-export-status",
 		Summary:     "Get the current data export",
 		Description: "Returns metadata about the authenticated user's current data export (id, size, creation and expiry time), or null if none has been prepared.",
@@ -90,24 +91,24 @@ func init() { AddRouteRegistrar(RegisterUserExportRoutes) }
 // confirmExportPassword resolves the full DB user and, for local accounts, verifies
 // the supplied password — mirroring v1's checkExportRequest. External-provider users
 // cannot supply a password and are passed through, as in v1.
-func confirmExportPassword(ctx context.Context, s *xorm.Session, password string) (*user.User, error) {
-	u, err := authUserFromCtx(ctx, s)
+func confirmExportPassword(ctx context.Context, s *xorm.Session, a web.Auth, password string) (*user.User, error) {
+	u, err := fullUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
 	if u.IsLocalUser() {
 		if err := user.CheckReauthPassword(ctx, s, u, password); err != nil {
-			return nil, translateDomainError(err)
+			return nil, err
 		}
 	}
 	return u, nil
 }
 
-func userExportRequest(ctx context.Context, in *userExportPasswordBody) (*messageBody, error) {
+func userExportRequest(ctx context.Context, a web.Auth, in *userExportPasswordBody) (*messageBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := confirmExportPassword(ctx, s, in.Body.Password)
+	u, err := confirmExportPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
@@ -118,7 +119,7 @@ func userExportRequest(ctx context.Context, in *userExportPasswordBody) (*messag
 	if err := s.Commit(); err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 
@@ -127,11 +128,11 @@ func userExportRequest(ctx context.Context, in *userExportPasswordBody) (*messag
 	return out, nil
 }
 
-func userExportDownload(ctx context.Context, in *userExportPasswordBody) (*huma.StreamResponse, error) {
+func userExportDownload(ctx context.Context, a web.Auth, in *userExportPasswordBody) (*huma.StreamResponse, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := confirmExportPassword(ctx, s, in.Body.Password)
+	u, err := confirmExportPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
@@ -140,16 +141,16 @@ func userExportDownload(ctx context.Context, in *userExportPasswordBody) (*huma.
 	exportFile, err := models.GetUserDataExportFile(s, u)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := s.Commit(); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if err := models.OpenUserDataExportFile(exportFile); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
@@ -159,11 +160,11 @@ func userExportDownload(ctx context.Context, in *userExportPasswordBody) (*huma.
 	}}, nil
 }
 
-func userExportStatus(ctx context.Context, _ *struct{}) (*userExportStatusBody, error) {
+func userExportStatus(_ context.Context, a web.Auth, _ *struct{}) (*userExportStatusBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := authUserFromCtx(ctx, s)
+	u, err := fullUserFromAuth(s, a)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
@@ -172,10 +173,10 @@ func userExportStatus(ctx context.Context, _ *struct{}) (*userExportStatusBody, 
 	status, err := models.GetUserDataExportStatus(s, u)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &userExportStatusBody{Body: status}, nil

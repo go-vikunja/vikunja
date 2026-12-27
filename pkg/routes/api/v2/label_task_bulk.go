@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -34,7 +35,7 @@ import (
 func RegisterLabelTaskBulkRoutes(api huma.API) {
 	tags := []string{"labels"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "task-labels-bulk-replace",
 		Summary:     "Replace all labels on a task",
 		Description: "Sets the task's labels to exactly the provided list: labels not in the list are removed, missing ones are added, unchanged ones are left alone. Requires write access to the task, and you must be able to see every label you attach. Returns the resulting label set.",
@@ -46,17 +47,13 @@ func RegisterLabelTaskBulkRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterLabelTaskBulkRoutes) }
 
-func labelTasksBulkReplace(ctx context.Context, in *struct {
+func labelTasksBulkReplace(ctx context.Context, a web.Auth, in *struct {
 	TaskID int64 `path:"task" doc:"The numeric id of the task whose labels to replace."`
 	Body   models.LabelTaskBulk
 }) (*singleBody[models.LabelTaskBulk], error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
 	in.Body.TaskID = in.TaskID // parent from the path, not the body
 	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &singleBody[models.LabelTaskBulk]{Body: &in.Body}, nil
 }

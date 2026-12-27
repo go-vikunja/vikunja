@@ -26,10 +26,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-type inviteLinkListBody struct {
-	Body Paginated[*models.UserInviteLink]
-}
-
 func init() { AddRouteRegistrar(RegisterAdminInviteLinkRoutes) }
 
 func RegisterAdminInviteLinkRoutes(api huma.API) {
@@ -38,14 +34,14 @@ func RegisterAdminInviteLinkRoutes(api huma.API) {
 	Register(api, huma.Operation{OperationID: "admin-invite-links-delete", Summary: "Delete an invite link", Description: "Requires an instance admin and both licensed features. Prevents further use without affecting users who already registered.", Method: http.MethodDelete, Path: "/admin/invite-links/{id}", Tags: []string{"admin"}}, adminInviteLinksDelete)
 }
 
-func adminInviteLinksList(_ context.Context, in *ListParams) (*inviteLinkListBody, error) {
+func adminInviteLinksList(_ context.Context, in *ListParams) (*listBody[*models.UserInviteLink], error) {
 	s := db.NewSession()
 	defer s.Close()
 	links, total, err := models.ListInviteLinksAsAdmin(s, in.Page, in.PerPage)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
-	return &inviteLinkListBody{Body: NewPaginated(links, total, in.Page, in.PerPage)}, nil
+	return &listBody[*models.UserInviteLink]{Body: NewPaginated(links, total, in.Page, in.PerPage)}, nil
 }
 
 func adminInviteLinksCreate(ctx context.Context, in *struct{ Body models.CreateInviteLinkBody }) (*singleBody[models.UserInviteLink], error) {
@@ -59,10 +55,10 @@ func adminInviteLinksCreate(ctx context.Context, in *struct{ Body models.CreateI
 	link, err := models.CreateInviteLinkAsAdmin(s, doer, &in.Body)
 	if err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &singleBody[models.UserInviteLink]{Body: link}, nil
@@ -80,10 +76,10 @@ func adminInviteLinksDelete(ctx context.Context, in *struct {
 	defer events.CleanupPending(s)
 	if err := models.DeleteInviteLinkAsAdmin(s, doer, in.ID); err != nil {
 		_ = s.Rollback()
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &emptyBody{}, nil

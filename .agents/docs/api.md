@@ -16,6 +16,7 @@
 - kebab-case URLs, snake_case JSON.
 - Standard CRUD in both versions goes through the `pkg/web/handler/` `Do*` functions, which call the model's `Can*` methods.
 - Permissions live in the model (`CanRead`/`CanWrite`/`CanCreate`/`CanDelete`), never in CRUD handlers. One exception: non-CRUD v2 actions have no `Do*` wrapper, so the handler must load the entity and call `Can*` itself. The `api-v2-routes` skill shows the shape.
+- v2 handlers are registered with `RegisterAuthed` (`Register` for public endpoints), take the caller as a `web.Auth` parameter and return domain errors as they are. The wrapper maps them to the HTTP status.
 
 ## Frontend clients
 

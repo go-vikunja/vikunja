@@ -26,6 +26,7 @@ import (
 	vikunja_file "code.vikunja.io/api/pkg/modules/migration/vikunja-file"
 	"code.vikunja.io/api/pkg/modules/migration/wekan"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -58,18 +59,18 @@ func registerFileMigrator(api huma.API, factory func() migration.FileMigrator) {
 
 	migrationHandler.RegisterFileMigrator(factory)
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "migration-" + name + "-status",
 		Summary:     "Get the migration status for " + name,
 		Description: "Returns the migration status of the authenticated user for this service, i.e. whether and when they last migrated.",
 		Method:      http.MethodGet,
 		Path:        "/migration/" + name + "/status",
 		Tags:        tags,
-	}, func(ctx context.Context, _ *struct{}) (*migrationStatusBody, error) {
-		return migrationFileStatus(ctx, factory)
+	}, func(_ context.Context, a web.Auth, _ *struct{}) (*migrationStatusBody, error) {
+		return migrationFileStatus(a, factory)
 	})
 
-	Register(api, withUploadLimits(huma.Operation{
+	RegisterAuthed(api, withUploadLimits(huma.Operation{
 		OperationID: "migration-" + name + "-migrate",
 		Summary:     "Migrate from " + name,
 		Description: "Imports the authenticated user's data from an uploaded export file into Vikunja. Send the file under the multipart \"import\" field. The upload is validated, then the import runs in the background: the response only confirms it started. Poll the status endpoint for completion; the user is notified by mail when it finishes or fails.",
@@ -79,43 +80,35 @@ func registerFileMigrator(api huma.API, factory func() migration.FileMigrator) {
 		// returns 200 with a confirmation, not the wrapper's 201.
 		DefaultStatus: http.StatusOK,
 		Tags:          tags,
-	}), func(ctx context.Context, in *fileMigrateInput) (*migrationStartedBody, error) {
-		return migrationFileMigrate(ctx, factory, in)
+	}), func(_ context.Context, a web.Auth, in *fileMigrateInput) (*migrationStartedBody, error) {
+		return migrationFileMigrate(a, factory, in)
 	})
 }
 
-func migrationFileStatus(ctx context.Context, factory func() migration.FileMigrator) (*migrationStatusBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func migrationFileStatus(a web.Auth, factory func() migration.FileMigrator) (*migrationStatusBody, error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	status, err := migration.GetMigrationStatus(factory(), u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	return &migrationStatusBody{Body: status}, nil
 }
 
-func migrationFileMigrate(ctx context.Context, factory func() migration.FileMigrator, in *fileMigrateInput) (*migrationStartedBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+func migrationFileMigrate(a web.Auth, factory func() migration.FileMigrator, in *fileMigrateInput) (*migrationStartedBody, error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	src := in.RawBody.Data().Import
 	defer func() { _ = src.Close() }()
 
 	if err := migrationHandler.StartFileMigration(factory(), u, src, src.Size, nil); err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	out := &migrationStartedBody{}

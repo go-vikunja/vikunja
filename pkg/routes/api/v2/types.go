@@ -17,11 +17,15 @@
 package apiv2
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/utils"
+	"code.vikunja.io/api/pkg/web"
+	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
@@ -53,6 +57,23 @@ func NewPaginated[T any](items []T, total int64, page, perPage int) Paginated[T]
 		PerPage:    perPage,
 		TotalPages: totalPages,
 	}
+}
+
+type listBody[T any] struct {
+	Body Paginated[T]
+}
+
+// listAll expects obj.ReadAll to return a []T.
+func listAll[T any](ctx context.Context, obj handler.CObject, a web.Auth, p ListParams) (*listBody[T], error) {
+	result, _, total, err := handler.DoReadAll(ctx, obj, a, p.Q, p.Page, p.PerPage)
+	if err != nil {
+		return nil, err
+	}
+	items, ok := result.([]T)
+	if !ok {
+		return nil, fmt.Errorf("%T.ReadAll returned unexpected type %T (expected %T)", obj, result, items)
+	}
+	return &listBody[T]{Body: NewPaginated(items, total, p.Page, p.PerPage)}, nil
 }
 
 // PageParams carries the (page, per_page) query shape for list operations without search.

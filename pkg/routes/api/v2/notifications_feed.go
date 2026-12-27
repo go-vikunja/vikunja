@@ -83,7 +83,7 @@ func notificationsAtomFeed(ctx context.Context, _ *struct{}) (*huma.StreamRespon
 
 	atom, err := feeds.BuildNotificationsAtomFeed(s, u)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {

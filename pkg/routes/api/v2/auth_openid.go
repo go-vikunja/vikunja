@@ -65,7 +65,7 @@ func authOpenIDCallback(ctx context.Context, in *struct {
 	// OIDC logins are not "remember me" sessions; v1 always issues a short one.
 	token, err := auth.IssueUserToken(ctx, u, deviceInfo, ipAddress, false, oidcData)
 	if err != nil {
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 
 	if ec := humabridge.EchoContextFrom(ctx); ec != nil {
@@ -81,7 +81,7 @@ func authOpenIDCallback(ctx context.Context, in *struct {
 // ErrOpenIDBadRequestWithDetails carries no HTTP semantics of its own (v1 renders
 // it with a bespoke {message, details} body), so v2 maps it to a 400 with the
 // provider detail attached as a structured error detail rather than porting the
-// bespoke shape. Everything else flows through translateDomainError.
+// bespoke shape.
 func translateOpenIDError(err error) error {
 	var detailedErr *models.ErrOpenIDBadRequestWithDetails
 	if errors.As(err, &detailedErr) {
@@ -90,5 +90,5 @@ func translateOpenIDError(err error) error {
 			Value:   detailedErr.Details,
 		})
 	}
-	return translateDomainError(err)
+	return err
 }

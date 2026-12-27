@@ -18,20 +18,15 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/web/handler"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 )
-
-type adminProjectListBody struct {
-	Body Paginated[*models.Project]
-}
 
 type adminProjectBody struct {
 	Body *models.Project
@@ -47,7 +42,7 @@ type adminOwnerPatchBody struct {
 func RegisterAdminProjectRoutes(api huma.API) {
 	tags := []string{"admin"}
 
-	Register(api, huma.Operation{
+	RegisterAuthed(api, huma.Operation{
 		OperationID: "admin-projects-list",
 		Summary:     "List all projects (admin)",
 		Description: "Returns every project on the instance, including archived ones and projects the caller does not own. q matches title, description and identifier (or a comma-separated list of IDs). Restricted to instance admins on a licensed instance; unlicensed or non-admin callers get a 404, making the endpoint indistinguishable from one that is not registered.",
@@ -68,32 +63,20 @@ func RegisterAdminProjectRoutes(api huma.API) {
 
 func init() { AddRouteRegistrar(RegisterAdminProjectRoutes) }
 
-func adminProjectsList(ctx context.Context, in *struct {
+func adminProjectsList(ctx context.Context, a web.Auth, in *struct {
 	ListParams
 	OwnerID                int64    `query:"owner_id" minimum:"0" doc:"Only return projects owned by this user."`
 	ExcludeDefaultProjects bool     `query:"exclude_default_projects" doc:"Hide projects that are their owner's default project."`
 	SortBy                 []string `query:"sort_by,explode" enum:"id,title,owner,created,updated" doc:"Fields to sort by. Repeatable; pair positionally with order_by. owner sorts by the owner's username. Defaults to id descending."`
 	OrderBy                []string `query:"order_by,explode" enum:"asc,desc" doc:"Sort order per sort_by field. Repeatable; defaults to asc."`
-}) (*adminProjectListBody, error) {
-	a, err := authFromCtx(ctx)
-	if err != nil {
-		return nil, err
-	}
+}) (*listBody[*models.Project], error) {
 	list := &models.AdminProjectList{
 		FilterOwnerID:          in.OwnerID,
 		ExcludeDefaultProjects: in.ExcludeDefaultProjects,
 		SortBy:                 in.SortBy,
 		OrderBy:                in.OrderBy,
 	}
-	result, _, total, err := handler.DoReadAll(ctx, list, a, in.Q, in.Page, in.PerPage)
-	if err != nil {
-		return nil, translateDomainError(err)
-	}
-	items, ok := result.([]*models.Project)
-	if !ok {
-		return nil, fmt.Errorf("AdminProjectList.ReadAll returned unexpected type %T (expected []*models.Project)", result)
-	}
-	return &adminProjectListBody{Body: NewPaginated(items, total, in.Page, in.PerPage)}, nil
+	return listAll[*models.Project](ctx, list, a, in.ListParams)
 }
 
 func adminProjectsPatchOwner(ctx context.Context, in *struct {
@@ -101,10 +84,10 @@ func adminProjectsPatchOwner(ctx context.Context, in *struct {
 	Body adminOwnerPatchBody
 }) (*adminProjectBody, error) {
 	if in.ID < 1 {
-		return nil, translateDomainError(models.ErrProjectDoesNotExist{ID: in.ID})
+		return nil, models.ErrProjectDoesNotExist{ID: in.ID}
 	}
 	if in.Body.OwnerID < 1 {
-		return nil, translateDomainError(models.ErrInvalidData{Message: "invalid body"})
+		return nil, models.ErrInvalidData{Message: "invalid body"}
 	}
 
 	doer, err := adminDoerFromCtx(ctx)
@@ -119,11 +102,11 @@ func adminProjectsPatchOwner(ctx context.Context, in *struct {
 	if err != nil {
 		_ = s.Rollback()
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	if err := s.Commit(); err != nil {
 		events.CleanupPending(s)
-		return nil, translateDomainError(err)
+		return nil, err
 	}
 	events.DispatchPending(ctx, s)
 	return &adminProjectBody{Body: p}, nil
