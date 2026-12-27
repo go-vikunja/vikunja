@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/stretchr/testify/assert"
@@ -522,11 +523,47 @@ func TestTaskCollection(t *testing.T) {
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeInvalidTaskFilterValue)
 		})
-		t.Run("view of another project is not found", func(t *testing.T) {
+		t.Run("own project without a view", func(t *testing.T) {
+			rec, err := linkShareHandler.testReadAllWithLinkShare(nil, map[string]string{"project": "1"})
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `task #1`)
+		})
+		t.Run("without a project returns the shared project's tasks", func(t *testing.T) {
+			rec, err := linkShareHandler.testReadAllWithLinkShare(nil, nil)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"project_id":1,`)
+			assert.NotContains(t, rec.Body.String(), `"project_id":2,`)
+		})
+		t.Run("another project is forbidden", func(t *testing.T) {
+			_, err := linkShareHandler.testReadAllWithLinkShare(nil, map[string]string{"project": "2"})
+			require.Error(t, err)
+			assertHandlerErrorCode(t, err, models.ErrCodeUserDoesNotHaveAccessToProject)
+		})
+		t.Run("nonexistent project is not found", func(t *testing.T) {
+			_, err := linkShareHandler.testReadAllWithLinkShare(nil, map[string]string{"project": "99999"})
+			require.Error(t, err)
+			assertHandlerErrorCode(t, err, models.ErrCodeProjectDoesNotExist)
+		})
+		t.Run("favorites are not available", func(t *testing.T) {
+			_, err := linkShareHandler.testReadAllWithLinkShare(nil, map[string]string{"project": "-1"})
+			require.Error(t, err)
+			assertHandlerErrorCode(t, err, user.ErrCodeMustNotBeLinkShare)
+		})
+		t.Run("saved filters are not available", func(t *testing.T) {
+			_, err := linkShareHandler.testReadAllWithLinkShare(nil, map[string]string{"project": "-2"})
+			require.Error(t, err)
+			assertHandlerErrorCode(t, err, models.ErrCodeSavedFilterNotAvailableForLinkShare)
+		})
+		t.Run("view of another project is forbidden", func(t *testing.T) {
 			rec, err := linkShareHandler.testReadAllWithLinkShare(nil, map[string]string{"project": "2", "view": "8"})
 			if rec != nil {
 				assert.NotContains(t, rec.Body.String(), `testbucket4 - other project`)
 			}
+			require.Error(t, err)
+			assertHandlerErrorCode(t, err, models.ErrCodeUserDoesNotHaveAccessToProject)
+		})
+		t.Run("view of another project under the own project is not found", func(t *testing.T) {
+			_, err := linkShareHandler.testReadAllWithLinkShare(nil, map[string]string{"project": "1", "view": "8"})
 			require.Error(t, err)
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectViewDoesNotExist)
 		})
