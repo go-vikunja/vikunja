@@ -3,7 +3,7 @@
   "version": "v0.1.0",
   "description": "Vikunja's frontend as a standalone desktop application.",
   "main": "main.js",
-  "repository": "https://code.vikunja.io/desktop",
+  "repository": "https://github.com/go-vikunja/vikunja",
   "license": "GPL-3.0-or-later",
   "packageManager": "pnpm@12.29.0",
   "author": {
@@ -12,16 +12,16 @@
   },
   "homepage": "https://vikunja.io",
   "scripts": {
-    "build:frontend": "cd ../frontend && pnpm run build && cd ../desktop && rm -rf frontend && cp -r ../frontend/dist frontend",
+    "build:frontend": "cd ../frontend && pnpm run build && cd ../desktop && node build.js prepare",
     "start": "electron .",
+    "test": "node --test",
     "pack": "electron-builder --dir",
     "dist": "electron-builder --publish never"
   },
   "build": {
     "appId": "io.vikunja.desktop",
     "files": [
-      "**/*",
-      "preload-quick-entry.js"
+      "**/*"
     ],
     "productName": "Vikunja Desktop",
     "artifactName": "${productName}-${version}.${ext}",
@@ -62,8 +62,7 @@
   },
   "devDependencies": {
     "electron": "45.7.0",
-    "electron-builder": "26.18.0",
-    "unzipper": "0.12.5"
+    "electron-builder": "26.18.0"
   },
   "dependencies": {
     "express": "5.3.0"

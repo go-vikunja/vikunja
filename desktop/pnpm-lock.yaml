@@ -209,9 +209,6 @@ importers:
       electron-builder:
         specifier: 26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0)
-      unzipper:
-        specifier: 0.12.5
-        version: 0.12.5
 
 packages:
 
