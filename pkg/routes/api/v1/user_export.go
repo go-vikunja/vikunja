@@ -17,54 +17,17 @@
 package v1
 
 import (
-	"io"
 	"net/http"
-	"strconv"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	webfiles "code.vikunja.io/api/pkg/web/files"
+
 	"github.com/labstack/echo/v5"
-	"xorm.io/xorm"
 )
-
-func checkExportRequest(c *echo.Context) (s *xorm.Session, u *user.User, err error) {
-	s = db.NewSession()
-
-	u, err = user.GetCurrentUserFromDB(s, c)
-	if err != nil {
-		s.Close()
-		return nil, nil, err
-	}
-
-	// Users authenticated with a third-party are unable to provide their password.
-	if u.Issuer != user.IssuerLocal {
-		return
-	}
-
-	var pass UserPasswordConfirmation
-	if err := c.Bind(&pass); err != nil {
-		s.Close()
-		return nil, nil, echo.NewHTTPError(http.StatusBadRequest, "No password provided.").Wrap(err)
-	}
-
-	err = c.Validate(pass)
-	if err != nil {
-		s.Close()
-		return nil, nil, echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
-	}
-
-	err = user.CheckReauthPassword(c.Request().Context(), s, u, pass.Password)
-	if err != nil {
-		s.Close()
-		return nil, nil, err
-	}
-
-	return
-}
 
 // RequestUserDataExport is the handler to request a user data export
 // @Summary Request a user data export.
@@ -78,11 +41,14 @@ func checkExportRequest(c *echo.Context) (s *xorm.Session, u *user.User, err err
 // @Failure 500 {object} models.Message "Internal server error."
 // @Router /user/export/request [post]
 func RequestUserDataExport(c *echo.Context) error {
-	s, u, err := checkExportRequest(c)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := confirmPassword(c, s)
 	if err != nil {
+		_ = s.Rollback()
 		return err
 	}
-	defer s.Close()
 
 	events.DispatchOnCommit(s, &models.UserDataExportRequestedEvent{
 		User: u,
@@ -113,11 +79,14 @@ func RequestUserDataExport(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error."
 // @Router /user/export/download [post]
 func DownloadUserDataExport(c *echo.Context) error {
-	s, u, err := checkExportRequest(c)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := confirmPassword(c, s)
 	if err != nil {
+		_ = s.Rollback()
 		return err
 	}
-	defer s.Close()
 
 	var exportFile *files.File
 	if err := func() error {
@@ -141,20 +110,7 @@ func DownloadUserDataExport(c *echo.Context) error {
 	}
 	defer func() { _ = exportFile.File.Close() }()
 
-	// Downloads must never be cached; no-cache overrides the global no-store
-	// directive while still allowing revalidation.
-	c.Response().Header().Set("Cache-Control", "no-cache")
-
-	if config.FilesType.GetString() == "s3" {
-		c.Response().Header().Set("Content-Disposition", "attachment; filename=\""+exportFile.Name+"\"")
-		c.Response().Header().Set("Content-Type", exportFile.Mime)
-		c.Response().Header().Set("Content-Length", strconv.FormatUint(exportFile.Size, 10))
-		c.Response().Header().Set("Last-Modified", exportFile.Created.UTC().Format(http.TimeFormat))
-		_, err = io.Copy(c.Response(), exportFile.File)
-		return err
-	}
-
-	http.ServeContent(c.Response(), c.Request(), exportFile.Name, exportFile.Created, exportFile.File.(io.ReadSeeker))
+	webfiles.WriteFileDownload(c.Response(), c.Request(), exportFile)
 	return nil
 }
 

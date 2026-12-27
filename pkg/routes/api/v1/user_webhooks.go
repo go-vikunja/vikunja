@@ -17,14 +17,39 @@
 package v1
 
 import (
+	"errors"
+	"math"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/labstack/echo/v5"
 )
+
+func bindUserWebhook(c *echo.Context) (*user.User, *models.Webhook, error) {
+	u, err := user.GetCurrentUser(c)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	w := &models.Webhook{}
+	if err := c.Bind(w); err != nil {
+		return nil, nil, err
+	}
+	w.UserID = u.ID
+
+	return u, w, nil
+}
+
+// v1 answers 404 for webhooks of other users.
+func hideForbidden(err error) error {
+	if errors.Is(err, handler.ErrGenericForbidden{}) {
+		return echo.ErrNotFound
+	}
+	return err
+}
 
 // GetUserWebhooks returns all webhook targets for the current user
 // @Summary Get all user-level webhook targets
@@ -42,35 +67,9 @@ func GetUserWebhooks(c *echo.Context) error {
 		return err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-
-	ws := []*models.Webhook{}
-	err = s.Where("user_id = ?", u.ID).Find(&ws)
+	ws, _, _, err := handler.DoReadAll(c.Request().Context(), &models.Webhook{UserID: u.ID}, u, "", 1, math.MaxInt32)
 	if err != nil {
 		return err
-	}
-
-	userIDs := []int64{}
-	for _, w := range ws {
-		userIDs = append(userIDs, w.CreatedByID, w.OwnerID)
-	}
-
-	users, err := user.GetUsersByIDs(s, userIDs)
-	if err != nil {
-		return err
-	}
-
-	for _, w := range ws {
-		w.Secret = ""
-		w.BasicAuthUser = ""
-		w.BasicAuthPassword = ""
-		if createdBy, has := users[w.CreatedByID]; has {
-			w.CreatedBy = createdBy
-		}
-		if owner, has := users[w.OwnerID]; has {
-			w.Owner = owner
-		}
 	}
 
 	return c.JSON(http.StatusOK, ws)
@@ -89,35 +88,14 @@ func GetUserWebhooks(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /user/settings/webhooks [put]
 func CreateUserWebhook(c *echo.Context) error {
-	u, err := user.GetCurrentUser(c)
+	u, w, err := bindUserWebhook(c)
 	if err != nil {
 		return err
 	}
-
-	w := &models.Webhook{}
-	if err := c.Bind(w); err != nil {
-		return err
-	}
-
-	// Force user-level webhook
-	w.UserID = u.ID
+	w.ID = 0
 	w.ProjectID = 0
 
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := s.Begin(); err != nil {
-		return err
-	}
-
-	err = w.Create(s, u)
-	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
+	if err := handler.DoCreate(c.Request().Context(), w, u); err != nil {
 		return err
 	}
 
@@ -137,40 +115,12 @@ func CreateUserWebhook(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /user/settings/webhooks/{id} [post]
 func UpdateUserWebhook(c *echo.Context) error {
-	u, err := user.GetCurrentUser(c)
+	u, w, err := bindUserWebhook(c)
 	if err != nil {
 		return err
 	}
 
-	w := &models.Webhook{}
-	if err := c.Bind(w); err != nil {
-		return err
-	}
-	w.UserID = u.ID
-
-	s := db.NewSession()
-	defer s.Close()
-
-	can, err := w.CanUpdate(s, u)
-	if err != nil {
-		return err
-	}
-	if !can {
-		return echo.ErrNotFound
-	}
-
-	if err := s.Begin(); err != nil {
-		return err
-	}
-
-	err = w.Update(s, u)
-	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
+	if err := hideForbidden(handler.DoUpdate(c.Request().Context(), w, u)); err != nil {
 		return err
 	}
 
@@ -190,40 +140,12 @@ func UpdateUserWebhook(c *echo.Context) error {
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /user/settings/webhooks/{id} [delete]
 func DeleteUserWebhook(c *echo.Context) error {
-	u, err := user.GetCurrentUser(c)
+	u, w, err := bindUserWebhook(c)
 	if err != nil {
 		return err
 	}
 
-	w := &models.Webhook{}
-	if err := c.Bind(w); err != nil {
-		return err
-	}
-	w.UserID = u.ID
-
-	s := db.NewSession()
-	defer s.Close()
-
-	can, err := w.CanDelete(s, u)
-	if err != nil {
-		return err
-	}
-	if !can {
-		return echo.ErrNotFound
-	}
-
-	if err := s.Begin(); err != nil {
-		return err
-	}
-
-	err = w.Delete(s, u)
-	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
+	if err := hideForbidden(handler.DoDelete(c.Request().Context(), w, u)); err != nil {
 		return err
 	}
 

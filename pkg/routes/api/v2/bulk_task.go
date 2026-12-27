@@ -47,8 +47,8 @@ func RegisterBulkTaskRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterBulkTaskRoutes) }
 
 func tasksBulkUpdate(ctx context.Context, in *struct {
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   models.BulkTaskUpdate
+	RichTextParams
+	Body models.BulkTaskUpdate
 }) (*singleBody[models.BulkTask], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {

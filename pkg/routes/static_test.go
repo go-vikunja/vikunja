@@ -113,3 +113,24 @@ func TestInjectAPIURL(t *testing.T) {
 		})
 	}
 }
+
+func TestStaticCacheControl(t *testing.T) {
+	for name, want := range map[string]string{
+		"dist/assets/index-BgfqPQWc.js":       cacheControlMax,
+		"dist/assets/index-D2V5erXv.css":      cacheControlMax,
+		"dist/workbox-v7.4.1/workbox-sw.js":   cacheControlMax,
+		"dist/sw.js":                          cacheControlNone,
+		"dist/favicon.ico":                    cacheControlNone,
+		"dist/images/icons/icon-maskable.png": cacheControlNone,
+	} {
+		assert.Equal(t, want, getCacheControlHeader(name), name)
+	}
+
+	t.Run("index page in place of a removed asset", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		newStaticTestEcho().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/index-BgfqPQWc.js", nil))
+
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, cacheControlNone, rec.Header().Get("Cache-Control"))
+	})
+}

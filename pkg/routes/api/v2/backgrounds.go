@@ -64,16 +64,8 @@ func RegisterBackgroundRoutes(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/projects/{project}/background",
 		Tags:        tags,
-		// Spell out the binary response; the default would be modeled as JSON.
 		Responses: map[string]*huma.Response{
-			"200": {
-				Description: "The project background as a jpeg image.",
-				Content: map[string]*huma.MediaType{
-					"image/jpeg": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The project background as a jpeg image.", "image/jpeg"),
 		},
 	}, backgroundGet)
 
@@ -110,14 +102,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 		}, backgroundUnsplashSet)
 
 		unsplashProxyResponses := map[string]*huma.Response{
-			"200": {
-				Description: "The proxied Unsplash image as a jpeg image.",
-				Content: map[string]*huma.MediaType{
-					"image/jpeg": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The proxied Unsplash image as a jpeg image.", "image/jpeg"),
 		}
 
 		RegisterAuthed(api, huma.Operation{
@@ -127,8 +112,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 			Method:      http.MethodGet,
 			Path:        "/backgrounds/unsplash/images/{image}",
 			Tags:        tags,
-			// Spell out the binary response; the default would be modeled as JSON.
-			Responses: unsplashProxyResponses,
+			Responses:   unsplashProxyResponses,
 		}, backgroundUnsplashImage)
 
 		RegisterAuthed(api, huma.Operation{
@@ -138,8 +122,7 @@ func RegisterBackgroundRoutes(api huma.API) {
 			Method:      http.MethodGet,
 			Path:        "/backgrounds/unsplash/images/{image}/thumb",
 			Tags:        tags,
-			// Spell out the binary response; the default would be modeled as JSON.
-			Responses: unsplashProxyResponses,
+			Responses:   unsplashProxyResponses,
 		}, backgroundUnsplashThumb)
 	}
 }
@@ -150,16 +133,11 @@ func backgroundUnsplashSearch(_ context.Context, _ web.Auth, in *struct {
 	Q    string `query:"q" doc:"Search query; empty returns the featured wallpaper collection."`
 	Page int64  `query:"page" default:"1" minimum:"1" doc:"1-based page number."`
 }) (*listBody[*background.Image], error) {
-	page := in.Page
-	if page < 1 {
-		page = 1
-	}
-
 	s := db.NewSession()
 	defer s.Close()
 
 	p := &unsplash.Provider{}
-	result, err := p.Search(s, in.Q, page)
+	result, err := p.Search(s, in.Q, in.Page)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
@@ -170,7 +148,7 @@ func backgroundUnsplashSearch(_ context.Context, _ web.Auth, in *struct {
 
 	// Unsplash paginates server-side and p.Search discards the total, so the
 	// envelope's total is just this page's length (v1 returned a bare array).
-	return &listBody[*background.Image]{Body: NewPaginated(result, int64(len(result)), int(page), len(result))}, nil
+	return &listBody[*background.Image]{Body: NewPaginated(result, int64(len(result)), int(in.Page), len(result))}, nil
 }
 
 func backgroundUnsplashSet(_ context.Context, a web.Auth, in *struct {
@@ -180,17 +158,7 @@ func backgroundUnsplashSet(_ context.Context, a web.Auth, in *struct {
 	s := db.NewSession()
 	defer s.Close()
 
-	project := &models.Project{ID: in.ProjectID}
-	can, err := project.CanWrite(s, a)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-	project, err = models.GetProjectSimpleByID(s, in.ProjectID)
+	project, err := writableProjectForBackground(s, a, in.ProjectID)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err

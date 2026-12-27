@@ -44,9 +44,9 @@ func RegisterTaskBulkCreateRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterTaskBulkCreateRoutes) }
 
 func tasksBulkCreate(ctx context.Context, a web.Auth, in *struct {
-	Project int64  `path:"project" doc:"The numeric id of the project to create the tasks in."`
-	Format  string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body    models.BulkTaskCreation
+	Project int64 `path:"project" doc:"The numeric id of the project to create the tasks in."`
+	RichTextParams
+	Body models.BulkTaskCreation
 }) (*singleBody[models.BulkTaskCreation], error) {
 	in.Body.ProjectID = in.Project // URL wins over body
 

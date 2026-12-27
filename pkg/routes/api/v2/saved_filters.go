@@ -77,8 +77,8 @@ type savedFilterReadBody struct {
 }
 
 func savedFiltersRead(ctx context.Context, in *struct {
-	ID     int64  `path:"filter"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	ID int64 `path:"filter"`
+	RichTextParams
 	conditional.Params
 }) (*singleReadBody[savedFilterReadBody], error) {
 	a, err := authFromCtx(ctx)
@@ -96,8 +96,8 @@ func savedFiltersRead(ctx context.Context, in *struct {
 }
 
 func savedFiltersCreate(ctx context.Context, in *struct {
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   models.SavedFilter
+	RichTextParams
+	Body models.SavedFilter
 }) (*singleBody[models.SavedFilter], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
@@ -112,9 +112,9 @@ func savedFiltersCreate(ctx context.Context, in *struct {
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
 func savedFiltersUpdate(ctx context.Context, in *struct {
-	ID     int64  `path:"filter"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   savedFilterReadBody
+	ID int64 `path:"filter"`
+	RichTextParams
+	Body savedFilterReadBody
 }) (*singleBody[models.SavedFilter], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {

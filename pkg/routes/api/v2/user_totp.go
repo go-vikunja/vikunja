@@ -124,17 +124,8 @@ func RegisterTOTPRoutes(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/user/settings/totp/qrcode",
 		Tags:        tags,
-		// Spell out the binary response; a bare []byte Body would otherwise be
-		// modeled as a base64 JSON string instead of binary image data.
 		Responses: map[string]*huma.Response{
-			"200": {
-				Description: "The qr code as a jpeg image.",
-				Content: map[string]*huma.MediaType{
-					"image/jpeg": {
-						Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"},
-					},
-				},
-			},
+			"200": binaryResponse("The qr code as a jpeg image.", "image/jpeg"),
 		},
 	}, totpQrCode)
 }

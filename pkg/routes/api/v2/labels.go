@@ -82,7 +82,7 @@ func init() { AddRouteRegistrar(RegisterLabelRoutes) }
 
 func labelsList(ctx context.Context, a web.Auth, in *struct {
 	ListParams
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	RichTextParams
 }) (*listBody[*models.LabelWithTaskID], error) {
 	out, err := listAll[*models.LabelWithTaskID](ctx, &models.Label{}, a, in.ListParams)
 	if err != nil {
@@ -100,8 +100,8 @@ type labelReadBody struct {
 }
 
 func labelsRead(ctx context.Context, a web.Auth, in *struct {
-	ID     int64  `path:"id"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	ID int64 `path:"id"`
+	RichTextParams
 	conditional.Params
 }) (*singleReadBody[labelReadBody], error) {
 	label := &models.Label{ID: in.ID}
@@ -115,8 +115,8 @@ func labelsRead(ctx context.Context, a web.Auth, in *struct {
 }
 
 func labelsCreate(ctx context.Context, a web.Auth, in *struct {
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   models.Label
+	RichTextParams
+	Body models.Label
 }) (*singleBody[models.Label], error) {
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
 		return nil, err
@@ -127,9 +127,9 @@ func labelsCreate(ctx context.Context, a web.Auth, in *struct {
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
 func labelsUpdate(ctx context.Context, a web.Auth, in *struct {
-	ID     int64  `path:"id"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   labelReadBody
+	ID int64 `path:"id"`
+	RichTextParams
+	Body labelReadBody
 }) (*singleBody[models.Label], error) {
 	label := &in.Body.Label
 	label.ID = in.ID // URL wins over body

@@ -50,17 +50,17 @@ func registerMigrationStatus(api huma.API, name string, tags []string, factory f
 		Path:        "/migration/" + name + "/status",
 		Tags:        tags,
 	}, func(_ context.Context, a web.Auth, _ *struct{}) (*migrationStatusBody, error) {
-		return migrationStatus(a, factory)
+		return migrationStatus(a, factory())
 	})
 }
 
-func migrationStatus(a web.Auth, factory func() migration.Migrator) (*migrationStatusBody, error) {
+func migrationStatus(a web.Auth, migrator migration.MigratorName) (*migrationStatusBody, error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
 		return nil, err
 	}
 
-	status, err := migration.GetMigrationStatus(factory(), u)
+	status, err := migration.GetMigrationStatus(migrator, u)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +86,22 @@ func migrationMigrate(ctx context.Context, a web.Auth, factory func() migration.
 	}
 
 	if err := migrationHandler.StartMigration(ctx, ms, u); err != nil {
+		return nil, err
+	}
+
+	out := &migrationStartedBody{}
+	out.Body.Message = "Migration was started successfully."
+	return out, nil
+}
+
+func startFileMigration(a web.Auth, migrator migration.FileMigrator, file huma.FormFile, options []byte) (*migrationStartedBody, error) {
+	u, err := user.GetFromAuth(a)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+
+	if err := migrationHandler.StartFileMigration(migrator, u, file, file.Size, options); err != nil {
 		return nil, err
 	}
 

@@ -17,15 +17,13 @@
 package v1
 
 import (
-	"errors"
-	"fmt"
 	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
 
-	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web/handler"
 	"github.com/labstack/echo/v5"
 )
 
@@ -45,13 +43,8 @@ import (
 func UpdateUserEmail(c *echo.Context) (err error) {
 
 	var emailUpdate = &user.EmailUpdate{}
-	if err := c.Bind(emailUpdate); err != nil {
-		log.Debugf("Invalid model error. Internal error was: %s", err.Error())
-		var he *echo.HTTPError
-		if errors.As(err, &he) {
-			return models.ErrInvalidModel{Message: fmt.Sprintf("%v", he.Message), Err: err}
-		}
-		return models.ErrInvalidModel{Err: err}
+	if err := handler.Bind(c, emailUpdate); err != nil {
+		return err
 	}
 
 	if err := c.Validate(emailUpdate); err != nil {

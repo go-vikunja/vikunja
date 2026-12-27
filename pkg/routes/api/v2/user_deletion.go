@@ -96,21 +96,28 @@ func fullUserFromAuth(s *xorm.Session, a web.Auth) (*user.User, error) {
 	return u, nil
 }
 
+func confirmPassword(ctx context.Context, s *xorm.Session, a web.Auth, password string) (*user.User, error) {
+	u, err := fullUserFromAuth(s, a)
+	if err != nil {
+		return nil, err
+	}
+	// Users authenticated with a third-party are unable to provide their password.
+	if u.IsLocalUser() {
+		if err := user.CheckReauthPassword(ctx, s, u, password); err != nil {
+			return nil, err
+		}
+	}
+	return u, nil
+}
+
 func userDeletionRequest(ctx context.Context, a web.Auth, in *userDeletionPasswordBody) (*emptyBody, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := fullUserFromAuth(s, a)
+	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
-	}
-
-	if u.IsLocalUser() {
-		if err := user.CheckReauthPassword(ctx, s, u, in.Body.Password); err != nil {
-			_ = s.Rollback()
-			return nil, err
-		}
 	}
 
 	if err := user.RequestDeletion(s, u); err != nil {
@@ -149,17 +156,10 @@ func userDeletionCancel(ctx context.Context, a web.Auth, in *userDeletionPasswor
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := fullUserFromAuth(s, a)
+	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
-	}
-
-	if u.IsLocalUser() {
-		if err := user.CheckReauthPassword(ctx, s, u, in.Body.Password); err != nil {
-			_ = s.Rollback()
-			return nil, err
-		}
 	}
 
 	if err := user.CancelDeletion(s, u); err != nil {

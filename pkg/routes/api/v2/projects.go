@@ -89,7 +89,7 @@ func projectsList(ctx context.Context, in *struct {
 	ListParams
 	Expand     string `query:"expand" enum:"permissions" doc:"If set to \"permissions\", each returned project includes the max permission the requesting user has on it (max_permission). Currently only \"permissions\" is supported."`
 	IsArchived bool   `query:"is_archived" doc:"If true, also returns archived projects."`
-	Format     string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	RichTextParams
 }) (*projectListBody, error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
@@ -126,8 +126,8 @@ type projectReadBody struct {
 }
 
 func projectsRead(ctx context.Context, in *struct {
-	ID     int64  `path:"id"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	ID int64 `path:"id"`
+	RichTextParams
 }) (*singleBody[projectReadBody], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
@@ -151,8 +151,8 @@ func projectsRead(ctx context.Context, in *struct {
 }
 
 func projectsCreate(ctx context.Context, in *struct {
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   models.Project
+	RichTextParams
+	Body models.Project
 }) (*singleBody[models.Project], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
@@ -167,9 +167,9 @@ func projectsCreate(ctx context.Context, in *struct {
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
 func projectsUpdate(ctx context.Context, in *struct {
-	ID     int64  `path:"id"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   projectReadBody
+	ID int64 `path:"id"`
+	RichTextParams
+	Body projectReadBody
 }) (*singleBody[models.Project], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {

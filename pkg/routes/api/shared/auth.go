@@ -32,6 +32,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/labstack/echo/v5"
 	"xorm.io/xorm"
 )
 
@@ -166,11 +167,49 @@ func resolveLoginUser(ctx context.Context, s *xorm.Session, login *user.Login) (
 	return u, nil, err
 }
 
-// LogoutSession deletes the session and returns its OIDC RP-Initiated Logout URL
-// for the frontend to redirect to (empty for non-OIDC sessions or when no logout
-// endpoint is configured). An empty sid is a no-op. The caller clears the refresh
-// cookie.
-func LogoutSession(sid string) (endSessionURL string, err error) {
+func RefreshUserToken(c *echo.Context) (accessToken string, err error) {
+	cookie, err := c.Cookie(auth.RefreshTokenCookieName)
+	if err != nil || cookie.Value == "" {
+		return "", &models.ErrNoRefreshToken{}
+	}
+
+	result, err := auth.RefreshSession(cookie.Value)
+	if err != nil {
+		if auth.IsUnusableRefreshToken(err) {
+			auth.ClearRefreshTokenCookie(c)
+		}
+		return "", err
+	}
+
+	cookieMaxAge := int(config.ServiceJWTTTL.GetInt64())
+	if result.IsLongSession {
+		cookieMaxAge = int(config.ServiceJWTTTLLong.GetInt64())
+	}
+	auth.SetRefreshTokenCookie(c, result.NewRefreshToken, cookieMaxAge)
+
+	return result.AccessToken, nil
+}
+
+// Logout returns the OIDC RP-Initiated Logout URL for the frontend to redirect to
+// (empty for non-OIDC sessions or when no logout endpoint is configured).
+func Logout(c *echo.Context) (oidcLogoutURL string, err error) {
+	auth.ClearRefreshTokenCookie(c)
+
+	oidcLogoutURL, err = logoutSession(auth.SessionIDFromContext(c))
+	if err != nil {
+		return "", err
+	}
+
+	if userID := auth.SessionUserIDFromContext(c); userID != 0 {
+		if err := events.DispatchWithContext(c.Request().Context(), &user.LogoutEvent{UserID: userID}); err != nil {
+			log.Errorf("Could not dispatch logout event: %s", err)
+		}
+	}
+
+	return oidcLogoutURL, nil
+}
+
+func logoutSession(sid string) (endSessionURL string, err error) {
 	if sid == "" {
 		return "", nil
 	}

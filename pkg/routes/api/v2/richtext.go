@@ -42,8 +42,13 @@ const (
 	markdownFormat       = "markdown"
 )
 
-// requestWantsMarkdown reports whether the request asked for markdown. The per-op
-// `format` query field on the input structs only documents the param; the value is
+// RichTextParams documents the `format` query param; requestWantsMarkdown reads the value.
+// It is exported because Huma ignores embeds with an unexported type name.
+type RichTextParams struct {
+	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+}
+
+// requestWantsMarkdown reports whether the request asked for markdown. The value is
 // read here so this also catches the X-Vikunja-Format header — the only channel
 // that survives AutoPatch's PATCH re-dispatch (it strips the query).
 func requestWantsMarkdown(ctx context.Context) bool {

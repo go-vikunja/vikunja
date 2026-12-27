@@ -85,8 +85,8 @@ func teamsList(ctx context.Context, a web.Auth, in *struct {
 	// IncludePublic mirrors the model's include_public query param; bound
 	// onto the model below so ReadAll can honor it (gated by the instance
 	// public-teams setting).
-	IncludePublic bool   `query:"include_public" doc:"Also include public teams the user is not a member of. Only honored when public teams are enabled on the instance."`
-	Format        string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	IncludePublic bool `query:"include_public" doc:"Also include public teams the user is not a member of. Only honored when public teams are enabled on the instance."`
+	RichTextParams
 }) (*listBody[*models.Team], error) {
 	out, err := listAll[*models.Team](ctx, &models.Team{IncludePublic: in.IncludePublic}, a, in.ListParams)
 	if err != nil {
@@ -104,8 +104,8 @@ type teamReadBody struct {
 }
 
 func teamsRead(ctx context.Context, a web.Auth, in *struct {
-	ID     int64  `path:"id"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
+	ID int64 `path:"id"`
+	RichTextParams
 	conditional.Params
 }) (*singleReadBody[teamReadBody], error) {
 	team := &models.Team{ID: in.ID}
@@ -119,8 +119,8 @@ func teamsRead(ctx context.Context, a web.Auth, in *struct {
 }
 
 func teamsCreate(ctx context.Context, a web.Auth, in *struct {
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   models.Team
+	RichTextParams
+	Body models.Team
 }) (*singleBody[models.Team], error) {
 	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
 		return nil, err
@@ -131,9 +131,9 @@ func teamsCreate(ctx context.Context, a web.Auth, in *struct {
 
 // Body matches the read shape so AutoPatch's GET→PUT echo of max_permission validates.
 func teamsUpdate(ctx context.Context, a web.Auth, in *struct {
-	ID     int64  `path:"id"`
-	Format string `query:"format" enum:"html,markdown" doc:"How rich-text fields are exchanged. See the API description."`
-	Body   teamReadBody
+	ID int64 `path:"id"`
+	RichTextParams
+	Body teamReadBody
 }) (*singleBody[models.Team], error) {
 	team := &in.Body.Team
 	team.ID = in.ID // URL wins over body

@@ -20,14 +20,10 @@ import (
 	"net/http"
 	"time"
 
-	"code.vikunja.io/api/pkg/routes/api/shared"
-
-	"code.vikunja.io/api/pkg/user"
-
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
-
-	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/routes/api/shared"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
 )
@@ -59,27 +55,10 @@ func UserShow(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Error getting current user.").Wrap(err)
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-
-	u, err := models.GetUserOrLinkShareUserWithEmail(s, a)
+	info, err := shared.LoadUserInfo(a)
 	if err != nil {
 		return err
 	}
 
-	us := &UserWithSettings{
-		User:                *u,
-		Settings:            models.NewUserGeneralSettings(u),
-		DeletionScheduledAt: u.DeletionScheduledAt,
-		IsLocalUser:         u.Issuer == user.IssuerLocal,
-		IsAdmin:             u.IsAdmin,
-		PendingEmail:        u.PendingEmail,
-	}
-
-	us.AuthProvider, err = shared.GetAuthProviderName(u)
-	if err != nil {
-		return err
-	}
-
-	return c.JSON(http.StatusOK, us)
+	return c.JSON(http.StatusOK, (*UserWithSettings)(info))
 }
