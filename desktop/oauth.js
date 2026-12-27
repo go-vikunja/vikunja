@@ -4,7 +4,7 @@ const {net} = require('electron')
 const CLIENT_ID = 'vikunja-desktop'
 const REDIRECT_URI = 'vikunja-desktop://callback'
 
-let pendingCodeVerifier = null
+let pendingLogin = null
 
 function generateCodeVerifier() {
 	return crypto.randomBytes(32).toString('base64url')
@@ -31,7 +31,7 @@ function buildAuthorizationUrl(apiUrl, codeChallenge) {
 function startLogin(apiUrl) {
 	const verifier = generateCodeVerifier()
 	const challenge = generateCodeChallenge(verifier)
-	pendingCodeVerifier = verifier
+	pendingLogin = {apiUrl, verifier}
 
 	return buildAuthorizationUrl(apiUrl, challenge)
 }
@@ -77,21 +77,21 @@ function getTokenEndpoint(apiUrl) {
 	return `${apiUrl.replace(/\/+$/, '')}/api/v2/oauth/token`
 }
 
-async function exchangeCodeForTokens(apiUrl, code) {
-	const verifier = pendingCodeVerifier
-	pendingCodeVerifier = null
+async function exchangeCodeForTokens(code) {
+	const login = pendingLogin
+	pendingLogin = null
 
-	if (!verifier) {
-		throw new Error('No pending PKCE verifier found')
+	if (!login) {
+		throw new Error('No pending login session')
 	}
 
-	const tokenUrl = getTokenEndpoint(apiUrl)
+	const tokenUrl = getTokenEndpoint(login.apiUrl)
 	return postJSON(tokenUrl, {
 		grant_type: 'authorization_code',
 		code,
 		client_id: CLIENT_ID,
 		redirect_uri: REDIRECT_URI,
-		code_verifier: verifier,
+		code_verifier: login.verifier,
 	})
 }
 

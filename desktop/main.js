@@ -13,12 +13,13 @@ const path = require('path')
 const fs = require('fs')
 const {execFile} = require('child_process')
 const express = require('express')
-const portInUse = require('./portInUse.js')
 const oauth = require('./oauth.js')
 const {CONTENT_SECURITY_POLICY} = require('./csp.js')
 const {isValidQuickEntryShortcut} = require('./shortcut.js')
 
 const frontendPath = 'frontend/'
+// At the app root because build/ is electron-builder's buildResources dir and isn't packaged (#2668).
+const ICON_PATH = path.join(__dirname, 'icon.png')
 const PROTOCOL = 'vikunja-desktop'
 const SAFE_PROTOCOLS = new Set([
 	'http:', 'https:', 'mailto:',
@@ -50,6 +51,23 @@ function safeOpenExternal(url) {
 	}
 }
 
+function guardNavigation(win) {
+	win.webContents.setWindowOpenHandler(({url}) => {
+		safeOpenExternal(url)
+		return {action: 'deny'}
+	})
+
+	// Prevent same-window navigation to external origins.
+	// Only allow navigation to the local express server on the exact port.
+	win.webContents.on('will-navigate', (event, navigationUrl) => {
+		const parsedUrl = new URL(navigationUrl)
+		if (parsedUrl.origin === `http://127.0.0.1:${serverPort}`) {
+			return
+		}
+		event.preventDefault()
+	})
+}
+
 // Module-scope state
 let mainWindow = null
 let quickEntryWindow = null
@@ -57,7 +75,6 @@ let tray = null
 let serverPort = null
 let isQuitting = false
 let pendingDeepLinkUrl = null
-let pendingApiUrl = null
 let currentShortcut = null
 let zoomLevel = 0
 const DEFAULT_QUICK_ENTRY_SHORTCUT = 'CmdOrCtrl+Shift+A'
@@ -161,16 +178,7 @@ app.on('second-instance', (_event, argv) => {
 		return
 	}
 
-	// Reveal the main window. It may be hidden in the tray (not just minimized),
-	// so show() is required — focus() alone won't surface a hidden window, which
-	// made the app look dead when relaunched while running in the tray.
-	if (mainWindow) {
-		if (mainWindow.isMinimized()) mainWindow.restore()
-		mainWindow.show()
-		mainWindow.focus()
-	} else if (serverPort) {
-		createMainWindow()
-	}
+	showMainWindow()
 
 	// Find the deep link URL in argv
 	const deepLinkUrl = argv.find(arg => arg.startsWith(`${PROTOCOL}://`))
@@ -185,15 +193,7 @@ function handleDeepLink(url) {
 		if (parsed.hostname === 'callback') {
 			const code = parsed.searchParams.get('code')
 			if (code && mainWindow) {
-				// Store the apiUrl that was used to start login so we can
-				// exchange the code at the correct endpoint
-				const apiUrl = pendingApiUrl
-				if (!apiUrl) {
-					mainWindow.webContents.send('oauth:error', 'No pending login session')
-					return
-				}
-
-				oauth.exchangeCodeForTokens(apiUrl, code)
+				oauth.exchangeCodeForTokens(code)
 					.then(tokens => {
 						mainWindow.webContents.send('oauth:tokens', tokens)
 					})
@@ -209,7 +209,6 @@ function handleDeepLink(url) {
 
 // IPC: Start OAuth login flow
 ipcMain.handle('oauth:start-login', async (_event, apiUrl) => {
-	pendingApiUrl = apiUrl
 	const authUrl = oauth.startLogin(apiUrl)
 	await shell.openExternal(authUrl)
 })
@@ -220,35 +219,34 @@ ipcMain.handle('oauth:refresh-token', async (_event, apiUrl, refreshToken) => {
 })
 
 // ─── Express server ──────────────────────────────────────────────────
-function startServer(callback) {
+// localStorage is bound to the origin, so a changing port would log the user out.
+function startServer(callback, port = 45735) {
 	const eApp = express()
-	let port = 45735
 
-	portInUse(port, (used) => {
-		if (used) {
+	// Documents only: sw.js importScripts() the workbox runtime, and a service worker
+	// inherits the CSP of its own script response rather than the page's.
+	eApp.use(express.static(path.join(__dirname, frontendPath), {
+		setHeaders: (response, filePath) => {
+			if (filePath.endsWith('index.html')) {
+				response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+			}
+		},
+	}))
+	eApp.use((request, response) => {
+		response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+		response.sendFile(path.join(__dirname, frontendPath, 'index.html'))
+	})
+
+	const server = eApp.listen(port, '127.0.0.1', (err) => {
+		if (err) {
+			if (port === 0) throw err
 			console.log(`Port ${port} already used, switching to a random one`)
-			port = 0
+			startServer(callback, 0)
+			return
 		}
-
-		// Documents only: sw.js importScripts() the workbox runtime, and a service worker
-		// inherits the CSP of its own script response rather than the page's.
-		eApp.use(express.static(path.join(__dirname, frontendPath), {
-			setHeaders: (response, filePath) => {
-				if (filePath.endsWith('index.html')) {
-					response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
-				}
-			},
-		}))
-		eApp.use((request, response) => {
-			response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY)
-			response.sendFile(path.join(__dirname, frontendPath, 'index.html'))
-		})
-
-		const server = eApp.listen(port, '127.0.0.1', () => {
-			serverPort = server.address().port
-			console.log(`Server started on port ${serverPort}`)
-			callback(serverPort)
-		})
+		serverPort = server.address().port
+		console.log(`Server started on port ${serverPort}`)
+		callback()
 	})
 }
 
@@ -313,29 +311,15 @@ function createMainWindow() {
 		height: 960,
 		// Without an explicit window icon, X11/XWayland compositors (e.g. KDE
 		// Plasma) fall back to a generic placeholder when WM_CLASS doesn't match
-		// an installed .desktop file. icon.png lives at the app root because
-		// build/ is electron-builder's buildResources dir and isn't packaged.
-		icon: path.join(__dirname, 'icon.png'),
+		// an installed .desktop file.
+		icon: ICON_PATH,
 		webPreferences: {
 			...BASE_WEB_PREFERENCES,
 			preload: path.join(__dirname, 'preload.js'),
 		},
 	})
 
-	mainWindow.webContents.setWindowOpenHandler(({url}) => {
-		safeOpenExternal(url)
-		return {action: 'deny'}
-	})
-
-	// Prevent same-window navigation to external origins.
-	// Only allow navigation to the local express server on the exact port.
-	mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
-		const parsedUrl = new URL(navigationUrl)
-		if (parsedUrl.origin === `http://127.0.0.1:${serverPort}`) {
-			return
-		}
-		event.preventDefault()
-	})
+	guardNavigation(mainWindow)
 
 	mainWindow.setMenuBarVisibility(false)
 
@@ -370,6 +354,17 @@ function createMainWindow() {
 	})
 }
 
+function showMainWindow() {
+	if (mainWindow) {
+		if (mainWindow.isMinimized()) mainWindow.restore()
+		// focus() alone won't surface a window that is hidden in the tray
+		mainWindow.show()
+		mainWindow.focus()
+	} else if (serverPort) {
+		createMainWindow()
+	}
+}
+
 // ─── Quick Entry window ──────────────────────────────────────────────
 function getQuickEntryPosition() {
 	const cursorPoint = screen.getCursorScreenPoint()
@@ -401,20 +396,7 @@ function createQuickEntryWindow() {
 		},
 	})
 
-	quickEntryWindow.webContents.setWindowOpenHandler(({url}) => {
-		safeOpenExternal(url)
-		return {action: 'deny'}
-	})
-
-	quickEntryWindow.webContents.on('will-navigate', (event, navigationUrl) => {
-		const parsedUrl = new URL(navigationUrl)
-		if (parsedUrl.origin === `http://127.0.0.1:${serverPort}`) {
-			return
-		}
-		event.preventDefault()
-	})
-
-	quickEntryWindow.loadURL(`http://127.0.0.1:${serverPort}/?mode=quick-add`)
+	guardNavigation(quickEntryWindow)
 
 	// Hide on blur (user clicked outside)
 	let blurTimeout = null
@@ -434,14 +416,19 @@ function createQuickEntryWindow() {
 	})
 }
 
+function revealQuickEntry() {
+	quickEntryWindow.show()
+	quickEntryWindow.focus()
+	quickEntryWindow.webContents.focus()
+}
+
 function showQuickEntry() {
+	const url = `http://127.0.0.1:${serverPort}/?mode=quick-add`
+
 	if (!quickEntryWindow) {
 		createQuickEntryWindow()
-		quickEntryWindow.once('ready-to-show', () => {
-			quickEntryWindow.show()
-			quickEntryWindow.focus()
-			quickEntryWindow.webContents.focus()
-		})
+		quickEntryWindow.loadURL(url)
+		quickEntryWindow.once('ready-to-show', revealQuickEntry)
 		return
 	}
 
@@ -451,13 +438,9 @@ function showQuickEntry() {
 	quickEntryWindow.setPosition(x, y)
 
 	// Reload to reset Vue state (clear previous input)
-	quickEntryWindow.loadURL(`http://127.0.0.1:${serverPort}/?mode=quick-add`)
+	quickEntryWindow.loadURL(url)
 	// Wait for page to finish loading before showing, so the input gets focused
-	quickEntryWindow.webContents.once('did-finish-load', () => {
-		quickEntryWindow.show()
-		quickEntryWindow.focus()
-		quickEntryWindow.webContents.focus()
-	})
+	quickEntryWindow.webContents.once('did-finish-load', revealQuickEntry)
 }
 
 function hideQuickEntry() {
@@ -477,35 +460,16 @@ function toggleQuickEntry() {
 // ─── System tray ─────────────────────────────────────────────────────
 function setupTray() {
 	if (!tray) {
-		// NOTE: load the icon from the app root, not build/. The build/ directory is
-		// electron-builder's buildResources dir and is NOT packaged into the app, so
-		// referencing build/icon.png here works in dev but yields an empty tray icon
-		// in packaged releases (see issue #2668).
-		const iconPath = path.join(__dirname, 'icon.png')
-		const icon = nativeImage.createFromPath(iconPath).resize({width: 16, height: 16})
+		const icon = nativeImage.createFromPath(ICON_PATH).resize({width: 16, height: 16})
 		tray = new Tray(icon)
 		tray.setToolTip('Vikunja')
-		tray.on('click', () => {
-			if (mainWindow) {
-				mainWindow.show()
-				mainWindow.focus()
-			} else {
-				createMainWindow()
-			}
-		})
+		tray.on('click', showMainWindow)
 	}
 
 	const contextMenu = Menu.buildFromTemplate([
 		{
 			label: 'Show Vikunja',
-			click: () => {
-				if (mainWindow) {
-					mainWindow.show()
-					mainWindow.focus()
-				} else {
-					createMainWindow()
-				}
-			},
+			click: showMainWindow,
 		},
 		{
 			label: 'Quick Add Task',
@@ -543,14 +507,7 @@ ipcMain.on('quick-entry:resize', (_event, width, height) => {
 	quickEntryWindow.setSize(w, h)
 })
 
-ipcMain.on('quick-entry:show-main-window', () => {
-	if (mainWindow) {
-		mainWindow.show()
-		mainWindow.focus()
-	} else {
-		createMainWindow()
-	}
-})
+ipcMain.on('quick-entry:show-main-window', showMainWindow)
 
 // ─── Shortcut management ────────────────────────────────────────────
 function registerQuickEntryShortcut(shortcut) {
@@ -603,16 +560,7 @@ app.whenReady().then(() => {
 		}
 	})
 
-	app.on('activate', () => {
-		if (BrowserWindow.getAllWindows().length === 0) {
-			if (serverPort) {
-				createMainWindow()
-			}
-		} else if (mainWindow) {
-			mainWindow.show()
-			mainWindow.focus()
-		}
-	})
+	app.on('activate', showMainWindow)
 })
 
 app.on('before-quit', () => {
