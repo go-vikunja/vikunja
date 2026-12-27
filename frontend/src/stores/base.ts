@@ -1,7 +1,6 @@
 import {computed, readonly, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {defineStore, acceptHMRUpdate} from 'pinia'
-import {useQuery} from '@tanstack/vue-query'
 
 import {checkAndSetApiUrl, ERROR_NO_API_URL} from '@/helpers/checkAndSetApiUrl'
 import {InvalidApiUrlProvidedError, NoApiUrlProvidedError} from '@/helpers/apiUrl'
@@ -12,9 +11,7 @@ import {useMenuActive} from '@/composables/useMenuActive'
 
 import {useAuthStore} from '@/stores/auth'
 import router from '@/router'
-import {queryClient} from '@/client/queryClient'
-import {projectQuery, type ProjectResponse} from '@/client/queries/projects'
-import {useProjectBackground} from '@/composables/useProjectBackground'
+import type {ProjectResponse} from '@/client/queries/projects'
 
 export const ERROR_RATE_LIMITED = 'rateLimited'
 
@@ -35,22 +32,10 @@ export const useBaseStore = defineStore('base', () => {
 	const currentProjectId = ref(0)
 	const currentProjectViewId = ref<number | undefined>(undefined)
 
-	// Pseudo projects (favorites, saved filters) have no detail endpoint and no background.
-	const currentProjectQuery = useQuery(computed(() => ({
-		...projectQuery(currentProjectId.value),
-		enabled: currentProjectId.value > 0,
-	})), queryClient)
-	const currentProject = computed(() => currentProjectQuery.data.value ?? null)
-	const {background: backgroundUrl, blurHashUrl} = useProjectBackground(currentProject)
-	const background = computed(() => backgroundUrl.value ?? '')
-	const blurHash = computed(() => blurHashUrl.value ?? '')
-
-	const hasTasks = ref(false)
 	const keyboardShortcutsActive = ref(false)
 	const quickActionsActive = ref(false)
 	const quickAddPrefill = ref<QuickAddPrefill | null>(null)
 	const logoVisible = ref(true)
-	const updateAvailable = ref(false)
 
 	function setCurrentProject(project: Pick<ProjectResponse, 'id'> | null, viewId?: number) {
 		currentProjectId.value = project?.id ?? 0
@@ -68,10 +53,6 @@ export const useBaseStore = defineStore('base', () => {
 		currentProjectViewId.value = viewId
 	}
 
-	function setHasTasks(newHasTasks: boolean) {
-		hasTasks.value = newHasTasks
-	}
-
 	function setKeyboardShortcutsActive(value: boolean) {
 		keyboardShortcutsActive.value = value
 	}
@@ -84,15 +65,10 @@ export const useBaseStore = defineStore('base', () => {
 	// SPA logout keeps this store alive, so reset on identity change.
 	watch(() => authStore.identityKey, () => {
 		setCurrentProject(null)
-		setHasTasks(false)
 	}, {flush: 'sync'})
 
 	function setLogoVisible(visible: boolean) {
 		logoVisible.value = visible
-	}
-	
-	function setUpdateAvailable(value: boolean) {
-		updateAvailable.value = value
 	}
 
 	async function hydrateConfig() {
@@ -155,23 +131,17 @@ export const useBaseStore = defineStore('base', () => {
 
 		currentProjectId: readonly(currentProjectId),
 		currentProjectViewId: readonly(currentProjectViewId),
-		background: readonly(background),
-		blurHash: readonly(blurHash),
-		hasTasks: readonly(hasTasks),
 		keyboardShortcutsActive: readonly(keyboardShortcutsActive),
 		quickActionsActive: readonly(quickActionsActive),
 		quickAddPrefill: readonly(quickAddPrefill),
 		logoVisible: readonly(logoVisible),
-		updateAvailable: readonly(updateAvailable),
 
 		setCurrentProject,
 		setCurrentProjectIfNotSet,
 		setCurrentProjectViewId,
-		setHasTasks,
 		setKeyboardShortcutsActive,
 		setQuickActionsActive,
 		setLogoVisible,
-		setUpdateAvailable,
 
 		...useMenuActive(),
 	}

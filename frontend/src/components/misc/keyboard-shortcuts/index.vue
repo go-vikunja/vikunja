@@ -18,13 +18,9 @@
 					class="mbe-4"
 				>
 					{{
-						typeof s.available === 'undefined' ?
-							$t('keyboardShortcuts.allPages') :
-							(
-								s.available($route)
-									? $t('keyboardShortcuts.currentPageOnly')
-									: $t('keyboardShortcuts.somePagesOnly')
-							)
+						s.available($route)
+							? $t('keyboardShortcuts.currentPageOnly')
+							: $t('keyboardShortcuts.somePagesOnly')
 					}}
 				</Message>
 
@@ -65,14 +61,6 @@ function close() {
 <style scoped>
 .keyboard-shortcuts {
 	text-align: start;
-}
-
-.message:not(:last-child) {
-	margin-block-end: 1rem;
-}
-
-.message-body {
-	padding: .75rem;
 }
 
 .shortcut-list {

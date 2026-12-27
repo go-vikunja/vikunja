@@ -1,15 +1,5 @@
 <template>
-	<XButton
-		v-if="type === 'button'"
-		v-tooltip="tooltipText"
-		variant="secondary"
-		:icon="iconName"
-		@click="emit('toggle', modelValue === null)"
-	>
-		{{ buttonText }}
-	</XButton>
 	<DropdownItem
-		v-else-if="type === 'dropdown'"
 		v-tooltip="tooltipText"
 		:icon="iconName"
 		@click="emit('toggle', modelValue === null)"
@@ -32,10 +22,8 @@ const props = withDefaults(defineProps<{
 	modelValue?: Subscription | null,
 	entity: NonNullable<Subscription['entity']>,
 	entityId: number,
-	type?: 'button' | 'dropdown',
 }>(), {
 	modelValue: null,
-	type: 'button',
 })
 
 const emit = defineEmits<{

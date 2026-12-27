@@ -2,7 +2,6 @@
 	<NodeViewWrapper
 		as="blockquote"
 		class="comment-quote"
-		:class="{'comment-quote--has-parent': hasParent}"
 		:data-comment-id="commentId === null ? null : String(commentId)"
 	>
 		<div
@@ -68,8 +67,6 @@ const parent = computed(() => {
 	}
 	return ctx.findComment(commentId.value)
 })
-
-const hasParent = computed(() => parent.value !== undefined)
 
 const authorName = computed(() => {
 	const p = parent.value

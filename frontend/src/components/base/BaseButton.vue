@@ -1,8 +1,3 @@
-<!-- a disabled link of any kind is not a link -->
-<!-- we have a router link -->
-<!-- just a normal link -->
-<!-- a button it shall be -->
-<!-- note that we only pass the click listener here -->
 <template>
 	<div
 		v-if="disabled === true && (to !== undefined || href !== undefined)"

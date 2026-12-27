@@ -68,25 +68,15 @@ withDefaults(defineProps<{
 		background-color: var(--progress-value-background-color);
 	}
 
-	&::-ms-fill {
-		background-color: var(--progress-value-background-color);
-		border: none;
-	}
+	&.is-primary {
+		--progress-value-background-color: var(--primary, #{$primary});
 
-	// Colors
-	@each $name, $pair in $colors {
-		// stylelint-disable-next-line function-no-unknown
-		$color: nth($pair, 1);
-		&.is-#{$name} {
-			--progress-value-background-color: var(--#{$name}, #{$color});
-
-			&:indeterminate {
-				background-image: linear-gradient(
-						to right,
-						var(--#{$name}, #{$color}) 30%,
-						var(--progress-bar-background-color) 30%
-				);
-			}
+		&:indeterminate {
+			background-image: linear-gradient(
+					to right,
+					var(--primary, #{$primary}) 30%,
+					var(--progress-bar-background-color) 30%
+			);
 		}
 	}
 
@@ -111,10 +101,6 @@ withDefaults(defineProps<{
 
 		&::-moz-progress-bar {
 			background-color: transparent;
-		}
-
-		&::-ms-fill {
-			animation-name: none;
 		}
 	}
 

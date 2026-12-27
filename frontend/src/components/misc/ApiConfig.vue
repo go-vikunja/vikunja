@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref, computed, watch} from 'vue'
+import {ref, computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {parseURL} from 'ufo'
 
@@ -81,16 +81,12 @@ const emit = defineEmits<{
 }>()
 
 const apiUrl = ref(window.API_URL)
-const configureApi = ref(window.API_URL === '')
+// eslint-disable-next-line vue/no-setup-props-reactivity-loss -- only the initial state
+const configureApi = ref(props.configureOpen)
 
 // Because we're only using this to parse the hostname, it should be fine to just prefix with http:// 
 // regardless of whether the url is actually reachable under http.
 const apiDomain = computed(() => parseURL(apiUrl.value, 'http://').host || parseURL(window.location.href).host)
-
-watch(() => props.configureOpen, (value) => {
-	configureApi.value = value
-}, {immediate: true})
-
 
 const {t} = useI18n({useScope: 'global'})
 

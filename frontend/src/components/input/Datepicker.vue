@@ -86,8 +86,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	'update:modelValue': [value: Date | null],
-	'close': [value: boolean],
-	'closeOnChange': [value: boolean],
+	'closeOnChange': [],
 }>()
 
 const isMobile = useIsMobile()
@@ -153,10 +152,9 @@ function open() {
 }
 
 function emitClose() {
-	emit('close', changed.value)
 	if (changed.value) {
 		changed.value = false
-		emit('closeOnChange', changed.value)
+		emit('closeOnChange')
 	}
 }
 

@@ -87,6 +87,8 @@ import BaseButton from '@/components/base/BaseButton.vue'
 
 import {useBaseStore} from '@/stores/base'
 
+import {useCurrentProject} from '@/composables/useCurrentProject'
+import {useProjectBackground} from '@/composables/useProjectBackground'
 import {useRouteWithModal} from '@/composables/useRouteWithModal'
 import {useRenewTokenOnFocus} from '@/composables/useRenewTokenOnFocus'
 import {useSidebarResize} from '@/composables/useSidebarResize'
@@ -104,8 +106,8 @@ const {sidebarWidthStyle} = useSidebarResize()
 const {routeWithModal, currentModal, closeModal} = useRouteWithModal()
 
 const baseStore = useBaseStore()
-const background = computed(() => baseStore.background)
-const blurHash = computed(() => baseStore.blurHash)
+const {currentProject} = useCurrentProject()
+const {background, blurHashUrl: blurHash} = useProjectBackground(currentProject)
 const menuActive = computed(() => baseStore.menuActive)
 
 function showKeyboardShortcuts() {

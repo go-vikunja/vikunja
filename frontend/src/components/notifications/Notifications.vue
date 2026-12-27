@@ -1,23 +1,17 @@
 <template>
 	<div class="notifications">
-		<slot
-			name="trigger"
-			toggle-open="() => showNotifications = !showNotifications"
-			:has-unread-notifications="unreadNotifications > 0"
+		<BaseButton
+			class="trigger-button"
+			:aria-expanded="showNotifications"
+			@click.stop="showNotifications = !showNotifications"
 		>
-			<BaseButton
-				class="trigger-button"
-				:aria-expanded="showNotifications"
-				@click.stop="showNotifications = !showNotifications"
-			>
-				<span class="is-sr-only">{{ $t('notification.title') }}</span>
-				<span
-					v-if="unreadNotifications > 0"
-					class="unread-indicator"
-				/>
-				<Icon icon="bell" />
-			</BaseButton>
-		</slot>
+			<span class="is-sr-only">{{ $t('notification.title') }}</span>
+			<span
+				v-if="unreadNotifications > 0"
+				class="unread-indicator"
+			/>
+			<Icon icon="bell" />
+		</BaseButton>
 
 		<CustomTransition name="fade">
 			<div

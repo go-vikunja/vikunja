@@ -33,7 +33,6 @@
 						v-if="!project?.is_archived && canWrite"
 						ref="addTaskRef"
 						class="list-view__add-task d-print-none"
-						@tasksAdded="updateTaskList"
 					/>
 
 					<Nothing v-if="ctaVisible && tasks.length === 0 && !loading">
@@ -58,7 +57,6 @@
 								tasks: true,
 								'dragging-disabled': !canDragTasks || !isPositionSorting
 							},
-							type: 'transition-group'
 						}"
 						:animation="100"
 						:handle="dragHandle"
@@ -71,7 +69,6 @@
 						<template #item="{element: t, index}">
 							<SingleTaskInProject
 								:ref="(el) => setTaskRef(el as InstanceType<typeof SingleTaskInProject> | null, index)"
-								:show-list-color="false"
 								:can-mark-as-done="canWrite || isPseudoProject"
 								:the-task="t"
 								:subtasks="taskTree[index].subtasks"
@@ -134,7 +131,6 @@ import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
 
-import {useBaseStore} from '@/stores/base'
 import {useTaskDragState} from '@/composables/useTaskDragState'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
@@ -155,14 +151,11 @@ const projectId = toRef(props, 'projectId')
 
 defineOptions({name: 'List'})
 
-const baseStore = useBaseStore()
 const {setDraggedTask} = useTaskDragState()
 const {handleTaskDropToProject} = useTaskDragToProject()
 const {currentProject: project} = useCurrentProject()
 
 const ctaVisible = ref(false)
-
-const drag = ref(false)
 
 const {
 	tasks: allTasks,
@@ -228,16 +221,11 @@ function focusNewTaskInput() {
 	addTaskRef.value?.focusTaskInput()
 }
 
-function updateTaskList() {
-	baseStore.setHasTasks(true)
-}
-
 function updateTasks() {
 	if (projectId.value < 0) void loadTasks()
 }
 
 function handleDragStart(e: { item: HTMLElement }) {
-	drag.value = true
 	dragTasks.value = [...tasks.value]
 	const taskId = parseInt(e.item.dataset.taskId ?? '', 10)
 	const task = tasks.value.find(t => t.id === taskId)
@@ -248,7 +236,6 @@ function handleDragStart(e: { item: HTMLElement }) {
 }
 
 async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement, from: HTMLElement, item: HTMLElement, newIndex: number }) {
-	drag.value = false
 	try {
 
 		// Check if dropped on a sidebar project
@@ -273,8 +260,6 @@ async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement
 			return
 		}
 
-		// e.newIndex is a DOM index: it counts elements still leaving the transition group, so it can
-		// point past the last task. The list is already reordered here, so resolve the task by its id.
 		const movedTaskId = parseInt(e.item.dataset.taskId ?? '', 10)
 		const newIndex = tasks.value.findIndex(t => t.id === movedTaskId)
 

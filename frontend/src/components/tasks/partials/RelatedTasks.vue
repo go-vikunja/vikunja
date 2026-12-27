@@ -161,7 +161,7 @@
 			</div>
 		</div>
 		<p
-			v-if="showNoRelationsNotice && Object.keys(relatedTasks).length === 0"
+			v-if="Object.keys(relatedTasks).length === 0"
 			class="none"
 		>
 			{{ $t('task.relation.noneYet') }}
@@ -216,12 +216,10 @@ import {useTaskCompletion} from '@/composables/useTaskCompletion'
 const props = withDefaults(defineProps<{
 	taskId: number,
 	initialRelatedTasks?: ITask['related_tasks'],
-	showNoRelationsNotice?: boolean,
 	projectId: number,
 	editEnabled: boolean,
 }>(), {
 	initialRelatedTasks: () => ({}),
-	showNoRelationsNotice: false,
 })
 
 const {createNewTask} = useQuickAddTask()

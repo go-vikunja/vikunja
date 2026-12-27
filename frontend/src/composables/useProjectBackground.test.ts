@@ -90,4 +90,21 @@ describe('useProjectBackground', () => {
 
 		expect(mounted.state.value.background.value).toBe('blob:1')
 	})
+
+	it('drops the background together with the project', async () => {
+		getBlobFromBlurHash.mockResolvedValue(new Blob(['blur']))
+		backgroundBlob.value = new Blob(['background'])
+		const currentProject = ref<ProjectResponse | null>(project())
+		const mounted = mountBackground(currentProject)
+		wrappers.push(mounted.wrapper)
+		const {background, blurHashUrl} = mounted.state.value
+		await vi.waitFor(() => expect(blurHashUrl.value).toBeDefined())
+		expect(background.value).toBeDefined()
+
+		currentProject.value = null
+		await nextTick()
+
+		expect(background.value).toBeUndefined()
+		expect(blurHashUrl.value).toBeUndefined()
+	})
 })

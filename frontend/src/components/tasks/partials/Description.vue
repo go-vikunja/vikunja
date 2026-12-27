@@ -70,10 +70,6 @@ const props = defineProps<{
 	canWrite: boolean,
 }>()
 
-const emit = defineEmits<{
-	'update:modelValue': [value: ITask]
-}>()
-
 const description = ref<string>('')
 const hasChanges = ref(false)
 watch(
@@ -205,11 +201,10 @@ async function save() {
 	saving.value = true
 
 	try {
-		const updated = await updateTask.mutateAsync({
+		await updateTask.mutateAsync({
 			id: props.modelValue.id!,
 			description: description.value,
 		})
-		emit('update:modelValue', updated)
 
 		// Clear draft from localStorage when saved successfully
 		clearEditorDraft(descriptionStorageKey.value)

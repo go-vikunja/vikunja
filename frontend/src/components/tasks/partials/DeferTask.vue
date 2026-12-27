@@ -54,10 +54,6 @@ const props = defineProps<{
 	modelValue: ITask,
 }>()
 
-const emit = defineEmits<{
-	'update:modelValue': [value: ITask]
-}>()
-
 const update = useUpdateTaskMutation()
 const updating = useDelayedLoading(update.isPending)
 const task = ref<ITask>()
@@ -108,7 +104,6 @@ async function updateDueDate() {
 	})
 	lastValue.value = parseDateOrNull(newTask.due_date)
 	task.value = newTask
-	emit('update:modelValue', newTask)
 }
 </script>
 

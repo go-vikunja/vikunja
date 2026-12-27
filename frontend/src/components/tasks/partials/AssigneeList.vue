@@ -5,7 +5,6 @@ import User from '@/components/misc/User.vue'
 
 withDefaults(defineProps<{
 	assignees: T[],
-	disabled?: boolean,
 	avatarSize?: number,
 	inline?: boolean,
 	/** add this boolean prop to enable removal of assignees */
@@ -36,10 +35,10 @@ defineEmits<{
 				:avatar-size="avatarSize"
 				:show-username="true"
 				:user="user"
-				:class="{'m-2': canRemove && !disabled}"
+				:class="{'m-2': canRemove}"
 			/>
 			<BaseButton
-				v-if="canRemove && !disabled"
+				v-if="canRemove"
 				:key="'delete'+user.id"
 				class="remove-assignee"
 				:aria-label="$t('task.detail.removeAssignee', {user: user.name || user.username})"

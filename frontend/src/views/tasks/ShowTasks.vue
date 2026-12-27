@@ -71,7 +71,7 @@
 				{{ $t('task.show.overdue') }}
 			</FancyCheckbox>
 		</p>
-		<template v-if="!loading && (!tasks || tasks.length === 0) && showNothingToDo">
+		<template v-if="!loading && (!tasks || tasks.length === 0)">
 			<h3 class="has-text-centered mbs-6">
 				{{ $t('task.show.noTasks') }}
 			</h3>
@@ -108,7 +108,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, watch, watchEffect} from 'vue'
+import {computed, watch, watchEffect} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 
@@ -160,17 +160,6 @@ const route = useRoute()
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
 
-const taskScope = ref<TaskScope | null>(null)
-const taskQuery = useTasks(
-	() => taskScope.value ?? {},
-	{enabled: () => authStore.authenticated && taskScope.value !== null},
-)
-const tasks = taskQuery.tasks
-const showNothingToDo = ref<boolean>(false)
-
-
-setTimeout(() => showNothingToDo.value = true, 100)
-
 const showAll = computed(() => typeof props.dateFrom === 'undefined' || typeof props.dateTo === 'undefined')
 
 const filteredLabels = computed(() => {
@@ -204,10 +193,6 @@ const pageTitle = computed(() => {
 			until: formatDate(props.dateTo, 'LL'),
 		})
 })
-const hasTasks = computed(() => tasks.value && tasks.value.length > 0)
-const userAuthenticated = computed(() => authStore.authenticated)
-const loading = taskQuery.isFetching
-const showLoading = useDelayedLoading(loading)
 const filterIdUsedOnOverview = computed(() => authStore.settings?.frontend_settings?.filter_id_used_on_overview)
 
 interface dateStrings {
@@ -253,14 +238,9 @@ function clearLabelFilter() {
 	emit('clearLabelFilter')
 }
 
-async function loadPendingTasks(from: Date|string|undefined, to: Date|string|undefined, filterId: number | null | undefined) {
-	// FIXME: HACK! This should never happen.
-	// Since this route is authentication only, users would get an error message if they access the page unauthenticated.
-	// Since this component is mounted as the home page before unauthenticated users get redirected
-	// to the login page, they will almost always see the error message.
-	if (!userAuthenticated.value) {
-		return
-	}
+const taskScope = computed<TaskScope>(() => {
+	const {dateFrom: from, dateTo: to} = props
+	const filterId = filterIdUsedOnOverview.value
 
 	const params: TaskFilterParams = {
 		sort_by: ['due_date', 'priority', 'id'],
@@ -295,26 +275,19 @@ async function loadPendingTasks(from: Date|string|undefined, to: Date|string|und
 		projectId = filterId
 	}
 
-	taskScope.value = {project: projectId, params: {...params, filter_timezone: authStore.settings.timezone}}
-}
+	return {project: projectId, params: {...params, filter_timezone: authStore.settings.timezone}}
+})
 
-watch(taskQuery.data, data => { if (data) emit('tasksLoaded', true) })
+const taskQuery = useTasks(taskScope, {enabled: () => authStore.authenticated})
+const tasks = taskQuery.tasks
+const hasTasks = computed(() => tasks.value && tasks.value.length > 0)
+const loading = taskQuery.isFetching
+const showLoading = useDelayedLoading(loading)
+
+watch(taskQuery.data, data => { if (data) emit('tasksLoaded', true) }, {immediate: true})
 
 function updateTasks() { return taskQuery.refetch() }
 
-// Keep sidebar setting changes from reloading tasks.
-watch(
-	[
-		() => props.dateFrom,
-		() => props.dateTo,
-		filterIdUsedOnOverview,
-		() => props.showOverdue,
-		() => props.showNulls,
-		() => props.labelIds,
-	],
-	([from, to, filterId]) => loadPendingTasks(from, to, filterId),
-	{immediate: true},
-)
 watchEffect(() => setTitle(pageTitle.value))
 </script>
 

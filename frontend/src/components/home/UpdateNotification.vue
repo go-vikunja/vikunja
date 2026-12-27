@@ -1,6 +1,6 @@
 <template>
 	<div
-		v-if="updateAvailable"
+		v-if="updateAvailable && authStore.authenticated"
 		class="update-notification"
 	>
 		<p class="update-notification__message">
@@ -17,14 +17,12 @@
 </template>
 
 <script lang="ts" setup>
-import {computed, ref} from 'vue'
-import {useBaseStore} from '@/stores/base'
+import {ref} from 'vue'
 import {useAuthStore} from '@/stores/auth'
 
-const baseStore = useBaseStore()
 const authStore = useAuthStore()
 
-const updateAvailable = computed(() => baseStore.updateAvailable && authStore.authenticated)
+const updateAvailable = ref(false)
 const registration = ref<ServiceWorkerRegistration | null>(null)
 const refreshing = ref(false)
 
@@ -45,11 +43,11 @@ function showRefreshUI(e: Event) {
 	console.log('recieved refresh event', e)
 	const customEvent = e as CustomEvent<ServiceWorkerRegistration>
 	registration.value = customEvent.detail
-	baseStore.setUpdateAvailable(true)
+	updateAvailable.value = true
 }
 
 function refreshApp() {
-	baseStore.setUpdateAvailable(false)
+	updateAvailable.value = false
 	if (!registration.value || !registration.value.waiting) {
 		return
 	}

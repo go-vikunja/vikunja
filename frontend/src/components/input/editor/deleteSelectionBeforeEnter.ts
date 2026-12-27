@@ -3,10 +3,8 @@ import {TextSelection} from '@tiptap/pm/state'
 import type {EditorState} from '@tiptap/pm/state'
 
 /**
- * Tiptap's `splitBlock` decides whether it may split *before* it deletes the selection. When the
- * deletion also removes the block the cursor was in - which ProseMirror does whenever the selection
- * starts at the very beginning of a block - the position it then splits at no longer sits inside a
- * block and the step throws `TransformError: Inserted content deeper than insertion position`.
+ * Tiptap's `splitBlock` does nothing when deleting the selection also removes the block the cursor
+ * was in, which ProseMirror does whenever the selection starts at the very beginning of a block.
  */
 function splitAfterDeleteWouldLeaveDocumentLevelPosition(state: EditorState): boolean {
 	const {selection} = state

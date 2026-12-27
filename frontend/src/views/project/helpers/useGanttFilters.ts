@@ -174,7 +174,6 @@ export function useGanttFilters(
 
 	const {
 		tasks,
-		loadTasks,
 
 		isLoading,
 		addTask,
@@ -191,7 +190,6 @@ export function useGanttFilters(
 		setDefaultFilters,
 
 		tasks,
-		loadTasks,
 
 		isLoading,
 		addTask,

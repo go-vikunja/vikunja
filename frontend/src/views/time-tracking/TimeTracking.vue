@@ -121,7 +121,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref, computed, watch, nextTick, onMounted} from 'vue'
+import {ref, computed, watch, onMounted} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 
@@ -333,16 +333,6 @@ onMounted(async () => {
 	baseStore.setCurrentProject(null)
 	await restoreFromQuery()
 	ready.value = true
-})
-
-// DatepickerWithRange only syncs its display from modelValue on change, and it
-// remounts each time the modal opens — re-push the value so the range shows.
-watch(filterModalOpen, open => {
-	if (open) {
-		nextTick(() => {
-			dateRange.value = {...dateRange.value}
-		})
-	}
 })
 
 watch(filterQuery, q => {

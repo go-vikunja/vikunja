@@ -163,7 +163,6 @@
 						</CustomTransition>
 						<div class="field">
 							<Editor
-								v-if="editorActive"
 								:key="taskId"
 								ref="newCommentEditor"
 								v-model="newCommentText"
@@ -216,7 +215,7 @@
 
 <script setup lang="ts">
 import {useUpdateFrontendSettingsMutation} from '@/client/queries/account'
-import {ref, computed, nextTick, provide, watch, onBeforeUnmount} from 'vue'
+import {ref, computed, provide, watch, onBeforeUnmount} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -341,31 +340,8 @@ function stripMentionsForQuote(html: string): string {
 async function startReplyTo(parent: CommentResponse) {
 	const body = stripMentionsForQuote(parent.comment ?? '')
 	const draft = `<blockquote data-comment-id="${parent.id}">${body}</blockquote><p></p>`
-	if (!editorActive.value) {
-		editorActive.value = true
-	}
-	// Editor mounts asynchronously through defineAsyncComponent; wait until
-	// the ref is populated before pushing content in. Bail with a warning
-	// rather than fall back to `newCommentText = draft` — the modelValue
-	// watcher in TipTap.vue would land the editor in preview mode, leaving
-	// the user unable to type without clicking the editor first.
-	const editor = await waitForEditorRef()
-	if (!editor) {
-		console.warn('Reply editor did not mount in time; aborting reply prefill.')
-		return
-	}
-	await editor.setReplyContent(draft)
+	await newCommentEditor.value?.setReplyContent(draft)
 }
-
-async function waitForEditorRef() {
-	const start = performance.now()
-	while (!newCommentEditor.value && performance.now() - start < 2000) {
-
-		await nextTick()
-	}
-	return newCommentEditor.value
-}
-
 
 // the editor toasts the rejection itself, a mutation toast would duplicate it
 const uploadAttachments = useUploadAttachmentsMutation(() => false)
@@ -421,7 +397,6 @@ watch(() => props.taskId, (_taskId, previousTaskId) => {
 	showDeleteModal.value = false
 })
 
-const editorActive = ref(true)
 const creating = ref(false)
 
 async function addComment() {

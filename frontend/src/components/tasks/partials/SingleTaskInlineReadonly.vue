@@ -5,7 +5,7 @@
 	>
 		<span>
 			<span
-				v-if="showProject && typeof project !== 'undefined'"
+				v-if="typeof project !== 'undefined'"
 				v-tooltip="$t('task.detail.belongsToProject', {project: project.title})"
 				class="task-project"
 				:class="{'mie-2': task.hex_color !== ''}"
@@ -123,12 +123,9 @@ import {formatDisplayDate, formatISO, formatDateLong} from '@/helpers/time/forma
 import {useProjects} from '@/composables/useProjects'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
 	task: ITask,
-	showProject?: boolean,
-}>(), {
-	showProject: false,
-})
+}>()
 
 const projectList = useProjects()
 

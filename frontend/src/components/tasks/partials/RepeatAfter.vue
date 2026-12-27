@@ -61,7 +61,6 @@
 				<div class="control">
 					<input
 						v-model="repeatAfter.amount"
-						:disabled="disabled || undefined"
 						class="input"
 						:placeholder="$t('task.repeat.specifyAmount')"
 						type="number"
@@ -73,7 +72,6 @@
 					<div class="select">
 						<select
 							v-model="repeatAfter.type"
-							:disabled="disabled || undefined"
 							@change="updateData"
 						>
 							<option value="hours">
@@ -104,12 +102,9 @@ import type {IRepeatAfter} from '@/types/IRepeatAfter'
 import type {Task as ITask} from '@/client/generated'
 import {createTaskDraft, parseRepeatAfter, repeatAfterToSeconds} from '@/helpers/task'
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
 	modelValue: ITask | undefined,
-	disabled?: boolean
-}>(), {
-	disabled: false,
-})
+}>()
 
 const emit = defineEmits<{
 	'update:modelValue': [value: ITask | undefined],

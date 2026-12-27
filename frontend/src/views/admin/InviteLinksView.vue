@@ -184,7 +184,6 @@
 		</Modal>
 		<Modal
 			v-if="pendingDelete"
-			:loading="deleting"
 			@close="pendingDelete = null"
 			@submit="deleteLink"
 		>

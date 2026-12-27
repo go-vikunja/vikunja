@@ -37,18 +37,7 @@
 						{{ item.title }}
 					</div>
 					<div class="notification-content">
-						<template v-if="Array.isArray(item.text)">
-							<template
-								v-for="(t, k) in item.text"
-								:key="k"
-							>
-								{{ t }}<br>
-							</template>
-						</template>
-						<template v-else>
-							{{ item.text }}
-						</template>
-						<span
+						{{ item.text }}<span
 							v-if="item.duplicates > 0"
 							class="tw:text-xs tw:font-bold tw:ml-1"
 						>
