@@ -47,10 +47,7 @@
     "fonts:update": "pnpm fonts:download && pnpm fonts:subset",
     "fonts:download": "./scripts/fonts-download.sh",
     "fonts:subset": "./scripts/fonts-subset.sh",
-    "generate:api-client": "openapi-ts",
-    "story:dev": "histoire dev",
-    "story:build": "histoire build",
-    "story:preview": "histoire preview"
+    "generate:api-client": "openapi-ts"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",
@@ -114,8 +111,6 @@
     "@eslint/js": "10.0.1",
     "@faker-js/faker": "10.6.0",
     "@hey-api/openapi-ts": "0.99.0",
-    "@histoire/plugin-screenshot": "1.0.0-beta.7",
-    "@histoire/plugin-vue": "1.0.0-beta.7",
     "@playwright/test": "1.66.0",
     "@sentry/vite-plugin": "11.27.0",
     "@tailwindcss/vite": "4.3.5",
@@ -140,7 +135,6 @@
     "eslint-plugin-depend": "1.5.0",
     "eslint-plugin-vue": "10.13.0",
     "happy-dom": "21.0.4",
-    "histoire": "1.0.0-beta.6",
     "jsdom": "31.3.0",
     "otplib": "13.6.0",
     "postcss": "8.5.35",

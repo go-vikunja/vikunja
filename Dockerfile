@@ -4,7 +4,6 @@ FROM --platform=$BUILDPLATFORM node:26.15.0-alpine@sha256:df75aada7d777a1df91caf
 WORKDIR /build
 
 ENV PNPM_CACHE_FOLDER=.cache/pnpm/
-ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV CYPRESS_INSTALL_BINARY=0
 
 COPY frontend/pnpm-lock.yaml frontend/package.json frontend/pnpm-workspace.yaml ./

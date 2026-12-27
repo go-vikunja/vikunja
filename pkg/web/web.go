@@ -17,22 +17,24 @@
 package web
 
 import (
-	"github.com/labstack/echo/v5"
 	"xorm.io/xorm"
 )
 
-// Permissions defines permissions methods
+// Permissions is checked by pkg/web/handler right before the matching CRUDable
+// method, on the same struct and in the same session.
 type Permissions interface {
+	// The int is the user's max permission on the entity.
 	CanRead(*xorm.Session, Auth) (bool, int, error)
 	CanDelete(*xorm.Session, Auth) (bool, error)
 	CanUpdate(*xorm.Session, Auth) (bool, error)
 	CanCreate(*xorm.Session, Auth) (bool, error)
 }
 
-// CRUDable defines the CRUD methods
+// CRUDable runs in a session which pkg/web/handler opens per request and commits or rolls back.
 type CRUDable interface {
 	Create(*xorm.Session, Auth) error
 	ReadOne(*xorm.Session, Auth) error
+	// ReadAll is not preceded by a permission check, it has to limit the result itself.
 	ReadAll(s *xorm.Session, auth Auth, search string, page int, perPage int) (result interface{}, resultCount int, numberOfTotalItems int64, err error)
 	Update(*xorm.Session, Auth) error
 	Delete(*xorm.Session, Auth) error
@@ -57,14 +59,4 @@ type HTTPError struct {
 type Auth interface {
 	// Most of the time, we need an ID from the auth object only. Having this method saves the need to cast it.
 	GetID() int64
-}
-
-// Authprovider holds the implementation of an auth provider used by the application
-type Authprovider interface {
-	GetAuthObject(echo.Context) (Auth, error)
-}
-
-// Auths holds the auth object
-type Auths struct {
-	AuthObject func(echo.Context) (Auth, error)
 }

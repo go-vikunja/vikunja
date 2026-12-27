@@ -14,7 +14,6 @@ runs:
       shell: bash
       run: |
         echo "CYPRESS_INSTALL_BINARY=0"             >> $GITHUB_ENV
-        echo "PUPPETEER_SKIP_DOWNLOAD=true"         >> $GITHUB_ENV
         echo "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1"   >> $GITHUB_ENV
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
