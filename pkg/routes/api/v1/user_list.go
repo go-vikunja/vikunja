@@ -43,18 +43,16 @@ import (
 func UserList(c *echo.Context) error {
 	search := c.QueryParam("s")
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	currentUser, err := user.GetCurrentUser(c)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	users, err := user.SearchUsers(s, search, currentUser)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -90,28 +88,21 @@ func ListUsersForProject(c *echo.Context) error {
 		return err
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	currentUser, err := user.GetCurrentUser(c)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	search := c.QueryParam("s")
 	users, canRead, err := models.SearchUsersForProject(s, &project, auth, currentUser, search)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 	if !canRead {
 		return echo.ErrForbidden
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
-		return err
 	}
 
 	return c.JSON(http.StatusOK, users)

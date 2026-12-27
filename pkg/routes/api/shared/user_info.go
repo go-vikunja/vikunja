@@ -41,7 +41,7 @@ type UserInfo struct {
 }
 
 func LoadUserInfo(a web.Auth) (*UserInfo, error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := models.GetUserOrLinkShareUserWithEmail(s, a)

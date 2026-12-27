@@ -20,12 +20,12 @@ import (
 	"context"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 type adminProjectBody struct {
@@ -95,19 +95,13 @@ func adminProjectsPatchOwner(ctx context.Context, in *struct {
 		return nil, err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-
-	p, err := models.ReassignProjectOwner(s, doer, in.ID, in.Body.OwnerID)
+	var p *models.Project
+	err = events.Transaction(ctx, func(s *xorm.Session) (err error) {
+		p, err = models.ReassignProjectOwner(s, doer, in.ID, in.Body.OwnerID)
+		return err
+	})
 	if err != nil {
-		_ = s.Rollback()
-		events.CleanupPending(s)
 		return nil, err
 	}
-	if err := s.Commit(); err != nil {
-		events.CleanupPending(s)
-		return nil, err
-	}
-	events.DispatchPending(ctx, s)
 	return &adminProjectBody{Body: p}, nil
 }

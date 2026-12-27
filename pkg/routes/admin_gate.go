@@ -41,8 +41,7 @@ func RequireInstanceAdmin() echo.MiddlewareFunc {
 				return echo.ErrNotFound
 			}
 
-			// Close before next() — SQLite deadlocks when a read session is held across a write on users.
-			s := db.NewSession()
+			s := db.NewReadSession()
 			fresh, err := user.GetUserByID(s, u.ID)
 			_ = s.Close()
 			if err != nil {

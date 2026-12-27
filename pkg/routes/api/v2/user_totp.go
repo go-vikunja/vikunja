@@ -133,55 +133,50 @@ func RegisterTOTPRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterTOTPRoutes) }
 
 // localUserFromAuth resolves the authenticated user and refuses anything that is
-// not a local account, mirroring v1's getLocalUserFromContext. The caller owns
-// the returned session. The reauth password check and IsLocalUser need the full DB
-// record (password hash, issuer), so this loads it rather than trusting the
-// token claims.
-func localUserFromAuth(a web.Auth) (*user.User, *xorm.Session, error) {
-	s := db.NewSession()
+// not a local account, mirroring v1's getLocalUserFromContext. The reauth
+// password check and IsLocalUser need the full DB record (password hash, issuer),
+// so this loads it rather than trusting the token claims.
+func localUserFromAuth(s *xorm.Session, a web.Auth) (*user.User, error) {
 	u, err := models.GetUserOrLinkShareUser(s, a)
 	if err != nil {
-		s.Close()
-		return nil, nil, err
+		return nil, err
 	}
 	// A link share resolves to a synthetic, non-local user; any other auth type
 	// yields nil. Both must be refused — totp is a real-account-only feature.
 	if u == nil || !u.IsLocalUser() {
-		s.Close()
-		return nil, nil, &user.ErrAccountIsNotLocal{}
+		return nil, &user.ErrAccountIsNotLocal{}
 	}
 
-	return u, s, nil
+	return u, nil
 }
 
 func totpGet(_ context.Context, a web.Auth, _ *struct{}) (*totpStatusBody, error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewReadSession()
+	defer s.Close()
+
+	u, err := localUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
-	defer s.Close()
 
 	t, err := user.GetTOTPForUser(s, u)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 	return &totpStatusBody{Body: t.APICopy()}, nil
 }
 
 func totpEnroll(ctx context.Context, a web.Auth, in *totpEnrollBody) (*totpStatusBody, error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := localUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
-	defer s.Close()
 
 	t, err := user.EnrollTOTP(ctx, s, u, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := s.Commit(); err != nil {
@@ -191,19 +186,19 @@ func totpEnroll(ctx context.Context, a web.Auth, in *totpEnrollBody) (*totpStatu
 }
 
 func totpEnable(ctx context.Context, a web.Auth, in *totpEnableBody) (*totpMessageBody, error) {
-	u, s, err := localUserFromAuth(a)
-	if err != nil {
-		return nil, err
-	}
+	s := db.NewSession()
 	defer s.Close()
 	defer events.CleanupPending(s)
 
+	u, err := localUserFromAuth(s, a)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := user.EnableTOTP(ctx, s, u, in.Body.Password, in.Body.Passcode); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := models.DeleteAllUserSessions(s, u.ID); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := s.Commit(); err != nil {
@@ -214,14 +209,15 @@ func totpEnable(ctx context.Context, a web.Auth, in *totpEnableBody) (*totpMessa
 }
 
 func totpDisable(ctx context.Context, a web.Auth, in *totpDisableBody) (*totpMessageBody, error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewSession()
+	defer s.Close()
+
+	u, err := localUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
-	defer s.Close()
 
 	if err := user.DisableTOTPWithReauth(ctx, s, u, in.Body.Password, in.Body.TOTPPasscode); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if err := s.Commit(); err != nil {
@@ -231,18 +227,16 @@ func totpDisable(ctx context.Context, a web.Auth, in *totpDisableBody) (*totpMes
 }
 
 func totpQrCode(_ context.Context, a web.Auth, _ *struct{}) (*totpQrCodeResponse, error) {
-	u, s, err := localUserFromAuth(a)
+	s := db.NewReadSession()
+	defer s.Close()
+
+	u, err := localUserFromAuth(s, a)
 	if err != nil {
 		return nil, err
 	}
-	defer s.Close()
 
 	qrcode, err := user.GetTOTPQrCodeAsJpegForUser(s, u)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 	return &totpQrCodeResponse{ContentType: "image/jpeg", Body: qrcode}, nil

@@ -48,7 +48,7 @@ func ResolveProjectIdentifier() echo.MiddlewareFunc {
 				return err
 			}
 
-			s := db.NewSession()
+			s := db.NewReadSession()
 			project, err := models.GetProjectSimpleByIdentifier(s, a, raw)
 			_ = s.Close()
 			if models.IsErrProjectDoesNotExist(err) {

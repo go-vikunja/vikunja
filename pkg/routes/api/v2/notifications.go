@@ -20,13 +20,14 @@ import (
 	"context"
 	"net/http"
 
-	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 // markAllReadBody mirrors v1's {"message":"success"}: the action has no
@@ -99,20 +100,16 @@ func notificationsMarkRead(ctx context.Context, a web.Auth, in *struct {
 }
 
 // notificationsMarkAllRead is a custom action: no CRUDable Do* exists for a bulk
-// mark, so the handler owns the link-share guard, session and commit itself.
-func notificationsMarkAllRead(_ context.Context, a web.Auth, _ *struct{}) (*markAllReadBody, error) {
+// mark, so the handler owns the link-share guard and the transaction itself.
+func notificationsMarkAllRead(ctx context.Context, a web.Auth, _ *struct{}) (*markAllReadBody, error) {
 	if _, is := a.(*models.LinkSharing); is {
 		return nil, huma.Error403Forbidden("link shares cannot have notifications")
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := notifications.MarkAllNotificationsAsRead(s, a.GetID()); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		return notifications.MarkAllNotificationsAsRead(s, a.GetID())
+	})
+	if err != nil {
 		return nil, err
 	}
 

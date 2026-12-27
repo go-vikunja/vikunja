@@ -55,21 +55,16 @@ func init() { AddRouteRegistrar(RegisterUserSearchRoutes) }
 func usersSearch(_ context.Context, a web.Auth, in *struct {
 	Q string `query:"q" doc:"Search query matched against username, name or full email."`
 }) (*listBody[*user.User], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	currentUser, err := user.GetFromAuth(a)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	users, err := user.SearchUsers(s, in.Q, currentUser)
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 
@@ -80,27 +75,21 @@ func projectUsersSearch(_ context.Context, a web.Auth, in *struct {
 	ProjectID int64  `path:"project"`
 	Q         string `query:"q" doc:"Search query matched against username and name."`
 }) (*listBody[*user.User], error) {
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	currentUser, err := user.GetFromAuth(a)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	project := &models.Project{ID: in.ProjectID}
 	users, canRead, err := models.SearchUsersForProject(s, project, a, currentUser, in.Q)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 	if !canRead {
-		_ = s.Rollback()
 		return nil, huma.Error403Forbidden("forbidden")
-	}
-	if err := s.Commit(); err != nil {
-		return nil, err
 	}
 
 	return &listBody[*user.User]{Body: NewPaginated(users, int64(len(users)), 1, len(users))}, nil

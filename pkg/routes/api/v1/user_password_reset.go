@@ -77,7 +77,7 @@ func UserRequestResetPasswordToken(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
 	}
 
-	if err := shared.RequestPasswordResetToken(&pwTokenReset); err != nil {
+	if err := shared.RequestPasswordResetToken(c.Request().Context(), &pwTokenReset); err != nil {
 		return err
 	}
 

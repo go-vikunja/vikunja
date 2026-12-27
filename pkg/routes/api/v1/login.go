@@ -86,7 +86,7 @@ func RenewToken(c *echo.Context) (err error) {
 		return echo.NewHTTPError(http.StatusBadRequest, "Invalid token type.")
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	share := &models.LinkSharing{}
@@ -97,17 +97,10 @@ func RenewToken(c *echo.Context) (err error) {
 	share.ID = int64(idFloat)
 	err = share.ReadOne(s, share)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 	t, err := auth.NewLinkShareJWTAuthtoken(share)
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
 		return err
 	}
 

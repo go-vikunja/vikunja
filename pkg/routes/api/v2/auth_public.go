@@ -136,7 +136,6 @@ func authRegister(ctx context.Context, in *struct{ Body registerUserRequest }) (
 		defer events.CleanupPending(s)
 		created, err := models.RegisterUserViaInviteLink(s, *in.Body.InviteToken, &user.User{Username: in.Body.Username, Password: in.Body.Password, Email: in.Body.Email, Language: in.Body.Language})
 		if err != nil {
-			_ = s.Rollback()
 			return nil, err
 		}
 		if err := shared.CommitRegistration(ctx, s); err != nil {
@@ -154,8 +153,8 @@ func authRegister(ctx context.Context, in *struct{ Body registerUserRequest }) (
 	return &registerUserBody{Body: newUser}, nil
 }
 
-func authRequestPasswordToken(_ context.Context, in *struct{ Body user.PasswordTokenRequest }) (*messageBody, error) {
-	if err := shared.RequestPasswordResetToken(&in.Body); err != nil {
+func authRequestPasswordToken(ctx context.Context, in *struct{ Body user.PasswordTokenRequest }) (*messageBody, error) {
+	if err := shared.RequestPasswordResetToken(ctx, &in.Body); err != nil {
 		return nil, err
 	}
 	out := &messageBody{}
@@ -172,8 +171,8 @@ func authResetPassword(_ context.Context, in *struct{ Body user.PasswordReset })
 	return out, nil
 }
 
-func authConfirmEmail(_ context.Context, in *struct{ Body user.EmailConfirm }) (*messageBody, error) {
-	if err := shared.ConfirmEmail(&in.Body); err != nil {
+func authConfirmEmail(ctx context.Context, in *struct{ Body user.EmailConfirm }) (*messageBody, error) {
+	if err := shared.ConfirmEmail(ctx, &in.Body); err != nil {
 		return nil, err
 	}
 	out := &messageBody{}

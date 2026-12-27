@@ -22,6 +22,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
@@ -116,12 +117,10 @@ func userDeletionRequest(ctx context.Context, a web.Auth, in *userDeletionPasswo
 
 	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if err := user.RequestDeletion(s, u); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -131,22 +130,16 @@ func userDeletionRequest(ctx context.Context, a web.Auth, in *userDeletionPasswo
 	return &emptyBody{}, nil
 }
 
-func userDeletionConfirm(_ context.Context, a web.Auth, in *userDeletionConfirmBody) (*emptyBody, error) {
-	s := db.NewSession()
-	defer s.Close()
+func userDeletionConfirm(ctx context.Context, a web.Auth, in *userDeletionConfirmBody) (*emptyBody, error) {
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		u, err := fullUserFromAuth(s, a)
+		if err != nil {
+			return err
+		}
 
-	u, err := fullUserFromAuth(s, a)
+		return user.ConfirmDeletion(s, u, in.Body.Token)
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := user.ConfirmDeletion(s, u, in.Body.Token); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 	return &emptyBody{}, nil
@@ -158,12 +151,10 @@ func userDeletionCancel(ctx context.Context, a web.Auth, in *userDeletionPasswor
 
 	u, err := confirmPassword(ctx, s, a, in.Body.Password)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
 	if err := user.CancelDeletion(s, u); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 

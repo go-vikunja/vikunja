@@ -21,12 +21,13 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/config"
-	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 // RegisterWebhookRoutes wires the nested project-webhook CRUD onto the Huma API.
@@ -127,31 +128,25 @@ func webhooksUpdate(ctx context.Context, a web.Auth, in *struct {
 	return &singleBody[models.Webhook]{Body: &in.Body}, nil
 }
 
-func webhooksEnable(_ context.Context, a web.Auth, in *struct {
+func webhooksEnable(ctx context.Context, a web.Auth, in *struct {
 	ProjectID int64 `path:"project"`
 	ID        int64 `path:"webhook"`
 }) (*singleBody[models.Webhook], error) {
-	return enableWebhook(a, &models.Webhook{ID: in.ID, ProjectID: in.ProjectID})
+	return enableWebhook(ctx, a, &models.Webhook{ID: in.ID, ProjectID: in.ProjectID})
 }
 
-func enableWebhook(a web.Auth, webhook *models.Webhook) (*singleBody[models.Webhook], error) {
-	s := db.NewSession()
-	defer s.Close()
-
-	can, err := webhook.CanUpdate(s, a)
+func enableWebhook(ctx context.Context, a web.Auth, webhook *models.Webhook) (*singleBody[models.Webhook], error) {
+	err := events.Transaction(ctx, func(s *xorm.Session) error {
+		can, err := webhook.CanUpdate(s, a)
+		if err != nil {
+			return err
+		}
+		if !can {
+			return huma.Error403Forbidden("forbidden")
+		}
+		return webhook.Enable(s, a)
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if !can {
-		_ = s.Rollback()
-		return nil, huma.Error403Forbidden("forbidden")
-	}
-	if err := webhook.Enable(s, a); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 	return &singleBody[models.Webhook]{Body: webhook}, nil

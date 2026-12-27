@@ -20,6 +20,7 @@ import (
 	"net/http"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/user"
 
@@ -80,19 +81,16 @@ func UserRequestDeletion(c *echo.Context) error {
 
 	u, err := confirmPassword(c, s)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = user.RequestDeletion(s, u)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = s.Commit()
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -121,24 +119,15 @@ func UserConfirmDeletion(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error()).Wrap(err)
 	}
 
-	s := db.NewSession()
-	defer s.Close()
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) error {
+		u, err := user.GetCurrentUserFromDB(s, c)
+		if err != nil {
+			return err
+		}
 
-	u, err := user.GetCurrentUserFromDB(s, c)
+		return user.ConfirmDeletion(s, u, deleteConfirmation.Token)
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	err = user.ConfirmDeletion(s, u, deleteConfirmation.Token)
-	if err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	err = s.Commit()
-	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
@@ -163,19 +152,16 @@ func UserCancelDeletion(c *echo.Context) error {
 
 	u, err := confirmPassword(c, s)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = user.CancelDeletion(s, u)
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 
 	err = s.Commit()
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
 

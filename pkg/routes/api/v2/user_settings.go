@@ -202,7 +202,6 @@ func runUserAction(ctx context.Context, a web.Auth, action func(*xorm.Session, *
 	defer events.CleanupPending(s)
 
 	if err := action(s, doer); err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
@@ -217,14 +216,24 @@ func runUserAction(ctx context.Context, a web.Auth, action func(*xorm.Session, *
 func userUpdateSettings(ctx context.Context, a web.Auth, in *struct {
 	Body models.UserGeneralSettings
 }) (*singleBody[userActionMessageBody], error) {
-	return runUserAction(ctx, a, func(s *xorm.Session, doer *user.User) error {
+	doer, err := user.GetFromAuth(a)
+	if err != nil {
+		return nil, err
+	}
+
+	err = events.Transaction(ctx, func(s *xorm.Session) error {
 		u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 		if err != nil {
 			return err
 		}
 
 		return models.UpdateUserGeneralSettings(s, u, &in.Body)
-	}, "The settings were updated successfully.")
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &singleBody[userActionMessageBody]{Body: &userActionMessageBody{Message: "The settings were updated successfully."}}, nil
 }
 
 func userGetSettings(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[models.UserGeneralSettings], error) {
@@ -233,15 +242,11 @@ func userGetSettings(_ context.Context, a web.Auth, _ *struct{}) (*singleBody[mo
 		return nil, err
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 
@@ -254,22 +259,18 @@ func userGetAvatarProvider(_ context.Context, a web.Auth, _ *struct{}) (*singleB
 		return nil, err
 	}
 
-	s := db.NewSession()
+	s := db.NewReadSession()
 	defer s.Close()
 
 	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 
 	return &singleBody[userAvatarProviderBody]{Body: &userAvatarProviderBody{AvatarProvider: u.AvatarProvider}}, nil
 }
 
-func userSetAvatarProvider(_ context.Context, a web.Auth, in *struct {
+func userSetAvatarProvider(ctx context.Context, a web.Auth, in *struct {
 	Body userAvatarProviderBody
 }) (*singleBody[userAvatarProviderBody], error) {
 	doer, err := user.GetFromAuth(a)
@@ -277,21 +278,16 @@ func userSetAvatarProvider(_ context.Context, a web.Auth, in *struct {
 		return nil, err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
+	var u *user.User
+	err = events.Transaction(ctx, func(s *xorm.Session) (err error) {
+		u, err = user.GetUserWithEmail(s, &user.User{ID: doer.ID})
+		if err != nil {
+			return err
+		}
 
-	u, err := user.GetUserWithEmail(s, &user.User{ID: doer.ID})
+		return models.UpdateUserAvatarProvider(s, u, in.Body.AvatarProvider)
+	})
 	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := models.UpdateUserAvatarProvider(s, u, in.Body.AvatarProvider); err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := s.Commit(); err != nil {
 		return nil, err
 	}
 

@@ -17,7 +17,6 @@
 package v1
 
 import (
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
@@ -29,6 +28,7 @@ import (
 	"strconv"
 
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 // GetAvatar returns a user's avatar
@@ -103,26 +103,17 @@ func UploadAvatar(c *echo.Context) (err error) {
 		return err
 	}
 
-	s := db.NewSession()
-	defer s.Close()
-	defer events.CleanupPending(s)
+	err = events.Transaction(c.Request().Context(), func(s *xorm.Session) error {
+		u, err := user.GetUserByID(s, uc.ID)
+		if err != nil {
+			return err
+		}
 
-	u, err := user.GetUserByID(s, uc.ID)
+		return avatar.SaveUploaded(s, u, a)
+	})
 	if err != nil {
-		_ = s.Rollback()
 		return err
 	}
-
-	if err := avatar.SaveUploaded(s, u, a); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-
-	if err := s.Commit(); err != nil {
-		_ = s.Rollback()
-		return err
-	}
-	events.DispatchPending(c.Request().Context(), s)
 
 	return c.JSON(http.StatusOK, models.Message{Message: "Avatar was uploaded successfully."})
 }
