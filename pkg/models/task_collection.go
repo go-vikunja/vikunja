@@ -446,7 +446,10 @@ func checkEmptyUnderOr(filters []*taskFilter, empty []bool) (allEmpty bool, err 
 // @Router /projects/{id}/views/{view}/tasks [get]
 func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, page int, perPage int) (result interface{}, resultCount int, totalItems int64, err error) {
 
-	tf.pinToLinkShareProject(a)
+	err = tf.restrictToLinkShareProject(s, a)
+	if err != nil {
+		return nil, 0, 0, err
+	}
 
 	// If the project id is < -1 this means we're dealing with a saved filter - in that case we get and populate the filter
 	// -1 is the favorites project which works as intended
@@ -579,15 +582,6 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 		ensureDefaultPositionSort(opts, view)
 	}
 
-	shareAuth, is := a.(*LinkSharing)
-	if is {
-		project, err := GetProjectSimpleByID(s, shareAuth.ProjectID)
-		if err != nil {
-			return nil, 0, 0, err
-		}
-		return getTaskOrTasksInBuckets(s, a, []*Project{project}, view, opts, filteringForBucket, tf.forceFlatTasks)
-	}
-
 	projects, err := getRelevantProjectsFromCollection(s, a, tf)
 	if err != nil {
 		return nil, 0, 0, err
@@ -654,10 +648,29 @@ func TasksLastUpdatedByProject(s *xorm.Session, projectIDs []int64) (map[int64]t
 	return latest, nil
 }
 
-// pinToLinkShareProject forces the requested project to the link share's own
-// project so a foreign view (and its buckets) can never resolve (GHSA-rj9j).
-func (tf *TaskCollection) pinToLinkShareProject(a web.Auth) {
-	if shareAuth, is := a.(*LinkSharing); is {
-		tf.ProjectID = shareAuth.ProjectID
+// restrictToLinkShareProject runs before the view is loaded so a foreign view
+// (and its buckets) can never resolve for a link share (GHSA-rj9j).
+func (tf *TaskCollection) restrictToLinkShareProject(s *xorm.Session, a web.Auth) error {
+	shareAuth, is := a.(*LinkSharing)
+	if !is {
+		return nil
 	}
+
+	if tf.ProjectID == 0 {
+		tf.ProjectID = shareAuth.ProjectID
+		return nil
+	}
+
+	project := &Project{ID: tf.ProjectID}
+	canRead, _, err := project.CanRead(s, a)
+	if err != nil {
+		return err
+	}
+	if !canRead {
+		return ErrUserDoesNotHaveAccessToProject{
+			ProjectID: tf.ProjectID,
+			UserID:    a.GetID(),
+		}
+	}
+	return nil
 }
