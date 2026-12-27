@@ -67,6 +67,7 @@ type TaskListQueryParams struct {
 
 type taskListAllInput struct {
 	TaskListQueryParams
+	PreferProject int64 `query:"prefer_project" minimum:"1" doc:"Lists tasks of this project before tasks of other projects wherever the sort_by fields tie. Only reorders, never filters."`
 }
 
 type taskListProjectInput struct {
@@ -91,10 +92,20 @@ type taskListFilters struct {
 	SortBy             []string
 	OrderBy            []string
 	Expand             []string
+	PreferProject      int64
 }
 
 func (in TaskListQueryParams) filters() taskListFilters {
-	return taskListFilters{in.Q, in.Filter, in.FilterTimezone, in.FilterIncludeNulls, in.IncludeSubprojects, in.SortBy, in.OrderBy, in.Expand}
+	return taskListFilters{
+		Q:                  in.Q,
+		Filter:             in.Filter,
+		FilterTimezone:     in.FilterTimezone,
+		FilterIncludeNulls: in.FilterIncludeNulls,
+		IncludeSubprojects: in.IncludeSubprojects,
+		SortBy:             in.SortBy,
+		OrderBy:            in.OrderBy,
+		Expand:             in.Expand,
+	}
 }
 
 // collection turns the bound query into a TaskCollection. The search term
@@ -115,6 +126,7 @@ func (f taskListFilters) collection(projectID, viewID int64, forceFlat bool) (*m
 		IncludeSubprojects: f.IncludeSubprojects,
 		SortBy:             f.SortBy,
 		OrderBy:            f.OrderBy,
+		PreferProjectID:    f.PreferProject,
 		Expand:             expand,
 	}
 	if forceFlat {
@@ -166,7 +178,9 @@ func RegisterTaskCollectionRoutes(api huma.API) {
 func init() { AddRouteRegistrar(RegisterTaskCollectionRoutes) }
 
 func tasksListAll(ctx context.Context, in *taskListAllInput) (*taskListBody, error) {
-	return readFlatTasks(ctx, in.filters(), in.Page, in.PerPage, 0, 0)
+	filters := in.filters()
+	filters.PreferProject = in.PreferProject
+	return readFlatTasks(ctx, filters, in.Page, in.PerPage, 0, 0)
 }
 
 func projectTasksList(ctx context.Context, in *taskListProjectInput) (*taskListBody, error) {
