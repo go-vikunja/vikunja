@@ -20,8 +20,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	caldavpkg "code.vikunja.io/api/pkg/caldav"
 	"code.vikunja.io/api/pkg/models"
 )
 
@@ -72,7 +72,7 @@ func memberUID(collectionProjectID int64, href string) (string, bool) {
 	return uid, true
 }
 
-// An empty UID names no object; NUL and invalid UTF-8 PostgreSQL rejects in a query.
+// An empty UID names no object.
 func isStorableUID(uid string) bool {
-	return uid != "" && utf8.ValidString(uid) && !strings.ContainsRune(uid, 0)
+	return uid != "" && caldavpkg.QueryableUID(uid)
 }

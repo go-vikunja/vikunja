@@ -25,7 +25,7 @@ import (
 )
 
 // A PUT replaces what the renderer writes, absent fields included; RRULE is never parsed, so recurrence stays server-owned.
-// A task needs a title, so an absent SUMMARY keeps the stored one, as on main.
+// A task needs a title, so an absent SUMMARY keeps the stored one.
 // An end the renderer couldn't express as DURATION is kept unless the client sends one.
 func replaceOwnedFields(stored *models.Task, parsed *ParsedTodo) {
 	endRendered := TaskDates(stored).Duration() > 0

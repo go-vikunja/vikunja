@@ -58,7 +58,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"code.vikunja.io/api/pkg/audit"
 	"code.vikunja.io/api/pkg/config"
@@ -152,8 +151,8 @@ func corsOriginAllowed(origin string) bool {
 	if !config.CorsEnable.GetBool() {
 		return false
 	}
-	_, ok, err := matchCORSOrigin(origin, config.CorsOrigins.GetStringSlice())
-	return ok && err == nil
+	matched, _ := matchCORSPattern(origin, config.CorsOrigins.GetStringSlice())
+	return matched
 }
 
 // NewEcho registers a new Echo instance
@@ -229,11 +228,7 @@ func setupSentry(e *echo.Echo) {
 	}); err != nil {
 		log.Criticalf("Sentry init failed: %s", err)
 	}
-	defer sentry.Flush(5 * time.Second)
-
-	e.Use(SentryMiddleware(SentryOptions{
-		Repanic: true,
-	}))
+	e.Use(SentryMiddleware())
 }
 
 // RegisterRoutes registers all routes for the application.
@@ -304,7 +299,7 @@ func RegisterRoutes(e *echo.Echo) *mcpmodule.Module {
 	registerAPIRoutes(a, noAuthRateLimit, refreshRateLimit)
 	setupPprof(e)
 
-	// /api/v2 — Huma-backed API, scaffolded alongside /api/v1.
+	// /api/v2 — Huma-backed API.
 	a2 := e.Group(apiv2.GroupPrefix)
 	// Share the BasicAuth failure budget with CalDAV and feeds.
 	a2.Use(pathScoped(func(p string) bool { return p == "/api/v2/notifications.atom" }, basicAuthRateLimit))

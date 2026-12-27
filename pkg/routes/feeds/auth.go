@@ -55,32 +55,24 @@ func checkAPIToken(s *xorm.Session, username, token string) (*user.User, error) 
 // outright because feed URLs are commonly exported, shared, or cached by feed
 // readers. It returns the authenticated user, or nil for any rejection so
 // callers can treat "invalid" and "unknown" identically.
-func AuthenticateFeedToken(s *xorm.Session, username, password string) (*user.User, error) {
+func AuthenticateFeedToken(s *xorm.Session, username, password string) *user.User {
 	if !strings.HasPrefix(password, models.APITokenPrefix) {
-		return nil, nil
+		return nil
 	}
-	// GetTokenFromTokenString slices password[len-8:] without a length check,
-	// so a stray "tk_" or other short prefix-only string would panic before
-	// the credentials could be rejected. Real tokens are far longer than
-	// prefix+8, so anything shorter is invalid by construction.
-	if len(password) < len(models.APITokenPrefix)+8 {
-		return nil, nil
-	}
-
 	u, err := checkAPIToken(s, username, password)
 	if err != nil {
 		log.Errorf("Error during API token auth for feeds: %v", err)
-		return nil, nil
+		return nil
 	}
 	if u == nil {
-		return nil, nil
+		return nil
 	}
 	if u.IsBot() {
 		log.Warningf("Feed auth rejected for bot user %d", u.ID)
-		return nil, nil
+		return nil
 	}
 
-	return u, nil
+	return u
 }
 
 // BasicAuth authenticates feed requests for echo's BasicAuth middleware. The
@@ -89,9 +81,9 @@ func BasicAuth(c *echo.Context, username, password string) (bool, error) {
 	s := db.NewSession()
 	defer s.Close()
 
-	u, err := AuthenticateFeedToken(s, username, password)
-	if err != nil || u == nil {
-		return false, err
+	u := AuthenticateFeedToken(s, username, password)
+	if u == nil {
+		return false, nil
 	}
 
 	c.Set("userBasicAuth", u)

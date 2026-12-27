@@ -212,7 +212,7 @@ func PutObject(ctx context.Context, cal Calendar, a web.Auth, uid string, parsed
 	if parsed.UID == uid {
 		return put(ctx, cal, a, parsed, cond)
 	}
-	// Only an existing object's UID is fixed; a new name is created under the body's UID, as main did.
+	// Only an existing object's UID is fixed; a new name is created under the body's UID.
 	_, err := GetObject(cal, a, uid)
 	switch {
 	case err == nil:

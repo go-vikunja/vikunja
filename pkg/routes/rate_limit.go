@@ -72,7 +72,6 @@ func RateLimit(rateLimiter *limiter.Limiter, rateLimitKind string) echo.Middlewa
 				return tooManyRequests(c, limiterCtx.Reset, time.Now())
 			}
 
-			// log.Printf("%s request continue", c.RealIP())
 			return next(c)
 		}
 	}

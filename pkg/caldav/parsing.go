@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -289,7 +290,7 @@ func unreadableDate(prop ics.IANAProperty, present bool, parsed time.Time) bool 
 var errUnqueryableUID = errors.New("caldav: a UID holds NUL or invalid UTF-8")
 
 // PostgreSQL rejects NUL and invalid UTF-8 in a query.
-func queryableUID(uid string) bool {
+func QueryableUID(uid string) bool {
 	return utf8.ValidString(uid) && !strings.ContainsRune(uid, 0)
 }
 
@@ -421,7 +422,7 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	var uidValue, titleValue string
 	if hasUID {
 		uidValue = uid.Value
-		if !queryableUID(uidValue) {
+		if !QueryableUID(uidValue) {
 			return nil, errUnqueryableUID
 		}
 	}
@@ -465,7 +466,7 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	}
 
 	for _, c := range relations {
-		if !queryableUID(c.Value) {
+		if !QueryableUID(c.Value) {
 			return nil, errUnqueryableUID
 		}
 		var relTypeStr string
@@ -529,7 +530,7 @@ func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task) *models.Task {
 			continue
 		}
 
-		if contains(property.ICalParameters["VALUE"], "DATE-TIME") {
+		if slices.Contains(property.ICalParameters["VALUE"], "DATE-TIME") {
 			// Example: TRIGGER;VALUE=DATE-TIME:20181201T011210Z
 			vTask.Reminders = append(vTask.Reminders, &models.TaskReminder{
 				Reminder: caldavTimeToTimestamp(property),
@@ -539,7 +540,7 @@ func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task) *models.Task {
 
 		duration := utils.ParseISO8601Duration(property.Value)
 
-		if contains(property.ICalParameters["RELATED"], "END") {
+		if slices.Contains(property.ICalParameters["RELATED"], "END") {
 			// Example: TRIGGER;RELATED=END:-P2D
 			// We emit due- and end-relative reminders both as RELATED=END, so prefer due_date to keep ours round-tripping.
 			relativeTo := models.ReminderRelationEndDate
@@ -559,15 +560,6 @@ func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task) *models.Task {
 			RelativeTo:     models.ReminderRelationStartDate})
 	}
 	return vTask
-}
-
-func contains(array []string, str string) bool {
-	for _, value := range array {
-		if value == str {
-			return true
-		}
-	}
-	return false
 }
 
 // https://tools.ietf.org/html/rfc5545#section-3.3.5
