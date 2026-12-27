@@ -39,7 +39,7 @@ export function totpQrQuery() {
 	})
 }
 
-export function enrollTotpMutationOptions() {
+function enrollTotpMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (password: string) => (await totpEnroll({body: {password}})).data,
 		onSuccess: (data, _input, client) => {

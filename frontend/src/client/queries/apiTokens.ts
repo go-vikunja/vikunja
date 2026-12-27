@@ -19,10 +19,7 @@ import {useSecretMutation} from './secretMutation'
 import {
 	removeFromPages,
 	toPaginated,
-	type Paginated,
 } from './pagination'
-
-export type ApiTokenPage = Paginated<ApiToken>
 
 const apiTokenKeyRoot = ['apiTokens'] as const
 
@@ -100,7 +97,7 @@ export function createApiTokenMutationOptions() {
 	})
 }
 
-export function rotateApiTokenMutationOptions() {
+function rotateApiTokenMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (id: number) => (await tokensRotate({path: {id}})).data.token,
 	})

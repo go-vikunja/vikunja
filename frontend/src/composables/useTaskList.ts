@@ -18,7 +18,7 @@ import {useIncludeSubprojects} from '@/composables/useIncludeSubprojects'
 import type {BulkTaskSelector, ProjectView} from '@/client/generated'
 import {INCLUDE_SUBPROJECTS_QUERY_PARAM} from '@/constants/projectView'
 
-export type Order = 'asc' | 'desc' | 'none'
+type Order = 'asc' | 'desc' | 'none'
 
 export interface SortBy {
 	id?: Order

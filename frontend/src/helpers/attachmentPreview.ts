@@ -1,7 +1,7 @@
 import type {TaskAttachment as IAttachment} from '@/client/generated'
 
-export const SUPPORTED_IMAGE_SUFFIX = ['.jpeg', '.jpg', '.png', '.bmp', '.gif']
-export const SUPPORTED_PDF_SUFFIX = ['.pdf']
+const SUPPORTED_IMAGE_SUFFIX = ['.jpeg', '.jpg', '.png', '.bmp', '.gif']
+const SUPPORTED_PDF_SUFFIX = ['.pdf']
 
 export function canPreviewImage(attachment: IAttachment): boolean {
 	const mime = (attachment.file?.mime ?? '').toLowerCase()

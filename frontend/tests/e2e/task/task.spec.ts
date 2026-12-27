@@ -1210,6 +1210,7 @@ test.describe('Task', () => {
 		})
 
 		test('Can set a due date to a specific date for a task', async ({authenticatedPage: page}) => {
+			await page.clock.setFixedTime(new Date(2025, 2, 20, 8))
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
 				done: false,
@@ -1230,12 +1231,8 @@ test.describe('Task', () => {
 			await expect(confirmButton).toBeVisible()
 			await confirmButton.click()
 
-			const today = new Date()
-			today.setHours(12)
-			today.setMinutes(0)
-			today.setSeconds(0)
 			await expect(page.locator('.task-view .property-due-date').locator('.datepicker-popup')).not.toBeVisible()
-			await expect(page.locator('.task-view .property-due-date').locator('dd')).toContainText(dayjs(today).fromNow())
+			await expect(page.locator('.task-view .property-due-date').locator('dd')).toContainText('in 4 hours')
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 

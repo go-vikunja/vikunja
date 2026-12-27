@@ -1,40 +1,32 @@
 <template>
 	<div class="filter-autocompletes">
-		<template v-if="items.length">
-			<button
-				v-for="(item, index) in items"
-				:key="`${item.fieldType}-${item.id}`"
-				class="filter-autocomplete"
-				:class="{ 'is-selected': index === selectedIndex }"
-				@click="selectItem(index)"
-			>
-				<div class="filter-autocomplete__content">
-					<XLabel
-						v-if="item.fieldType === 'labels'"
-						:label="(item.item as unknown as Label)"
-						class="filter-autocomplete__label"
-					/>
-					<User
-						v-else-if="item.fieldType === 'users'"
-						:user="(item.item as unknown as IUser)"
-						:avatar-size="20"
-						class="filter-autocomplete__user"
-					/>
-					<div
-						v-else
-						class="filter-autocomplete__project"
-					>
-						{{ item.title }}
-					</div>
-				</div>
-			</button>
-		</template>
-		<div
-			v-else
-			class="filter-autocomplete no-results"
+		<button
+			v-for="(item, index) in items"
+			:key="`${item.fieldType}-${item.id}`"
+			class="filter-autocomplete"
+			:class="{ 'is-selected': index === selectedIndex }"
+			@click="selectItem(index)"
 		>
-			{{ $t('filters.noResults') }}
-		</div>
+			<div class="filter-autocomplete__content">
+				<XLabel
+					v-if="item.fieldType === 'labels'"
+					:label="(item.item as unknown as Label)"
+					class="filter-autocomplete__label"
+				/>
+				<User
+					v-else-if="item.fieldType === 'users'"
+					:user="(item.item as unknown as IUser)"
+					:avatar-size="20"
+					class="filter-autocomplete__user"
+				/>
+				<div
+					v-else
+					class="filter-autocomplete__project"
+				>
+					{{ item.title }}
+				</div>
+			</div>
+		</button>
 	</div>
 </template>
 
@@ -144,15 +136,6 @@ defineExpose({
 	&.is-selected,
 	&:hover {
 		background: var(--grey-100);
-	}
-
-	&.no-results {
-		color: var(--grey-500);
-		cursor: default;
-		
-		&:hover {
-			background: transparent;
-		}
 	}
 }
 

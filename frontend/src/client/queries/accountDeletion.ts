@@ -4,7 +4,7 @@ import {useSecretMutation} from './secretMutation'
 import {reconcileAccount, type AccountIdentity} from './account'
 import {i18n} from '@/i18n'
 
-export function requestDeletionMutationOptions() {
+function requestDeletionMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async (password: string) => (await userDeletionRequest({body: {password}})).data,
 		successMessage: () => i18n.global.t('user.deletion.requestSuccess'),

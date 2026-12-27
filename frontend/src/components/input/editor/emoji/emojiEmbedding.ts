@@ -1,6 +1,6 @@
 export const DIMENSIONS = 64
 
-export function tokenize(text: string) {
+function tokenize(text: string) {
 	return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[a-z0-9]+/g) ?? []
 }
 

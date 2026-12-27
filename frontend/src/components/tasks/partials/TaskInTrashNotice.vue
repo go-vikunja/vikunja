@@ -14,7 +14,8 @@
 import {computed} from 'vue'
 
 import InTrashNotice from '@/components/misc/InTrashNotice.vue'
-import {useRestoreTaskMutation, type TaskInTrash} from '@/client/queries/trash'
+import {useRestoreTaskMutation} from '@/client/queries/trash'
+import type {TaskInTrash} from '@/client/queries/trashErrors'
 import {useDeletedLabel} from '@/composables/useDeletedLabel'
 
 const props = defineProps<{

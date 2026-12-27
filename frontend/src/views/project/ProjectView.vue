@@ -8,7 +8,7 @@ import {useAuthStore} from '@/stores/auth'
 
 import {getDefaultProjectView, saveProjectView} from '@/helpers/projectView'
 import {projectQuery} from '@/client/queries/projects'
-import {projectInTrashFromError} from '@/client/queries/trash'
+import {projectInTrashFromError} from '@/client/queries/trashErrors'
 
 import ProjectList from '@/components/project/views/ProjectList.vue'
 import ProjectGantt from '@/components/project/views/ProjectGantt.vue'

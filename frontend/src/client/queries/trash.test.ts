@@ -4,15 +4,14 @@ import {
 	deleteProjectMutationOptions,
 	deleteTaskPermanentlyMutationOptions,
 	emptyTaskTrashMutationOptions,
-	projectInTrashFromError,
 	restoreProjectMutationOptions,
 	restoreTaskMutationOptions,
-	taskInTrashFromError,
 	trashDaysLeft,
 	trashedProjectsQuery,
 	trashedTasksQuery,
 	trashKeys,
 } from './trash'
+import {projectInTrashFromError, taskInTrashFromError} from './trashErrors'
 import {timeEntryKeys} from './timeEntries'
 import {kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {taskKeys} from './tasks'

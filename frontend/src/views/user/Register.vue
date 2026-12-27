@@ -277,7 +277,7 @@ function handleEmailKeyup() {
 function isApiValidationError(error: unknown): error is ValidationError {
 	return error !== null &&
 		typeof error === 'object' &&
-		('invalid_fields' in error || 'errors' in error)
+		'errors' in error
 }
 
 async function submit() {

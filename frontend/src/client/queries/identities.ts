@@ -12,7 +12,7 @@ import {contextMutationOptions} from './contextMutation'
 import {useSecretMutation} from './secretMutation'
 import {i18n} from '@/i18n'
 
-export const identityKeys = {
+const identityKeys = {
 	list: ['identities'] as const,
 }
 
@@ -48,13 +48,13 @@ export function useLinkIdentityMutation() {
 	return useSecretMutation(linkIdentityMutationOptions())
 }
 
-export type UnlinkIdentityInput = {
+type UnlinkIdentityInput = {
 	id: number,
 	password: string,
 	totp_passcode?: string,
 }
 
-export function unlinkIdentityMutationOptions() {
+function unlinkIdentityMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({id, ...body}: UnlinkIdentityInput) => {
 			await userIdentitiesUnlink({

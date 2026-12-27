@@ -114,7 +114,6 @@ const router = createRouter({
 					name: 'user.settings.caldav',
 					component: () => import('@/views/user/settings/Caldav.vue'),
 					beforeEnter: async () => {
-						const {useConfigStore} = await import('@/stores/config')
 						if (!useConfigStore().caldav_enabled) {
 							return {name: 'user.settings.general'}
 						}
@@ -161,7 +160,6 @@ const router = createRouter({
 					component: () => import('@/views/user/settings/TOTP.vue'),
 					beforeEnter: async () => {
 						const info = await loadUserInfo()
-						const {useConfigStore} = await import('@/stores/config')
 						if (!useConfigStore().totp_enabled || !info?.is_local_user) {
 							return {name: 'user.settings.general'}
 						}
@@ -595,10 +593,9 @@ export async function getAuthForRoute(to: RouteLocation, authStore: {
 		return {name: 'user.login'}
 	}
 
-	const emailConfirmToken = getSensitiveParam(to, 'userEmailConfirm')
-	if (emailConfirmToken) {
+	if (confirmToken) {
 		// Save token to localStorage before redirecting
-		localStorage.setItem('emailConfirmToken', emailConfirmToken)
+		localStorage.setItem('emailConfirmToken', confirmToken)
 		// Redirect to login page where it will be processed
 		if (to.name !== 'user.login') {
 			return {name: 'user.login'}
@@ -632,9 +629,6 @@ export async function getAuthForRoute(to: RouteLocation, authStore: {
 
 	if (isValidUserAppRoute) {
 		saveLastVisited(to.name as string, to.params, to.query)
-	}
-
-	if (isValidUserAppRoute) {
 		return {name: 'user.login'}
 	}
 	

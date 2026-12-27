@@ -3,7 +3,7 @@ import type {User} from '@/client/generated'
 import {ApiError} from '@/client/problem'
 
 export const ERROR_CODE_TASK_IS_IN_TRASH = 4040
-export const ERROR_CODE_PROJECT_IS_IN_TRASH = 3018
+const ERROR_CODE_PROJECT_IS_IN_TRASH = 3018
 
 export type TaskInTrash = {
 	id: number
