@@ -21,7 +21,7 @@ go 1.27.0
 require (
 	aidanwoods.dev/go-paseto v1.6.0
 	code.dny.dev/ssrf v0.3.0
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/JohannesKaufmann/dom v0.3.2
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3
 	github.com/ThreeDotsLabs/watermill v1.5.3
