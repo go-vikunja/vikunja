@@ -105,9 +105,21 @@ func TestDeleteAllUserSessions(t *testing.T) {
 	s := db.NewSession()
 	defer s.Close()
 
-	_, err := CreateOAuthCode(s, 2, "client", "http://localhost/cb", "challenge", "S256")
+	_, err := CreateOAuthCode(s, &OAuthCode{
+		UserID:              2,
+		ClientID:            "client",
+		RedirectURI:         "http://localhost/cb",
+		CodeChallenge:       "challenge",
+		CodeChallengeMethod: "S256",
+	})
 	require.NoError(t, err)
-	otherCode, err := CreateOAuthCode(s, 1, "client", "http://localhost/cb", "challenge", "S256")
+	otherCode, err := CreateOAuthCode(s, &OAuthCode{
+		UserID:              1,
+		ClientID:            "client",
+		RedirectURI:         "http://localhost/cb",
+		CodeChallenge:       "challenge",
+		CodeChallengeMethod: "S256",
+	})
 	require.NoError(t, err)
 
 	cacheKey := func() string {
