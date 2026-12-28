@@ -71,6 +71,7 @@
 										v-cy="'modalPrimary'"
 										variant="primary"
 										:shadow="false"
+										:aria-disabled="submitDisabled || undefined"
 										@click="$emit('submit')"
 									>
 										{{ $t('misc.doit') }}
@@ -101,6 +102,7 @@ const props = withDefaults(defineProps<{
 	variant?: 'default' | 'hint-modal' | 'scrolling' | 'top' | 'fullscreen' | 'sheet',
 	title?: string,
 	teleportTo?: string | HTMLElement,
+	submitDisabled?: boolean,
 }>(), {
 	enabled: true,
 	overflow: false,
@@ -108,6 +110,7 @@ const props = withDefaults(defineProps<{
 	variant: 'default',
 	title: '',
 	teleportTo: 'body',
+	submitDisabled: false,
 })
 
 defineEmits(['close', 'submit'])

@@ -154,6 +154,32 @@ test.describe('Project trash', () => {
 		expect((await theirs.json()).code).toBe(3001)
 	})
 
+	test('emptying is disabled while it would keep every project', async ({authenticatedPage: page}) => {
+		await UserFactory.create(1, {id: 2}, false)
+		await ProjectFactory.create(1, {
+			id: 3,
+			title: 'Trashed by someone else',
+			deleted_at: new Date().toISOString(),
+			deleted_by_id: 2,
+		}, false)
+		await page.goto('/trash/projects')
+		await expect(page.locator('[data-cy="trashedProject"]')).toHaveCount(1)
+
+		await page.locator('[data-cy="emptyProjectTrash"]').click()
+		const dialog = page.getByRole('dialog', {name: 'Empty trash'})
+		const includeOthers = dialog.locator('[data-cy="emptyTrashIncludeOthers"]')
+		const submit = dialog.getByRole('button', {name: 'Do it!'})
+		await expect(includeOthers.locator('input')).toBeChecked()
+		await expect(submit).toBeEnabled()
+
+		await includeOthers.click()
+		await expect(dialog.locator('[data-cy="emptyTrashText"]')).toContainText('There are no projects you can delete.')
+		await expect(submit).toBeDisabled()
+
+		await includeOthers.click()
+		await expect(submit).toBeEnabled()
+	})
+
 	test('opening a trashed project shows a notice with restore', async ({
 		authenticatedPage: page,
 		apiContext,

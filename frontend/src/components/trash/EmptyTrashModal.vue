@@ -1,6 +1,7 @@
 <template>
 	<Modal
 		:enabled="enabled"
+		:submit-disabled="purgedCount === 0"
 		@close="emit('close')"
 		@submit="emit('submit')"
 	>
