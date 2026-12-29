@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
@@ -104,7 +103,6 @@ type wekanAttachment struct {
 	CardID string `json:"cardId"`
 	File   string `json:"file"` // base64-encoded file contents
 	Name   string `json:"name"`
-	Type   string `json:"type"` // MIME type
 }
 
 // wekanColorMap maps WeKan label color names to hex values.
@@ -137,49 +135,55 @@ var wekanColorMap = map[string]string{
 	"indigo":        "4b0082",
 }
 
-func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBuckets {
-	// Build lookup maps
-	labelsByID := make(map[string]wekanLabel, len(board.Labels))
-	for _, l := range board.Labels {
-		labelsByID[l.ID] = l
+type converter struct {
+	spool               *migration.SpooledFiles
+	labelsByID          map[string]wekanLabel
+	itemsByChecklistID  map[string][]wekanChecklistItem
+	checklistsByCardID  map[string][]wekanChecklist
+	commentsByCardID    map[string][]wekanComment
+	attachmentsByCardID map[string][]wekanAttachment
+	bucketIDsByListID   map[string]int64
+}
+
+func convertWekanToVikunja(board *wekanBoard, spool *migration.SpooledFiles) ([]*models.ProjectWithTasksAndBuckets, error) {
+	c := &converter{
+		spool:               spool,
+		labelsByID:          make(map[string]wekanLabel, len(board.Labels)),
+		itemsByChecklistID:  make(map[string][]wekanChecklistItem),
+		checklistsByCardID:  make(map[string][]wekanChecklist),
+		commentsByCardID:    make(map[string][]wekanComment),
+		attachmentsByCardID: make(map[string][]wekanAttachment),
+		bucketIDsByListID:   make(map[string]int64),
 	}
 
-	// Build checklist items grouped by checklist ID
-	checklistItemsByChecklistID := make(map[string][]wekanChecklistItem)
-	for _, item := range board.ChecklistItems {
-		checklistItemsByChecklistID[item.ChecklistID] = append(
-			checklistItemsByChecklistID[item.ChecklistID], item,
-		)
+	for _, l := range board.Labels {
+		c.labelsByID[l.ID] = l
 	}
-	for id := range checklistItemsByChecklistID {
-		items := checklistItemsByChecklistID[id]
+
+	for _, item := range board.ChecklistItems {
+		c.itemsByChecklistID[item.ChecklistID] = append(c.itemsByChecklistID[item.ChecklistID], item)
+	}
+	for _, items := range c.itemsByChecklistID {
 		sort.Slice(items, func(i, j int) bool {
 			return items[i].Sort < items[j].Sort
 		})
 	}
 
-	// Build checklists grouped by card ID
-	checklistsByCardID := make(map[string][]wekanChecklist)
 	for _, cl := range board.Checklists {
-		checklistsByCardID[cl.CardID] = append(checklistsByCardID[cl.CardID], cl)
+		c.checklistsByCardID[cl.CardID] = append(c.checklistsByCardID[cl.CardID], cl)
 	}
-	for id := range checklistsByCardID {
-		cls := checklistsByCardID[id]
+	for _, cls := range c.checklistsByCardID {
 		sort.Slice(cls, func(i, j int) bool {
 			return cls[i].Sort < cls[j].Sort
 		})
 	}
 
-	// Build comments grouped by card ID
-	commentsByCardID := make(map[string][]wekanComment)
-	for _, c := range board.Comments {
-		commentsByCardID[c.CardID] = append(commentsByCardID[c.CardID], c)
+	for _, comment := range board.Comments {
+		c.commentsByCardID[comment.CardID] = append(c.commentsByCardID[comment.CardID], comment)
 	}
 
-	// Build attachments grouped by card ID
-	attachmentsByCardID := make(map[string][]wekanAttachment)
 	for _, a := range board.Attachments {
-		attachmentsByCardID[a.CardID] = append(attachmentsByCardID[a.CardID], a)
+		c.attachmentsByCardID[a.CardID] = append(c.attachmentsByCardID[a.CardID], a)
 	}
 
 	// Create buckets from lists, maintaining sort order
@@ -190,10 +194,9 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 	})
 
 	buckets := make([]*models.Bucket, 0, len(sortedLists))
-	listIDToBucketID := make(map[string]int64)
 	for i, l := range sortedLists {
 		bucketID := int64(i + 1)
-		listIDToBucketID[l.ID] = bucketID
+		c.bucketIDsByListID[l.ID] = bucketID
 		buckets = append(buckets, &models.Bucket{
 			ID:    bucketID,
 			Title: l.Title,
@@ -203,104 +206,10 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 	// Convert cards to tasks
 	tasks := make([]*models.TaskWithComments, 0, len(board.Cards))
 	for _, card := range board.Cards {
-		task := &models.TaskWithComments{
-			Task: models.Task{
-				Title:    card.Title,
-				Position: card.Sort,
-				Done:     card.Archived,
-				BucketID: listIDToBucketID[card.ListID],
-			},
+		task, err := c.convertCard(card)
+		if err != nil {
+			return nil, err
 		}
-
-		if card.Description != "" {
-			html, err := richtext.MarkdownToHTML(card.Description)
-			if err != nil {
-				log.Errorf("[WeKan migration] Error converting description to HTML for card %s: %s", card.ID, err.Error())
-				task.Description = card.Description
-			} else {
-				task.Description = html
-			}
-		}
-
-		if card.StartAt != nil {
-			task.StartDate = *card.StartAt
-		}
-		if card.DueAt != nil {
-			task.DueDate = *card.DueAt
-		}
-
-		// Labels
-		for _, labelID := range card.LabelIDs {
-			label, exists := labelsByID[labelID]
-			if !exists {
-				continue
-			}
-
-			title := label.Name
-			if title == "" {
-				title = label.Color
-			}
-
-			hexColor := wekanColorMap[label.Color]
-
-			task.Labels = append(task.Labels, &models.Label{
-				Title:    title,
-				HexColor: hexColor,
-			})
-		}
-
-		// Checklists → append to description as HTML task list
-		if checklists, ok := checklistsByCardID[card.ID]; ok {
-			var desc strings.Builder
-			desc.WriteString(task.Description)
-			for _, cl := range checklists {
-				desc.WriteString(migration.ChecklistHTML(cl.Title, checklistItemsByChecklistID[cl.ID], func(item wekanChecklistItem) (string, bool) {
-					return item.Title, item.IsFinished
-				}))
-			}
-			task.Description = desc.String()
-		}
-
-		// Comments
-		if comments, ok := commentsByCardID[card.ID]; ok {
-			for _, c := range comments {
-				commentText := c.Text
-				commentHTML, err := richtext.MarkdownToHTML(c.Text)
-				if err != nil {
-					log.Errorf("[WeKan migration] Error converting comment to HTML for card %s: %s", card.ID, err.Error())
-				} else {
-					commentText = commentHTML
-				}
-				tc := &models.TaskComment{
-					Comment: commentText,
-				}
-				if c.CreatedAt != nil {
-					tc.Created = *c.CreatedAt
-					tc.Updated = *c.CreatedAt
-				}
-				task.Comments = append(task.Comments, tc)
-			}
-		}
-
-		// Attachments
-		if attachments, ok := attachmentsByCardID[card.ID]; ok {
-			for _, a := range attachments {
-				decoded, err := base64.StdEncoding.DecodeString(a.File)
-				if err != nil {
-					log.Errorf("[WeKan migration] Error decoding attachment %s on card %s: %s", a.ID, card.ID, err.Error())
-					continue
-				}
-				task.Attachments = append(task.Attachments, &models.TaskAttachment{
-					File: &files.File{
-						Name:        a.Name,
-						Mime:        a.Type,
-						Size:        uint64(len(decoded)),
-						FileContent: decoded,
-					},
-				})
-			}
-		}
-
 		tasks = append(tasks, task)
 	}
 
@@ -317,7 +226,99 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 		Buckets: buckets,
 	}
 
-	return []*models.ProjectWithTasksAndBuckets{project}
+	return []*models.ProjectWithTasksAndBuckets{project}, nil
+}
+
+func (c *converter) convertCard(card wekanCard) (*models.TaskWithComments, error) {
+	task := &models.TaskWithComments{
+		Task: models.Task{
+			Title:    card.Title,
+			Position: card.Sort,
+			Done:     card.Archived,
+			BucketID: c.bucketIDsByListID[card.ListID],
+		},
+	}
+
+	if card.Description != "" {
+		html, err := richtext.MarkdownToHTML(card.Description)
+		if err != nil {
+			log.Errorf("[WeKan migration] Error converting description to HTML for card %s: %s", card.ID, err.Error())
+			task.Description = card.Description
+		} else {
+			task.Description = html
+		}
+	}
+
+	if card.StartAt != nil {
+		task.StartDate = *card.StartAt
+	}
+	if card.DueAt != nil {
+		task.DueDate = *card.DueAt
+	}
+
+	// Labels
+	for _, labelID := range card.LabelIDs {
+		label, exists := c.labelsByID[labelID]
+		if !exists {
+			continue
+		}
+
+		title := label.Name
+		if title == "" {
+			title = label.Color
+		}
+
+		hexColor := wekanColorMap[label.Color]
+
+		task.Labels = append(task.Labels, &models.Label{
+			Title:    title,
+			HexColor: hexColor,
+		})
+	}
+
+	// Checklists → append to description as HTML task list
+	var desc strings.Builder
+	desc.WriteString(task.Description)
+	for _, cl := range c.checklistsByCardID[card.ID] {
+		desc.WriteString(migration.ChecklistHTML(cl.Title, c.itemsByChecklistID[cl.ID], func(item wekanChecklistItem) (string, bool) {
+			return item.Title, item.IsFinished
+		}))
+	}
+	task.Description = desc.String()
+
+	// Comments
+	for _, comment := range c.commentsByCardID[card.ID] {
+		commentText := comment.Text
+		commentHTML, err := richtext.MarkdownToHTML(comment.Text)
+		if err != nil {
+			log.Errorf("[WeKan migration] Error converting comment to HTML for card %s: %s", card.ID, err.Error())
+		} else {
+			commentText = commentHTML
+		}
+		tc := &models.TaskComment{
+			Comment: commentText,
+		}
+		if comment.CreatedAt != nil {
+			tc.Created = *comment.CreatedAt
+			tc.Updated = *comment.CreatedAt
+		}
+		task.Comments = append(task.Comments, tc)
+	}
+
+	// Attachments
+	for _, a := range c.attachmentsByCardID[card.ID] {
+		attachment, err := c.spool.Spool(base64.NewDecoder(base64.StdEncoding, strings.NewReader(a.File)), a.Name)
+		if err != nil {
+			if migration.MustAbort(err) {
+				return nil, err
+			}
+			log.Errorf("[WeKan migration] Could not import attachment %s of card %s, skipping: %s", a.ID, card.ID, err)
+			continue
+		}
+		task.Attachments = append(task.Attachments, attachment)
+	}
+
+	return task, nil
 }
 
 func parseWekanJSON(r io.Reader) (*wekanBoard, error) {
@@ -437,7 +438,16 @@ func (m *Migrator) Migrate(user *user.User, file io.ReaderAt, size int64) error 
 		return &migration.ErrFileIsEmpty{}
 	}
 
-	vikunjaData := convertWekanToVikunja(board)
+	spool, err := migration.NewSpooledFiles(user)
+	if err != nil {
+		return err
+	}
+	defer spool.Close()
 
-	return migration.InsertFromStructure(vikunjaData, user)
+	vikunjaData, err := convertWekanToVikunja(board, spool)
+	if err != nil {
+		return err
+	}
+
+	return migration.InsertFromStructureWithFileProvider(vikunjaData, user, spool)
 }

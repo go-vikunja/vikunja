@@ -68,14 +68,6 @@ func SkipUTF8BOM(r io.Reader) *bufio.Reader {
 }
 
 // Pass a client with a redirect policy when the headers carry credentials: go replays them across hosts.
-func DownloadFileWithHeadersLimited(hc *http.Client, url string, headers http.Header, maxBytes int64) (*bytes.Buffer, error) {
-	buf := &bytes.Buffer{}
-	if _, err := downloadTo(buf, hc, url, headers, maxBytes); err != nil {
-		return nil, err
-	}
-	return buf, nil
-}
-
 func downloadTo(dst io.Writer, hc *http.Client, url string, headers http.Header, maxBytes int64) (int64, error) {
 	resp, err := getFile(hc, url, headers)
 	if err != nil {

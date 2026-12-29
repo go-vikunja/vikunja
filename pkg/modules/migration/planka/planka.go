@@ -17,10 +17,10 @@
 package planka
 
 import (
-	"bytes"
 	"context"
 
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/user"
 )
@@ -92,8 +92,14 @@ func (m *Migrator) Migrate(u *user.User) error {
 
 	log.Debugf("[Planka Migration] Fetched all planka data for user %d, converting", u.ID)
 
-	hierarchy, err := convertPlankaToVikunja(data, func(a *plankaAttachment) (*bytes.Buffer, error) {
-		return c.download(a.ID, a.Name)
+	spool, err := migration.NewSpooledFiles(u)
+	if err != nil {
+		return err
+	}
+	defer spool.Close()
+
+	hierarchy, err := convertPlankaToVikunja(data, func(a *plankaAttachment) (*models.TaskAttachment, error) {
+		return c.download(spool, a.ID, a.Name)
 	})
 	if err != nil {
 		return err
@@ -101,7 +107,7 @@ func (m *Migrator) Migrate(u *user.User) error {
 
 	log.Debugf("[Planka Migration] Inserting %d projects for user %d", len(hierarchy), u.ID)
 
-	if err := migration.InsertFromStructure(hierarchy, u); err != nil {
+	if err := migration.InsertFromStructureWithFileProvider(hierarchy, u, spool); err != nil {
 		return err
 	}
 

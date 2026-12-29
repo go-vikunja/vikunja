@@ -96,14 +96,12 @@ type plankaTask struct {
 const attachmentTypeLink = "link"
 
 type plankaAttachment struct {
-	ID        string     `json:"id"`
-	Type      string     `json:"type"`
-	Name      string     `json:"name"`
-	CardID    string     `json:"cardId"`
-	CreatedAt *time.Time `json:"createdAt"`
-	Data      struct {
-		URL      string `json:"url"`
-		MimeType string `json:"mimeType"`
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	CardID string `json:"cardId"`
+	Data   struct {
+		URL string `json:"url"`
 	} `json:"data"`
 }
 

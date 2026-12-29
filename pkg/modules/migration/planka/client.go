@@ -28,9 +28,9 @@ import (
 	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/utils"
 
@@ -64,8 +64,9 @@ type attachmentCountingReadCloser struct {
 	b *jobBudget
 }
 
+// Read ends one byte above the budget, which download turns into an error.
 func (r *attachmentCountingReadCloser) Read(p []byte) (int, error) {
-	n, err := r.ReadCloser.Read(p)
+	n, err := io.LimitReader(r.ReadCloser, r.b.maxAttachmentBytes+1-r.b.attachmentBytes).Read(p)
 	r.b.attachmentBytes += int64(n)
 	return n, err
 }
@@ -395,30 +396,18 @@ func (c *client) get(path string, query url.Values, out any) error {
 	return err
 }
 
-func maxAttachmentSize() int64 {
-	return config.MaxFileReadSize()
-}
-
-func (c *client) download(attachmentID, filename string) (*bytes.Buffer, error) {
+func (c *client) download(spool *migration.SpooledFiles, attachmentID, filename string) (*models.TaskAttachment, error) {
 	u := c.baseURL + "/attachments/" + url.PathEscape(attachmentID) + "/download/" + url.PathEscape(filename)
 
-	maxSize := maxAttachmentSize()
-	limit := maxSize
-	if remaining := c.budget.maxAttachmentBytes - c.budget.attachmentBytes; remaining < limit {
-		limit = remaining
-	}
-	if limit <= 0 {
-		return nil, &migration.ErrImportBudgetExceeded{Exceeded: "attachment bytes"}
+	overBudget := &migration.ErrImportBudgetExceeded{Exceeded: "attachment bytes"}
+	if c.budget.attachmentBytes >= c.budget.maxAttachmentBytes {
+		return nil, overBudget
 	}
 
-	buf, err := migration.DownloadFileWithHeadersLimited(c.downloadHC, u, c.downloadHeaders(), limit)
-	if err != nil {
-		// A reduced limit means the job budget, not files.maxsize, was exhausted.
-		var tooLarge files.ErrFileIsTooLarge
-		if limit < maxSize && errors.As(err, &tooLarge) {
-			return nil, &migration.ErrImportBudgetExceeded{Exceeded: "attachment bytes"}
-		}
-		return nil, err
+	attachment, err := spool.DownloadAttachment(c.downloadHC, u, c.downloadHeaders(), filename)
+	// Files above files.maxsize are skipped, even when they use up the budget.
+	if c.budget.attachmentBytes > c.budget.maxAttachmentBytes && !files.IsErrFileIsTooLarge(err) {
+		return nil, overBudget
 	}
-	return buf, nil
+	return attachment, err
 }

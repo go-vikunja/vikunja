@@ -568,7 +568,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 				continue
 			}
 
-			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName, n.FileAttachment.FileType)
+			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName)
 			if migration.MustAbort(err) {
 				return nil, err
 			}
@@ -806,11 +806,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	if err != nil {
 		return
 	}
-	defer func() {
-		if cerr := spool.Close(); cerr != nil {
-			log.Errorf("[Todoist Migration] Could not remove downloaded attachments: %s", cerr)
-		}
-	}()
+	defer spool.Close()
 
 	fullVikunjaHierachie, err := convertTodoistToVikunja(syncResponse, doneItems, spool, token)
 	if err != nil {

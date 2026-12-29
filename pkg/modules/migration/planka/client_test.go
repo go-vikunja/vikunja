@@ -298,9 +298,10 @@ func TestDownloadFollowsCrossHostRedirectsWithoutCredentials(t *testing.T) {
 			require.NoError(t, err)
 			c.apiKey, c.jwt = tc.apiKey, tc.jwt
 
-			buf, err := c.download("8", "small.bin")
+			spool := testSpool(t)
+			attachment, err := c.download(spool, "8", "small.bin")
 			require.NoError(t, err)
-			assert.Equal(t, "hello", buf.String())
+			assert.Equal(t, "hello", spooledContent(t, spool, attachment))
 
 			mu.Lock()
 			defer mu.Unlock()
@@ -595,13 +596,14 @@ func TestDownloadCapsSize(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, c.login(t.Context(), "key", "", ""))
 
-	_, err = c.download("7", "big.bin")
+	spool := testSpool(t)
+	_, err = c.download(spool, "7", "big.bin")
 	var errTooLarge files.ErrFileIsTooLarge
 	require.ErrorAs(t, err, &errTooLarge, "got %v", err)
 
-	buf, err := c.download("8", "small.bin")
+	attachment, err := c.download(spool, "8", "small.bin")
 	require.NoError(t, err)
-	assert.Equal(t, "hello", buf.String())
+	assert.Equal(t, "hello", spooledContent(t, spool, attachment))
 	reqs := f.requestsTo("/attachments/8/download/small.bin")
 	require.Len(t, reqs, 1)
 	assert.Equal(t, "key", reqs[0].Header.Get("X-Api-Key"))

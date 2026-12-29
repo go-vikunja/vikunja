@@ -20,7 +20,6 @@ import (
 	"context"
 	"time"
 
-	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/user"
 )
@@ -58,11 +57,7 @@ func (m *Migrator) Migrate(u *user.User) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if cerr := spool.Close(); cerr != nil {
-			log.Errorf("[Kaneo Migration] Could not remove downloaded attachments: %s", cerr)
-		}
-	}()
+	defer spool.Close()
 	projects, err := convert(ws, c, spool)
 	if err != nil {
 		return err

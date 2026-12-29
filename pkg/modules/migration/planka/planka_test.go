@@ -20,11 +20,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -107,12 +111,13 @@ func TestConvertPlankaToVikunja(t *testing.T) {
 	require.NoError(t, err)
 
 	downloads := []string{}
-	projects, err := convertPlankaToVikunja(data, func(a *plankaAttachment) (*bytes.Buffer, error) {
+	cover := &models.TaskAttachment{}
+	projects, err := convertPlankaToVikunja(data, func(a *plankaAttachment) (*models.TaskAttachment, error) {
 		downloads = append(downloads, a.ID)
 		if a.ID == "3001" {
 			return nil, errors.New("boom")
 		}
-		return bytes.NewBufferString("PNG!"), nil
+		return cover, nil
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"3000", "3001"}, downloads, "link attachments are not downloaded")
@@ -235,10 +240,7 @@ func TestConvertPlankaToVikunja(t *testing.T) {
 	t.Run("attachments and cover", func(t *testing.T) {
 		require.Len(t, first.Attachments, 1, "failed download is skipped")
 		att := first.Attachments[0]
-		assert.Equal(t, "cover.png", att.File.Name)
-		assert.Equal(t, "image/png", att.File.Mime)
-		assert.Equal(t, uint64(4), att.File.Size)
-		assert.Equal(t, []byte("PNG!"), att.File.FileContent)
+		assert.Same(t, cover, att)
 		assert.NotZero(t, att.ID)
 		assert.Equal(t, att.ID, first.CoverImageAttachmentID)
 	})
@@ -299,5 +301,43 @@ func TestMigrate(t *testing.T) {
 	db.AssertExists(t, "labels", map[string]interface{}{"title": "Bug", "hex_color": "e83855", "created_by_id": u.ID}, false)
 	db.AssertExists(t, "task_comments", map[string]interface{}{"comment": "<p>Reply from me</p>", "author_id": u.ID}, false)
 	db.AssertExists(t, "task_comments", map[string]interface{}{"comment": "<p><em>Other Person</em>:</p>\n<p>Hello from <em>someone else</em></p>", "author_id": u.ID}, false)
-	db.AssertExists(t, "files", map[string]interface{}{"name": "cover.png", "created_by_id": u.ID}, false)
+	file := &files.File{}
+	_, err = s.Where("name = ? AND created_by_id = ?", "cover.png", u.ID).Get(file)
+	require.NoError(t, err)
+	require.NoError(t, file.LoadFileByID())
+	content, err := io.ReadAll(file.File)
+	require.NoError(t, err)
+	assert.Equal(t, "PNG!", string(content))
+}
+
+func TestMigrateStorageQuota(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	f, srv := newFake(t)
+	f.validAPIKey = "key"
+	f.fixtures = plankaFixtures
+	config.MigrationMaxUserStorage.Set("3B")
+	t.Cleanup(func() { config.MigrationMaxUserStorage.Set("1GB") })
+
+	err := (&Migrator{URL: srv.URL, Token: "key"}).Migrate(&user.User{ID: 2})
+	var budgetErr *migration.ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budgetErr)
+	db.AssertMissing(t, "projects", map[string]interface{}{"title": "Migrated from Planka", "owner_id": 2})
+}
+
+func testSpool(t *testing.T) *migration.SpooledFiles {
+	t.Helper()
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 2})
+	require.NoError(t, err)
+	t.Cleanup(spool.Close)
+	return spool
+}
+
+func spooledContent(t *testing.T, spool *migration.SpooledFiles, attachment *models.TaskAttachment) string {
+	t.Helper()
+	file, _, err := spool.OpenAttachment(attachment)
+	require.NoError(t, err)
+	defer file.Close()
+	content, err := io.ReadAll(file)
+	require.NoError(t, err)
+	return string(content)
 }

@@ -18,13 +18,45 @@ package wekan
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/user"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func testSpool(t *testing.T) *migration.SpooledFiles {
+	t.Helper()
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 2})
+	require.NoError(t, err)
+	t.Cleanup(spool.Close)
+	return spool
+}
+
+func spooledContent(t *testing.T, spool *migration.SpooledFiles, attachment *models.TaskAttachment) string {
+	t.Helper()
+	file, _, err := spool.OpenAttachment(attachment)
+	require.NoError(t, err)
+	defer file.Close()
+	content, err := io.ReadAll(file)
+	require.NoError(t, err)
+	return string(content)
+}
+
+func convertBoard(t *testing.T, board *wekanBoard) []*models.ProjectWithTasksAndBuckets {
+	t.Helper()
+	projects, err := convertWekanToVikunja(board, testSpool(t))
+	require.NoError(t, err)
+	return projects
+}
 
 func TestConvertWekanToVikunja(t *testing.T) {
 	startDate := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
@@ -83,7 +115,7 @@ func TestConvertWekanToVikunja(t *testing.T) {
 		},
 	}
 
-	result := convertWekanToVikunja(board)
+	result := convertBoard(t, board)
 
 	// Should have 1 project (the board itself)
 	require.Len(t, result, 1)
@@ -159,7 +191,6 @@ func TestParseWekanJSON_ParsesAttachments(t *testing.T) {
 	assert.Equal(t, "c1", board.Attachments[0].CardID)
 	assert.Equal(t, "aGVsbG8=", board.Attachments[0].File)
 	assert.Equal(t, "hi.txt", board.Attachments[0].Name)
-	assert.Equal(t, "text/plain", board.Attachments[0].Type)
 }
 
 func TestConvertWekanToVikunja_Attachments(t *testing.T) {
@@ -170,13 +201,16 @@ func TestConvertWekanToVikunja_Attachments(t *testing.T) {
 		Lists: []wekanList{{ID: "l1", Title: "L", Sort: 0}},
 		Cards: []wekanCard{{ID: "c1", Title: "Card", ListID: "l1"}},
 		Attachments: []wekanAttachment{
-			{ID: "a1", CardID: "c1", File: "aGVsbG8=", Name: "hi.txt", Type: "text/plain"},
-			{ID: "a2", CardID: "c1", File: "d29ybGQ=", Name: "w.txt", Type: "text/plain"},
-			{ID: "a3", CardID: "missing", File: "aGVsbG8=", Name: "orphan.txt", Type: "text/plain"},
+			{ID: "a1", CardID: "c1", File: "aGVsbG8=", Name: "hi.txt"},
+			{ID: "a2", CardID: "c1", File: "d29ybGQ=", Name: "w.txt"},
+			{ID: "a3", CardID: "missing", File: "aGVsbG8=", Name: "orphan.txt"},
+			{ID: "a4", CardID: "c1", File: "aGVsbG8$", Name: "broken.txt"},
 		},
 	}
 
-	projects := convertWekanToVikunja(board)
+	spool := testSpool(t)
+	projects, err := convertWekanToVikunja(board, spool)
+	require.NoError(t, err)
 	require.Len(t, projects, 1)
 	require.Len(t, projects[0].Tasks, 1)
 
@@ -184,12 +218,35 @@ func TestConvertWekanToVikunja_Attachments(t *testing.T) {
 	require.Len(t, task.Attachments, 2)
 
 	assert.Equal(t, "hi.txt", task.Attachments[0].File.Name)
-	assert.Equal(t, "text/plain", task.Attachments[0].File.Mime)
-	assert.Equal(t, []byte("hello"), task.Attachments[0].File.FileContent)
+	assert.Equal(t, "hello", spooledContent(t, spool, task.Attachments[0]))
 	assert.Equal(t, uint64(5), task.Attachments[0].File.Size)
 
 	assert.Equal(t, "w.txt", task.Attachments[1].File.Name)
-	assert.Equal(t, []byte("world"), task.Attachments[1].File.FileContent)
+	assert.Equal(t, "world", spooledContent(t, spool, task.Attachments[1]))
+}
+
+func TestMigrateAttachments(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	u := &user.User{ID: 1}
+	board := []byte(`{
+		"title": "B",
+		"cards": [{"_id": "c1", "title": "Card with a file"}],
+		"attachments": [{"_id": "a1", "cardId": "c1", "file": "aGVsbG8=", "name": "wekan.txt"}]
+	}`)
+
+	t.Run("stores them", func(t *testing.T) {
+		require.NoError(t, (&Migrator{}).Migrate(u, bytes.NewReader(board), int64(len(board))))
+		db.AssertExists(t, "files", map[string]interface{}{"name": "wekan.txt", "size": 5, "created_by_id": u.ID}, false)
+	})
+	t.Run("aborts above the storage quota", func(t *testing.T) {
+		config.MigrationMaxUserStorage.Set("4B")
+		t.Cleanup(func() { config.MigrationMaxUserStorage.Set("1GB") })
+
+		err := (&Migrator{}).Migrate(&user.User{ID: 2}, bytes.NewReader(board), int64(len(board)))
+		var budgetErr *migration.ErrImportBudgetExceeded
+		require.ErrorAs(t, err, &budgetErr)
+		db.AssertMissing(t, "files", map[string]interface{}{"name": "wekan.txt", "created_by_id": 2})
+	})
 }
 
 func TestMigrateValidJSON(t *testing.T) {
@@ -238,7 +295,7 @@ func TestConvertWekanEmptyBoard(t *testing.T) {
 		Title: "Empty Board",
 	}
 
-	result := convertWekanToVikunja(board)
+	result := convertBoard(t, board)
 	require.Len(t, result, 1)
 	assert.Equal(t, "Empty Board", result[0].Title)
 	assert.Empty(t, result[0].Tasks)
@@ -256,7 +313,7 @@ func TestConvertWekanCardWithoutList(t *testing.T) {
 		},
 	}
 
-	result := convertWekanToVikunja(board)
+	result := convertBoard(t, board)
 	require.Len(t, result, 1)
 	// Orphan card should still be created, just with bucket ID 0
 	require.Len(t, result[0].Tasks, 2)
@@ -278,7 +335,7 @@ func TestConvertWekanLabelColorMapping(t *testing.T) {
 		},
 	}
 
-	result := convertWekanToVikunja(board)
+	result := convertBoard(t, board)
 	labels := result[0].Tasks[0].Labels
 	require.Len(t, labels, 3)
 	assert.Equal(t, "eb4646", labels[0].HexColor) // red
@@ -301,7 +358,7 @@ func TestConvertWekanMultipleChecklists(t *testing.T) {
 		},
 	}
 
-	result := convertWekanToVikunja(board)
+	result := convertBoard(t, board)
 	desc := result[0].Tasks[0].Description
 	assert.Contains(t, desc, "Checklist A")
 	assert.Contains(t, desc, "Checklist B")
@@ -320,7 +377,7 @@ func TestConvertWekanChecklistEscapesTitles(t *testing.T) {
 		},
 	}
 
-	result := convertWekanToVikunja(board)
+	result := convertBoard(t, board)
 	desc := result[0].Tasks[0].Description
 	assert.Contains(t, desc, "<h2>A &lt; B &amp; C</h2>")
 	assert.Contains(t, desc, "<p>&lt;b&gt;x&lt;/b&gt; &amp; y</p>")
@@ -353,7 +410,7 @@ func TestParseWekanUnsupportedFieldsIgnored(t *testing.T) {
 	assert.Equal(t, "Task", board.Cards[0].Title)
 
 	// Conversion should also work fine
-	result := convertWekanToVikunja(board)
+	result := convertBoard(t, board)
 	require.Len(t, result, 1)
 	assert.Equal(t, "Board With Extras", result[0].Title)
 	require.Len(t, result[0].Tasks, 1)
@@ -368,7 +425,9 @@ func TestConvertWekanFromFixtureFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Sample Project Board", board.Title)
 
-	result := convertWekanToVikunja(board)
+	spool := testSpool(t)
+	result, err := convertWekanToVikunja(board, spool)
+	require.NoError(t, err)
 	require.Len(t, result, 1)
 	project := result[0]
 
@@ -393,8 +452,7 @@ func TestConvertWekanFromFixtureFile(t *testing.T) {
 	// Attachment on card 1
 	require.Len(t, task1.Attachments, 1)
 	assert.Equal(t, "note.txt", task1.Attachments[0].File.Name)
-	assert.Equal(t, "text/plain", task1.Attachments[0].File.Mime)
-	assert.Equal(t, []byte("hello wekan"), task1.Attachments[0].File.FileContent)
+	assert.Equal(t, "hello wekan", spooledContent(t, spool, task1.Attachments[0]))
 
 	// Card 3 - archived
 	task3 := project.Tasks[2]
@@ -410,7 +468,7 @@ func TestConvertWekanLinkifiesBareURLs(t *testing.T) {
 		Comments: []wekanComment{{ID: "co1", CardID: "c1", Text: "See https://example.org/help for help."}},
 	}
 
-	task := convertWekanToVikunja(board)[0].Tasks[0]
+	task := convertBoard(t, board)[0].Tasks[0]
 	assert.Contains(t, task.Description, `<a href="https://example.org/docs">https://example.org/docs</a>`)
 	require.Len(t, task.Comments, 1)
 	assert.Contains(t, task.Comments[0].Comment, `<a href="https://example.org/help">https://example.org/help</a>`)

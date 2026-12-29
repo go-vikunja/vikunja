@@ -34,7 +34,7 @@ func testSpool(t *testing.T) *migration.SpooledFiles {
 	t.Helper()
 	spool, err := migration.NewSpooledFiles(&user.User{ID: 2})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = spool.Close() })
+	t.Cleanup(spool.Close)
 	return spool
 }
 

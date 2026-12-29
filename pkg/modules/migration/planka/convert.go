@@ -17,7 +17,6 @@
 package planka
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"math"
@@ -25,7 +24,6 @@ import (
 	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
@@ -83,7 +81,7 @@ var labelColors = map[string]string{
 
 // attachmentDownloader fetches the content of a file attachment. Kept as a function so the
 // conversion stays free of HTTP.
-type attachmentDownloader func(a *plankaAttachment) (*bytes.Buffer, error)
+type attachmentDownloader func(a *plankaAttachment) (*models.TaskAttachment, error)
 
 // converter carries the id counters that must be unique across the whole import.
 type converter struct {
@@ -352,7 +350,7 @@ func (c *converter) convertBoard(bd *plankaBoardData, project *models.ProjectWit
 				if err := c.countItems(1); err != nil {
 					return err
 				}
-				buf, err := c.download(a)
+				attachment, err := c.download(a)
 				if err != nil {
 					if migration.MustAbort(err) {
 						return err
@@ -361,16 +359,8 @@ func (c *converter) convertBoard(bd *plankaBoardData, project *models.ProjectWit
 					continue
 				}
 				c.attachmentID++
-				task.Attachments = append(task.Attachments, &models.TaskAttachment{
-					ID: c.attachmentID,
-					File: &files.File{
-						Name:        a.Name,
-						Mime:        a.Data.MimeType,
-						Size:        uint64(buf.Len()), //nolint:gosec // buffer length is never negative
-						Created:     timeOrZero(a.CreatedAt),
-						FileContent: buf.Bytes(),
-					},
-				})
+				attachment.ID = c.attachmentID
+				task.Attachments = append(task.Attachments, attachment)
 				if card.CoverAttachmentID != nil && *card.CoverAttachmentID == a.ID {
 					task.CoverImageAttachmentID = c.attachmentID
 				}
