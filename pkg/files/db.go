@@ -16,24 +16,7 @@
 
 package files
 
-import (
-	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/log"
-	"xorm.io/xorm"
-)
-
-var x *xorm.Engine
-
-// SetEngine sets the xorm.Engine
-func SetEngine() (err error) {
-	x, err = db.CreateDBEngine()
-	if err != nil {
-		log.Criticalf("Could not connect to db: %v", err.Error())
-		return
-	}
-
-	return nil
-}
+import "code.vikunja.io/api/pkg/db"
 
 func init() {
 	db.RegisterTables(GetTables())

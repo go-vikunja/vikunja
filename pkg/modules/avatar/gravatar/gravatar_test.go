@@ -17,10 +17,12 @@
 package gravatar
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
@@ -112,4 +114,44 @@ func TestGetAvatarRejectsBadResponses(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestGetAvatarCache(t *testing.T) {
+	keyvalue.InitStorage()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = fmt.Fprintf(w, "image %d", requests.Add(1))
+	}))
+	defer server.Close()
+
+	oldBaseURL := config.AvatarGravatarBaseURL.GetString()
+	oldExpiration := config.AvatarGravaterExpiration.GetInt64()
+	config.AvatarGravatarBaseURL.Set(server.URL)
+	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
+	defer func() {
+		config.AvatarGravatarBaseURL.Set(oldBaseURL)
+		config.AvatarGravaterExpiration.Set(oldExpiration)
+		config.OutgoingRequestsAllowNonRoutableIPs.Set("false")
+	}()
+
+	u := &user.User{ID: 200, Username: "gravatar-cache", Email: "cache@example.com"}
+	assertAvatar := func(want string) {
+		t.Helper()
+		content, mimeType, err := (&Provider{}).GetAvatar(t.Context(), u, 64)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(content))
+		assert.Equal(t, "image/png", mimeType)
+	}
+
+	assertAvatar("image 1")
+	assertAvatar("image 1")
+
+	config.AvatarGravaterExpiration.Set(0)
+	assertAvatar("image 2")
+
+	config.AvatarGravaterExpiration.Set(oldExpiration)
+	assertAvatar("image 2")
+	require.NoError(t, (&Provider{}).FlushCache(u))
+	assertAvatar("image 3")
 }

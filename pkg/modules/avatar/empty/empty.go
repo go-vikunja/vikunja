@@ -18,8 +18,6 @@ package empty
 
 import (
 	"context"
-	"encoding/base64"
-	"fmt"
 
 	"code.vikunja.io/api/pkg/user"
 )
@@ -27,9 +25,6 @@ import (
 // Provider represents the empty avatar provider
 type Provider struct {
 }
-
-// FlushCache is a no-op for the empty provider
-func (p *Provider) FlushCache(_ *user.User) error { return nil }
 
 const defaultAvatar string = `<?xml version="1.0" encoding="UTF-8"?>
 <svg width="128" height="128" version="1.1" viewBox="0 0 33.867 33.867" xmlns="http://www.w3.org/2000/svg" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink">
@@ -51,13 +46,4 @@ const defaultAvatar string = `<?xml version="1.0" encoding="UTF-8"?>
 // GetAvatar implements getting the avatar method
 func (p *Provider) GetAvatar(_ context.Context, _ *user.User, _ int64) (avatar []byte, mimeType string, err error) {
 	return []byte(defaultAvatar), "image/svg+xml", nil
-}
-
-// AsDataURI returns a data URI for the default SVG avatar
-func (p *Provider) AsDataURI(_ context.Context, _ *user.User, _ int64) (string, error) {
-	// Encode the SVG as base64 and create a data URI
-	base64Data := base64.StdEncoding.EncodeToString([]byte(defaultAvatar))
-	dataURI := fmt.Sprintf("data:image/svg+xml;base64,%s", base64Data)
-
-	return dataURI, nil
 }

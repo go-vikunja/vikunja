@@ -28,8 +28,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
-
-	"code.vikunja.io/api/pkg/log"
 )
 
 // s3Storage implements FileStorage backed by S3.
@@ -48,11 +46,6 @@ func (s *s3Storage) key(name string) string {
 	return path.Join(s.basePath, name)
 }
 
-func (s *s3Storage) Open(name string) (io.ReadCloser, error) {
-	content, _, err := s.OpenWithSize(name)
-	return content, err
-}
-
 func (s *s3Storage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	key := s.key(name)
 	out, err := s.client.GetObject(context.Background(), &s3.GetObjectInput{
@@ -68,12 +61,12 @@ func (s *s3Storage) OpenWithSize(name string) (io.ReadCloser, int64, error) {
 	return out.Body, *out.ContentLength, nil
 }
 
-func (s *s3Storage) Write(name string, content io.ReadSeeker, size uint64) error {
-	return s.writeContext(context.Background(), name, content, size)
+func (s *s3Storage) Write(name string, content io.ReadSeeker) error {
+	return s.writeContext(context.Background(), name, content)
 }
 
-func (s *s3Storage) writeContext(ctx context.Context, name string, content io.ReadSeeker, size uint64) error {
-	contentLength, err := contentLengthFromReadSeeker(content, size)
+func (s *s3Storage) writeContext(ctx context.Context, name string, content io.ReadSeeker) error {
+	contentLength, err := content.Seek(0, io.SeekEnd)
 	if err != nil {
 		return fmt.Errorf("failed to determine S3 upload content length: %w", err)
 	}
@@ -141,10 +134,6 @@ func (s *s3Storage) removeContext(ctx context.Context, name string) error {
 	return err
 }
 
-func (*s3Storage) MkdirAll(string, os.FileMode) error {
-	return nil // S3 has no directories
-}
-
 func (*s3Storage) Ensure() error {
 	return nil
 }
@@ -175,19 +164,3 @@ func (fi *s3FileInfo) Mode() os.FileMode  { return 0664 }
 func (fi *s3FileInfo) ModTime() time.Time { return fi.modTime }
 func (fi *s3FileInfo) IsDir() bool        { return false }
 func (fi *s3FileInfo) Sys() interface{}   { return nil }
-
-// contentLengthFromReadSeeker determines the content length by seeking to the end.
-func contentLengthFromReadSeeker(seeker io.ReadSeeker, expectedSize uint64) (int64, error) {
-	endOffset, err := seeker.Seek(0, io.SeekEnd)
-	if err != nil {
-		return 0, err
-	}
-
-	if expectedSize > 0 && expectedSize <= uint64(maxInt64) && endOffset != int64(expectedSize) {
-		log.Warningf("File size mismatch for S3 upload: expected %d bytes but reader reports %d bytes", expectedSize, endOffset)
-	}
-
-	return endOffset, nil
-}
-
-const maxInt64 = 1<<63 - 1

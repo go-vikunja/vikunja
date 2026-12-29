@@ -138,7 +138,7 @@ func TestHandleUserDataExport(t *testing.T) {
 		// Ids aren't reused on every db, so a probe bounds the id the export got.
 		s := db.NewSession()
 		defer s.Close()
-		probe, err := files.CreateWithSession(s, bytes.NewReader([]byte("probe")), "probe", 5, &user.User{ID: 1})
+		probe, err := files.CreateWithSession(s, bytes.NewReader([]byte("probe")), "probe", &user.User{ID: 1})
 		require.NoError(t, err)
 		for id := int64(1); id < probe.ID; id++ {
 			assertBlobMissing(t, id)

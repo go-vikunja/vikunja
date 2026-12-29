@@ -18,8 +18,6 @@ package marble
 
 import (
 	"context"
-	"encoding/base64"
-	"fmt"
 	"math"
 	"strconv"
 
@@ -29,9 +27,6 @@ import (
 // Provider generates a random avatar based on https://github.com/boringdesigners/boring-avatars
 type Provider struct {
 }
-
-// FlushCache is a no-op for the marble provider
-func (p *Provider) FlushCache(_ *user.User) error { return nil }
 
 const avatarSize = 80
 
@@ -128,24 +123,6 @@ func GenerateSVG(u *user.User, size int64, palette []string) (avatar []byte, mim
     </svg>`), "image/svg+xml", nil
 }
 
-// GenerateDataURI returns a base64-encoded data URI for a marble-style SVG avatar using the provided palette.
-func GenerateDataURI(u *user.User, size int64, palette []string) (string, error) {
-	avatarData, mimeType, err := GenerateSVG(u, size, palette)
-	if err != nil {
-		return "", err
-	}
-
-	base64Data := base64.StdEncoding.EncodeToString(avatarData)
-	dataURI := fmt.Sprintf("data:%s;base64,%s", mimeType, base64Data)
-
-	return dataURI, nil
-}
-
 func (p *Provider) GetAvatar(_ context.Context, u *user.User, size int64) (avatar []byte, mimeType string, err error) {
 	return GenerateSVG(u, size, defaultColors)
-}
-
-// AsDataURI returns a data URI for the SVG avatar
-func (p *Provider) AsDataURI(_ context.Context, u *user.User, size int64) (string, error) {
-	return GenerateDataURI(u, size, defaultColors)
 }

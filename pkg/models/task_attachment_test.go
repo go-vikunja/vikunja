@@ -36,6 +36,7 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/files"
@@ -142,8 +143,27 @@ func TestTaskAttachment_NewAttachment(t *testing.T) {
 	assert.Equal(t, "testfile", ta.File.Name)
 	assert.Equal(t, uint64(len(content)), ta.File.Size)
 	assert.NotEmpty(t, ta.File.Mime, "mime type should be detected and stored")
+}
 
-	// Extra test for max size test
+// GHSA-qh78-rvg3-cv54
+func TestTaskAttachment_NewAttachment_IgnoresClaimedSize(t *testing.T) {
+	require.NoError(t, config.SetMaxFileSizeMBytesFromString("1MB"))
+	t.Cleanup(func() { _ = config.SetMaxFileSizeMBytesFromString(config.FilesMaxSize.GetString()) })
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	u := &user.User{ID: 1}
+
+	t.Run("content over the limit", func(t *testing.T) {
+		content := make([]byte, 1024*1024+1)
+		err := (&TaskAttachment{TaskID: 1}).NewAttachment(s, bytes.NewReader(content), "sneaky.bin", 1, u)
+		assert.Equal(t, ErrTaskAttachmentIsTooLarge{Size: uint64(len(content))}, err)
+	})
+	t.Run("content under the limit", func(t *testing.T) {
+		ta := &TaskAttachment{TaskID: 1}
+		require.NoError(t, ta.NewAttachment(s, bytes.NewReader([]byte("hi")), "honest.txt", 99999999999, u))
+		assert.Equal(t, uint64(2), ta.File.Size)
+	})
 }
 
 func TestTaskAttachment_ReadAll(t *testing.T) {

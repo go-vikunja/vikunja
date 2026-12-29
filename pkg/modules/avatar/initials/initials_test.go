@@ -166,16 +166,3 @@ func TestGetAvatar(t *testing.T) {
 		assert.Contains(t, err.Error(), "no name or username")
 	})
 }
-
-func TestFlushCache(t *testing.T) {
-	provider := &Provider{}
-	testUser := &user.User{
-		ID:       999,
-		Name:     "Test",
-		Username: "test",
-	}
-
-	// FlushCache should be a no-op and not return an error
-	err := provider.FlushCache(testUser)
-	assert.NoError(t, err)
-}

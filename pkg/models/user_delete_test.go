@@ -447,7 +447,7 @@ func TestDeleteUser_RemovesExportAndAvatarFiles(t *testing.T) {
 			events.CleanupPending(s)
 			_ = s.Close()
 		})
-		avatar, err := files.CreateWithSession(s, bytes.NewReader([]byte("avatar")), "avatar.png", 6, &user.User{ID: 4})
+		avatar, err := files.CreateWithSession(s, bytes.NewReader([]byte("avatar")), "avatar.png", &user.User{ID: 4})
 		require.NoError(t, err)
 		_, err = s.ID(4).Cols("export_file_id", "avatar_file_id").Update(&user.User{ExportFileID: 1, AvatarFileID: avatar.ID})
 		require.NoError(t, err)

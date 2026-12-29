@@ -48,7 +48,7 @@ func initFixtures(t *testing.T) {
 func InitTestFileFixtures(t *testing.T) {
 	t.Helper()
 	testfile := &File{ID: 1}
-	if err := storage.Write(testfile.fileID(), bytes.NewReader([]byte("testfile1")), 9); err != nil {
+	if err := storage.Write(testfile.fileID(), bytes.NewReader([]byte("testfile1"))); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -57,8 +57,7 @@ var syncTestTables sync.Once
 
 // InitTests handles the actual bootstrapping of the test env
 func InitTests() {
-	var err error
-	x, err = db.CreateTestEngine()
+	x, err := db.CreateTestEngine()
 	if err != nil {
 		log.Fatal(err)
 	}

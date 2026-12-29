@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"time"
@@ -90,12 +89,7 @@ func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, 
 	}
 	defer exported.Close()
 
-	stat, err := exported.Stat()
-	if err != nil {
-		return 0, err
-	}
-
-	exportFile, err := files.CreateWithMimeAndSession(s, exported, tmpFilename, uint64(stat.Size()), u, "application/zip", false)
+	exportFile, err := files.CreateWithMimeAndSession(s, exported, tmpFilename, u, "application/zip", false)
 	if err != nil {
 		return 0, err
 	}
@@ -460,22 +454,14 @@ func exportTaskAttachments(s *xorm.Session, wr *zip.Writer, taskIDs []int64) (er
 		return err
 	}
 
-	attachmentFiles := make(map[int64]io.ReadCloser)
+	fileIDs := make([]int64, 0, len(tas))
 	for _, ta := range tas {
-		if _, exists := attachmentFiles[ta.FileID]; exists || ta.File == nil {
-			continue
+		if ta.File != nil {
+			fileIDs = append(fileIDs, ta.FileID)
 		}
-		err = ta.File.LoadFileByID()
-		if err != nil {
-			if files.IsErrFileDoesNotExist(err) {
-				continue
-			}
-			return err
-		}
-		attachmentFiles[ta.FileID] = ta.File.File
 	}
 
-	return utils.WriteFilesToZip(attachmentFiles, wr)
+	return files.WriteToZip(wr, fileIDs)
 }
 
 func exportSavedFilters(s *xorm.Session, u *user.User, wr *zip.Writer) (err error) {
@@ -504,27 +490,14 @@ func exportProjectBackgrounds(s *xorm.Session, u *user.User, wr *zip.Writer) (er
 		return err
 	}
 
-	backgroundFiles := make(map[int64]io.ReadCloser)
-	for _, l := range projects {
-		if l.BackgroundFileID == 0 {
-			continue
+	fileIDs := make([]int64, 0, len(projects))
+	for _, p := range projects {
+		if p.BackgroundFileID != 0 {
+			fileIDs = append(fileIDs, p.BackgroundFileID)
 		}
-
-		bgFile := &files.File{
-			ID: l.BackgroundFileID,
-		}
-		err = bgFile.LoadFileByID()
-		if err != nil {
-			if files.IsErrFileDoesNotExist(err) {
-				continue
-			}
-			return err
-		}
-
-		backgroundFiles[l.BackgroundFileID] = bgFile.File
 	}
 
-	return utils.WriteFilesToZip(backgroundFiles, wr)
+	return files.WriteToZip(wr, fileIDs)
 }
 
 // GetUserDataExportFile loads the export's metadata; OpenUserDataExportFile reads the contents.
