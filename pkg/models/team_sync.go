@@ -102,6 +102,7 @@ func assignOrCreateUserToTeams(s *xorm.Session, u *user.User, teamData []*Team, 
 		return nil, err
 	}
 
+	joinedTeamIDs := []int64{}
 	for _, team := range teams {
 		if slices.Contains(memberOf, team.ID) {
 			continue
@@ -111,9 +112,11 @@ func assignOrCreateUserToTeams(s *xorm.Session, u *user.User, teamData []*Team, 
 			return nil, err
 		}
 		events.DispatchOnCommit(s, &TeamMemberAddedEvent{Team: team, Member: u, Doer: u})
+		joinedTeamIDs = append(joinedTeamIDs, team.ID)
 	}
 
-	return syncedTeamIDs, nil
+	err = dispatchTeamProjectAccessChanged(s, u.ID, joinedTeamIDs...)
+	return syncedTeamIDs, err
 }
 
 func removeUserFromTeamsByIDs(s *xorm.Session, u *user.User, teamIDs []int64) (err error) {

@@ -69,7 +69,11 @@ func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, doer web.Auth, userI
 		}
 	}
 
-	return cleanupProjectAccessLoss(s, doer, userIDs, existing, deletedIDs, nil, cleanup, false)
+	err = cleanupProjectAccessLoss(s, doer, userIDs, existing, deletedIDs, nil, cleanup, false)
+	if err != nil {
+		return err
+	}
+	return dispatchProjectAccessChanged(s, userIDs, projectIDs)
 }
 
 func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing map[int64]*Project, deletedIDs []int64, before projectPermissions, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
@@ -333,13 +337,30 @@ func moveProjectWithAccessCleanup(s *xorm.Session, doer web.Auth, project *Proje
 	if err != nil {
 		return err
 	}
+	previousReaders, err := getProjectReaders(s, project.ID)
+	if err != nil {
+		return err
+	}
 
 	err = moveProjectAncestors(s, project.ID, project.parentID())
 	if err != nil {
 		return err
 	}
 
-	return cleanupProjectAccessLoss(s, doer, before.userIDs, before.projects, nil, before.access, project.AccessLossCleanup, project.AskBeforeAccessLoss)
+	err = cleanupProjectAccessLoss(s, doer, before.userIDs, before.projects, nil, before.access, project.AccessLossCleanup, project.AskBeforeAccessLoss)
+	if err != nil {
+		return err
+	}
+
+	readers, err := getProjectReaders(s, project.ID)
+	if err != nil {
+		return err
+	}
+	for userID, projectIDs := range previousReaders {
+		readers[userID] = sortedUniqueIDs(readers[userID], projectIDs)
+	}
+	readers.dispatchAccessChanged(s)
+	return nil
 }
 
 // Keep in sync with ProjectAccessCleanupList.vue.

@@ -154,6 +154,15 @@ func DeleteUser(s *xorm.Session, u *user.User) (err error) {
 		return err
 	}
 	projectIDs, _ := getProjectIDsFromProjects(projects)
+	// Projects without direct shares are purged even when a sub-project is shared; the others get a new admin.
+	readers, err := getProjectReaders(s, projectIDs...)
+	if err != nil {
+		return err
+	}
+	for _, id := range ownerIDs {
+		delete(readers, id)
+	}
+	readers.dispatchAccessChanged(s)
 	views, err := lockProjectTreeViewsForPositionUpdate(s, projectIDs...)
 	if err != nil {
 		return err

@@ -57,6 +57,7 @@ func commit(t *testing.T, change func(s *xorm.Session) error) {
 		"task.updated",
 		"task.deleted",
 		"task.restored",
+		"project.access.changed",
 	} {
 		for _, event := range events.GetDispatchedEvents(name) {
 			for _, listener := range events.ListenersFor(name) {
@@ -489,7 +490,10 @@ func waitUntilDoneOrLocked(t *testing.T, done <-chan error) {
 			return true
 		}
 		for stack := range strings.SplitSeq(string(stacks[:runtime.Stack(stacks, true)]), "\n\n") {
-			if strings.Contains(stack, "sync.(*Mutex).Lock") && strings.Contains(stack, "websocket.lockTask") {
+			if !strings.Contains(stack, "sync.(*Mutex).Lock") {
+				continue
+			}
+			if strings.Contains(stack, "websocket.lockTask") || strings.Contains(stack, "websocket.(*projectAccessListener).Handle") {
 				return true
 			}
 		}

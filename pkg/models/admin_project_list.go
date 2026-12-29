@@ -57,7 +57,12 @@ func ReassignProjectOwner(s *xorm.Session, doer *user.User, projectID, newOwnerI
 	p.Owner = newOwner
 
 	if oldOwnerID != newOwnerID {
-		if err := cleanupAfterProjectAccessLoss(s, doer, oldOwnerID, []int64{p.ID}, AccessLossCleanup{}); err != nil {
+		// The new owner has nothing to clean up, but gains access.
+		affectedIDs := []int64{
+			oldOwnerID,
+			newOwnerID,
+		}
+		if err := cleanupAfterProjectAccessLossForUsers(s, doer, affectedIDs, []int64{p.ID}, AccessLossCleanup{}); err != nil {
 			return nil, err
 		}
 	}

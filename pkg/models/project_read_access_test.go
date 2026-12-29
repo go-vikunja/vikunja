@@ -141,3 +141,40 @@ func TestGetProjectReadAccess(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	})
 }
+
+func TestGetProjectsReadAccess(t *testing.T) {
+	// 27 -> 12 -> 25 -> 26: user 1 reads 27, user 15 only 26. 45 is trashed.
+	projectIDs := []int64{
+		26,
+		27,
+		45,
+		99999,
+	}
+	license.SetForTests([]license.Feature{license.FeatureAdminPanel})
+	defer license.ResetForTests()
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	for userID, expected := range map[int64]map[int64]ProjectReadAccess{
+		1: {
+			26: ProjectReadAccessGranted,
+			27: ProjectReadAccessGranted,
+		},
+		13: {},
+		15: {26: ProjectReadAccessGranted},
+	} {
+		access, err := GetProjectsReadAccess(s, userID, projectIDs)
+		require.NoError(t, err)
+		assert.Equal(t, expected, access, "user %d", userID)
+	}
+
+	_, err := s.ID(15).Cols("is_admin").Update(&user.User{IsAdmin: true})
+	require.NoError(t, err)
+	access, err := GetProjectsReadAccess(s, 15, projectIDs)
+	require.NoError(t, err)
+	assert.Equal(t, map[int64]ProjectReadAccess{
+		26: ProjectReadAccessGranted,
+		27: ProjectReadAccessAdminBypass,
+	}, access)
+}

@@ -1168,6 +1168,16 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 		Project: project,
 		Doer:    doerFromAuth(s, auth),
 	})
+
+	readers, err := getProjectReaders(s, project.ID)
+	if err != nil {
+		return err
+	}
+	onlyCreatorCanRead := len(readers) < 2
+	if onlyCreatorCanRead {
+		return nil
+	}
+	readers.dispatchAccessChanged(s)
 	return nil
 }
 

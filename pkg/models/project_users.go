@@ -122,6 +122,10 @@ func (lu *ProjectUser) Create(s *xorm.Session, a web.Auth) (err error) {
 		User:    u,
 		Doer:    doerFromAuth(s, a),
 	})
+	err = dispatchProjectAccessChanged(s, []int64{lu.UserID}, []int64{lu.ProjectID})
+	if err != nil {
+		return err
+	}
 
 	err = updateProjectLastUpdated(s, l)
 	return
@@ -266,12 +270,18 @@ func (lu *ProjectUser) Update(s *xorm.Session, _ web.Auth) (err error) {
 	}
 	lu.UserID = u.ID
 
-	_, err = s.
+	updated, err := s.
 		Where("project_id = ? AND user_id = ?", lu.ProjectID, lu.UserID).
 		Cols("permission").
 		Update(lu)
 	if err != nil {
 		return err
+	}
+	if updated > 0 {
+		err = dispatchProjectAccessChanged(s, []int64{lu.UserID}, []int64{lu.ProjectID})
+		if err != nil {
+			return err
+		}
 	}
 
 	err = updateProjectLastUpdated(s, &Project{ID: lu.ProjectID})

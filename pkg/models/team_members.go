@@ -74,7 +74,7 @@ func (tm *TeamMember) Create(s *xorm.Session, a web.Auth) (err error) {
 		Member: member,
 		Doer:   doerFromAuth(s, a),
 	})
-	return nil
+	return dispatchTeamProjectAccessChanged(s, tm.UserID, tm.TeamID)
 }
 
 // Delete deletes a user from a team

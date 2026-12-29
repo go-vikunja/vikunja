@@ -111,3 +111,27 @@ func TestHubConnectionsForScopes(t *testing.T) {
 	assert.Empty(t, h.connectionsForScopes("project:1"))
 	assert.Empty(t, h.connectionsForScopes())
 }
+
+func TestHubConnectionsWithScope(t *testing.T) {
+	h := NewHub()
+	newConn := func(userID int64, events ...string) *Connection {
+		conn := NewConnection(nil, h)
+		conn.userID = userID
+		for _, event := range events {
+			conn.subscriptions[event] = true
+		}
+		h.Register(conn)
+		return conn
+	}
+	task := newConn(1, "task:42")
+	mixed := newConn(1, "notification.created", "projects")
+	newConn(1, "notification.created", "timer.created")
+	newConn(1)
+	newConn(2, "tasks")
+
+	assert.Equal(t, []*Connection{
+		task,
+		mixed,
+	}, h.connectionsWithScope(1))
+	assert.Empty(t, h.connectionsWithScope(3))
+}
