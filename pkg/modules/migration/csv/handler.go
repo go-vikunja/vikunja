@@ -50,18 +50,7 @@ func (c *MigratorWeb) RegisterRoutes(g *echo.Group) {
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /migration/csv/status [get]
 func (c *MigratorWeb) Status(ctx *echo.Context) error {
-	u, err := user2.GetCurrentUser(ctx)
-	if err != nil {
-		return err
-	}
-
-	m := &Migrator{}
-	s, err := migration.GetMigrationStatus(m, u)
-	if err != nil {
-		return err
-	}
-
-	return ctx.JSON(http.StatusOK, s)
+	return migrationHandler.Status(&Migrator{}, ctx)
 }
 
 // Detect analyzes a CSV file and returns detection results

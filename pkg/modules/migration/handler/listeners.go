@@ -182,12 +182,7 @@ func reportMigrationFailure(u *user2.User, migratorKind string, ms migration.Mig
 }
 
 func migrateInListener(ms migration.Migrator, event *MigrationRequestedEvent) (m *migration.Status, err error) {
-	if event.MigrationStatusID == 0 {
-		// Events queued before claim support must acquire one during an upgrade.
-		m, err = migration.ClaimMigration(ms, event.User)
-	} else {
-		m, err = migration.GetMigrationStatusByID(event.MigrationStatusID)
-	}
+	m, err = migration.GetMigrationStatusByID(event.MigrationStatusID)
 	if err != nil {
 		return
 	}

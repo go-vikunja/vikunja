@@ -24,7 +24,8 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func status(ms migration.MigratorName, c *echo.Context) error {
+// Status writes the migration status of the current user.
+func Status(ms migration.MigratorName, c *echo.Context) error {
 	user, err := user2.GetCurrentUser(c)
 	if err != nil {
 		return err

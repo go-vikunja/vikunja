@@ -30,11 +30,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-var registeredFileMigrators map[string]func() migration.FileMigrator
-
-func init() {
-	registeredFileMigrators = make(map[string]func() migration.FileMigrator)
-}
+var registeredFileMigrators = map[string]func() migration.FileMigrator{}
 
 type FileMigratorWeb struct {
 	MigrationStruct func() migration.FileMigrator
@@ -149,5 +145,5 @@ func (fw *FileMigratorWeb) Migrate(c *echo.Context) error {
 func (fw *FileMigratorWeb) Status(c *echo.Context) error {
 	ms := fw.MigrationStruct()
 
-	return status(ms, c)
+	return Status(ms, c)
 }

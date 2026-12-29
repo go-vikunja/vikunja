@@ -42,6 +42,17 @@ import (
 )
 
 // TestMain initializes the test environment
+func createFile(t *testing.T, content []byte, name string, u *user.User) *files.File {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+
+	file, err := files.CreateWithSession(s, bytes.NewReader(content), name, uint64(len(content)), u)
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	return file
+}
+
 func TestMain(m *testing.M) {
 	// Initialize logger for tests
 	log.InitLogger()
@@ -136,11 +147,9 @@ func TestGetAvatar(t *testing.T) {
 		require.NoError(t, provider.FlushCache(u))
 
 		square := encodePNG(t, gradient(8, 8))
-		old, err := files.Create(bytes.NewReader(square), "old.png", uint64(len(square)), u)
-		require.NoError(t, err)
+		old := createFile(t, square, "old.png", u)
 		wide := encodePNG(t, gradient(4, 2))
-		replacement, err := files.Create(bytes.NewReader(wide), "new.png", uint64(len(wide)), u)
-		require.NoError(t, err)
+		replacement := createFile(t, wide, "new.png", u)
 
 		u.AvatarFileID = old.ID
 		data, _, err := provider.GetAvatar(t.Context(), u, 32)

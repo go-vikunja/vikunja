@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/web"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,12 +43,23 @@ func (a *testauth) GetID() int64 {
 	return a.id
 }
 
+func createCommitted(f io.ReadSeeker, realname string, realsize uint64, a web.Auth) (*File, error) {
+	s := db.NewSession()
+	defer s.Close()
+
+	file, err := CreateWithSession(s, f, realname, realsize, a)
+	if err != nil {
+		return nil, err
+	}
+	return file, s.Commit()
+}
+
 func TestCreate(t *testing.T) {
 	t.Run("Normal", func(t *testing.T) {
 		initFixtures(t)
 		ta := &testauth{id: 1}
 		content := []byte("testfile")
-		createdFile, err := Create(bytes.NewReader(content), "testfile", uint64(len(content)), ta)
+		createdFile, err := createCommitted(bytes.NewReader(content), "testfile", uint64(len(content)), ta)
 		require.NoError(t, err)
 
 		// Check the file was created correctly
@@ -69,7 +81,7 @@ func TestCreate(t *testing.T) {
 		t.Cleanup(func() { _ = config.SetMaxFileSizeMBytesFromString(oldMax) })
 
 		ta := &testauth{id: 1}
-		_, err := Create(bytes.NewReader(make([]byte, 2*1024*1024)), "big.bin", 0, ta)
+		_, err := createCommitted(bytes.NewReader(make([]byte, 2*1024*1024)), "big.bin", 0, ta)
 		require.Error(t, err)
 		assert.True(t, IsErrFileIsTooLarge(err))
 	})
@@ -95,16 +107,16 @@ func TestCreate_HardenedAgainstLyingCaller(t *testing.T) {
 		initFixtures(t)
 		setLimit(t, "500KB")
 		require.Equal(t, int64(500*1024+2*1024*1024), config.MaxUploadBodyBytes())
-		_, err := Create(bytes.NewReader(make([]byte, 500*1024+1)), "big.bin", 0, ta)
+		_, err := createCommitted(bytes.NewReader(make([]byte, 500*1024+1)), "big.bin", 0, ta)
 		require.True(t, IsErrFileIsTooLarge(err))
-		_, err = Create(bytes.NewReader(make([]byte, 500*1024)), "edge.bin", 0, ta)
+		_, err = createCommitted(bytes.NewReader(make([]byte, 500*1024)), "edge.bin", 0, ta)
 		require.NoError(t, err)
 	})
 	t.Run("content over limit, claimed size under limit", func(t *testing.T) {
 		initFixtures(t)
 		setLimit(t, "1MB")
 		payload := make([]byte, 2*1024*1024)
-		_, err := Create(bytes.NewReader(payload), "sneaky.bin", 1, ta)
+		_, err := createCommitted(bytes.NewReader(payload), "sneaky.bin", 1, ta)
 		require.Error(t, err)
 		assert.True(t, IsErrFileIsTooLarge(err))
 	})
@@ -113,7 +125,7 @@ func TestCreate_HardenedAgainstLyingCaller(t *testing.T) {
 		initFixtures(t)
 		setLimit(t, "1MB")
 		payload := []byte("hi")
-		f, err := Create(bytes.NewReader(payload), "honest.txt", 99999999999, ta)
+		f, err := createCommitted(bytes.NewReader(payload), "honest.txt", 99999999999, ta)
 		require.NoError(t, err)
 		assert.Equal(t, uint64(len(payload)), f.Size)
 	})
@@ -122,7 +134,7 @@ func TestCreate_HardenedAgainstLyingCaller(t *testing.T) {
 		initFixtures(t)
 		setLimit(t, "1MB")
 		payload := make([]byte, 1*1024*1024)
-		f, err := Create(bytes.NewReader(payload), "edge.bin", 0, ta)
+		f, err := createCommitted(bytes.NewReader(payload), "edge.bin", 0, ta)
 		require.NoError(t, err)
 		assert.Equal(t, uint64(1*1024*1024), f.Size)
 	})
@@ -135,7 +147,7 @@ func TestCreateDetectsMimeType(t *testing.T) {
 	// Minimal valid PNG (1x1 pixel)
 	pngData := createMinimalPNG(t)
 
-	f, err := Create(bytes.NewReader(pngData), "test.png", uint64(len(pngData)), ta)
+	f, err := createCommitted(bytes.NewReader(pngData), "test.png", uint64(len(pngData)), ta)
 	require.NoError(t, err)
 	assert.Equal(t, "image/png", f.Mime)
 }
@@ -146,7 +158,7 @@ func TestCreateDetectsMimeTypePlainText(t *testing.T) {
 
 	textData := []byte("hello world this is plain text")
 
-	f, err := Create(bytes.NewReader(textData), "readme.txt", uint64(len(textData)), ta)
+	f, err := createCommitted(bytes.NewReader(textData), "readme.txt", uint64(len(textData)), ta)
 	require.NoError(t, err)
 	assert.Equal(t, "text/plain; charset=utf-8", f.Mime)
 }
