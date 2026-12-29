@@ -24,6 +24,7 @@ const (
 
 	// Server actions
 	ActionAuthSuccess  = "auth.success"
+	ActionSubscribed   = "subscribed"
 	ActionUnsubscribed = "unsubscribed"
 )
 
@@ -32,20 +33,21 @@ type IncomingMessage struct {
 	Action string `json:"action"`
 	// Token is set for auth action.
 	Token string `json:"token,omitempty"`
-	// Event is set for subscribe/unsubscribe actions.
+	// Event is set for subscribe/unsubscribe actions and holds an event name or a scope.
 	Event string `json:"event,omitempty"`
 }
 
 // OutgoingMessage represents a message from the server to the client.
-// Exactly one of Event, Error, or Action will be set.
+// Error and Action are never set together; either may carry the Event it refers to.
 type OutgoingMessage struct {
 	// Event identifies the event type. On push messages (e.g. "notification.created"),
 	// it carries the event name. On error responses for subscribe/unsubscribe,
 	// it identifies which event caused the error.
+	// On "subscribed", it carries the acknowledged scope.
 	Event string `json:"event,omitempty"`
 	// Error is set for error responses (e.g. "forbidden").
 	Error string `json:"error,omitempty"`
-	// Action is set for server-initiated actions (e.g. "auth.success", "unsubscribed").
+	// Action is set for server-initiated actions (e.g. "auth.success", "subscribed", "unsubscribed").
 	Action string `json:"action,omitempty"`
 	// Success is set for auth.success action.
 	Success bool `json:"success,omitempty"`

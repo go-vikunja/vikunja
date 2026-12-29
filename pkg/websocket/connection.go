@@ -37,6 +37,8 @@ const (
 	sendBufSize  = 256
 )
 
+const maxSubscriptions = 50
+
 var checkUserTokenSession = auth.CheckUserTokenSession
 
 // Connection wraps a single WebSocket connection.
@@ -66,11 +68,15 @@ func NewConnection(ws *websocket.Conn, hub *Hub) *Connection {
 	}
 }
 
-// Subscribe adds an event subscription.
-func (c *Connection) Subscribe(event string) {
+// Subscribe adds an event or scope subscription. Returns false if the limit is reached.
+func (c *Connection) Subscribe(event string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if !c.subscriptions[event] && len(c.subscriptions) >= maxSubscriptions {
+		return false
+	}
 	c.subscriptions[event] = true
+	return true
 }
 
 // Unsubscribe removes an event subscription.
@@ -191,7 +197,13 @@ func (c *Connection) handleMessage(ctx context.Context, msg IncomingMessage) boo
 			c.sendError("invalid_event", msg.Event)
 			return true
 		}
-		c.Subscribe(msg.Event)
+		if !c.Subscribe(msg.Event) {
+			c.sendError("too_many_subscriptions", msg.Event)
+			return true
+		}
+		if isScope(msg.Event) {
+			c.sendSubscribed(msg.Event)
+		}
 		log.Debugf("WebSocket: user %d subscribed to %s", c.UserID(), msg.Event)
 	case ActionUnsubscribe:
 		if !c.IsAuthenticated() {
@@ -350,7 +362,7 @@ func (c *Connection) WriteLoop(ctx context.Context, cancel context.CancelFunc) {
 	}
 }
 
-// validEvents is the set of event names clients are allowed to subscribe to.
+// validEvents is the set of event names clients are allowed to subscribe to, besides scopes.
 var validEvents = map[string]bool{
 	"notification.created": true,
 	"timer.created":        true,
@@ -359,5 +371,5 @@ var validEvents = map[string]bool{
 }
 
 func isValidEvent(event string) bool {
-	return validEvents[event]
+	return validEvents[event] || isScope(event)
 }
