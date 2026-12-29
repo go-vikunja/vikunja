@@ -12,6 +12,7 @@ import type {
 	User,
 } from '@/client/generated'
 import {fetchAllPages} from './fetchAllPages'
+import type {LiveScopeSource} from './liveScopes'
 import {normalizePageNumber, type Paginated} from './pagination'
 import {queryClient} from '@/client/queryClient'
 
@@ -159,6 +160,14 @@ export const taskKeys = {
 		: undefined,
 }
 
+function liveScopesOf({project = null, view = 0, params = {}}: TaskScope): LiveScopeSource {
+	return {
+		project,
+		view,
+		includeSubprojects: params.include_subprojects ?? false,
+	}
+}
+
 async function fetchTaskList(
 	{project = null, view = 0, params = {}}: TaskScope,
 	page: number,
@@ -179,6 +188,7 @@ export function taskQuery(id: number, expand: TaskExpansion = []) {
 			signal,
 		})).data),
 		enabled: id > 0,
+		meta: {liveScopes: {task: id}},
 	})
 }
 
@@ -192,6 +202,7 @@ export function tasksQuery(scope: TaskScope = {}, requestedPage = 1) {
 	return queryOptions({
 		queryKey: taskKeys.list(scope, page),
 		queryFn: async ({signal}) => normalizeTaskList(await fetchTaskList(scope, page, signal)),
+		meta: {liveScopes: liveScopesOf(scope)},
 	})
 }
 
@@ -205,5 +216,6 @@ export function allTasksQuery(scope: TaskScope) {
 		queryFn: ({signal}) => fetchAllPages(
 			async page => normalizeTaskList(await fetchTaskList(scope, page, signal)),
 		),
+		meta: {liveScopes: liveScopesOf(scope)},
 	})
 }

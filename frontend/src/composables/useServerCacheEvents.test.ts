@@ -44,6 +44,10 @@ vi.mock('./useWebSocket', () => ({
 			ws.handlers.set(event, callback)
 			return () => ws.unsubscribed.push(event)
 		},
+		subscribeScope: () => () => {},
+		onRecordMessage: () => () => {},
+		onScopeAcknowledged: () => () => {},
+		scopesUnsupported: ref(false),
 	}),
 }))
 vi.mock('@/stores/auth', () => ({

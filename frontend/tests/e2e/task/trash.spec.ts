@@ -221,45 +221,65 @@ test.describe('Trash', () => {
 		expect(stored.ok()).toBe(true)
 	})
 
-	test('a task modal stays open when its project was trashed and restores it', async ({
-		authenticatedPage: page,
-		apiContext,
-		userToken,
-	}) => {
-		await TaskFactory.create(1, {
-			id: 1,
-			project_id: 1,
-			title: 'Task in trashed project',
-		}, false)
-		await TaskBucketFactory.create(1, {
-			task_id: 1,
-			bucket_id: 1,
-			project_view_id: 4,
+	for (const {name, isLive} of [
+		{
+			name: 'a task modal opened from a stale board offers to restore its trashed project',
+			isLive: false,
+		},
+		{
+			name: 'an open task modal offers to restore its project once that is trashed',
+			isLive: true,
+		},
+	]) {
+		test(name, async ({
+			authenticatedPage: page,
+			apiContext,
+			userToken,
+		}) => {
+			await TaskFactory.create(1, {
+				id: 1,
+				project_id: 1,
+				title: 'Task in trashed project',
+			}, false)
+			await TaskBucketFactory.create(1, {
+				task_id: 1,
+				bucket_id: 1,
+				project_view_id: 4,
+			})
+			const headers = {Authorization: `Bearer ${userToken}`}
+			const trashProject = async () => {
+				const deleted = await apiContext.delete('projects/1', {headers})
+				expect(deleted.ok()).toBe(true)
+			}
+			if (!isLive) await page.routeWebSocket('**/api/v2/ws', socket => socket.close())
+			await page.goto('/projects/1/4')
+			const card = page.locator('.kanban .task').filter({hasText: 'Task in trashed project'})
+			await expect(card).toBeVisible()
+			if (!isLive) await trashProject()
+			await card.click()
+
+			const modal = page.locator('.task-view-container.is-modal')
+			if (isLive) {
+				await expect(modal.locator('h1[contenteditable]')).toContainText('Task in trashed project')
+				await trashProject()
+			}
+			const notice = modal.locator('[data-cy="projectInTrashNotice"]')
+			await expect(notice).toContainText('This project is in the trash.')
+			await expect(modal.getByRole('button', {name: 'Close', exact: true})).toBeVisible()
+			await notice.getByRole('button', {name: 'Restore', exact: true}).click()
+
+			await expect(modal.locator('h1[contenteditable]')).toContainText('Task in trashed project')
+			await expect(modal).toBeFocused()
+			await page.getByRole('dialog', {name: 'Task detail'}).getByRole('button', {
+				name: 'Close dialog',
+				exact: true,
+			}).click()
+			await expect(page).toHaveURL(/\/projects\/1\/4/)
+			await expect(card).toBeVisible()
+			const stored = await apiContext.get('projects/1', {headers})
+			expect(stored.ok()).toBe(true)
 		})
-		await page.goto('/projects/1/4')
-		const card = page.locator('.kanban .task').filter({hasText: 'Task in trashed project'})
-		await expect(card).toBeVisible()
-		const headers = {Authorization: `Bearer ${userToken}`}
-		const deleted = await apiContext.delete('projects/1', {headers})
-		expect(deleted.ok()).toBe(true)
-		await card.click()
-
-		const modal = page.locator('.task-view-container.is-modal')
-		const notice = modal.locator('[data-cy="projectInTrashNotice"]')
-		await expect(notice).toContainText('This project is in the trash.')
-		await expect(modal.getByRole('button', {name: 'Close', exact: true})).toBeVisible()
-		await notice.getByRole('button', {name: 'Restore', exact: true}).click()
-
-		await expect(modal.locator('h1[contenteditable]')).toContainText('Task in trashed project')
-		await expect(modal).toBeFocused()
-		await page.getByRole('dialog', {name: 'Task detail'}).getByRole('button', {
-			name: 'Close dialog',
-			exact: true,
-		}).click()
-		await expect(page).toHaveURL(/\/projects\/1\/4/)
-		const stored = await apiContext.get('projects/1', {headers})
-		expect(stored.ok()).toBe(true)
-	})
+	}
 
 	test('a read-only share sees a trashed task without restore', async ({authenticatedPage: page, currentUser}) => {
 		const [owner] = await UserFactory.create(1, {id: 2}, false)

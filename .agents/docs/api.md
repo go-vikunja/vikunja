@@ -64,6 +64,15 @@ Rules:
 - `useAuthStore().info` is the `GET /user` query (`currentUserQuery`, key `accountKeys.user(id, type)`), falling back to the JWT's id and username until it loads. `is_admin` and settings come only from the query. Write the account through the mutations in `client/queries/account.ts`, not the store. `setSession()` clears the whole cache when the identity changes.
 - A mutation whose input or result holds a secret (password, token) is mounted with `useSecretMutation` instead of `useMutation`. It sets `gcTime: 0` and resets the mutation once it settles, so the component needs no `reset()`; `gcTime` alone does nothing while a mounted observer still holds the mutation. Read a returned secret from `mutateAsync`, never from `data`.
 
+### Live updates
+
+The web frontend keeps cached tasks current over the WebSocket (`pkg/websocket/`). It subscribes to scopes such as `project:12`, and the server sends the current record after each committed change.
+
+- Declare `meta.liveScopes` on a query of tasks, comments or projects, next to its key factory. `useLiveScopes` subscribes while such a query is active and refreshes it after a gap. A consumer that sets its own `meta` spreads the query's, or the updates stop.
+- Record messages are applied by the handlers in `client/queries/recordMessages.ts`, never by a component.
+- Refresh through `scheduleRefresh`, so an import does not refetch once per task and a board keeps its loaded pages.
+- Delivery is limited to one API process: the event bus and the connection hub are in memory, also with Redis enabled. With several instances behind a load balancer, a client only receives changes made through the instance its socket is connected to, and may miss the echo of its own write. It sees the rest on the next refresh.
+
 ## OpenAPI
 
 - v2 generates its spec from Go types. No annotations.

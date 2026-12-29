@@ -652,3 +652,126 @@ it('stops the socket when the server rejects a re-auth', () => {
 	expect(FakeSocket.instances).toHaveLength(1)
 	expect(ws.status.value).toBe('idle')
 })
+
+function frame(message: object) {
+	return new MessageEvent('message', {data: JSON.stringify(message)})
+}
+
+function sent(socket: FakeSocket) {
+	return socket.send.mock.calls.map(([message]) => JSON.parse(message))
+}
+
+function reconnected(ws: ReturnType<typeof useWebSocket>, old: FakeSocket) {
+	old.onclose?.()
+	ws.connect()
+	const socket = FakeSocket.instances[FakeSocket.instances.length - 1]
+	socket.onopen?.()
+	socket.send.mockClear()
+	socket.onmessage?.(authSuccessFrame())
+	return socket
+}
+
+it('shares a scope until its last consumer leaves', () => {
+	const {ws, socket} = authenticatedSocket()
+	const releaseFirst = ws.subscribeScope('project:12')
+	const releaseSecond = ws.subscribeScope('project:12')
+	expect(sent(socket)).toEqual([{action: 'subscribe', event: 'project:12'}])
+
+	releaseFirst()
+	releaseFirst()
+	expect(sent(socket)).toHaveLength(1)
+	releaseSecond()
+	expect(sent(socket)).toEqual([
+		{action: 'subscribe', event: 'project:12'},
+		{action: 'unsubscribe', event: 'project:12'},
+	])
+})
+
+it('sends nothing for a scope released before authentication', () => {
+	vi.stubGlobal('WebSocket', FakeSocket)
+	window.API_URL = 'http://localhost'
+	const ws = useWebSocket()
+	ws.connect()
+	const socket = FakeSocket.instances[0]
+	socket.onopen?.()
+	socket.send.mockClear()
+	ws.subscribeScope('project:12')()
+	socket.onmessage?.(authSuccessFrame())
+	expect(socket.send).not.toHaveBeenCalled()
+})
+
+it('reports when a scope was acknowledged', () => {
+	vi.useFakeTimers()
+	const {ws, socket} = authenticatedSocket()
+	const onAcknowledged = vi.fn()
+	const stop = ws.onScopeAcknowledged(onAcknowledged)
+	ws.subscribeScope('project:12')
+	expect(onAcknowledged).not.toHaveBeenCalled()
+
+	vi.setSystemTime(5000)
+	socket.onmessage?.(frame({action: 'subscribed', event: 'project:12'}))
+	expect(onAcknowledged.mock.calls).toEqual([['project:12', 5000]])
+
+	stop()
+	socket.onmessage?.(frame({action: 'subscribed', event: 'project:12'}))
+	expect(onAcknowledged).toHaveBeenCalledTimes(1)
+})
+
+it('delivers record messages to record listeners whatever the scope', () => {
+	const {ws, socket} = authenticatedSocket()
+	const onRecord = vi.fn()
+	const stop = ws.onRecordMessage(onRecord)
+	socket.onmessage?.(frame({event: 'record.updated', data: {id: 42}}))
+	socket.onmessage?.(timerFrame())
+	expect(onRecord.mock.calls).toEqual([['record.updated', {id: 42}]])
+
+	stop()
+	socket.onmessage?.(frame({event: 'record.deleted', data: {id: 42}}))
+	expect(onRecord).toHaveBeenCalledTimes(1)
+})
+
+it('stops sending scopes when the server does not know them, until the next connection', () => {
+	vi.useFakeTimers()
+	const {ws, socket} = authenticatedSocket()
+	const onTimer = vi.fn()
+	ws.subscribe('timer.created', onTimer)
+	const release = ws.subscribeScope('project:12')
+	socket.onmessage?.(frame({error: 'invalid_event', event: 'project:12'}))
+	expect(ws.scopesUnsupported.value).toBe(true)
+
+	socket.send.mockClear()
+	ws.subscribeScope('project:13')
+	release()
+	expect(socket.send).not.toHaveBeenCalled()
+	socket.onmessage?.(timerFrame())
+	expect(onTimer).toHaveBeenCalledTimes(1)
+
+	const next = reconnected(ws, socket)
+	expect(ws.scopesUnsupported.value).toBe(false)
+	expect(sent(next)).toEqual([
+		{action: 'subscribe', event: 'timer.created'},
+		{action: 'subscribe', event: 'project:13'},
+	])
+})
+
+it('keeps scopes working when the server rejects an event name', () => {
+	const {ws, socket} = authenticatedSocket()
+	const onTimer = vi.fn()
+	ws.subscribe('timer.created', onTimer)
+	socket.onmessage?.(frame({error: 'invalid_event', event: 'timer.created'}))
+	expect(onTimer).not.toHaveBeenCalled()
+	expect(ws.scopesUnsupported.value).toBe(false)
+})
+
+it('keeps the connection when the server rejects a scope for having too many', () => {
+	const {ws, socket} = authenticatedSocket()
+	ws.subscribeScope('project:12')
+	socket.onmessage?.(frame({error: 'too_many_subscriptions', event: 'project:12'}))
+	expect(ws.scopesUnsupported.value).toBe(false)
+	expect(ws.authenticated.value).toBe(true)
+	expect(socket.close).not.toHaveBeenCalled()
+
+	socket.send.mockClear()
+	ws.subscribeScope('project:13')
+	expect(sent(socket)).toEqual([{action: 'subscribe', event: 'project:13'}])
+})
