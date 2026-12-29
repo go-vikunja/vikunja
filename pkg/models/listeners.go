@@ -1541,6 +1541,11 @@ func popEventAncestorIDs(event map[string]interface{}) []int64 {
 	return ids
 }
 
+func stripTaskChangeMetadata(event map[string]interface{}) {
+	delete(event, "changed_fields")
+	delete(event, "previous_project_id")
+}
+
 // Nil once purged.
 func getProjectIncludingTrash(s *xorm.Session, projectID int64) (*Project, error) {
 	project, err := GetProjectSimpleByID(s, projectID)
@@ -1671,6 +1676,7 @@ func (wl *WebhookListener) Handle(msg *message.Message) (err error) {
 	if err != nil {
 		return err
 	}
+	stripTaskChangeMetadata(event)
 
 	s := db.NewSession()
 	defer s.Close()

@@ -381,12 +381,22 @@ func (tp *TaskPosition) Update(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 
+	stored := &TaskPosition{}
+	hadPosition, err := s.Where("task_id = ? AND project_view_id = ?", tp.TaskID, tp.ProjectViewID).Get(stored)
+	if err != nil {
+		return err
+	}
+
 	err = updateTaskPosition(s, a, tp)
 	if err != nil {
 		return err
 	}
 
-	return triggerTaskUpdatedEventForTaskID(s, a, tp.TaskID)
+	var changedFields []string
+	if !hadPosition || stored.Position != tp.Position {
+		changedFields = []string{taskPropertyPosition}
+	}
+	return triggerTaskUpdatedEventForTaskID(s, a, tp.TaskID, changedFields)
 }
 
 func RecalculateTaskPositions(s *xorm.Session, view *ProjectView, a web.Auth) (err error) {

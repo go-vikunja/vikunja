@@ -50,6 +50,19 @@ func (t *TasksBatchCreatedEvent) Name() string {
 type TaskUpdatedEvent struct {
 	Task *Task      `json:"task"`
 	Doer *user.User `json:"doer"`
+	// Internal routing metadata, stripped from webhook payloads.
+	ChangedFields     []string `json:"changed_fields,omitempty"`
+	PreviousProjectID int64    `json:"previous_project_id,omitempty"`
+}
+
+// NewTaskUpdatedEvent takes the API names of the fields whose stored value changed, and the project the task was moved out of or 0.
+func NewTaskUpdatedEvent(task *Task, doer *user.User, changedFields []string, previousProjectID int64) *TaskUpdatedEvent {
+	return &TaskUpdatedEvent{
+		Task:              task,
+		Doer:              doer,
+		ChangedFields:     changedFields,
+		PreviousProjectID: previousProjectID,
+	}
 }
 
 // Name defines the name for TaskUpdatedEvent

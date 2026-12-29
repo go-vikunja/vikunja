@@ -1282,7 +1282,7 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 
 		// Update the assignees
 		if updateAssignees {
-			if err := t.updateTaskAssignees(s, t.Assignees, a); err != nil {
+			if _, _, err := t.updateTaskAssignees(s, t.Assignees, a); err != nil {
 				return err
 			}
 		}
@@ -1474,7 +1474,7 @@ func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) er
 }
 
 //nolint:gocyclo,gocognit,funlen // over the thresholds; not split yet
-func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView, landing *Bucket) (err error) {
+func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []string, ot Task, lockedViews []*ProjectView, landing *Bucket, labelsChanged bool) (err error) {
 
 	if t.ProjectID == 0 {
 		t.ProjectID = ot.ProjectID
@@ -1488,6 +1488,8 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 
 	// Old task has the stored reminders
 	ot.Reminders = reminders
+	// A copy, because rescheduling a repeating task shifts the reminders in place.
+	stored := clone.Clone(&ot)
 
 	// All columns to update in a separate variable to be able to add to them
 	colsToUpdate := []string{
@@ -1584,8 +1586,10 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		return err
 	}
 
+	var assigneesAdded, assigneesRemoved int
 	if len(fields) == 0 || fieldSet["assignees"] {
-		if err := ot.updateTaskAssignees(s, t.Assignees, a); err != nil {
+		assigneesAdded, assigneesRemoved, err = ot.updateTaskAssignees(s, t.Assignees, a)
+		if err != nil {
 			return err
 		}
 	}
@@ -1624,7 +1628,12 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	}
 
 	views := []*ProjectView{}
+	var placementBefore *taskPlacement
 	if t.Done != ot.Done || t.ProjectID != ot.ProjectID {
+		placementBefore, err = getTaskPlacement(s, t.ID)
+		if err != nil {
+			return err
+		}
 		for _, view := range lockedViews {
 			if view.ProjectID == t.ProjectID && view.ViewKind == ProjectViewKindKanban && view.BucketConfigurationMode == BucketConfigurationModeManual {
 				views = append(views, view)
@@ -1832,11 +1841,27 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		return err
 	}
 	t.Updated = nt.Updated
+	nt.Reminders = t.Reminders
 
-	events.DispatchOnCommit(s, &TaskUpdatedEvent{
-		Task: t,
-		Doer: doerFromAuth(s, a),
-	})
+	changedFields := changedTaskFields(stored, nt)
+	if placementBefore != nil {
+		placementAfter, err := getTaskPlacement(s, t.ID)
+		if err != nil {
+			return err
+		}
+		changedFields = append(changedFields, placementBefore.changedFields(placementAfter)...)
+	}
+	if assigneesAdded+assigneesRemoved > 0 {
+		changedFields = append(changedFields, taskPropertyAssignees)
+	}
+	if labelsChanged {
+		changedFields = append(changedFields, taskPropertyLabels)
+	}
+	var previousProjectID int64
+	if stored.ProjectID != nt.ProjectID {
+		previousProjectID = stored.ProjectID
+	}
+	events.DispatchOnCommit(s, NewTaskUpdatedEvent(t, doerFromAuth(s, a), changedFields, previousProjectID))
 
 	return updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
 }
@@ -1965,20 +1990,21 @@ func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []str
 		return nil, err
 	}
 
+	var labelsChanged map[int64]bool
 	if labelChanges != nil {
-		changed, err := labelChanges.apply(s, a, ids)
+		labelsChanged, err = labelChanges.apply(s, a, ids)
 		if err != nil {
 			return nil, err
 		}
 		if len(fields) == 0 {
-			return finishBulkLabelUpdate(s, a, ids, existing, changed)
+			return finishBulkLabelUpdate(s, a, ids, existing, labelsChanged)
 		}
 	}
 
 	for _, id := range ids {
 		nt := clone.Clone(t)
 		nt.ID = id
-		if err := nt.updateSingleTaskInViews(s, a, fields, existing[id], views, landing); err != nil {
+		if err := nt.updateSingleTaskInViews(s, a, fields, existing[id], views, landing, labelsChanged[id]); err != nil {
 			return []*Task{}, err
 		}
 		tasks = append(tasks, nt)
@@ -2711,15 +2737,12 @@ func (t *Task) ReadOne(s *xorm.Session, a web.Auth) (err error) {
 	return
 }
 
-func triggerTaskUpdatedEventForTaskID(s *xorm.Session, auth web.Auth, taskID int64) error {
+func triggerTaskUpdatedEventForTaskID(s *xorm.Session, auth web.Auth, taskID int64, changedFields []string) error {
 	t, err := GetTaskByIDSimple(s, taskID)
 	if err != nil {
 		return err
 	}
 
-	events.DispatchOnCommit(s, &TaskUpdatedEvent{
-		Task: &t,
-		Doer: doerFromAuth(s, auth),
-	})
+	events.DispatchOnCommit(s, NewTaskUpdatedEvent(&t, doerFromAuth(s, auth), changedFields, 0))
 	return nil
 }
