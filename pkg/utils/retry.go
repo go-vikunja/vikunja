@@ -30,7 +30,7 @@ var ErrDoNotRetry = errors.New("permanent error, not retrying")
 var RetryBaseDelay = 1 * time.Second
 
 // RetryWithBackoff executes the given function up to 3 times with exponential backoff.
-// Delays between retries are 1s, 2s, 4s (total max wait: 7s).
+// It waits 1s after the first attempt and 2s after the second.
 // The name parameter is used for logging to identify what operation is being retried.
 // Returns nil on success, or the last error after all retries are exhausted.
 func RetryWithBackoff(name string, fn func() error) error {
@@ -47,7 +47,7 @@ func RetryWithBackoff(name string, fn func() error) error {
 		}
 
 		if attempt < maxRetries {
-			delay := RetryBaseDelay * time.Duration(1<<(attempt-1)) // exponential: 1s, 2s, 4s
+			delay := RetryBaseDelay * time.Duration(1<<(attempt-1))
 			log.Warningf("%s not available (attempt %d/%d), retrying in %v: %s",
 				name, attempt, maxRetries, delay, err)
 			time.Sleep(delay)

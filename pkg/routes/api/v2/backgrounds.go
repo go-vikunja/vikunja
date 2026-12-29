@@ -192,6 +192,7 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 
 	s := db.NewSession()
 	defer s.Close()
+	defer events.CleanupPending(s)
 
 	project := &models.Project{ID: in.ProjectID}
 	can, err := project.CanWrite(s, a)
@@ -221,6 +222,7 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 	if err := s.Commit(); err != nil {
 		return nil, translateDomainError(err)
 	}
+	events.DispatchPending(ctx, s)
 
 	return &singleBody[models.Project]{Body: project}, nil
 }
@@ -228,7 +230,7 @@ func backgroundUnsplashSet(ctx context.Context, in *struct {
 type backgroundUploadInput struct {
 	ProjectID int64 `path:"project" doc:"The id of the project to set the background on."`
 	// Allow-list mirrors the formats background uploads can actually be decoded as
-	// (handler.PrepareBackground's allowedImageMimes); octet-stream covers
+	// (background.AllowedImageMimes); octet-stream covers
 	// programmatic clients. Huma's MimeTypeValidator rejects the part pre-handler, so the
 	// byte-level image check in PrepareBackground is the real gate.
 	RawBody huma.MultipartFormFiles[struct {
@@ -250,13 +252,14 @@ func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBo
 	file := in.RawBody.Data().Background
 	defer func() { _ = file.Close() }()
 
-	bg, err := backgroundHandler.PrepareBackground(ctx, file, file.Filename)
+	bg, err := background.PrepareBackground(ctx, file, file.Filename)
 	if err != nil {
 		return nil, translateBackgroundUploadError(err)
 	}
 
 	s := db.NewSession()
 	defer s.Close()
+	defer events.CleanupPending(s)
 
 	// Re-checked because the decode may have queued long enough for permissions to change.
 	project, err := writableProjectForBackground(s, a, in.ProjectID)
@@ -264,7 +267,7 @@ func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBo
 		_ = s.Rollback()
 		return nil, err
 	}
-	if err := backgroundHandler.SaveBackground(s, a, project, bg); err != nil {
+	if err := background.SaveBackground(s, a, project, bg); err != nil {
 		_ = s.Rollback()
 		return nil, translateBackgroundUploadError(err)
 	}
@@ -275,6 +278,7 @@ func backgroundUpload(ctx context.Context, in *backgroundUploadInput) (*singleBo
 	if err := s.Commit(); err != nil {
 		return nil, translateDomainError(err)
 	}
+	events.DispatchPending(ctx, s)
 
 	return &singleBody[models.Project]{Body: project}, nil
 }
@@ -303,7 +307,7 @@ func writableProjectForBackground(s *xorm.Session, a web.Auth, projectID int64) 
 }
 
 func translateBackgroundUploadError(err error) error {
-	if backgroundHandler.IsErrFileIsNoImage(err) || backgroundHandler.IsErrFileUnsupportedImageFormat(err) {
+	if background.IsErrFileIsNoImage(err) || background.IsErrFileUnsupportedImageFormat(err) {
 		return huma.Error400BadRequest(err.Error())
 	}
 	return translateDomainError(err)

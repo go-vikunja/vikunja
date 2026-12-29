@@ -32,7 +32,7 @@ import (
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/background/handler"
+	"code.vikunja.io/api/pkg/modules/background"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/utils"
 )
@@ -350,14 +350,14 @@ func (imp *projectImporter) createBackground() error {
 
 	log.Debugf("[creating structure] Creating a background file for project %d", project.ID)
 
-	bg, prepErr := handler.PrepareBackground(context.Background(), backgroundFile, "")
+	bg, prepErr := background.PrepareBackground(context.Background(), backgroundFile, "")
 	closeErr := backgroundFile.Close()
 	if prepErr != nil {
 		log.Warningf("[creating structure] Could not prepare the background for project %d, skipping it: %v", project.ID, prepErr)
 		return closeErr
 	}
 
-	if err = handler.SaveBackground(imp.s, imp.user, &project.Project, bg); err != nil {
+	if err = background.SaveBackground(imp.s, imp.user, &project.Project, bg); err != nil {
 		return err
 	}
 	imp.createdFiles = append(imp.createdFiles, project.Project.BackgroundFileID)

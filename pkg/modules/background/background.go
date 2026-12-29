@@ -16,12 +16,6 @@
 
 package background
 
-import (
-	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/web"
-	"xorm.io/xorm"
-)
-
 // Image represents an image which can be used as a project background
 type Image struct {
 	ID       string `json:"id" doc:"The provider-specific id of the image; pass this back to set it as a background."`
@@ -33,11 +27,3 @@ type Image struct {
 }
 
 const MaxBackgroundImageHeight = 3840
-
-// Provider represents something that is able to get a project of images and set one of them as background
-type Provider interface {
-	// Search is used to either return a pre-defined project of Image or let the user search for an image
-	Search(s *xorm.Session, search string, page int64) (result []*Image, err error)
-	// Set sets an image which was most likely previously obtained by Search as project background
-	Set(s *xorm.Session, image *Image, project *models.Project, auth web.Auth) (err error)
-}

@@ -106,7 +106,6 @@ func TestHumaMigrationFile(t *testing.T) {
 		}
 	})
 
-	// Only vikunja-file validates in the request; ticktick would have to parse the whole upload.
 	t.Run("vikunja-file rejects a non-zip upload", func(t *testing.T) {
 		e := setupMigrationTestEnv(t)
 		token := humaTokenFor(t, &testuser1)
@@ -219,8 +218,8 @@ func TestHumaMigrationFile_MissingFile(t *testing.T) {
 
 // TestHumaMigrationFile_MalformedJSON proves a syntactically broken upload is
 // classified as the user's problem, not a 500 forwarded to Sentry. See
-// API-CLOUD-4B. wekan no longer validates in the request, so the classification
-// now happens when the job maps the parse failure through asImportFileError.
+// API-CLOUD-4B. wekan leaves parse errors to the job, which classifies them
+// through asImportFileError.
 func TestHumaMigrationFile_MalformedJSON(t *testing.T) {
 	config.SentryEnabled.Set(true)
 	defer config.SentryEnabled.Set(false)
