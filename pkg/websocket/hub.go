@@ -17,6 +17,7 @@
 package websocket
 
 import (
+	"slices"
 	"sync"
 
 	"code.vikunja.io/api/pkg/log"
@@ -98,4 +99,20 @@ func (h *Hub) PublishForUser(userID int64, event string, data any) {
 		}
 		conn.enqueue(msg)
 	}
+}
+
+// connectionsForScopes returns every connection subscribed to at least one of the scopes, once.
+func (h *Hub) connectionsForScopes(scopes ...string) []*Connection {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	var matching []*Connection
+	for _, conns := range h.connections {
+		for _, conn := range conns {
+			if slices.ContainsFunc(scopes, conn.IsSubscribed) {
+				matching = append(matching, conn)
+			}
+		}
+	}
+	return matching
 }

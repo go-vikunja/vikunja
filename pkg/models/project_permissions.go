@@ -18,6 +18,7 @@ package models
 
 import (
 	"errors"
+	"fmt"
 
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
@@ -210,6 +211,45 @@ func (p *Project) CanRead(s *xorm.Session, a web.Auth) (bool, int, error) {
 	}
 
 	return permission.canRead, permission.maxPermission, nil
+}
+
+// ProjectReadAccess tells how a user can read a project.
+type ProjectReadAccess int
+
+const (
+	ProjectReadAccessNone ProjectReadAccess = iota
+	// Readable only as instance admin: lists across projects don't include it.
+	ProjectReadAccessAdminBypass
+	ProjectReadAccessGranted
+)
+
+// GetProjectReadAccess resolves the read access of several users to one project. Users without access
+// are absent from the result, which is everyone when the project is missing or trashed.
+func GetProjectReadAccess(s *xorm.Session, projectID int64, userIDs []int64) (map[int64]ProjectReadAccess, error) {
+	access := make(map[int64]ProjectReadAccess, len(userIDs))
+	for _, userID := range userIDs {
+		u := &user.User{ID: userID}
+		permissions, err := checkReadPermissionsForProjects(s, u, []int64{projectID})
+		if IsErrProjectDoesNotExist(err) {
+			return map[int64]ProjectReadAccess{}, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("check read access of user %d to project %d: %w", userID, projectID, err)
+		}
+		if !permissions[projectID].canRead {
+			continue
+		}
+
+		grants, err := checkPermissionsForProjects(s, u, []int64{projectID})
+		if err != nil {
+			return nil, fmt.Errorf("load grants of user %d: %w", userID, err)
+		}
+		access[userID] = ProjectReadAccessAdminBypass
+		if _, granted := grants[projectID]; granted {
+			access[userID] = ProjectReadAccessGranted
+		}
+	}
+	return access, nil
 }
 
 // CanUpdate checks if the user can update a project
