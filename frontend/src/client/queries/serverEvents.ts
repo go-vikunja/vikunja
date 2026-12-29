@@ -41,6 +41,8 @@ export type ServerCacheEvent =
 	| {
 		kind: 'notifications',
 		taskId?: number,
+		// Whether record messages keep the query up to date.
+		isCovered?: (query: Query) => boolean,
 	}
 	| {
 		kind: 'subscribed',
@@ -118,11 +120,18 @@ function sweep(client: QueryClient, mayBeOutdated: (query: Query) => boolean) {
 }
 
 // Only collections that already hold the task can have gone stale; its own detail key is invalidated anyway.
-async function invalidateCachedTask(client: QueryClient, taskId: number | undefined): Promise<void> {
+async function invalidateCachedTask(
+	client: QueryClient,
+	taskId: number | undefined,
+	isCovered: (query: Query) => boolean = () => false,
+): Promise<void> {
 	if (!taskId) return
 	const heldByCollection = taskQueryKeys(client, taskId).some(key => !isTaskDetailKey(key))
 	await Promise.all([
-		client.invalidateQueries({queryKey: taskKeys.detail(taskId)}),
+		client.invalidateQueries({
+			queryKey: taskKeys.detail(taskId),
+			predicate: query => !isCovered(query),
+		}),
 		...(heldByCollection ? [invalidateTaskMembership(client)] : []),
 	])
 }
@@ -144,12 +153,15 @@ export function serverCacheEventMutationOptions() {
 				])
 			}
 			if (event.kind === 'notifications') {
-				const taskId = event.taskId
+				const {taskId, isCovered = () => false} = event
 				return Promise.all([
 					client.invalidateQueries({queryKey: notificationKeys.all}),
 					...(taskId === undefined ? [] : [
-						client.invalidateQueries({queryKey: commentKeys.task(taskId)}),
-						invalidateCachedTask(client, taskId),
+						client.invalidateQueries({
+							queryKey: commentKeys.task(taskId),
+							predicate: query => !isCovered(query),
+						}),
+						invalidateCachedTask(client, taskId, isCovered),
 					]),
 				])
 			}

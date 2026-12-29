@@ -245,6 +245,7 @@ import {useConfigStore} from '@/stores/config'
 import {useAuthStore} from '@/stores/auth'
 import Reactions from '@/components/input/Reactions.vue'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
+import {useClampedPage} from '@/composables/useClampedPage'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {commentReplyContextKey, scrollAndHighlightComment} from '@/components/tasks/partials/commentReplyContext'
 
@@ -271,6 +272,7 @@ const commentQuery = useQuery(computed(() => ({
 	...commentsQuery(props.taskId, commentSortOrder.value, currentPage.value),
 	enabled: configStore.task_comments_enabled && props.taskId > 0,
 })))
+useClampedPage(currentPage, commentQuery)
 const comments = computed(() => commentQuery.data.value?.items ?? [])
 const totalPages = computed(() => commentQuery.data.value?.total_pages ?? 0)
 const createMutation = useCreateCommentMutation()
@@ -519,7 +521,6 @@ async function deleteComment(id: number | null) {
 	if (props.taskId === taskId && commentToDelete.value === id) {
 		showDeleteModal.value = false
 		commentToDelete.value = null
-		currentPage.value = Math.min(currentPage.value, Math.max(1, totalPages.value))
 	}
 }
 

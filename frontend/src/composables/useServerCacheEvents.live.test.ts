@@ -18,6 +18,7 @@ import {useServerCacheEvents} from './useServerCacheEvents'
 import {useWebSocket} from './useWebSocket'
 import {commentsQuery} from '@/client/queries/comments'
 import {kanbanQuery} from '@/client/queries/kanban'
+import {notificationKeys} from '@/client/queries/notifications'
 import {
 	normalizeProject,
 	projectKeys,
@@ -369,6 +370,69 @@ it('does not reread what opens after the server rejected the first scope', async
 	expect(reads()).toEqual({
 		list: 1,
 		board: 1,
+		detail: 1,
+		comments: 1,
+	})
+})
+
+function notifyAboutComment() {
+	socket().receive({
+		event: 'notification.created',
+		data: {
+			name: 'task.comment',
+			notification: {task: {id: 42}},
+		},
+	})
+}
+
+it('refreshes only the inbox when live scopes already deliver the comment', async () => {
+	client.setQueryData(notificationKeys.all, [])
+	mountEvents()
+	await openEverything()
+	connect()
+	socket().acknowledgeAll()
+	await tick(ALL_REFRESHES)
+	forgetReads()
+
+	notifyAboutComment()
+	await tick(ALL_REFRESHES)
+	expect(reads()).toEqual({
+		list: 0,
+		board: 0,
+		detail: 0,
+		comments: 0,
+	})
+	expect([comments, detail].map(isStale)).toEqual([false, false])
+	expect(isStale({queryKey: notificationKeys.all})).toBe(true)
+})
+
+it('marks comments stale that no live scope covers', async () => {
+	mountEvents()
+	const close = observe(comments)
+	connect()
+	socket().acknowledgeAll()
+	await tick(ALL_REFRESHES)
+	close()
+	await tick(ALL_REFRESHES)
+	client.setQueryData(comments.queryKey, page => page && {...page})
+	expect(isStale(comments)).toBe(false)
+
+	notifyAboutComment()
+	await tick()
+	expect(isStale(comments)).toBe(true)
+})
+
+it('rereads the comments after a notification when the server rejects scopes', async () => {
+	mountEvents()
+	await openEverything()
+	connect()
+	socket().rejectAll()
+	await tick(ALL_REFRESHES)
+	forgetReads()
+
+	notifyAboutComment()
+	await tick(ALL_REFRESHES)
+	expect(reads()).toMatchObject({
 		detail: 1,
 		comments: 1,
 	})

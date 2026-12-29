@@ -66,7 +66,7 @@ Rules:
 
 ### Live updates
 
-The web frontend keeps cached tasks current over the WebSocket (`pkg/websocket/`). It subscribes to scopes such as `project:12`, and the server sends the current record after each committed change.
+The web frontend keeps cached tasks and comments current over the WebSocket (`pkg/websocket/`). It subscribes to scopes such as `project:12`, and the server sends the current record after each committed change.
 
 - Declare `meta.liveScopes` on a query of tasks, comments or projects, next to its key factory. `useLiveScopes` subscribes while such a query is active and refreshes it after a gap. A consumer that sets its own `meta` spreads the query's, or the updates stop.
 - Record messages are applied by the handlers in `client/queries/recordMessages.ts`, never by a component.
