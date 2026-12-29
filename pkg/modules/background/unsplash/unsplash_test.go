@@ -17,7 +17,13 @@
 package unsplash
 
 import (
+	"io"
+	"net/http"
+	"strings"
 	"testing"
+
+	"code.vikunja.io/api/pkg/modules/background"
+	"code.vikunja.io/api/pkg/modules/keyvalue"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,4 +38,51 @@ func TestSearchEmptyQueryPageBeyondMax(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, result)
 	assert.Nil(t, emptySearchResult)
+}
+
+func TestUnsplashSetMissingPhoto(t *testing.T) {
+	keyvalue.InitStorage()
+	require.NoError(t, keyvalue.Put(cachePrefix+"missing", Photo{}))
+
+	err := (&Provider{}).Set(nil, &background.Image{ID: "missing"}, nil, nil)
+
+	require.ErrorAs(t, err, new(*ErrUnsplashImageDoesNotExist))
+	_, exists, err := keyvalue.Get(cachePrefix + "missing")
+	require.NoError(t, err)
+	assert.False(t, exists)
+}
+
+func TestUnsplashPhotoResponse(t *testing.T) {
+	var photo Photo
+	decode := func(status int, body string) error {
+		resp := &http.Response{
+			StatusCode: status,
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}
+		defer resp.Body.Close()
+		return decodeResponse(resp, &photo)
+	}
+
+	err := decode(http.StatusNotFound, `{"errors":["Photo not found"]}`)
+	require.ErrorAs(t, err, new(*ErrUnsplashImageDoesNotExist))
+
+	err = decode(http.StatusServiceUnavailable, `{"errors":["Unavailable"]}`)
+	require.ErrorContains(t, err, "503")
+
+	err = decode(http.StatusOK, `{"urls":{"raw":"https://images.unsplash.com/photo-1"}}`)
+	require.NoError(t, err)
+	assert.Equal(t, "https://images.unsplash.com/photo-1", photo.Urls.Raw)
+}
+
+func TestUnsplashPhotoLookup(t *testing.T) {
+	keyvalue.InitStorage()
+	_, err := getUnsplashPhotoInfoByID("")
+	require.ErrorAs(t, err, new(*ErrUnsplashImageDoesNotExist))
+
+	photo := Photo{ID: "cached"}
+	photo.Urls.Raw = "https://images.unsplash.com/photo-1"
+	require.NoError(t, keyvalue.Put(cachePrefix+photo.ID, &photo))
+	got, err := getUnsplashPhotoInfoByID(photo.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &photo, got)
 }

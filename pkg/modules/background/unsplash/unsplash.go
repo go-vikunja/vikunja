@@ -122,10 +122,20 @@ func doGet(url string, result ...interface{}) (err error) {
 	defer resp.Body.Close()
 
 	if len(result) > 0 {
-		return json.NewDecoder(resp.Body).Decode(result[0])
+		return decodeResponse(resp, result[0])
 	}
 
 	return
+}
+
+func decodeResponse(resp *http.Response, result any) error {
+	if resp.StatusCode == http.StatusNotFound {
+		return &ErrUnsplashImageDoesNotExist{}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("unsplash returned status %d", resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(result)
 }
 
 func getImageID(fullURL string) string {
@@ -135,19 +145,40 @@ func getImageID(fullURL string) string {
 	return strings.Replace(strings.Split(fullURL, "?")[0], "https://images.unsplash.com/", "", 1)
 }
 
-// Gets an unsplash photo either from cache or directly from the unsplash api
-func getUnsplashPhotoInfoByID(photoID string) (photo *Photo, err error) {
-	p, err := keyvalue.RememberValue(cachePrefix+photoID, func() (Photo, error) {
-		log.Debugf("Image information for unsplash photo %s not cached, requesting from unsplash...", photoID)
-		photo := &Photo{}
-		err := doGet("photos/"+photoID, photo)
-		return *photo, err
-	})
+func getUnsplashPhotoInfoByID(photoID string) (*Photo, error) {
+	if photoID == "" {
+		return nil, &ErrUnsplashImageDoesNotExist{}
+	}
+
+	key := cachePrefix + photoID
+	var photo Photo
+	cached, err := keyvalue.GetWithValue(key, &photo)
 	if err != nil {
 		return nil, err
 	}
+	if !cached {
+		log.Debugf("Image information for unsplash photo %s not cached, requesting from unsplash...", photoID)
+		if err := doGet("photos/"+photoID, &photo); err != nil {
+			return nil, err
+		}
+	}
 
-	return &p, nil
+	raw, err := url.Parse(photo.Urls.Raw)
+	if err != nil || raw.Scheme != "https" || raw.Hostname() == "" {
+		// Older versions cached Unsplash error responses as empty photos.
+		if cached {
+			if err := keyvalue.Del(key); err != nil {
+				return nil, err
+			}
+		}
+		return nil, &ErrUnsplashImageDoesNotExist{}
+	}
+	if !cached {
+		if err := keyvalue.Put(key, photo); err != nil {
+			return nil, err
+		}
+	}
+	return &photo, nil
 }
 
 // Search is the implementation to search on unsplash
