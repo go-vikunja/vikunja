@@ -264,6 +264,58 @@ func TestDeleteUser(t *testing.T) {
 }
 
 // GHSA-4hv6-xc92-j86g
+func TestDeleteUser_RemovesOwnedWebhooks(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	notifications.Fake()
+	t.Cleanup(notifications.Unfake)
+	_, err := s.ID(1).Cols("owner_id").Update(&Webhook{OwnerID: 3})
+	require.NoError(t, err)
+
+	require.NoError(t, DeleteUser(s, &user.User{ID: 3}))
+	require.NoError(t, s.Commit())
+
+	db.AssertMissing(t, "webhooks", map[string]interface{}{"id": 1})
+}
+
+func TestDeleteUser_KeepsWebhooksCreatedForOthers(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	notifications.Fake()
+	t.Cleanup(notifications.Unfake)
+	_, err := s.ID(1).Cols("created_by_id").Update(&Webhook{CreatedByID: 3})
+	require.NoError(t, err)
+
+	require.NoError(t, DeleteUser(s, &user.User{ID: 3}))
+	require.NoError(t, s.Commit())
+
+	db.AssertExists(t, "webhooks", map[string]interface{}{"id": 1, "created_by_id": 3, "owner_id": 1}, false)
+}
+
+func TestDeleteUser_ListsWebhookWithDeletedCreator(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	notifications.Fake()
+	t.Cleanup(notifications.Unfake)
+	_, err := s.ID(1).Cols("created_by_id").Update(&Webhook{CreatedByID: 3})
+	require.NoError(t, err)
+	require.NoError(t, DeleteUser(s, &user.User{ID: 3}))
+	require.NoError(t, s.Commit())
+
+	owner, err := user.GetUserByID(s, 1)
+	require.NoError(t, err)
+	result, _, _, err := (&Webhook{ProjectID: 1}).ReadAll(s, owner, "", 1, 50)
+	require.NoError(t, err)
+	ws := result.([]*Webhook)
+	require.Len(t, ws, 1)
+	assert.Equal(t, int64(1), ws[0].ID)
+	assert.Nil(t, ws[0].CreatedBy)
+	assert.Equal(t, int64(1), ws[0].Owner.ID)
+}
+
 func TestDeleteUser_RevokesSessions(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	s := db.NewSession()

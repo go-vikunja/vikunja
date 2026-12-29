@@ -242,6 +242,7 @@ func answerMultiget(ctx propContext, u *user.User, calendar caldavpkg.Calendar, 
 	}
 
 	responses := make([]msResponse, 0, len(req.hrefs))
+	answered := make(map[string]bool, len(byUID))
 	for _, href := range req.hrefs {
 		uid, isMember := uids[href]
 		resource, isFound := byUID[uid]
@@ -252,6 +253,11 @@ func answerMultiget(ctx propContext, u *user.User, calendar caldavpkg.Calendar, 
 			})
 			continue
 		}
+		// Differently spelled hrefs can name the same task.
+		if answered[uid] {
+			continue
+		}
+		answered[uid] = true
 		// Under the href the client asked for, which need not be our spelling of it.
 		object := resource.dav()
 		object.href = href

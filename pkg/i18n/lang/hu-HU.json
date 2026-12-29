@@ -38,9 +38,7 @@
 				"warning": "**Ha nem te voltál, valaki tudja a jelszavad! Azonnal változtasd meg! **"
 			},
 			"account_locked": {
-				"subject": "Letiltottuk Vikunja fiókodat",
 				"message": "Valaki megpróbált bejelentkezni a Te hitelesítő adataiddal, de nem adott meg érvényes 2FA kódot.",
-				"disabled": "10 sikertelen próbálkozás után letiltottuk a fiókodat és alaphelyzetbe állítottuk a jelszavadat. Új jelszó beállításához kövesd az imént elküldött jelszó-visszaállító e-mailben található utasításokat!",
 				"reset_instructions": "Ha nem kaptál e-mailt a visszaállítási utasításokkal, bármikor kérhetsz újat itt: [%[1]s](%[2]s)."
 			}
 		},

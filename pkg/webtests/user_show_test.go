@@ -33,7 +33,7 @@ func TestUserShow(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `"id":1`)
 		assert.Contains(t, rec.Body.String(), `"username":"user1"`)
-		assert.NotContains(t, rec.Body.String(), `"email":""`)
+		assert.Contains(t, rec.Body.String(), `"email":"user1@example.com"`)
 	})
 }
 

@@ -48,6 +48,7 @@
 						:show-empty="true"
 						label="title"
 						:creatable="true"
+						:create-pinned="true"
 						:create-placeholder="$t('task.relation.createPlaceholder')"
 						@search="findTasks"
 						@create="createAndRelateTask"
@@ -124,7 +125,7 @@
 						<FancyCheckbox
 							:model-value="task.done ?? false"
 							class="task-done-checkbox"
-							@update:modelValue="toggleTaskDone({...task, done: $event})"
+							@update:modelValue="markAsDone(task, $event)"
 						/>
 						<RouterLink
 							:to="{ name: route.name as string, params: { id: task.id }, state: { backdropView: route.fullPath } }"
@@ -192,7 +193,7 @@ import {useRoute} from 'vue-router'
 
 import {useTasks} from '@/composables/useTasks'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
-import {useCreateTaskRelationMutation, useDeleteTaskRelationMutation, useUpdateTaskMutation} from '@/client/queries/taskMutations'
+import {useCreateTaskRelationMutation, useDeleteTaskRelationMutation} from '@/client/queries/taskMutations'
 import {createTaskDraft, getTaskIdentifier} from '@/helpers/task'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskRelation as ITaskRelation} from '@/client/generated'
@@ -205,11 +206,12 @@ import Multiselect from '@/components/input/Multiselect.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import QuickAddMagic from '@/components/tasks/partials/QuickAddMagic.vue'
 
-import {error, success} from '@/message'
+import {error} from '@/message'
 import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useProjects} from '@/composables/useProjects'
 import {useAuthStore} from '@/stores/auth'
-import {playPopSound} from '@/helpers/playPop'
+import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
+import {useTaskCompletion} from '@/composables/useTaskCompletion'
 
 const props = withDefaults(defineProps<{
 	taskId: number,
@@ -223,7 +225,7 @@ const props = withDefaults(defineProps<{
 })
 
 const {createNewTask} = useQuickAddTask()
-const updateTask = useUpdateTaskMutation()
+const {setDone} = useTaskCompletion()
 const projectList = useProjects()
 const authStore = useAuthStore()
 const route = useRoute()
@@ -363,20 +365,15 @@ async function removeTaskRelation() {
 	}
 }
 
+async function markAsDone(task: ITask, done: boolean) {
+	const result = await setDone(task, done, {related: true})
+	if (result) notifyTaskCompletion(result)
+}
+
 async function createAndRelateTask(title: string) {
 	const newTask = await createNewTask({title, project_id: props.projectId})
 	newTaskRelation.task = newTask
 	await addTaskRelation()
-}
-
-async function toggleTaskDone(task: ITask) {
-	await updateTask.mutateAsync({...task, id: task.id!})
-	
-	if (task.done) {
-		playPopSound()
-	}
-	
-	success({message: t('task.detail.updateSuccess')})
 }
 </script>
 

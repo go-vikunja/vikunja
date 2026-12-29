@@ -95,6 +95,9 @@ func SetUserStatusAsAdmin(s *xorm.Session, doer *user.User, id int64, status use
 
 // ChangeUserStatus skips the last-admin guard.
 func ChangeUserStatus(s *xorm.Session, doer *user.User, target *user.User, status user.Status) error {
+	if target.IsBot() && status == user.StatusDisabled {
+		status = user.StatusAccountLocked
+	}
 	oldStatus := target.Status
 	if err := user.SetUserStatus(s, target, status); err != nil {
 		return err

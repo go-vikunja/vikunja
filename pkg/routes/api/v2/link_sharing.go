@@ -127,7 +127,7 @@ func linkSharesRead(ctx context.Context, in *struct {
 		return nil, translateDomainError(err)
 	}
 	body := &linkShareReadBody{LinkSharing: *share, MaxPermission: models.Permission(maxPermission)}
-	return conditionalReadResponse(&in.Params, body, share.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, share.Updated)
 }
 
 func linkSharesCreate(ctx context.Context, in *struct {

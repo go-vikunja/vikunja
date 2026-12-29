@@ -61,6 +61,17 @@ describe('auth store refreshUserInfo failures', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {})
 	})
 
+	it('leaves the session alone when the client cancels a stale API request', async () => {
+		const store = useAuthStore()
+		store.setAuthenticated(true)
+		httpGetMock.mockRejectedValue(new DOMException('Client request API changed', 'AbortError'))
+
+		await expect(store.refreshUserInfo()).resolves.toBeUndefined()
+
+		expect(store.authenticated).toBe(true)
+		expect(routerPushMock).not.toHaveBeenCalled()
+	})
+
 	it('throws an error sentry drops on a network error', async () => {
 		httpGetMock.mockRejectedValue(new TypeError('Failed to fetch'))
 

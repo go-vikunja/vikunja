@@ -328,3 +328,37 @@ func TestListProjectViews_UnwrapsEnvelope(t *testing.T) {
 		t.Fatalf("expected one kanban view unwrapped from .items, got %+v", views)
 	}
 }
+
+func TestPageAll_StopsOnEmptyBatch(t *testing.T) {
+	calls := 0
+	got, err := pageAll(func(int) ([]int, int, error) {
+		calls++
+		if calls == 1 {
+			return []int{1}, 1 << 30, nil
+		}
+		return nil, 1 << 30, nil
+	})
+	if err != nil || len(got) != 1 || calls != 2 {
+		t.Fatalf("got %v, calls %d, err %v", got, calls, err)
+	}
+}
+
+func TestPageAll_ErrorsAtPageCap(t *testing.T) {
+	calls := 0
+	_, err := pageAll(func(int) ([]int, int, error) {
+		calls++
+		return []int{1}, 1 << 30, nil
+	})
+	if err == nil || calls != maxListPages {
+		t.Fatalf("expected error after %d pages, got calls=%d err=%v", maxListPages, calls, err)
+	}
+}
+
+func TestPageAll_ErrorsAtItemCap(t *testing.T) {
+	_, err := pageAll(func(int) ([]int, int, error) {
+		return make([]int, 50), 1 << 30, nil
+	})
+	if err == nil {
+		t.Fatal("expected item cap error")
+	}
+}

@@ -175,7 +175,7 @@ func (r *runtime) resolveTaskID(ctx context.Context, raw string) (int64, error) 
 		var oe *output.Error
 		if errors.As(err, &oe) && oe.Code == output.CodeNotFound {
 			return 0, output.Wrap(output.CodeNotFound, err,
-				"%s (a bare number is read as the project index, not the numeric task id; show, update and claim take the task id via --id %d)",
+				"%s (a bare number is read as the project index, not the numeric task id; show, update, claim and reference take the task id via --id %d)",
 				oe.Message, n)
 		}
 		return id, err

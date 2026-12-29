@@ -143,7 +143,7 @@ func taskCommentsRead(ctx context.Context, in *struct {
 	}
 	body := &taskCommentReadBody{TaskComment: *comment, MaxPermission: models.Permission(maxPermission)}
 	convertToMarkdown(ctx, &body.Comment)
-	return conditionalReadResponse(&in.Params, body, comment.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, comment.Updated)
 }
 
 func taskCommentsCreate(ctx context.Context, in *struct {
@@ -156,10 +156,7 @@ func taskCommentsCreate(ctx context.Context, in *struct {
 		return nil, err
 	}
 	in.Body.TaskID = in.TaskID // URL wins over body
-	if err := convertToHTML(ctx, &in.Body.Comment); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
+	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, taskMentionScope(a, in.TaskID), &in.Body.Comment), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &in.Body.Comment)
@@ -180,10 +177,7 @@ func taskCommentsUpdate(ctx context.Context, in *struct {
 	comment := &in.Body.TaskComment
 	comment.ID = in.ID         // URL wins over body
 	comment.TaskID = in.TaskID // parent from the path scopes the update
-	if err := convertToHTML(ctx, &comment.Comment); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoUpdate(ctx, comment, a); err != nil {
+	if err := handler.DoUpdate(ctx, withMarkdown(ctx, comment, taskMentionScope(a, in.TaskID), &comment.Comment), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &comment.Comment)

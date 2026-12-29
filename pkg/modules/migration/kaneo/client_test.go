@@ -28,6 +28,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -166,10 +167,10 @@ func TestKaneoPersistentRateLimitFails(t *testing.T) {
 	var upstream *migration.ErrUpstreamRequestFailed
 	require.ErrorAs(t, err, &upstream)
 	require.Equal(t, http.StatusTooManyRequests, upstream.StatusCode)
-	require.Equal(t, 6, calls)
+	require.Equal(t, 3, calls)
 }
 
-func TestKaneoHeaderlessRateLimitFails(t *testing.T) {
+func TestKaneoHeaderlessRateLimitBacksOff(t *testing.T) {
 	srv := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) })
 	c := testClient(t, srv)
 	slept := false
@@ -178,7 +179,7 @@ func TestKaneoHeaderlessRateLimitFails(t *testing.T) {
 	var upstream *migration.ErrUpstreamRequestFailed
 	require.ErrorAs(t, err, &upstream)
 	require.Equal(t, http.StatusTooManyRequests, upstream.StatusCode)
-	require.False(t, slept)
+	require.True(t, slept)
 }
 
 func TestKaneoRetries(t *testing.T) {
@@ -200,12 +201,12 @@ func TestKaneoRetries(t *testing.T) {
 	var upstream *migration.ErrUpstreamRequestFailed
 	require.ErrorAs(t, err, &upstream)
 	require.Equal(t, 503, upstream.StatusCode)
-	require.Equal(t, 5, calls)
-	require.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}, waits)
+	require.Equal(t, 4, calls)
+	require.Equal(t, []time.Duration{time.Second, 2 * time.Second}, waits)
 	status = 401
 	_, err = c.workspaces(t.Context())
 	require.ErrorIs(t, err, ErrInvalidCredentials)
-	require.Equal(t, 6, calls)
+	require.Equal(t, 5, calls)
 }
 
 func TestKaneoClientsShareKeyLimit(t *testing.T) {
@@ -265,6 +266,9 @@ func TestKaneoCredentialWaitEndsWithRequest(t *testing.T) {
 }
 
 func TestKaneoConnectionErrors(t *testing.T) {
+	prev := utils.RetryBaseDelay
+	utils.RetryBaseDelay = time.Millisecond
+	t.Cleanup(func() { utils.RetryBaseDelay = prev })
 	srv := serve(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") })
 	m := Migrator{URL: srv.URL, Token: "key"}
 	old := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
@@ -275,4 +279,23 @@ func TestKaneoConnectionErrors(t *testing.T) {
 	srv.Close()
 	config.OutgoingRequestsAllowNonRoutableIPs.Set(true)
 	require.ErrorIs(t, m.CheckCredentials(t.Context()), ErrUnreachable)
+}
+
+func TestKaneoIncompletePageSharesAttemptLimit(t *testing.T) {
+	calls := 0
+	srv := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		switch calls {
+		case 1:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case 2:
+			fmt.Fprint(w, "[")
+		default:
+			fmt.Fprint(w, "[]")
+		}
+	})
+	c := testClient(t, srv)
+	_, err := c.workspaces(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, 3, calls)
 }

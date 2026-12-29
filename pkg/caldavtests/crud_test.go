@@ -117,7 +117,7 @@ func TestGETAndHEADTask(t *testing.T) {
 
 	assert.Equal(t, "text/calendar; component=vcalendar", get.Header().Get("Content-Type"))
 	etag := get.Header().Get("ETag")
-	assert.Regexp(t, `^"40-[0-9a-f]{16}"$`, etag)
+	assert.Regexp(t, `^"[0-9a-f]{64}"$`, etag)
 	assertLastModified(t, get)
 	assert.Equal(t, `BEGIN:VCALENDAR
 VERSION:2.0
@@ -396,6 +396,14 @@ func TestPUTAnswersTheStoredETag(t *testing.T) {
 	for _, body := range []string{
 		NewVTodo(uid, "Created").Build(),
 		NewVTodo(uid, "Updated").Description("Some description").Categories("etag-label").Build(),
+		NewVTodo(uid, "Alarms out of order").Categories("etag-label").
+			AlarmAbsolute(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)).
+			AlarmAbsolute(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)).
+			Build(),
+		NewVTodo(uid, "Label swapped").Categories("newer-label").Build(),
+		// The re-added older label sorts first on a read.
+		NewVTodo(uid, "Older label re-added").Categories("newer-label", "etag-label").Build(),
+		NewVTodo(uid, "Labels removed").Build(),
 	} {
 		rec := caldavPUT(t, e, path, body)
 		require.Less(t, rec.Code, 300, "Body:\n%s", rec.Body.String())
@@ -843,6 +851,19 @@ func TestPUTDescription(t *testing.T) {
 	assert.Contains(t, caldavGET(t, e, taskHref).Body.String(), "\nDESCRIPTION:Hello **mars**\n")
 }
 
+func TestPUTDescriptionKeepsABackslashBeforeN(t *testing.T) {
+	e := setupTestEnv(t)
+
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, taskHref, NewVTodo("uid-caldav-test", "Title").Description(`C:\\new`).Build()).Code)
+	stored := storedTask(t, "uid-caldav-test").Description
+	assert.Equal(t, `<p>C:\new</p>`, stored)
+
+	exported := caldavGET(t, e, taskHref).Body.String()
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, taskHref, exported).Code)
+	assert.Equal(t, stored, storedTask(t, "uid-caldav-test").Description)
+	assert.Equal(t, exported, caldavGET(t, e, taskHref).Body.String())
+}
+
 // Only an absent property clears; one whose value the server cannot read keeps the stored value.
 func TestPUTKeepsAnUnreadableValue(t *testing.T) {
 	valid := []string{
@@ -1014,4 +1035,13 @@ func TestPUTCompletesARepeatingTask(t *testing.T) {
 			assert.True(t, after.DueDate.After(before), "due date %s, was %s", after.DueDate, before)
 		})
 	}
+}
+
+func TestPUTDescriptionResolvesMentionsOnlyForProjectUsers(t *testing.T) {
+	e := setupTestEnv(t)
+
+	// user1 is not a member of the calendar's project.
+	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, taskHref, NewVTodo("uid-caldav-test", "Title").Description("hi @user15 and @user1").Build()).Code)
+
+	assert.Equal(t, `<p>hi <mention-user data-id="user15" data-label="user15">@user15</mention-user> and @user1</p>`, storedTask(t, "uid-caldav-test").Description)
 }

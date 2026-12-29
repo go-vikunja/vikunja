@@ -54,7 +54,7 @@ func (t *Team) IsAdmin(s *xorm.Session, a web.Auth) (bool, error) {
 		return false, err
 	}
 
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		return true, nil
 	}
 
@@ -70,7 +70,7 @@ func (t *Team) CanRead(s *xorm.Session, a web.Auth) (bool, int, error) {
 		return false, 0, nil
 	}
 
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		return true, int(PermissionAdmin), nil
 	}
 	// Check if the user is in the team

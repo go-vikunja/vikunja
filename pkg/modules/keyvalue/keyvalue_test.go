@@ -209,6 +209,30 @@ func TestPutWithTTL(t *testing.T) {
 	})
 }
 
+func TestClaim(t *testing.T) {
+	t.Run("only the first claim wins", func(t *testing.T) {
+		store = memory.NewStorage()
+		claimed, err := Claim("foo", time.Minute)
+		require.NoError(t, err)
+		assert.True(t, claimed)
+
+		claimed, err = Claim("foo", time.Minute)
+		require.NoError(t, err)
+		assert.False(t, claimed)
+	})
+
+	t.Run("can be claimed again once expired", func(t *testing.T) {
+		store = memory.NewStorage()
+		_, err := Claim("foo", time.Nanosecond)
+		require.NoError(t, err)
+		time.Sleep(time.Millisecond)
+
+		claimed, err := Claim("foo", time.Minute)
+		require.NoError(t, err)
+		assert.True(t, claimed)
+	})
+}
+
 func TestIncrByWithTTL(t *testing.T) {
 	t.Run("returns the running count", func(t *testing.T) {
 		store = memory.NewStorage()

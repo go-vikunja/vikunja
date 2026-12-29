@@ -30,6 +30,7 @@ import (
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -643,7 +644,7 @@ func TestConvertTodoistToVikunja(t *testing.T) {
 		},
 	}
 
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = spool.Close() })
 
@@ -733,7 +734,7 @@ func TestConvertTodoistToVikunjaFailsOnSpoolError(t *testing.T) {
 			},
 		},
 	}
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
 	require.NoError(t, spool.Close())
 
@@ -780,7 +781,7 @@ func TestConvertTodoistToVikunjaSkipsFailedDownload(t *testing.T) {
 			},
 		},
 	}
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, spool.Close())
@@ -792,6 +793,44 @@ func TestConvertTodoistToVikunjaSkipsFailedDownload(t *testing.T) {
 	require.Len(t, hierachie[1].Tasks, 1)
 	assert.Empty(t, hierachie[1].Tasks[0].Attachments)
 	assert.Equal(t, "Lorem Ipsum dolor sit amet", hierachie[1].Tasks[0].Description)
+}
+
+func TestConvertTodoistToVikunjaAttachmentOverBudget(t *testing.T) {
+	prevAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
+	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
+	t.Cleanup(func() { config.OutgoingRequestsAllowNonRoutableIPs.Set(prevAllowNonRoutable) })
+	prevMaxUserStorage := config.MigrationMaxUserStorage.GetString()
+	config.MigrationMaxUserStorage.Set("1KB")
+	t.Cleanup(func() { config.MigrationMaxUserStorage.Set(prevMaxUserStorage) })
+
+	attachmentServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, 2048))
+	}))
+	t.Cleanup(attachmentServer.Close)
+
+	testSync := &sync{
+		Projects: []*project{{ID: "396936926", Name: "Project1"}},
+		Items:    []*item{{ID: "400000001", ProjectID: "396936926", Content: "Task1"}},
+		Notes: []*note{
+			{
+				ID:     "101478",
+				ItemID: "400000001",
+				FileAttachment: &fileAttachment{
+					FileName:    "file.txt",
+					FileType:    "text/plain",
+					FileURL:     attachmentServer.URL + "/file.txt",
+					UploadState: "completed",
+				},
+			},
+		},
+	}
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = spool.Close() })
+
+	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "")
+	var budget *migration.ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budget)
 }
 
 func TestConvertTodoistToVikunjaTodoistHostedAttachment(t *testing.T) {
@@ -838,7 +877,7 @@ func TestConvertTodoistToVikunjaTodoistHostedAttachment(t *testing.T) {
 				},
 			},
 		}
-		spool, err := migration.NewSpooledFiles()
+		spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 

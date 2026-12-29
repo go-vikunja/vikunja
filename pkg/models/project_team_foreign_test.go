@@ -142,30 +142,58 @@ func TestTeamProjectReadAllScrubsForeignTeams(t *testing.T) {
 	env := setupTeamVisibilityEnv(t)
 	defer env.s.Close()
 
-	// Simulate a pre-fix foreign-team relation.
-	_, err := env.s.Insert(&TeamProject{
+	_, err := env.s.ID(env.team.ID).Cols("description", "external_id").Update(&Team{Description: "secret", ExternalID: "secret"})
+	require.NoError(t, err)
+	_, err = env.s.Insert(&TeamProject{
 		TeamID:     env.team.ID,
 		ProjectID:  env.proj.ID,
 		Permission: PermissionRead,
 	})
 	require.NoError(t, err)
+
+	reader := &user.User{ID: 7}
+	writer := &user.User{ID: 8}
+	sharedAdmin := &user.User{ID: 9}
+	for u, permission := range map[*user.User]Permission{
+		reader:      PermissionRead,
+		writer:      PermissionWrite,
+		sharedAdmin: PermissionAdmin,
+	} {
+		_, err = env.s.Insert(&ProjectUser{UserID: u.ID, ProjectID: env.proj.ID, Permission: permission})
+		require.NoError(t, err)
+	}
 	require.NoError(t, env.s.Commit())
 
-	tl := &TeamProject{ProjectID: env.proj.ID}
-	result, _, _, err := tl.ReadAll(env.s, env.attacker, "", 1, -1)
-	require.NoError(t, err)
+	for _, tt := range []struct {
+		name string
+		user *user.User
+	}{
+		{name: "project owner", user: env.attacker},
+		{name: "project admin", user: sharedAdmin},
+		{name: "project writer", user: writer},
+		{name: "project reader", user: reader},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tl := &TeamProject{ProjectID: env.proj.ID}
+			result, _, _, err := tl.ReadAll(env.s, tt.user, "", 1, -1)
+			require.NoError(t, err)
 
-	teams, ok := result.([]*TeamWithPermission)
-	require.True(t, ok)
-	require.Len(t, teams, 1)
-	assert.Equal(t, env.team.ID, teams[0].ID, "the attach row itself must be listed")
-	assert.Equal(t, PermissionRead, teams[0].Permission, "the project permission must be listed")
-	assert.Empty(t, teams[0].Name, "the foreign team name must be scrubbed")
-	assert.Empty(t, teams[0].Description, "the foreign team description must be scrubbed")
-	assert.Nil(t, teams[0].Members, "the foreign team members must be scrubbed")
+			assert.Equal(t, []*TeamWithPermission{{
+				Team:       Team{ID: env.team.ID, Name: env.team.Name},
+				Permission: PermissionRead,
+			}}, result)
+		})
+	}
+
+	t.Run("user without project access is denied", func(t *testing.T) {
+		tl := &TeamProject{ProjectID: env.proj.ID}
+		_, _, _, err := tl.ReadAll(env.s, &user.User{ID: 10}, "", 1, -1)
+		require.Error(t, err)
+		assert.True(t, IsErrNeedToHaveProjectReadAccess(err))
+	})
 }
 
-func TestTeamProjectReadAllSearchesOnlyReadableTeams(t *testing.T) {
+func TestTeamProjectReadAllSearchMatchesVisibleNames(t *testing.T) {
 	env := setupTeamVisibilityEnv(t)
 	defer env.s.Close()
 
@@ -192,11 +220,18 @@ func TestTeamProjectReadAllSearchesOnlyReadableTeams(t *testing.T) {
 		Permission: PermissionRead,
 	})
 	require.NoError(t, err)
+
+	reader := &user.User{ID: 7}
+	_, err = env.s.Insert(&ProjectUser{UserID: reader.ID, ProjectID: env.proj.ID, Permission: PermissionRead})
+	require.NoError(t, err)
+	_, err = env.s.Insert(&TeamMember{TeamID: ownTeam.ID, UserID: reader.ID})
+	require.NoError(t, err)
 	require.NoError(t, env.s.Commit())
 
 	tl := &TeamProject{ProjectID: env.proj.ID}
-	assertSearch := func(search string, want *Team) {
-		result, resultCount, totalItems, err := tl.ReadAll(env.s, env.attacker, search, 1, -1)
+	assertSearch := func(u *user.User, search string, want *Team) {
+		t.Helper()
+		result, resultCount, totalItems, err := tl.ReadAll(env.s, u, search, 1, -1)
 		require.NoError(t, err)
 		teams, ok := result.([]*TeamWithPermission)
 		require.True(t, ok)
@@ -213,13 +248,12 @@ func TestTeamProjectReadAllSearchesOnlyReadableTeams(t *testing.T) {
 		assert.Equal(t, int64(1), totalItems)
 	}
 
-	assertSearch("private team", nil)
-	assertSearch("readable needle", ownTeam)
-	assertSearch("public team", nil)
-
-	config.ServiceEnablePublicTeams.Set("true")
-	t.Cleanup(func() { config.ServiceEnablePublicTeams.Set("false") })
-	assertSearch("public team", env.publicTeam)
+	for _, u := range []*user.User{env.attacker, reader} {
+		assertSearch(u, "private team", env.team)
+		assertSearch(u, "readable needle", ownTeam)
+		assertSearch(u, "public team", env.publicTeam)
+		assertSearch(u, "no such team", nil)
+	}
 }
 
 func TestListUsersFromProjectHidesUnreadableTeamMembers(t *testing.T) {

@@ -36,6 +36,14 @@ These come in regularly. Don't report them unless you can show impact beyond wha
 
 **Things only an admin can do.** Examples: malicious config values ending up in the served frontend, enabling `outgoingrequests.allownonroutableips` and then reaching internal hosts, or enabling OIDC `emailfallback` with a provider that doesn't verify emails.
 
+**Account takeover through OIDC `emailfallback` or `usernamefallback`.** Both options are off by default and deprecated since 2.8.0 in favor of explicit account linking from the user settings. They will be removed in the next major release. Until then, enabling one means trusting the provider's emails or usernames to identify local accounts, which is the admin's decision.
+
+**Link shares keep working after the user who created them loses access.** A link share belongs to the project, not to its creator. It's a bearer credential meant to be handed out, and it never grants more than its creator had. Every project admin can see all shares and delete them. Revoking the shares a departing member knew is part of offboarding, like rotating a shared password.
+
+**API tokens, CalDAV tokens and linked OIDC identities survive a password change or reset.** They are separate credentials, listed and revoked one by one in the user settings. A password change ends all sessions and leaves them alone on purpose, so integrations don't break. After a suspected compromise, review them along with changing the password.
+
+**Remote images in descriptions and comments.** Rich text can embed images from any URL, so a viewer's browser requests that URL, including one that points at a local address. In the web frontend this is intended. The requests are blind, carry no Vikunja credentials, and need write access to the content.
+
 **SSRF through a configured proxy.** Requests sent via `outgoingrequests.proxyurl` aren't IP-checked, because the proxy resolves the target and filtering is its job. See [the webhook docs](https://vikunja.io/docs/webhooks/#hosting-security).
 
 **CSRF on CalDAV or feeds.** These routes send no CORS headers, and every state-changing CalDAV method is non-simple, so the browser's preflight blocks cross-origin writes. GET requests change nothing, and their responses can't be read cross-origin.

@@ -34,7 +34,9 @@ export const TaskLink = Node.create({
 				default: null,
 			},
 			rel: {
-				default: null,
+				default: LINK_HTML_ATTRIBUTES.rel,
+				parseHTML: () => LINK_HTML_ATTRIBUTES.rel,
+				renderHTML: () => ({rel: LINK_HTML_ATTRIBUTES.rel}),
 			},
 			href: {
 				default: null,
@@ -65,7 +67,6 @@ export const TaskLink = Node.create({
 					}
 					return {
 						target: element.getAttribute('target'),
-						rel: element.getAttribute('rel'),
 						href,
 					}
 				},

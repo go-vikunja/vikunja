@@ -40,7 +40,7 @@ import {common, createLowlight} from 'lowlight'
 import type {UploadCallback} from './types'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskAttachment as IAttachment} from '@/client/generated'
-import {fetchAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
+import {fetchAttachmentImageUrl, releaseAttachmentUrl} from '@/helpers/attachments'
 import {getApiRootUrl} from '@/helpers/apiUrl'
 import {getConfiguredLinkProtocols} from '@/helpers/linkProtocols'
 
@@ -145,6 +145,16 @@ const CustomTableCell = TableCell.extend({
 
 // prevent links from extending after space
 const NonInclusiveLink = Link.extend({
+	addAttributes() {
+		return {
+			...this.parent?.(),
+			rel: {
+				default: LINK_HTML_ATTRIBUTES.rel,
+				parseHTML: () => LINK_HTML_ATTRIBUTES.rel,
+				renderHTML: () => ({rel: LINK_HTML_ATTRIBUTES.rel}),
+			},
+		}
+	},
 	inclusive() {
 		return false
 	},
@@ -179,13 +189,14 @@ export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
 	// One url per image node, reused across re-renders and released with the editor that handed it out.
 	const imageUrls = new Map<ImageNodeKey, string>()
 
-	async function resolveImageUrl(nodeKey: ImageNodeKey, taskId: number, attachmentId: number): Promise<string> {
+	async function resolveImageUrl(nodeKey: ImageNodeKey, taskId: number, attachmentId: number): Promise<string | null> {
 		const cached = imageUrls.get(nodeKey)
 		if (cached !== undefined) {
 			return cached
 		}
 
-		const url = await fetchAttachmentUrl({task_id: taskId, id: attachmentId})
+		const url = await fetchAttachmentImageUrl({task_id: taskId, id: attachmentId})
+		if (!url) return null
 		const won = imageUrls.get(nodeKey)
 		if (won !== undefined) {
 			releaseAttachmentUrl(url)
@@ -240,7 +251,8 @@ export function createEditorExtensions(deps: EditorExtensionDeps): Extensions {
 					if (!img || !(img instanceof HTMLImageElement)) return
 
 					try {
-						img.src = await resolveImageUrl(nodeKey, taskId, attachmentId)
+						const url = await resolveImageUrl(nodeKey, taskId, attachmentId)
+						if (url) img.src = url
 					} catch {
 						// leave the placeholder src in place
 					}

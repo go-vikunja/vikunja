@@ -218,7 +218,8 @@ func TestMakeAuthenticatedGetRequestUpstreamError(t *testing.T) {
 	var upstreamErr *migration.ErrUpstreamRequestFailed
 	require.ErrorAs(t, err, &upstreamErr)
 	assert.Equal(t, http.StatusNotFound, upstreamErr.StatusCode)
-	assert.Contains(t, upstreamErr.Body, "MailboxNotEnabledForRESTAPI")
+	assert.Empty(t, upstreamErr.Body)
+	assert.NotContains(t, err.Error(), "MailboxNotEnabledForRESTAPI")
 }
 
 func TestMakeAuthenticatedGetRequestTooLarge(t *testing.T) {
@@ -299,4 +300,55 @@ func TestDueDateInZone(t *testing.T) {
 		due := time.Date(2026, 4, 1, 9, 7, 0, 0, time.UTC)
 		assert.True(t, dueDateInZone(due, zone("Asia/Hong_Kong")).Equal(due))
 	})
+}
+
+func TestMicrosoftTodoRetriesOnlyIncompletePage(t *testing.T) {
+	var lists, tasks int
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /lists/delta", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer token", r.Header.Get("Authorization"))
+		lists++
+		_, _ = w.Write([]byte(`{"value":[{"id":"one"}]}`))
+	})
+	mux.HandleFunc("GET /lists/one/tasks", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer token", r.Header.Get("Authorization"))
+		tasks++
+		switch tasks {
+		case 1:
+			w.WriteHeader(http.StatusNoContent)
+		case 2:
+			_, _ = w.Write([]byte(`{"value":[`))
+		default:
+			_, _ = w.Write([]byte(`{"value":[{"id":"ok"}]}`))
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	prev := apiPrefix
+	apiPrefix = srv.URL + "/"
+	t.Cleanup(func() { apiPrefix = prev })
+
+	projects, err := getMicrosoftTodoData("token")
+	require.NoError(t, err)
+	require.Len(t, projects, 1)
+	require.Len(t, projects[0].Tasks, 1)
+	assert.Equal(t, "ok", projects[0].Tasks[0].ID)
+	assert.Equal(t, 1, lists)
+	assert.Equal(t, 3, tasks)
+}
+
+func TestMicrosoftTodoEmptyCollectionIsValid(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = w.Write([]byte("[]"))
+	}))
+	t.Cleanup(srv.Close)
+	prev := apiPrefix
+	apiPrefix = srv.URL + "/"
+	t.Cleanup(func() { apiPrefix = prev })
+	projects, err := getMicrosoftTodoData("token")
+	require.NoError(t, err)
+	require.Empty(t, projects)
+	require.Equal(t, 1, calls)
 }

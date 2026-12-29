@@ -58,8 +58,8 @@ type taskFilter struct {
 	comparator taskFilterComparator
 	isNumeric  bool
 	join       taskFilterConcatinator
-	// Only set on nested groups: include nulls for this group even if the rest of the filter doesn't.
-	includeNulls bool
+	// Only set on nested groups: overrides the include-nulls setting inherited from the enclosing filter.
+	includeNulls *bool
 }
 
 // clampDateToDriverRange lifts boundaries with year < 1 back into year 1:
@@ -274,8 +274,8 @@ const (
 	maxFilterDepth = 100
 )
 
-func validateFilterComplexity(filter string) error {
-	if len(filter) > maxFilterBytes {
+func validateFilterComplexity(filterBytes int) error {
+	if filterBytes > maxFilterBytes {
 		return &ErrFilterTooComplex{Reason: fmt.Sprintf("it exceeds the %d-byte limit", maxFilterBytes)}
 	}
 
@@ -301,12 +301,12 @@ func filterGroupDepthExceeds(filter string, remaining int) bool {
 
 func prepareFilterForParsing(filter string) (string, error) {
 	// Preprocessing may shrink or expand input, so enforce the cap on both forms.
-	if err := validateFilterComplexity(filter); err != nil {
+	if err := validateFilterComplexity(len(filter)); err != nil {
 		return "", err
 	}
 
 	filter = preprocessFilterString(filter)
-	if err := validateFilterComplexity(filter); err != nil {
+	if err := validateFilterComplexity(len(filter)); err != nil {
 		return "", err
 	}
 	if filterGroupDepthExceeds(filter, maxFilterDepth) {

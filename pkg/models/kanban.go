@@ -245,33 +245,36 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
 	}
 
 	originalFilter := opts.filter
+	originalParsedFilters := opts.parsedFilters
 	originalSearch := opts.search
 	for id, bucket := range bucketMap {
 
 		if !strings.Contains(originalFilter, taskPropertyBucketID) {
 
-			var bucketFilter = taskPropertyBucketID + " = " + strconv.FormatInt(id, 10)
 			if view.BucketConfigurationMode == BucketConfigurationModeFilter {
-				bucketFilter = ""
-				if view.BucketConfiguration[id].Filter.Filter != "" {
-					bucketFilter = "(" + view.BucketConfiguration[id].Filter.Filter + ")"
-				}
-
 				opts.search = originalSearch
 				if view.BucketConfiguration[id].Filter.Search != "" {
 					opts.search = view.BucketConfiguration[id].Filter.Search
 				}
-			}
 
-			var filterString string
-			if originalFilter == "" {
-				filterString = bucketFilter
+				bucketGroup, err := bucketFilterGroup(view.BucketConfiguration[id], filterConcatAnd, opts.filterTimezone)
+				if err != nil {
+					return nil, err
+				}
+				// Cloned because fetching the tasks rewrites the field names in place.
+				opts.parsedFilters = []*taskFilter{
+					{value: cloneTaskFilters(originalParsedFilters), join: filterConcatAnd},
+					bucketGroup,
+				}
 			} else {
-				filterString = "(" + originalFilter + ") && " + bucketFilter
-			}
-			opts.parsedFilters, err = getTaskFiltersFromFilterString(filterString, opts.filterTimezone)
-			if err != nil {
-				return
+				var filterString = taskPropertyBucketID + " = " + strconv.FormatInt(id, 10)
+				if originalFilter != "" {
+					filterString = "(" + originalFilter + ") && " + filterString
+				}
+				opts.parsedFilters, err = getTaskFiltersFromFilterString(filterString, opts.filterTimezone)
+				if err != nil {
+					return
+				}
 			}
 		}
 
@@ -297,6 +300,16 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
 	err = addMoreInfoToTasks(s, taskMap, auth, view, opts.expand)
 	if err != nil {
 		return nil, err
+	}
+
+	// A task matching several filter buckets appears once per bucket, but only
+	// the copy in taskMap got its details.
+	for i, t := range tasks {
+		if enriched := taskMap[t.ID]; enriched != t {
+			withDetails := *enriched
+			withDetails.BucketID = t.BucketID
+			tasks[i] = &withDetails
+		}
 	}
 
 	// Put all tasks in their buckets.

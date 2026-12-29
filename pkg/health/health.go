@@ -27,9 +27,7 @@ import (
 
 // Check verifies the main service dependencies are reachable.
 func Check() error {
-	s := db.NewSession()
-	defer s.Close()
-	if err := s.Ping(); err != nil {
+	if err := db.Ping(); err != nil {
 		return err
 	}
 

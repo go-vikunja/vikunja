@@ -774,6 +774,8 @@ func TestWebhookDeliveryListenerSkipsErrorReporting(t *testing.T) {
 		Events:      []string{"task.updated"},
 		ProjectID:   1,
 		CreatedByID: 1,
+		OwnerID:     1,
+		IsEnabled:   true,
 	}
 	_, err := s.Insert(webhook)
 	require.NoError(t, err)
@@ -890,6 +892,21 @@ func TestWebhookListener_RoutesByStoredTaskProject(t *testing.T) {
 	assert.Contains(t, delivered, int64(5), "project 2's own webhook should get the event")
 }
 
+func TestWebhookListener_ParentReceivesTaskProject(t *testing.T) {
+	f := setupAccessLoss(t)
+	f.shareDirectly(t, PermissionRead)
+	require.NoError(t, f.s.Commit())
+
+	events.ClearDispatchedEvents()
+	events.TestListener(t, &TaskUpdatedEvent{Task: f.task, Doer: f.owner}, &WebhookListener{EventName: "task.updated"})
+
+	delivery := webhookDeliveriesByID(t)[f.webhookP]
+	require.NotNil(t, delivery)
+	project := delivery.Payload.Data.(map[string]interface{})["project"].(*Project)
+	assert.Equal(t, f.child.ID, project.ID)
+	assert.Equal(t, Ptr(PermissionRead), project.MaxPermission)
+}
+
 func TestWebhookListener_TaskPayloadUsesCreatorAccess(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	s := db.NewSession()
@@ -903,6 +920,8 @@ func TestWebhookListener_TaskPayloadUsesCreatorAccess(t *testing.T) {
 		Events:      []string{"task.updated"},
 		ProjectID:   1,
 		CreatedByID: 15,
+		OwnerID:     15,
+		IsEnabled:   true,
 	}
 	_, err = s.Insert(readerHook)
 	require.NoError(t, err)
@@ -927,6 +946,11 @@ func TestWebhookListener_TaskPayloadUsesCreatorAccess(t *testing.T) {
 	delivered := webhookDeliveriesByID(t)
 	assert.Contains(t, relatedIDs(delivered[1]), int64(19))
 	assert.NotContains(t, relatedIDs(delivered[readerHook.ID]), int64(19))
+
+	for id, permission := range map[int64]Permission{1: PermissionAdmin, readerHook.ID: PermissionRead} {
+		project := delivered[id].Payload.Data.(map[string]interface{})["project"].(*Project)
+		assert.Equal(t, Ptr(permission), project.MaxPermission)
+	}
 }
 
 func TestWebhookListener_DeliversTaskDeletedForTrashedTask(t *testing.T) {
@@ -939,6 +963,8 @@ func TestWebhookListener_DeliversTaskDeletedForTrashedTask(t *testing.T) {
 		Events:      []string{"task.deleted"},
 		ProjectID:   1,
 		CreatedByID: 1,
+		OwnerID:     1,
+		IsEnabled:   true,
 	}
 	_, err := s.Insert(hook)
 	require.NoError(t, err)
@@ -975,6 +1001,8 @@ func TestWebhookListener_DeliversTaskPurged(t *testing.T) {
 			Events:      []string{"task.purged"},
 			ProjectID:   1,
 			CreatedByID: 1,
+			OwnerID:     1,
+			IsEnabled:   true,
 		}
 		_, err := s.Insert(hook)
 		require.NoError(t, err)

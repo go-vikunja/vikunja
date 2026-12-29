@@ -46,6 +46,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/google/uuid"
+	"xorm.io/xorm"
 )
 
 func init() {
@@ -249,7 +250,8 @@ type Info struct {
 }
 
 // CurrentInfo returns a snapshot of the current license state; on DB errors it omits the cache-backed fields rather than failing.
-func CurrentInfo() Info {
+// It reads through s so a caller inside a transaction doesn't need a second pooled connection.
+func CurrentInfo(s *xorm.Session) Info {
 	st := loadState()
 	info := Info{
 		Licensed:        st.Licensed,
@@ -267,7 +269,7 @@ func CurrentInfo() Info {
 	}
 	sort.Strings(info.Features)
 
-	if cached, err := loadCachedStatus(); err == nil && cached != nil {
+	if cached, err := loadCachedStatusWith(s); err == nil && cached != nil {
 		info.ValidatedAt = cached.ValidatedAt
 	}
 	return info
@@ -386,7 +388,10 @@ func InstanceID() (string, error) {
 func loadCachedStatus() (*Status, error) {
 	s := db.NewSession()
 	defer s.Close()
+	return loadCachedStatusWith(s)
+}
 
+func loadCachedStatusWith(s *xorm.Session) (*Status, error) {
 	status := &Status{}
 	has, err := s.Get(status)
 	if err != nil {

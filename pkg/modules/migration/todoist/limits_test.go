@@ -17,22 +17,32 @@
 package todoist
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // Completed tasks paginate forever, one new task per page.
 func fakeTodoist(t *testing.T, syncBody string) {
+	t.Helper()
+	fakeTodoistWith(t, syncBody, func(w http.ResponseWriter, _ *http.Request, page int64) {
+		_, _ = fmt.Fprintf(w, `{"items":[{"task_id":"done%d"}],"next_cursor":"c%d"}`, page, page)
+	})
+}
+
+func fakeTodoistWith(t *testing.T, syncBody string, completed func(w http.ResponseWriter, r *http.Request, page int64)) {
 	t.Helper()
 	prevAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
 	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
@@ -45,10 +55,11 @@ func fakeTodoist(t *testing.T, syncBody string) {
 		case r.URL.Path == "/api/v1/sync":
 			_, _ = w.Write([]byte(syncBody))
 		case r.URL.Path == "/api/v1/tasks/completed":
-			n := page.Add(1)
-			_, _ = fmt.Fprintf(w, `{"items":[{"task_id":"done%d"}],"next_cursor":"c%d"}`, n, n)
+			completed(w, r, page.Add(1))
 		case strings.HasPrefix(r.URL.Path, "/api/v1/tasks/"):
 			_, _ = w.Write([]byte(`{"id":"x","content":"done"}`))
+		case r.URL.Path == "/api/v1/projects/archived":
+			_, _ = w.Write([]byte(`{"results":[],"next_cursor":"same"}`))
 		default:
 			_, _ = w.Write([]byte(`{"results":[]}`))
 		}
@@ -73,6 +84,33 @@ func TestMigrateStopsAtItemLimit(t *testing.T) {
 	require.ErrorAs(t, err, &limitErr)
 }
 
+func TestMigrateStopsOnRepeatedCompletedCursor(t *testing.T) {
+	fakeTodoistWith(t, `{"items":[]}`, func(w http.ResponseWriter, _ *http.Request, _ int64) {
+		_, _ = w.Write([]byte(`{"items":[],"next_cursor":"same"}`))
+	})
+
+	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
+	require.ErrorContains(t, err, "repeated cursor")
+}
+
+func TestMigrateStopsOnRepeatedArchivedCursor(t *testing.T) {
+	fakeTodoistWith(t, `{"items":[]}`, func(w http.ResponseWriter, _ *http.Request, _ int64) {
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	})
+
+	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
+	require.ErrorContains(t, err, "repeated cursor")
+}
+
+func TestMigrateStopsAtPageCap(t *testing.T) {
+	fakeTodoistWith(t, `{"items":[]}`, func(w http.ResponseWriter, _ *http.Request, page int64) {
+		_, _ = fmt.Fprintf(w, `{"items":[],"next_cursor":"c%d"}`, page)
+	})
+
+	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
+	require.ErrorContains(t, err, "did not finish")
+}
+
 func TestMigrateRejectsOversizedResponse(t *testing.T) {
 	fakeTodoist(t, `{"items":[],"padding":"`+strings.Repeat("x", 2048)+`"}`)
 	prevMax := migration.MaxResponseBytes
@@ -81,4 +119,32 @@ func TestMigrateRejectsOversizedResponse(t *testing.T) {
 
 	err := (&Migration{Code: "code"}).Migrate(&user.User{ID: 1})
 	require.ErrorIs(t, err, migration.ErrResponseTooLarge)
+}
+
+func TestTodoistRetriesReadOnlySync(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/sync", r.URL.Path)
+		assert.Equal(t, "Bearer token", r.Header.Get("Authorization"))
+		assert.Equal(t, "*", r.FormValue("sync_token"))
+		assert.Equal(t, `["all"]`, r.FormValue("resource_types"))
+		assert.Empty(t, r.FormValue("commands"))
+		if attempts.Add(1) == 1 {
+			_, _ = w.Write([]byte(`{"items":[`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[{"id":"one"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	prev := apiPrefix
+	apiPrefix = srv.URL + "/"
+	t.Cleanup(func() { apiPrefix = prev })
+	reader := migration.JSONReader{
+		Do:    srv.Client().Do,
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	}
+	var result sync
+	require.NoError(t, fetchSync(reader, "token", &result))
+	require.Len(t, result.Items, 1)
+	require.EqualValues(t, 2, attempts.Load())
 }

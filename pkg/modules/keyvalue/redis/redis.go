@@ -80,6 +80,11 @@ func (s *Storage) put(key string, value interface{}, ttl time.Duration) (err err
 	return s.client.Set(context.Background(), key, v, ttl).Err()
 }
 
+// Claim creates key unless it already exists.
+func (s *Storage) Claim(key string, ttl time.Duration) (claimed bool, err error) {
+	return s.client.SetNX(context.Background(), key, 1, ttl).Result()
+}
+
 // Get retrieves a saved value from redis
 func (s *Storage) Get(key string) (value interface{}, exists bool, err error) {
 	value, err = s.client.Get(context.Background(), key).Result()

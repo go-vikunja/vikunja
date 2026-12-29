@@ -6,6 +6,9 @@ pidfile="/run/vikunja.pid"
 directory="/opt/vikunja"
 description="Vikunja service"
 
+# Same as vikunja.service: disables MPTCP on listen sockets (CVE-2026-98432).
+export GODEBUG=multipathtcp=0
+
 depend() {
     need net
 }

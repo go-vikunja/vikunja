@@ -169,3 +169,19 @@ func TestCheckItemLimit(t *testing.T) {
 		assert.ErrorAs(t, CheckItemLimit(projectWithTask(*a)), &limitErr)
 	})
 }
+
+func TestImportedBucketsPerView(t *testing.T) {
+	p := &models.ProjectWithTasksAndBuckets{}
+	p.Views = []*models.ProjectView{{ID: 1}, {ID: 2}}
+	for range 500 {
+		p.Buckets = append(p.Buckets, &models.Bucket{ProjectViewID: 1})
+	}
+	p.Buckets = append(p.Buckets, &models.Bucket{ProjectViewID: 2})
+	check := func() error { return CheckItemLimit([]*models.ProjectWithTasksAndBuckets{p}) }
+	require.NoError(t, check())
+	p.Buckets[500].ProjectViewID = 1
+	require.ErrorAs(t, check(), &models.ErrTooManyBuckets{})
+	p.Buckets[500].ProjectViewID = 2
+	p.Views = nil
+	require.ErrorAs(t, check(), &models.ErrTooManyBuckets{})
+}

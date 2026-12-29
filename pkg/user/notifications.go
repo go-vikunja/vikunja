@@ -173,6 +173,8 @@ type PasswordAccountLockedAfterInvalidTOTPNotification struct {
 	User *User
 }
 
+func (n *PasswordAccountLockedAfterInvalidTOTPNotification) deliveredToLockedAccount() {}
+
 // ToMail returns the mail notification for PasswordAccountLockedAfterInvalidTOTPNotification
 func (n *PasswordAccountLockedAfterInvalidTOTPNotification) ToMail(lang string) *notifications.Mail {
 	resetURL := config.ServicePublicURL.GetString() + "get-password-reset"
@@ -198,6 +200,8 @@ func (n *PasswordAccountLockedAfterInvalidTOTPNotification) Name() string {
 type AccountLockedAfterInvalidPasswordNotification struct {
 	User *User
 }
+
+func (n *AccountLockedAfterInvalidPasswordNotification) deliveredToLockedAccount() {}
 
 // ToMail returns the mail notification for AccountLockedAfterInvalidPasswordNotification
 func (n *AccountLockedAfterInvalidPasswordNotification) ToMail(lang string) *notifications.Mail {

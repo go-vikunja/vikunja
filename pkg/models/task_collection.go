@@ -17,10 +17,9 @@
 package models
 
 import (
+	"errors"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -175,7 +174,7 @@ func getTaskFilterOptsFromCollection(tf *TaskCollection, projectView *ProjectVie
 	if err != nil {
 		return nil, err
 	}
-	groups := []*taskFilter{{value: nullable, join: filterConcatAnd, includeNulls: true}}
+	groups := []*taskFilter{{value: nullable, join: filterConcatAnd, includeNulls: new(true)}}
 	if len(opts.parsedFilters) > 0 {
 		groups = append(groups, &taskFilter{value: opts.parsedFilters, join: filterConcatAnd})
 		opts.filter = "(" + tf.nullableFilter + ") && (" + tf.Filter + ")"
@@ -330,30 +329,97 @@ func getAccessibleSubprojectIDs(s *xorm.Session, a web.Auth, parentProjectID int
 	return ids, err
 }
 
-func getFilterValueForBucketFilter(filter string, view *ProjectView) (newFilter string, err error) {
-	if view.BucketConfigurationMode != BucketConfigurationModeFilter {
-		return filter, nil
-	}
-
-	re := regexp.MustCompile(`bucket_id\s*=\s*(\d+)`)
-
-	match := re.FindStringSubmatch(filter)
-	if len(match) < 2 {
-		return filter, nil
-	}
-
-	bucketID, err := strconv.Atoi(match[1])
+func bucketFilterGroup(bucket *ProjectViewBucketConfiguration, join taskFilterConcatinator, timezone string) (*taskFilter, error) {
+	filters, err := getTaskFiltersFromFilterString(bucket.Filter.Filter, timezone)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	return &taskFilter{value: filters, join: join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}, nil
+}
 
-	for id, bucket := range view.BucketConfiguration {
-		if id == bucketID {
-			return re.ReplaceAllString(filter, `(`+bucket.Filter.Filter+`)`), nil
+type bucketFilterReplacer struct {
+	view        *ProjectView
+	timezone    string
+	filterBytes int
+	parsed      map[int64][]*taskFilter
+	search      string
+}
+
+func replaceBucketIDFilter(filters []*taskFilter, view *ProjectView, timezone string, filterBytes int) (string, error) {
+	r := &bucketFilterReplacer{
+		view:        view,
+		timezone:    timezone,
+		filterBytes: filterBytes,
+		parsed:      map[int64][]*taskFilter{},
+	}
+	_, err := r.replaceLevel(filters)
+	return r.search, err
+}
+
+func (r *bucketFilterReplacer) replaceLevel(filters []*taskFilter) (allEmpty bool, err error) {
+	empty := make([]bool, len(filters))
+	for i, f := range filters {
+		if nested, is := f.value.([]*taskFilter); is {
+			empty[i], err = r.replaceLevel(nested)
+		} else {
+			empty[i], err = r.replaceNode(filters, i)
+		}
+		if err != nil {
+			return false, err
 		}
 	}
+	return checkEmptyUnderOr(filters, empty)
+}
 
-	return filter, nil
+// Repeated refs must not multiply parse work or bypass the filter size cap.
+func (r *bucketFilterReplacer) replaceNode(filters []*taskFilter, i int) (empty bool, err error) {
+	f := filters[i]
+	if f.field != taskPropertyBucketID || f.comparator != taskFilterComparatorEquals {
+		return false, nil
+	}
+	id := f.value.(int64)
+	if id < 0 || id >= int64(len(r.view.BucketConfiguration)) {
+		return false, nil
+	}
+	bucket := r.view.BucketConfiguration[id]
+
+	if bucket.Filter.Search != "" {
+		if r.search != "" && r.search != bucket.Filter.Search {
+			return false, &ErrInvalidFilterExpression{ExpressionError: errors.New("buckets with different searches cannot be combined")}
+		}
+		r.search = bucket.Filter.Search
+	}
+
+	r.filterBytes += len(bucket.Filter.Filter)
+	if err := validateFilterComplexity(r.filterBytes); err != nil {
+		return false, err
+	}
+
+	bucketFilters, has := r.parsed[id]
+	if !has {
+		bucketFilters, err = getTaskFiltersFromFilterString(bucket.Filter.Filter, r.timezone)
+		if err != nil {
+			return false, err
+		}
+		r.parsed[id] = bucketFilters
+	}
+	filters[i] = &taskFilter{value: cloneTaskFilters(bucketFilters), join: f.join, includeNulls: new(bucket.Filter.FilterIncludeNulls)}
+	return len(bucketFilters) == 0, nil
+}
+
+func checkEmptyUnderOr(filters []*taskFilter, empty []bool) (allEmpty bool, err error) {
+	allEmpty = true
+	for i, f := range filters {
+		if !empty[i] {
+			allEmpty = false
+			continue
+		}
+		// The SQL builder drops empty groups, so an OR would lose its match-all side.
+		if f.join == filterConcatOr || i+1 < len(filters) && filters[i+1].join == filterConcatOr {
+			return false, &ErrInvalidFilterExpression{ExpressionError: errors.New("a bucket with an empty filter cannot be combined with ||")}
+		}
+	}
+	return allEmpty, nil
 }
 
 // ReadAll gets all tasks for a collection
@@ -380,7 +446,10 @@ func getFilterValueForBucketFilter(filter string, view *ProjectView) (newFilter 
 // @Router /projects/{id}/views/{view}/tasks [get]
 func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, page int, perPage int) (result interface{}, resultCount int, totalItems int64, err error) {
 
-	tf.pinToLinkShareProject(a)
+	err = tf.restrictToLinkShareProject(s, a)
+	if err != nil {
+		return nil, 0, 0, err
+	}
 
 	// If the project id is < -1 this means we're dealing with a saved filter - in that case we get and populate the filter
 	// -1 is the favorites project which works as intended
@@ -473,13 +542,7 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 			}
 		}
 
-		if strings.Contains(tf.Filter, taskPropertyBucketID) {
-			filteringForBucket = true
-			tf.Filter, err = getFilterValueForBucketFilter(tf.Filter, view)
-			if err != nil {
-				return nil, 0, 0, err
-			}
-		}
+		filteringForBucket = strings.Contains(tf.Filter+tf.nullableFilter, taskPropertyBucketID)
 	}
 
 	tf.normalizeIncludeSubprojects(a, view)
@@ -487,6 +550,17 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 	opts, err := getTaskFilterOptsFromCollection(tf, view)
 	if err != nil {
 		return nil, 0, 0, err
+	}
+
+	if filteringForBucket && view.BucketConfigurationMode == BucketConfigurationModeFilter {
+		var bucketSearch string
+		bucketSearch, err = replaceBucketIDFilter(opts.parsedFilters, view, opts.filterTimezone, len(opts.filter))
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		if bucketSearch != "" {
+			search = bucketSearch
+		}
 	}
 
 	for _, expandValue := range tf.Expand {
@@ -506,15 +580,6 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 
 	if view != nil {
 		ensureDefaultPositionSort(opts, view)
-	}
-
-	shareAuth, is := a.(*LinkSharing)
-	if is {
-		project, err := GetProjectSimpleByID(s, shareAuth.ProjectID)
-		if err != nil {
-			return nil, 0, 0, err
-		}
-		return getTaskOrTasksInBuckets(s, a, []*Project{project}, view, opts, filteringForBucket, tf.forceFlatTasks)
 	}
 
 	projects, err := getRelevantProjectsFromCollection(s, a, tf)
@@ -583,10 +648,29 @@ func TasksLastUpdatedByProject(s *xorm.Session, projectIDs []int64) (map[int64]t
 	return latest, nil
 }
 
-// pinToLinkShareProject forces the requested project to the link share's own
-// project so a foreign view (and its buckets) can never resolve (GHSA-rj9j).
-func (tf *TaskCollection) pinToLinkShareProject(a web.Auth) {
-	if shareAuth, is := a.(*LinkSharing); is {
-		tf.ProjectID = shareAuth.ProjectID
+// restrictToLinkShareProject runs before the view is loaded so a foreign view
+// (and its buckets) can never resolve for a link share (GHSA-rj9j).
+func (tf *TaskCollection) restrictToLinkShareProject(s *xorm.Session, a web.Auth) error {
+	shareAuth, is := a.(*LinkSharing)
+	if !is {
+		return nil
 	}
+
+	if tf.ProjectID == 0 {
+		tf.ProjectID = shareAuth.ProjectID
+		return nil
+	}
+
+	project := &Project{ID: tf.ProjectID}
+	canRead, _, err := project.CanRead(s, a)
+	if err != nil {
+		return err
+	}
+	if !canRead {
+		return ErrUserDoesNotHaveAccessToProject{
+			ProjectID: tf.ProjectID,
+			UserID:    a.GetID(),
+		}
+	}
+	return nil
 }

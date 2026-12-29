@@ -129,8 +129,9 @@ func CheckRead(cal Calendar, a web.Auth) error {
 
 // Advertising writes that always fail has clients retry them forever.
 type Access struct {
-	WriteObjects bool
-	SetColor     bool
+	WriteObjects  bool
+	CreateObjects bool
+	SetColor      bool
 }
 
 // GetAccess answers ErrNotFound when the auth cannot read the calendar.
@@ -140,7 +141,15 @@ func GetAccess(cal Calendar, a web.Auth) (Access, error) {
 	if err := checkRead(s, cal, a); err != nil {
 		return Access{}, err
 	}
+	return calendarAccess(s, cal, a)
+}
+
+func calendarAccess(s *xorm.Session, cal Calendar, a web.Auth) (Access, error) {
 	writeObjects, err := cal.CanWrite(s, a)
+	if err != nil {
+		return Access{}, err
+	}
+	createObjects, err := cal.CanCreate(s, a)
 	if err != nil {
 		return Access{}, err
 	}
@@ -149,8 +158,9 @@ func GetAccess(cal Calendar, a web.Auth) (Access, error) {
 		return Access{}, err
 	}
 	return Access{
-		WriteObjects: writeObjects,
-		SetColor:     setColor,
+		WriteObjects:  writeObjects,
+		CreateObjects: createObjects,
+		SetColor:      setColor,
 	}, nil
 }
 
@@ -314,7 +324,7 @@ func (o *objectCreate) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (o *objectCreate) Create(s *xorm.Session, a web.Auth) (err error) {
-	o.Description, err = descriptionToHTML(s, a, "", o.Description)
+	o.Description, err = descriptionToHTML(s, a, o.ProjectID, "", o.Description)
 	if err != nil {
 		return err
 	}
@@ -353,7 +363,7 @@ func (o *objectUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (o *objectUpdate) Update(s *xorm.Session, a web.Auth) (err error) {
-	o.parsed.Description, err = descriptionToHTML(s, a, o.Description, o.parsed.Description)
+	o.parsed.Description, err = descriptionToHTML(s, a, o.ProjectID, o.Description, o.parsed.Description)
 	if err != nil {
 		return err
 	}

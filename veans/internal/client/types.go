@@ -136,6 +136,22 @@ type TaskPatch struct {
 	Priority    *int64  `json:"priority,omitempty"`
 }
 
+type TaskReference struct {
+	ID       int64                `json:"id,omitempty"`
+	TaskID   int64                `json:"task_id,omitempty"`
+	URL      string               `json:"url"`
+	Title    string               `json:"title"`
+	Provider string               `json:"provider,omitempty"`
+	Kind     string               `json:"kind,omitempty"`
+	MimeType string               `json:"mime_type,omitempty"`
+	Status   *TaskReferenceStatus `json:"status,omitempty"`
+}
+
+type TaskReferenceStatus struct {
+	Label string `json:"label"`
+	Tone  string `json:"tone,omitempty"`
+}
+
 // TaskAttachment matches pkg/models.TaskAttachment.
 type TaskAttachment struct {
 	ID      int64     `json:"id"`

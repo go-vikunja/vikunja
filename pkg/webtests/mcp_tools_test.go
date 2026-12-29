@@ -105,6 +105,33 @@ func TestMCP_Tools_UnchangedUpdateIsNotAnError(t *testing.T) {
 	require.NotContains(t, second, "isError", toolResultText(t, second))
 	assert.Contains(t, toolResultText(t, second), `"unchanged":true`)
 }
+func TestMCP_Tools_FieldsLimitWriteResponses(t *testing.T) {
+	c := newMCPClient(t, mcpFullToken)
+	var created map[string]any
+	toolResultJSON(t, c.callTool("tasks_create", map[string]any{
+		"project":     1,
+		"title":       "mcp compact",
+		"description": "long text",
+		"fields":      []string{"id", "title"},
+	}), &created)
+	require.Len(t, created, 2)
+	assert.Equal(t, "mcp compact", created["title"])
+
+	var updated map[string]any
+	toolResultJSON(t, c.callTool("tasks_update", map[string]any{
+		"task":     created["id"],
+		"done":     true,
+		"priority": 3,
+		"fields":   []string{"done"},
+	}), &updated)
+	assert.Equal(t, map[string]any{"done": true}, updated)
+
+	var stored map[string]any
+	toolResultJSON(t, c.callTool("tasks_read", map[string]any{"task": created["id"]}), &stored)
+	assert.Equal(t, true, stored["done"])
+	assert.InDelta(t, 3, stored["priority"], 0.001)
+	assert.Equal(t, "long text", stored["description"])
+}
 func TestMCP_Tools_NullClearsAndUnsets(t *testing.T) {
 	c := newMCPClient(t, mcpFullToken)
 	var task map[string]any
@@ -395,4 +422,38 @@ func TestMCP_Tools_BulkUpdateRejectsBucketID(t *testing.T) {
 	})
 	assert.Equal(t, true, res["isError"])
 	assert.Contains(t, toolResultText(t, res), "task_bucket_update")
+}
+
+func TestMCP_Tools_TaskReferenceUpsert(t *testing.T) {
+	const name = "task_references_upsert"
+	c := newAllScopesMCPClient(t)
+	require.Contains(t, c.toolNames(), name)
+	args := map[string]any{
+		"task":     1,
+		"url":      "https://github.com/example/repo/pull/42",
+		"title":    "Fix crash",
+		"provider": "github",
+		"kind":     "pull_request",
+		"status":   map[string]any{"label": "open", "tone": "info"},
+	}
+	var created models.TaskReference
+	toolResultJSON(t, c.callTool(name, args), &created)
+	require.Positive(t, created.ID)
+	assert.Equal(t, int64(1), created.TaskID)
+	assert.Equal(t, "github", created.Provider)
+	assert.Equal(t, "pull_request", created.Kind)
+	assert.Equal(t, &models.TaskReferenceStatus{Label: "open", Tone: models.TaskReferenceStatusToneInfo}, created.Status)
+
+	args["title"] = "Fix crash on save"
+	delete(args, "status")
+	var updated models.TaskReference
+	toolResultJSON(t, c.callTool(name, args), &updated)
+	assert.Equal(t, created.ID, updated.ID)
+	assert.Equal(t, "Fix crash on save", updated.Title)
+	assert.Nil(t, updated.Status)
+}
+
+func TestMCP_Tools_TaskReferenceRequiresUpdate(t *testing.T) {
+	c := newMCPClientWithout(t, []string{"tasks_references:update"})
+	assert.NotContains(t, c.toolNames(), "task_references_upsert")
 }

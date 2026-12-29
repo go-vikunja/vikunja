@@ -17,6 +17,7 @@
 package models
 
 import (
+	"io"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -69,6 +70,35 @@ func TestTaskDuplicate(t *testing.T) {
 			Count(&TaskRelation{})
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), relationCount)
+	})
+
+	t.Run("attachment content is shared", func(t *testing.T) {
+		files.InitTestFileFixtures(t)
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		u := &user.User{ID: 1}
+		_, err := s.ID(1).Cols("cover_image_attachment_id").Update(&Task{CoverImageAttachmentID: 1})
+		require.NoError(t, err)
+		td := &TaskDuplicate{TaskID: 1}
+		require.NoError(t, td.Create(s, u))
+
+		attachments := []*TaskAttachment{}
+		require.NoError(t, s.Where("task_id = ?", td.Task.ID).Find(&attachments))
+		require.Len(t, attachments, 2)
+		assert.Contains(t, []int64{attachments[0].ID, attachments[1].ID}, td.Task.CoverImageAttachmentID)
+		assert.NotEqual(t, int64(1), td.Task.CoverImageAttachmentID)
+		for _, attachment := range attachments {
+			assert.Equal(t, int64(1), attachment.FileID)
+			file := &files.File{ID: attachment.FileID}
+			require.NoError(t, file.LoadFileMetaByID(s))
+			require.NoError(t, file.LoadFileByID())
+			content, err := io.ReadAll(file.File)
+			require.NoError(t, err)
+			require.NoError(t, file.File.Close())
+			assert.Equal(t, "testfile1", string(content))
+		}
 	})
 
 	t.Run("no permission", func(t *testing.T) {

@@ -114,6 +114,8 @@ func insertUserWebhook(t *testing.T, userID int64, targetURL string, evts []stri
 		Events:      evts,
 		UserID:      userID,
 		CreatedByID: userID,
+		OwnerID:     userID,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
@@ -129,6 +131,8 @@ func insertUserWebhookWithSecret(t *testing.T, userID int64, targetURL string, e
 		Events:      evts,
 		UserID:      userID,
 		CreatedByID: userID,
+		OwnerID:     userID,
+		IsEnabled:   true,
 		Secret:      secret,
 	})
 	require.NoError(t, err)
@@ -274,6 +278,8 @@ func TestUserWebhookAndProjectWebhookBothFire(t *testing.T) {
 		Events:      []string{"task.overdue"},
 		ProjectID:   1,
 		CreatedByID: 1,
+		OwnerID:     1,
+		IsEnabled:   true,
 	})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())

@@ -415,6 +415,15 @@ describe('Parse Task Text', () => {
 			expect(`${result?.date?.getFullYear()}-${result?.date?.getMonth()}-${result?.date?.getDate()}`).toBe(`${nextThursday.getFullYear()}-${nextThursday.getMonth()}-${nextThursday.getDate()}`)
 			expect(`${result?.date?.getHours()}:${result?.date?.getMinutes()}`).toBe('14:0')
 		})
+		it.each([
+			{input: 'Mike 17th *shopping', text: 'Mike', labels: ['shopping'], priority: null, date: new Date(2026, 10, 17)},
+			{input: 'Romeo 17th !3', text: 'Romeo', labels: [], priority: 3, date: new Date(2026, 10, 17)},
+			{input: 'Haircut Dec 20th !3', text: 'Haircut', labels: [], priority: 3, date: new Date(2026, 11, 20)},
+		])('parses the ordinal before a label or priority in "$input"', ({input, ...expected}) => {
+			vi.setSystemTime(new Date(2026, 10, 12))
+
+			expect(parseTaskText(input)).toMatchObject(expected)
+		})
 		it('should recognize dates of the month in the past but next month', () => {
 			const time = new Date(2022, 0, 15)
 			vi.setSystemTime(time)

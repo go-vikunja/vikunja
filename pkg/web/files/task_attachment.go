@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web"
 )
@@ -60,7 +61,9 @@ func toAttachmentUploadError(err error) AttachmentUploadError {
 		details := httpErr.HTTPError()
 		return AttachmentUploadError{Code: details.Code, Message: details.Message}
 	}
-	return AttachmentUploadError{Message: err.Error()}
+	// Storage and database errors can carry internal detail.
+	log.Errorf("Could not upload attachment: %s", err)
+	return AttachmentUploadError{Message: "The file could not be uploaded."}
 }
 
 // WriteAttachmentPreview streams an inline image preview to the response and closes it.

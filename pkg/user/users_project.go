@@ -83,7 +83,7 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 				conds = append(conds,
 					db.ILIKE("name", queryPart),
 					db.ILIKE("username", queryPart),
-					db.ILIKE("email", queryPart),
+					builder.Eq{"email": queryPart, "discoverable_by_email": true},
 				)
 				continue
 			}
@@ -238,7 +238,7 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 outer:
 	for _, u := range users {
 		for _, part := range strings.Split(search, ",") {
-			if u.Email == part {
+			if u.Email == part && (!opts.MatchFuzzily || u.DiscoverableByEmail) {
 				continue outer
 			}
 		}

@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -567,10 +568,12 @@ func (Test) E2E(ctx context.Context, args string) error {
 		os.RemoveAll(tmpDir)
 	}()
 
+	frontendBase := fmt.Sprintf("http://127.0.0.1:%d", frontendPort)
+
 	fmt.Println("\n--- Starting API servers ---")
 	apiURLs := make([]string, 0, workers)
 	for i, port := range apiPorts {
-		stop, apiBase, err := startE2EAPI(ctx, port, filepath.Join(tmpDir, strconv.Itoa(i)), testingToken)
+		stop, apiBase, err := startE2EAPI(ctx, port, filepath.Join(tmpDir, strconv.Itoa(i)), testingToken, frontendBase)
 		if err != nil {
 			return err
 		}
@@ -607,7 +610,6 @@ func (Test) E2E(ctx context.Context, args string) error {
 	}()
 
 	// Wait for frontend to be ready
-	frontendBase := fmt.Sprintf("http://127.0.0.1:%d", frontendPort)
 	fmt.Printf("Waiting for frontend at %s ...\n", frontendBase)
 	if err := waitForHTTP(ctx, frontendBase, 60*time.Second); err != nil {
 		return fmt.Errorf("frontend failed to start: %w", err)
@@ -643,7 +645,7 @@ func (Test) E2E(ctx context.Context, args string) error {
 
 // startE2EAPI starts one API with an in-memory database and waits until it answers.
 // rootDir holds its uploads, so instances never share files.
-func startE2EAPI(ctx context.Context, port int, rootDir, testingToken string) (stop func(), apiBase string, err error) {
+func startE2EAPI(ctx context.Context, port int, rootDir, testingToken, frontendOrigin string) (stop func(), apiBase string, err error) {
 	filesDir := filepath.Join(rootDir, "files")
 	if err := os.MkdirAll(filesDir, 0o755); err != nil {
 		return nil, "", fmt.Errorf("failed to create files dir: %w", err)
@@ -663,6 +665,9 @@ func startE2EAPI(ctx context.Context, port int, rootDir, testingToken string) (s
 		"VIKUNJA_MAILER_ENABLED=false",
 		"VIKUNJA_REDIS_ENABLED=false",
 		"VIKUNJA_RATELIMIT_NOAUTHLIMIT=1000",
+		// Token refresh rejects origins matched only by the wildcard-port default.
+		"VIKUNJA_CORS_ENABLE=true",
+		fmt.Sprintf("VIKUNJA_CORS_ORIGINS=%s", frontendOrigin),
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -1901,7 +1906,9 @@ func (Generate) ConfigYAML(commented bool) {
 func (Generate) ScalarBundle() error {
 	const (
 		version = "1.44.20"
-		dest    = "pkg/routes/api/v2/scalar/scalar.standalone.js"
+		// Must be updated together with version.
+		sha256sum = "f349c815d31be09d11e386726da989e3af50c2f1885910764b51f5b0fae9e28e"
+		dest      = "pkg/routes/api/v2/scalar/scalar.standalone.js"
 	)
 	url := fmt.Sprintf("https://unpkg.com/@scalar/api-reference@%s/dist/browser/standalone.js", version)
 
@@ -1925,6 +1932,11 @@ func (Generate) ScalarBundle() error {
 	var buf bytes.Buffer
 	if _, err := io.Copy(&buf, resp.Body); err != nil {
 		return fmt.Errorf("read scalar bundle body: %w", err)
+	}
+
+	sum := sha256.Sum256(buf.Bytes())
+	if got := hex.EncodeToString(sum[:]); got != sha256sum {
+		return fmt.Errorf("scalar bundle checksum mismatch: expected %s, got %s", sha256sum, got)
 	}
 
 	if err := os.WriteFile(dest, buf.Bytes(), 0o600); err != nil {

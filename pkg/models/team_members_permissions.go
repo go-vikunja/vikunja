@@ -61,7 +61,7 @@ func (tm *TeamMember) IsAdmin(s *xorm.Session, a web.Auth) (bool, error) {
 		return false, nil
 	}
 
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		return true, nil
 	}
 

@@ -58,7 +58,8 @@ export function turnTimes(pr, { answeredNow = false } = {}) {
 				if (n.author?.login === author) answer = bump(answer, n.createdAt);
 				break;
 			case 'PullRequestCommit':
-				answer = bump(answer, n.commit.committedDate);
+				// The author controls this date; a future one must not outrank later maintainer asks.
+				if (Date.parse(n.commit.committedDate) <= Date.now()) answer = bump(answer, n.commit.committedDate);
 				break;
 			case 'HeadRefForcePushedEvent':
 			case 'ReadyForReviewEvent':

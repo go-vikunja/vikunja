@@ -2,6 +2,7 @@
 
 - `mage -l` lists targets; `pnpm run` in `frontend/` lists scripts.
 - `pnpm dev` serves the frontend on port 4173 (override with `VIKUNJA_FRONTEND_PORT` or `--port`).
+- A frontend on another localhost port than the API needs its exact origin (e.g. `VIKUNJA_CORS_ORIGINS=http://localhost:4173`): the cookie token refresh is refused for wildcard-port CORS matches.
 - Scaffolding: `mage dev:make-migration <StructName>` (prompts if omitted), `dev:make-event`, `dev:make-listener`, `dev:make-notification`. `make-listener` also adds the `events.RegisterListener(...)` call; a listener only fires if registered there.
 - Invoke the `migration` skill before touching `pkg/migration/`.
 

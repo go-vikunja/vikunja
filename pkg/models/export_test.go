@@ -17,6 +17,7 @@
 package models
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -173,4 +174,19 @@ func TestReplaceExportFileID(t *testing.T) {
 		require.NoError(t, s.Commit())
 		db.AssertExists(t, "users", map[string]interface{}{"id": 1, "export_file_id": 1}, false)
 	})
+}
+
+func TestExportTaskAttachmentsSkipsMissingFileRows(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	files.InitTestFileFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	require.NoError(t, exportTaskAttachments(s, w, []int64{1, 34}))
+	require.NoError(t, w.Close())
+	r, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	require.Len(t, r.File, 1)
+	assert.Equal(t, "files/1", r.File[0].Name)
 }

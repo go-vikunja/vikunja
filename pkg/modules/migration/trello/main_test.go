@@ -19,9 +19,14 @@ package trello
 import (
 	"os"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/utils"
 )
 
 // TestMain is the main test function used to bootstrap the test env
@@ -30,6 +35,15 @@ func TestMain(m *testing.M) {
 	log.InitLogger()
 	config.ServicePublicURL.Set("https://localhost")
 	config.InitConfig()
+	files.InitTests()
+	x, err := db.CreateTestEngine()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := x.Sync2(&migration.Status{}); err != nil {
+		log.Fatal(err)
+	}
 
+	utils.RetryBaseDelay = time.Millisecond
 	os.Exit(m.Run())
 }

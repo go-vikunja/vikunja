@@ -788,7 +788,6 @@
 		"custom": "カスタム",
 		"id": "ID",
 		"created": "作成日時",
-		"createdBy": "{0} によって作成",
 		"actions": "アクション",
 		"cannotBeUndone": "この操作は元に戻せません！",
 		"avatarOfUser": "{user} のプロフィール画像",

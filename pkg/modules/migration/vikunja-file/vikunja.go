@@ -54,17 +54,7 @@ const minZipEntryCap = 4 * 1024 * 1024 // 4 MB
 
 // maxZipEntrySize returns max(files.maxsize, minZipEntryCap).
 func maxZipEntrySize() int64 {
-	mb := config.GetMaxFileSizeInMBytes()
-	// Clamp before multiply: absurd configs would overflow int64.
-	const maxInt64MB = uint64(math.MaxInt64 / datasize.MB)
-	if mb > maxInt64MB {
-		return math.MaxInt64
-	}
-	fromConfig := int64(mb) * int64(datasize.MB)
-	if fromConfig < minZipEntryCap {
-		return minZipEntryCap
-	}
-	return fromConfig
+	return max(config.MaxFileReadSize(), minZipEntryCap)
 }
 
 // ErrFileTooLarge is returned when a file in the zip archive exceeds the effective cap.
@@ -155,6 +145,13 @@ type lazyFileProvider struct {
 	backgrounds map[*models.ProjectWithTasksAndBuckets]*zip.File
 	budget      *importBudget
 	storage     *storageBudget
+}
+
+func (p *lazyFileProvider) AttachmentKey(attachment *models.TaskAttachment) string {
+	if entry := p.attachments[attachment]; entry != nil {
+		return entry.Name
+	}
+	return ""
 }
 
 func (p *lazyFileProvider) OpenAttachment(attachment *models.TaskAttachment) (io.ReadSeekCloser, int64, error) {
@@ -545,7 +542,6 @@ func addDetailsToProject(l *models.ProjectWithTasksAndBuckets, storedFiles map[i
 			backgroundFileID = int64(bgidFloat)
 		}
 	}
-	// Preserve the map so the insert does not mistake it for preloaded bytes.
 	if b, exists := storedFiles[backgroundFileID]; exists {
 		provider.backgrounds[l] = b
 	}

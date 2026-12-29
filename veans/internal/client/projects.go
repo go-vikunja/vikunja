@@ -26,22 +26,12 @@ import (
 // ListProjects pages through GET /projects, accumulating until the list
 // envelope's total_pages says we're done.
 func (c *Client) ListProjects(ctx context.Context) ([]*Project, error) {
-	var all []*Project
-	page := 1
-	for {
+	return pageAll(func(page int) ([]*Project, int, error) {
 		q := url.Values{}
 		q.Set("page", strconv.Itoa(page))
 		q.Set("per_page", "50")
-		batch, totalPages, err := doList[*Project](ctx, c, "/projects", q)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, batch...)
-		if page >= totalPages {
-			return all, nil
-		}
-		page++
-	}
+		return doList[*Project](ctx, c, "/projects", q)
+	})
 }
 
 // GetProject fetches a single project by ID.

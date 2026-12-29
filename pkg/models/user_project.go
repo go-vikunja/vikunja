@@ -17,6 +17,9 @@
 package models
 
 import (
+	"maps"
+	"slices"
+
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
@@ -57,7 +60,7 @@ func getUserIDsWithProjectAccess(s *xorm.Session, projectID int64) (uids []int64
 	return getUserIDsWithProjectAccessFiltered(s, projectID, nil)
 }
 
-func getUserIDsWithProjectAccessFiltered(s *xorm.Session, projectID int64, teamFilter func(teamID int64) (bool, error)) (uids []int64, err error) {
+func getUserIDsWithProjectAccessFiltered(s *xorm.Session, projectID int64, teamFilter func(teamIDs []int64) ([]int64, error)) (uids []int64, err error) {
 	userids := []*ProjectUIDs{}
 
 	currentProject, err := GetProjectSimpleByID(s, projectID)
@@ -129,33 +132,13 @@ func getUserIDsWithProjectAccessFiltered(s *xorm.Session, projectID int64, teamF
 	for _, id := range ownerIDs {
 		addUID(id)
 	}
-	// Joined rows repeat teams, so cache each team-read check.
-	readableTeams := make(map[int64]bool)
-	teamIsReadable := func(teamID int64) (bool, error) {
-		if teamID <= 0 {
-			return false, nil
-		}
-		if readable, has := readableTeams[teamID]; has {
-			return readable, nil
-		}
-		readable, err := teamFilter(teamID)
-		if err != nil {
-			return false, err
-		}
-		readableTeams[teamID] = readable
-		return readable, nil
+	readableTeams, err := readableTeamIDs(userids, teamFilter)
+	if err != nil {
+		return nil, err
 	}
 	for _, u := range userids {
 		addUID(u.ProjectUserID)
-		if teamFilter == nil {
-			addUID(u.TeamProjectUserID)
-			continue
-		}
-		readable, err := teamIsReadable(u.TeamProjectTeamID)
-		if err != nil {
-			return nil, err
-		}
-		if readable {
+		if teamFilter == nil || readableTeams[u.TeamProjectTeamID] {
 			addUID(u.TeamProjectUserID)
 		}
 	}
@@ -165,6 +148,30 @@ func getUserIDsWithProjectAccessFiltered(s *xorm.Session, projectID int64, teamF
 		uids = append(uids, id)
 	}
 	return uids, nil
+}
+
+func readableTeamIDs(userids []*ProjectUIDs, teamFilter func(teamIDs []int64) ([]int64, error)) (map[int64]bool, error) {
+	readableTeams := make(map[int64]bool)
+	if teamFilter == nil {
+		return readableTeams, nil
+	}
+	teamIDSet := make(map[int64]bool)
+	for _, u := range userids {
+		if u.TeamProjectTeamID > 0 {
+			teamIDSet[u.TeamProjectTeamID] = true
+		}
+	}
+	if len(teamIDSet) == 0 {
+		return readableTeams, nil
+	}
+	readable, err := teamFilter(slices.Collect(maps.Keys(teamIDSet)))
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range readable {
+		readableTeams[id] = true
+	}
+	return readableTeams, nil
 }
 
 func getProjectAccessForTasks(s *xorm.Session, tasks []*Task) (accessByProject map[int64]map[int64]bool, userIDs []int64, err error) {
@@ -194,26 +201,35 @@ func getProjectAccessForTasks(s *xorm.Session, tasks []*Task) (accessByProject m
 	return accessByProject, userIDs, nil
 }
 
-// ListUsersFromProject returns a list with all users who have access to a project, regardless of the method which gave them access
-func ListUsersFromProject(s *xorm.Session, l *Project, currentUser *user.User, search string) (users []*user.User, err error) {
-	isAdmin, err := (&Project{ID: l.ID}).IsAdmin(s, currentUser)
+// VisibleProjectUserIDs returns the users with access to the project that a can see.
+func VisibleProjectUserIDs(s *xorm.Session, projectID int64, a web.Auth) ([]int64, error) {
+	isAdmin, err := (&Project{ID: projectID}).IsAdmin(s, a)
 	if err != nil {
 		return nil, err
 	}
-
-	var uids []int64
 	if isAdmin {
-		uids, err = getUserIDsWithProjectAccess(s, l.ID)
-	} else {
-		uids, err = getUserIDsWithProjectAccessFiltered(s, l.ID, func(teamID int64) (bool, error) {
-			t := &Team{ID: teamID}
-			canRead, _, err := t.CanRead(s, currentUser)
-			if err != nil || canRead || !config.ServiceEnablePublicTeams.GetBool() {
-				return canRead, err
-			}
-			return s.Where(builder.Eq{"id": teamID, "is_public": true}).Exist(&Team{})
-		})
+		return getUserIDsWithProjectAccess(s, projectID)
 	}
+	var visible []builder.Cond
+	if _, isShare := a.(*LinkSharing); !isShare {
+		visible = append(visible, builder.In("id", builder.Select("team_id").From("team_members").Where(builder.Eq{"user_id": a.GetID()})))
+	}
+	if config.ServiceEnablePublicTeams.GetBool() {
+		visible = append(visible, builder.Eq{"is_public": true})
+	}
+	return getUserIDsWithProjectAccessFiltered(s, projectID, func(teamIDs []int64) ([]int64, error) {
+		if len(visible) == 0 {
+			return nil, nil
+		}
+		var readable []int64
+		err := s.Table("teams").Cols("id").Where(builder.And(builder.In("id", teamIDs), builder.Or(visible...))).Find(&readable)
+		return readable, err
+	})
+}
+
+// ListUsersFromProject returns a list with all users who have access to a project, regardless of the method which gave them access
+func ListUsersFromProject(s *xorm.Session, l *Project, currentUser *user.User, search string) (users []*user.User, err error) {
+	uids, err := VisibleProjectUserIDs(s, l.ID, currentUser)
 	if err != nil {
 		return nil, err
 	}

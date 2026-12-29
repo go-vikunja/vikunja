@@ -110,7 +110,7 @@ const accountDeletionToken = computed(() => {
 
 watch(accountDeletionToken, async token => {
 	if (!token) return
-	// The URL reaches Sentry replays and lastVisited, so drop the single-use token before spending it.
+	// The URL reaches Sentry breadcrumbs, spans and lastVisited, so drop the single-use token before spending it.
 	const query = {...route.query}
 	delete query.accountDeletionConfirm
 	const hash = new URLSearchParams(route.hash.slice(1)).has('accountDeletionConfirm') ? '' : route.hash

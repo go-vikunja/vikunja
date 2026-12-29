@@ -580,7 +580,6 @@
 		"custom": "Personnaliser",
 		"id": "Identifiant",
 		"created": "Créé à",
-		"createdBy": "Créé par {0}",
 		"actions": "Actions",
 		"cannotBeUndone": "Cette action ne peut pas être annulée !",
 		"avatarOfUser": "Image de profil de {user}"

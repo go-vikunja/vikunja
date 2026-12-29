@@ -561,7 +561,6 @@
 		"custom": "自定义",
 		"id": "ID",
 		"created": "创建于",
-		"createdBy": "由 {0} 创建",
 		"actions": "行为",
 		"cannotBeUndone": "此操作无法撤消！"
 	},

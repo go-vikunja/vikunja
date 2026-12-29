@@ -5,14 +5,18 @@ import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 import {
 	caldavTokenKeys,
 	caldavTokensQuery,
-	createCaldavTokenMutationOptions,
+	caldavApiToken,
+	deleteCaldavApiTokenMutationOptions,
 	deleteCaldavTokenMutationOptions,
-	useCreateCaldavTokenMutation,
+	isCaldavOnlyToken,
 } from './caldavTokens'
+import {apiTokenKeys, useCreateApiTokenMutation} from './apiTokens'
+import {success} from '@/message'
 const sdk = vi.hoisted(() => ({
-	caldavTokensCreate: vi.fn(),
 	caldavTokensList: vi.fn(),
 	caldavTokensDelete: vi.fn(),
+	tokensCreate: vi.fn(),
+	tokensDelete: vi.fn(),
 }))
 vi.mock('@/client/generated', () => sdk)
 vi.mock('@/message', () => ({success: vi.fn(), error: vi.fn()}))
@@ -27,23 +31,23 @@ function tokenPage(page: number, ids: number[], total: number) {
 	}
 }
 
-it('returns the one-time secret without putting it in the shared list cache', async () => {
-	const client = new QueryClient()
-	client.setQueryData(caldavTokenKeys.list(1), tokenPage(1, [1], 1))
-	sdk.caldavTokensCreate.mockResolvedValue({data: {id: 2, token: 'one-time-secret'}})
-	const created = await client.getMutationCache().build(client, createCaldavTokenMutationOptions()).execute(undefined)
-	expect(created.token).toBe('one-time-secret')
-	expect(client.getQueryData(caldavTokenKeys.list(1))).toEqual(tokenPage(1, [1], 1))
-	expect(client.getQueryState(caldavTokenKeys.list(1))?.isInvalidated).toBe(true)
+const draft = {title: 'Work phone', expiresAt: '2099-01-01T00:00:00.000Z'}
+
+it('limits new tokens to CalDAV access until the selected expiry', () => {
+	expect(caldavApiToken(draft)).toEqual({
+		title: draft.title,
+		permissions: {caldav: ['access']},
+		expires_at: draft.expiresAt,
+	})
 })
 
 it('does not keep the one-time secret in the mutation cache', async () => {
 	const client = new QueryClient()
-	sdk.caldavTokensCreate.mockResolvedValue({data: {id: 2, token: 'one-time-secret'}})
-	let mutation!: ReturnType<typeof useCreateCaldavTokenMutation>
+	sdk.tokensCreate.mockResolvedValue({data: {id: 2, token: 'one-time-secret'}})
+	let mutation!: ReturnType<typeof useCreateApiTokenMutation>
 	const wrapper = mount(defineComponent({
 		setup() {
-			mutation = useCreateCaldavTokenMutation()
+			mutation = useCreateApiTokenMutation()
 			return () => h('div')
 		},
 	}), {
@@ -52,7 +56,7 @@ it('does not keep the one-time secret in the mutation cache', async () => {
 		},
 	})
 
-	expect((await mutation.mutateAsync()).token).toBe('one-time-secret')
+	expect((await mutation.mutateAsync(caldavApiToken(draft))).token).toBe('one-time-secret')
 	await new Promise(resolve => setTimeout(resolve))
 
 	expect(client.getMutationCache().getAll()).toEqual([])
@@ -86,4 +90,23 @@ it('removes a deleted token and rewrites the totals on every cached page', async
 	expect(client.getQueryData(caldavTokenKeys.list(2))).toEqual(tokenPage(2, [3], 2))
 	expect(client.getQueryState(caldavTokenKeys.list(1))?.isInvalidated).toBe(true)
 	expect(client.getQueryState(caldavTokenKeys.list(2))?.isInvalidated).toBe(true)
+})
+
+it('deletes a CalDAV API token through the API token route', async () => {
+	const client = new QueryClient()
+	client.setQueryData(apiTokenKeys.ownAll, [{id: 1}, {id: 2}])
+	sdk.tokensDelete.mockResolvedValue({})
+	await client.getMutationCache().build(client, deleteCaldavApiTokenMutationOptions()).execute(2)
+	expect(sdk.tokensDelete).toHaveBeenCalledWith({path: {id: 2}})
+	expect(sdk.caldavTokensDelete).not.toHaveBeenCalledWith({path: {id: 2}})
+	expect(client.getQueryData(apiTokenKeys.ownAll)).toEqual([{id: 1}])
+	expect(success).toHaveBeenCalledWith({message: 'The CalDAV token was deleted successfully.'})
+})
+
+it('only lists dedicated CalDAV tokens', () => {
+	expect(isCaldavOnlyToken({permissions: {caldav: ['access']}})).toBe(true)
+	expect(isCaldavOnlyToken({permissions: {caldav: ['access'], tasks: ['read_all']}})).toBe(false)
+	expect(isCaldavOnlyToken({permissions: {feeds: ['access']}})).toBe(false)
+	expect(isCaldavOnlyToken({permissions: {caldav: null}})).toBe(false)
+	expect(isCaldavOnlyToken({})).toBe(false)
 })

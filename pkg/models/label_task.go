@@ -365,6 +365,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 	if len(labels) == 0 && len(t.Labels) > 0 {
 		_, err = s.Where("task_id = ?", t.ID).
 			Delete(LabelTask{})
+		t.Labels = nil
 		return err
 	}
 
@@ -383,9 +384,7 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 	var found bool
 	var labelsToDelete []int64
 	oldLabels := make(map[int64]*Label, len(t.Labels))
-	allLabels := t.Labels
-	t.Labels = []*Label{} // We re-empty our labels struct here because we want it to be fully empty so we can put in all the actual labels.
-	for _, oldLabel := range allLabels {
+	for _, oldLabel := range t.Labels {
 		found = false
 		if newLabels[oldLabel.ID] != nil {
 			found = true // If a new label is already in the project with old labels
@@ -394,8 +393,6 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		// Put all labels which are only on the old project to the trash
 		if !found {
 			labelsToDelete = append(labelsToDelete, oldLabel.ID)
-		} else {
-			t.Labels = append(t.Labels, oldLabel)
 		}
 
 		// Put it in a project with all old labels, just using the loop here
@@ -443,7 +440,16 @@ func (t *Task) UpdateTaskLabels(s *xorm.Session, creator web.Auth, labels []*Lab
 		if err != nil {
 			return err
 		}
-		t.Labels = append(t.Labels, label)
+	}
+
+	// Read back in stored order so the CalDAV PUT ETag matches a GET.
+	stored, _, _, err := GetLabelsByTaskIDs(s, []int64{t.ID}, nil, 0)
+	if err != nil {
+		return err
+	}
+	t.Labels = make([]*Label, 0, len(stored))
+	for _, l := range stored {
+		t.Labels = append(t.Labels, &l.Label)
 	}
 
 	err = triggerTaskUpdatedEventForTaskID(s, creator, t.ID)

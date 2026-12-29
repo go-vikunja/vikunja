@@ -21,15 +21,19 @@ import (
 	"net/http"
 	"os"
 
+	"code.vikunja.io/api/pkg/user"
+
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
 )
 
-// SpooledFiles is a FileProvider which keeps downloaded attachments on disk, not in memory.
+// SpooledFiles is a FileProvider which keeps downloaded attachments and backgrounds on disk, not in memory.
 // Downloading up front keeps the slow requests out of the insert transaction.
 type SpooledFiles struct {
+	remaining   int64
 	dir         string
 	attachments map[*models.TaskAttachment]spooledFile
+	backgrounds map[*models.ProjectWithTasksAndBuckets]spooledFile
 }
 
 type spooledFile struct {
@@ -37,14 +41,24 @@ type spooledFile struct {
 	size int64
 }
 
-func NewSpooledFiles() (*SpooledFiles, error) {
+func NewSpooledFiles(u *user.User) (*SpooledFiles, error) {
+	remaining, err := RemainingUserStorage(u)
+	if err != nil {
+		return nil, err
+	}
+	return newSpooledFiles(remaining)
+}
+
+func newSpooledFiles(remaining int64) (*SpooledFiles, error) {
 	dir, err := os.MkdirTemp("", "vikunja-import-*")
 	if err != nil {
 		return nil, &ErrSpoolFailed{Err: err}
 	}
 	return &SpooledFiles{
 		dir:         dir,
+		remaining:   remaining,
 		attachments: make(map[*models.TaskAttachment]spooledFile),
+		backgrounds: make(map[*models.ProjectWithTasksAndBuckets]spooledFile),
 	}, nil
 }
 
@@ -66,18 +80,23 @@ func (s *SpooledFiles) Spool(r io.Reader, name, mime string) (*models.TaskAttach
 	})
 }
 
-func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, error)) (*models.TaskAttachment, error) {
-	f, err := os.CreateTemp(s.dir, "attachment-*")
+// DownloadBackground returns files.ErrFileIsTooLarge for a file above files.maxsize.
+func (s *SpooledFiles) DownloadBackground(hc *http.Client, url string, project *models.ProjectWithTasksAndBuckets) error {
+	spooled, err := s.spoolFile(func(w io.Writer) (int64, error) {
+		return downloadTo(w, hc, url, nil, MaxDownloadSize())
+	})
 	if err != nil {
-		return nil, &ErrSpoolFailed{Err: err}
+		return err
 	}
+	if spooled.size > 0 {
+		s.backgrounds[project] = spooled
+	}
+	return nil
+}
 
-	size, err := write(spoolWriter{f: f})
-	if closeErr := f.Close(); err == nil && closeErr != nil {
-		err = &ErrSpoolFailed{Err: closeErr}
-	}
+func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, error)) (*models.TaskAttachment, error) {
+	spooled, err := s.spoolFile(write)
 	if err != nil {
-		_ = os.Remove(f.Name())
 		return nil, err
 	}
 
@@ -85,25 +104,46 @@ func (s *SpooledFiles) spool(name, mime string, write func(io.Writer) (int64, er
 		File: &files.File{
 			Name: name,
 			Mime: mime,
-			Size: uint64(size), //nolint:gosec // size is never negative
+			Size: uint64(spooled.size), //nolint:gosec // size is never negative
 		},
 	}
 	// Empty files are skipped, like InsertFromStructure does without a provider.
-	if size == 0 {
-		_ = os.Remove(f.Name())
-		return attachment, nil
+	if spooled.size > 0 {
+		s.attachments[attachment] = spooled
 	}
-	s.attachments[attachment] = spooledFile{path: f.Name(), size: size}
 	return attachment, nil
+}
+
+func (s *SpooledFiles) spoolFile(write func(io.Writer) (int64, error)) (spooledFile, error) {
+	f, err := os.CreateTemp(s.dir, "file-*")
+	if err != nil {
+		return spooledFile{}, &ErrSpoolFailed{Err: err}
+	}
+
+	size, err := write(&spoolWriter{f: f, remaining: s.remaining})
+	if closeErr := f.Close(); err == nil && closeErr != nil {
+		err = &ErrSpoolFailed{Err: closeErr}
+	}
+	if err != nil || size == 0 {
+		_ = os.Remove(f.Name())
+		return spooledFile{}, err
+	}
+	s.remaining -= size
+	return spooledFile{path: f.Name(), size: size}, nil
 }
 
 // spoolWriter marks file write errors, which io.Copy would return like body read errors.
 type spoolWriter struct {
-	f *os.File
+	f         *os.File
+	remaining int64
 }
 
-func (w spoolWriter) Write(p []byte) (int, error) {
+func (w *spoolWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > w.remaining {
+		return 0, &ErrImportBudgetExceeded{Exceeded: "storage quota (migration.maxuserstorage)"}
+	}
 	n, err := w.f.Write(p)
+	w.remaining -= int64(n)
 	if err != nil {
 		return n, &ErrSpoolFailed{Err: err}
 	}
@@ -115,16 +155,23 @@ func (s *SpooledFiles) OpenAttachment(attachment *models.TaskAttachment) (io.Rea
 	if !has {
 		return nil, 0, nil
 	}
+	return spooled.open()
+}
 
-	f, err := os.Open(spooled.path)
+func (s *SpooledFiles) OpenBackground(project *models.ProjectWithTasksAndBuckets) (io.ReadSeekCloser, int64, error) {
+	spooled, has := s.backgrounds[project]
+	if !has {
+		return nil, 0, nil
+	}
+	return spooled.open()
+}
+
+func (f spooledFile) open() (io.ReadSeekCloser, int64, error) {
+	file, err := os.Open(f.path)
 	if err != nil {
 		return nil, 0, &ErrSpoolFailed{Err: err}
 	}
-	return RemoveOnClose{File: f}, spooled.size, nil
-}
-
-func (s *SpooledFiles) OpenBackground(_ *models.ProjectWithTasksAndBuckets) (io.ReadSeekCloser, int64, error) {
-	return nil, 0, nil
+	return RemoveOnClose{File: file}, f.size, nil
 }
 
 type RemoveOnClose struct {

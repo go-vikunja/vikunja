@@ -16,6 +16,7 @@ const express = require('express')
 const portInUse = require('./portInUse.js')
 const oauth = require('./oauth.js')
 const {CONTENT_SECURITY_POLICY} = require('./csp.js')
+const {isValidQuickEntryShortcut} = require('./shortcut.js')
 
 const frontendPath = 'frontend/'
 const PROTOCOL = 'vikunja-desktop'
@@ -558,6 +559,13 @@ function registerQuickEntryShortcut(shortcut) {
 	}
 
 	if (!shortcut) {
+		currentShortcut = null
+		return
+	}
+
+	// The accelerator comes from server-stored user settings.
+	if (!isValidQuickEntryShortcut(shortcut)) {
+		console.warn('Refusing to register invalid quick entry shortcut')
 		currentShortcut = null
 		return
 	}

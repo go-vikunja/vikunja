@@ -83,6 +83,7 @@ veans update <id>              --status, --title, --priority, --label-add/remove
                                --description, --description-replace-old/new, --description-append,
                                --comment, --reason, --if-unchanged-since, --attach
 veans claim <id>               assign the bot, move to In Progress, tag with current branch label
+veans reference <id>           --url URL --title TITLE [--provider NAME --kind KIND --mime-type TYPE --status LABEL --tone TONE]
 veans api METHOD PATH          raw REST passthrough — escape hatch for endpoints not wrapped here
 veans login                    re-mint the bot's token (rotation)
 veans version
@@ -90,6 +91,12 @@ veans version
 
 Task IDs accept `PROJ-NN` (when the project has an identifier), `#NN`
 (when it doesn't), or a bare integer.
+
+`veans prime` tells agents to link each pull or merge request to its tasks
+when the API reports `tasks_references.update` for the current token.
+Run `veans login` to mint a fresh bot token with this permission.
+Running `veans reference` again with the same URL replaces the reference
+and clears omitted fields.
 
 ## `.veans.yml`
 

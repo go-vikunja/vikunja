@@ -126,3 +126,45 @@ test.describe('Quick add prefill', () => {
 		await expect(page.locator('.quick-actions .prefill-description')).toContainText('https://example.com/shared')
 	})
 })
+
+test.describe('Quick add prefill on a phone', () => {
+	test.use({
+		viewport: {
+			width: 412,
+			height: 915,
+		},
+		hasTouch: true,
+	})
+
+	test('Creates the shared task without a keyboard', async ({page, apiContext}) => {
+		const {user} = await seedUser()
+		const {token} = await login(page, apiContext, user)
+
+		await page.goto(prefillUrl({
+			title: 'Shared page',
+			description: 'https://example.com/shared',
+		}))
+
+		await expect(page.locator('.quick-actions .action-input input')).toHaveValue('"Shared page"')
+		await page.locator('.quick-actions').getByRole('button', {name: 'Create', exact: true}).tap()
+
+		const task = await createdTask(page, apiContext, token)
+		expect(task.title).toBe('Shared page')
+		expect(task.description).toContain('<a href="https://example.com/shared"')
+	})
+
+	test('Only allows creating the shared task once it has a title', async ({page, apiContext}) => {
+		const {user} = await seedUser()
+		const {token} = await login(page, apiContext, user)
+
+		await page.goto(prefillUrl({url: 'https://example.com/only-url'}))
+
+		const create = page.locator('.quick-actions').getByRole('button', {name: 'Create', exact: true})
+		await expect(create).toBeDisabled()
+		await page.locator('.quick-actions .action-input input').fill('Read this')
+		await create.tap()
+
+		const task = await createdTask(page, apiContext, token)
+		expect(task.title).toBe('Read this')
+	})
+})

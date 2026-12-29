@@ -11,8 +11,7 @@ vi.mock('@sentry/vue', () => ({
 	captureMessage,
 	makeBrowserOfflineTransport: vi.fn(),
 	makeFetchTransport: vi.fn(),
-	browserTracingIntegration: vi.fn(),
-	replayIntegration: vi.fn(),
+	browserTracingIntegration: vi.fn(() => ({name: 'BrowserTracing'})),
 }))
 
 import setupSentry from './sentry'
@@ -20,6 +19,7 @@ import setupSentry from './sentry'
 let initOptions: {
 	beforeSendSpan: (span: object) => {attributes: Record<string, unknown>}
 	dataCollection: {userInfo: boolean}
+	integrations: {name: string}[]
 }
 
 function failImage(src: string | null, parent: HTMLElement = document.body) {
@@ -139,5 +139,11 @@ describe('sentry init', () => {
 
 	it('does not collect user IPs', () => {
 		expect(initOptions.dataCollection.userInfo).toBe(false)
+	})
+
+	it('does not record session replays', () => {
+		expect(initOptions.integrations.map(integration => integration.name)).toEqual(['BrowserTracing'])
+		expect(initOptions).not.toHaveProperty('replaysSessionSampleRate')
+		expect(initOptions).not.toHaveProperty('replaysOnErrorSampleRate')
 	})
 })

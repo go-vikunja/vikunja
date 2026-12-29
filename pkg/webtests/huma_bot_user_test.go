@@ -192,10 +192,10 @@ func TestHumaBotUser(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"status":2`)
 		})
-		t.Run("Status outside active/disabled is rejected", func(t *testing.T) {
+		t.Run("Owners cannot lock bots", func(t *testing.T) {
 			_, err := h.testUpdateWithUser(nil, map[string]string{"bot": "25"}, `{"status":3}`)
 			require.Error(t, err)
-			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 		t.Run("Other owner (#24) is not found", func(t *testing.T) {
 			_, err := h.testUpdateWithUser(nil, map[string]string{"bot": "24"}, `{"name":"Nope","status":0}`)

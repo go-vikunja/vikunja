@@ -203,7 +203,11 @@ func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNull
 		f := rawFilters[i]
 
 		if nested, is := f.value.([]*taskFilter); is {
-			nestedDBFilters, err := convertFiltersToDBFilterCondWithAlias(nested, includeNulls || f.includeNulls, taskAlias)
+			groupIncludeNulls := includeNulls
+			if f.includeNulls != nil {
+				groupIncludeNulls = *f.includeNulls
+			}
+			nestedDBFilters, err := convertFiltersToDBFilterCondWithAlias(nested, groupIncludeNulls, taskAlias)
 			if err != nil {
 				return nil, err
 			}
@@ -335,9 +339,7 @@ func hasBucketIDInParsedFilter(filters []*taskFilter) bool {
 	return false
 }
 
-// cloneTaskFilters deep-copies the parsed filters so the parent-scoped filter
-// build does not mutate the shared field names (convertFiltersToDBFilterCond
-// rewrites f.field in place, which must not leak back into the main query).
+// Conversion rewrites field names in place, so callers converting the same filters twice need a copy.
 func cloneTaskFilters(filters []*taskFilter) []*taskFilter {
 	cloned := make([]*taskFilter, len(filters))
 	for i, f := range filters {

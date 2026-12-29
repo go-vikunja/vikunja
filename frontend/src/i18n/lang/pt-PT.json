@@ -600,7 +600,6 @@
 		"custom": "Personalizado",
 		"id": "ID",
 		"created": "Criado em",
-		"createdBy": "Criado por {0}",
 		"actions": "Ações",
 		"cannotBeUndone": "Isto não pode ser revertido!",
 		"avatarOfUser": "Avatar de {user}"

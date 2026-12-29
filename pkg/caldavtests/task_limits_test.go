@@ -28,6 +28,7 @@ import (
 	"code.vikunja.io/api/pkg/richtext"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPUTRejectsTooManyAlarms(t *testing.T) {
@@ -63,6 +64,41 @@ func TestPUTRejectsTooManyTableCells(t *testing.T) {
 
 		rec = caldavPUT(t, e, path, NewVTodo("too-many-cells-update", "Too many cells").Description(table).Build())
 		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+	})
+}
+
+// The web UI stores descriptions without the markdown limit; CalDAV must still write such a task back.
+func TestPUTDescriptionOverTheMarkdownLimit(t *testing.T) {
+	e := setupTestEnv(t)
+
+	storedHTML := strings.Repeat(`<p>Commas, semicolons; *literal stars* and a \ backslash</p>`, 1300)
+	md, err := richtext.HTMLToMarkdown(storedHTML)
+	require.NoError(t, err)
+	require.Greater(t, len(md), richtext.MaxMarkdownBytes)
+
+	s := db.NewSession()
+	_, err = s.ID(int64(40)).Cols("description").Update(&models.Task{Description: storedHTML})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	s.Close()
+
+	exported := caldavGET(t, e, taskHref)
+	require.Equal(t, http.StatusOK, exported.Code)
+	require.Contains(t, exported.Body.String(), "SUMMARY:Title Caldav Test")
+
+	t.Run("changed description is refused", func(t *testing.T) {
+		rec := caldavPUT(t, e, taskHref, strings.Replace(exported.Body.String(), "DESCRIPTION:", "DESCRIPTION:Changed ", 1))
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.Contains(t, rec.Body.String(), "<C:valid-calendar-object-resource/>")
+		assert.Equal(t, storedHTML, storedTask(t, "uid-caldav-test").Description)
+	})
+
+	t.Run("unchanged description keeps the stored HTML", func(t *testing.T) {
+		rec := caldavPUT(t, e, taskHref, strings.Replace(exported.Body.String(), "SUMMARY:Title Caldav Test", "SUMMARY:Renamed", 1))
+		assert.Equal(t, http.StatusNoContent, rec.Code, "body: %s", rec.Body.String())
+		task := storedTask(t, "uid-caldav-test")
+		assert.Equal(t, "Renamed", task.Title)
+		assert.Equal(t, storedHTML, task.Description)
 	})
 }
 

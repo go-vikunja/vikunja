@@ -24,12 +24,15 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 
 	"github.com/stretchr/testify/assert"
 )
 
 func TestBuildUploadResult(t *testing.T) {
+	log.InitLogger()
+
 	t.Run("maps a domain error to its numeric code", func(t *testing.T) {
 		// ErrTaskAttachmentIsTooLarge is an HTTPErrorProcessor, so its Code must surface.
 		r := BuildUploadResult(nil, []error{models.ErrTaskAttachmentIsTooLarge{Size: 99}})
@@ -48,21 +51,21 @@ func TestBuildUploadResult(t *testing.T) {
 		}
 	})
 
-	t.Run("plain error has no code, just the message", func(t *testing.T) {
-		r := BuildUploadResult(nil, []error{errors.New("boom")})
+	t.Run("plain error has no code and a generic message", func(t *testing.T) {
+		r := BuildUploadResult(nil, []error{errors.New("Error 1366: Incorrect string value")})
 		if assert.Len(t, r.Errors, 1) {
 			assert.Zero(t, r.Errors[0].Code)
-			assert.Equal(t, "boom", r.Errors[0].Message)
+			assert.Equal(t, "The file could not be uploaded.", r.Errors[0].Message)
 		}
 	})
 
 	t.Run("preserves success and failure order", func(t *testing.T) {
 		success := []*models.TaskAttachment{{ID: 1}, {ID: 2}}
-		r := BuildUploadResult(success, []error{errors.New("first"), errors.New("second")})
+		r := BuildUploadResult(success, []error{models.ErrTaskAttachmentIsTooLarge{Size: 1}, errors.New("second")})
 		assert.Equal(t, success, r.Success)
 		if assert.Len(t, r.Errors, 2) {
-			assert.Equal(t, "first", r.Errors[0].Message)
-			assert.Equal(t, "second", r.Errors[1].Message)
+			assert.Equal(t, models.ErrCodeTaskAttachmentIsTooLarge, r.Errors[0].Code)
+			assert.Zero(t, r.Errors[1].Code)
 		}
 	})
 }

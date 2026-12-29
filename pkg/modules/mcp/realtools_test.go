@@ -86,6 +86,21 @@ func TestRealTools_CreateKeepsBucketID(t *testing.T) {
 	assert.Contains(t, realTools(t)["tasks_create"].spec.schema.Properties, "bucket_id")
 }
 
+func TestRealTools_WriteToolsTakeFields(t *testing.T) {
+	tools := realTools(t)
+	for _, name := range []string{
+		"tasks_create",
+		"tasks_update",
+		"tasks_bulk_create",
+		"task_comments_create",
+	} {
+		assert.Equal(t, projectBody, tools[name].spec.projection, name)
+		assert.Contains(t, tools[name].spec.schema.Properties, fieldsParam, name)
+	}
+	// Its fields argument names the task fields to write.
+	assert.Equal(t, noProjection, tools["tasks_bulk_update"].spec.projection)
+}
+
 func TestRealTools_UnwritableHintOnlyWhenPassed(t *testing.T) {
 	spec := realTools(t)["tasks_update"].spec
 	_, err := decodeArgs(spec, json.RawMessage(`{"task":4,"bucket_id":1}`))

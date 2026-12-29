@@ -11,7 +11,7 @@ export function focusIsLost(trigger: Element | null) {
 function focusFirst(targets: FocusTarget[]) {
 	for (const target of targets) {
 		const element = target()
-		if (element) {
+		if (element?.isConnected) {
 			element.focus()
 			return
 		}

@@ -139,3 +139,28 @@ func TestAddRelatedTasksToTasks_FiltersInaccessibleProjects(t *testing.T) {
 	assert.True(t, foundTask29, "Task 29 (same project) should be visible as a related task")
 	assert.False(t, foundTask41, "Task 41 (different project, no access) should NOT be visible as a related task")
 }
+
+func TestAddRelatedTasksToTasks_OrderedByCreation(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	// Inserted out of ID order so an unordered read can return them that way.
+	for _, rel := range []*TaskRelation{
+		{ID: 101, TaskID: 41, OtherTaskID: 42, RelationKind: RelationKindSubtask, CreatedByID: 15},
+		{ID: 100, TaskID: 41, OtherTaskID: 40, RelationKind: RelationKindSubtask, CreatedByID: 15},
+	} {
+		_, err := s.Insert(rel)
+		require.NoError(t, err)
+	}
+
+	taskMap := map[int64]*Task{41: {ID: 41, RelatedTasks: make(RelatedTaskMap)}}
+	err := addRelatedTasksToTasks(s, []int64{41}, taskMap, &user.User{ID: 15})
+	require.NoError(t, err)
+
+	var ids []int64
+	for _, rt := range taskMap[41].RelatedTasks[RelationKindSubtask] {
+		ids = append(ids, rt.ID)
+	}
+	assert.Equal(t, []int64{43, 44, 40, 42}, ids)
+}

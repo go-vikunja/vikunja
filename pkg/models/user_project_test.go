@@ -19,8 +19,11 @@ package models
 import (
 	"testing"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gopkg.in/d4l3k/messagediff.v1"
 )
 
@@ -246,4 +249,24 @@ func TestListUsersFromProject(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVisibleProjectUserIDs(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	t.Run("project users only", func(t *testing.T) {
+		ids, err := VisibleProjectUserIDs(s, 3, &user.User{ID: 1})
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []int64{1, 2, 3}, ids)
+	})
+
+	t.Run("link share does not see private team members", func(t *testing.T) {
+		config.ServiceEnablePublicTeams.Set(false)
+		t.Cleanup(func() { config.ServiceEnablePublicTeams.Set(false) })
+		ids, err := VisibleProjectUserIDs(s, 29, &LinkSharing{ID: 99, ProjectID: 29, Permission: PermissionRead})
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []int64{1, 6, 11, 12, 13}, ids)
+	})
 }

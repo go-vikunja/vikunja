@@ -88,6 +88,16 @@ func RegisterUserWebhookRoutes(api huma.API) {
 	}, userWebhooksUpdate)
 
 	Register(api, huma.Operation{
+		OperationID:   "user-webhooks-enable",
+		Summary:       "Enable a user webhook",
+		Description:   "Lets a disabled user webhook deliver events again. The destination and credentials stay unchanged. Enabling an enabled webhook changes nothing. Only the owning user may enable it.",
+		Method:        http.MethodPost,
+		Path:          "/user/settings/webhooks/{webhook}/enable",
+		DefaultStatus: http.StatusOK,
+		Tags:          tags,
+	}, userWebhooksEnable)
+
+	Register(api, huma.Operation{
 		OperationID: "user-webhooks-delete",
 		Summary:     "Delete a user webhook",
 		Description: "Deletes a webhook owned by the authenticated user. Only the owning user may delete it.",
@@ -150,6 +160,16 @@ func userWebhooksUpdate(ctx context.Context, in *struct {
 		return nil, translateDomainError(err)
 	}
 	return &singleBody[models.Webhook]{Body: &in.Body}, nil
+}
+
+func userWebhooksEnable(ctx context.Context, in *struct {
+	ID int64 `path:"webhook"`
+}) (*singleBody[models.Webhook], error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return enableWebhook(a, &models.Webhook{ID: in.ID, UserID: a.GetID()})
 }
 
 func userWebhooksDelete(ctx context.Context, in *struct {

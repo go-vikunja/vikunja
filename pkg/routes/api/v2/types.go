@@ -17,10 +17,11 @@
 package apiv2
 
 import (
-	"fmt"
+	"encoding/json"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/conditional"
@@ -90,9 +91,13 @@ type singleReadBody[T any] struct {
 	Body *T
 }
 
-// permission is folded into the ETag so a share/role change invalidates the cache.
-func conditionalReadResponse[T any](p *conditional.Params, body *T, modified time.Time, permission int) (*singleReadBody[T], error) {
-	e := fmt.Sprintf("%d-%d", modified.UnixNano(), permission)
+// body must carry the caller's max_permission so a share/role change invalidates the cache.
+func conditionalReadResponse[T any](p *conditional.Params, body *T, modified time.Time) (*singleReadBody[T], error) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	e := utils.ETag(encoded)
 	if p.HasConditionalParams() {
 		if err := p.PreconditionFailed(e, modified); err != nil {
 			return nil, err
@@ -103,3 +108,9 @@ func conditionalReadResponse[T any](p *conditional.Params, body *T, modified tim
 
 // emptyBody marks delete / no-content operations.
 type emptyBody struct{}
+
+// AccessRemovalParams carries the cleanup options for operations that revoke project access.
+type AccessRemovalParams struct {
+	DeleteWebhooks   bool `query:"delete_webhooks" default:"true" doc:"Delete the webhooks owned by users who lose access. Set to false to keep them: they transfer to you with the same destination if you can write to the project; otherwise they are disabled. Your own webhooks are deleted if you lose access."`
+	RevokeLinkShares bool `query:"revoke_link_shares" doc:"Delete the link shares created by users who lose access. By default they keep working."`
+}

@@ -35,7 +35,7 @@ func TestBotStatusValidator(t *testing.T) {
 
 	assert.True(t, valid(StatusActive, nil))
 	assert.True(t, valid(StatusDisabled, new(StatusActive)))
-	assert.False(t, valid(StatusAccountLocked, nil))
+	assert.True(t, valid(StatusAccountLocked, nil))
 	assert.False(t, valid(StatusEmailConfirmationRequired, nil))
-	assert.False(t, valid(StatusActive, new(StatusAccountLocked)))
+	assert.True(t, valid(StatusActive, new(StatusAccountLocked)))
 }

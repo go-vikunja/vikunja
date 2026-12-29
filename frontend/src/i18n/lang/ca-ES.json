@@ -515,13 +515,11 @@
 			"accessCleanup": {
 				"others": {
 					"assignments": "les seves assignacions de tasques",
-					"subscriptions": "les seves subscripcions a tasques i projectes",
-					"webhooks": "webhooks que ha creat"
+					"subscriptions": "les seves subscripcions a tasques i projectes"
 				},
 				"self": {
 					"assignments": "les teves assignacions de tasques",
-					"subscriptions": "les teves subscripcions a tasques i projectes",
-					"webhooks": "webhooks que has creat"
+					"subscriptions": "les teves subscripcions a tasques i projectes"
 				}
 			},
 			"permission": {
@@ -887,7 +885,6 @@
 		"custom": "Personalitzat",
 		"id": "ID",
 		"created": "Creat el",
-		"createdBy": "Creat per {0}",
 		"actions": "Accions",
 		"cannotBeUndone": "Això no es pot desfer!",
 		"avatarOfUser": "Imatge de perfil de {user}",
@@ -1355,21 +1352,18 @@
 				"header": "Suprimeix l'equip",
 				"text1": "Estàs segur que vols suprimir aquest equip i tots els seus membres?",
 				"text2": "Tots els membres de l'equip perdran l'accés als projectes compartits amb aquest equip. Això NO ES POT DESFER!",
-				"cleanupText": "En els projectes als quals els membres de l'equip perden l'accés, també se suprimiran els elements següents:",
 				"success": "L'equip s'ha suprimit correctament."
 			},
 			"deleteUser": {
 				"header": "Elimina un usuari de l'equip",
 				"text1": "Estàs segur que vols eliminar aquest usuari de l'equip?",
 				"text2": "Perdran l'accés a tots els projectes als quals aquest equip té accés. Això NO ES POT DESFER!",
-				"cleanupText": "En els projectes als quals aquest usuari perd l'accés, també se suprimirà el següent:",
 				"success": "L'usuari s'ha eliminat correctament de l'equip."
 			},
 			"leave": {
 				"title": "Abandona l'equip",
 				"text1": "Estàs segur que vols abandonar aquest equip?",
 				"text2": "Perdràs l'accés a tots els projectes als quals aquest equip té accés. Si canvies d'opinió, necessitaràs que un administrador de l'equip et torni a afegir.",
-				"cleanupText": "Als projectes als quals perds l'accés, també se suprimirà l'element següent:",
 				"success": "Has sortit correctament de l'equip."
 			}
 		},

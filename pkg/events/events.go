@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/getsentry/sentry-go"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/errorreport"
@@ -105,7 +106,8 @@ func InitEvents() (err error) {
 		return err
 	}
 
-	metricsBuilder := metrics.NewPrometheusMetricsBuilder(vmetrics.GetRegistry(), "", "")
+	registry := vmetrics.GetRegistry()
+	metricsBuilder := metrics.NewPrometheusMetricsBuilder(registry, "", "")
 	metricsBuilder.AddPrometheusRouterMetrics(router)
 
 	pubsub = gochannel.NewGoChannel(
@@ -167,11 +169,7 @@ func InitEvents() (err error) {
 		middleware.Recoverer,
 	)
 
-	for topic, funcs := range listeners {
-		for _, handler := range funcs {
-			router.AddConsumerHandler(topic+"."+handler.Name(), topic, pubsub, handler.Handle)
-		}
-	}
+	registerHandlers(router, registry)
 
 	return router.Run(context.Background())
 }
@@ -221,11 +219,7 @@ func InitEventsForTesting(ctx context.Context) (<-chan struct{}, error) {
 		middleware.Recoverer,
 	)
 
-	for topic, funcs := range listeners {
-		for _, handler := range funcs {
-			router.AddConsumerHandler(topic+"."+handler.Name(), topic, pubsub, handler.Handle)
-		}
-	}
+	registerHandlers(router, nil)
 
 	ready := router.Running()
 	go func() {
@@ -234,6 +228,19 @@ func InitEventsForTesting(ctx context.Context) (<-chan struct{}, error) {
 		}
 	}()
 	return ready, nil
+}
+
+func registerHandlers(router *message.Router, registry prometheus.Registerer) {
+	// Inside Retry so backoff never holds a slot. All topics share the same limit.
+	if limit := handlerLimit(config.DatabaseType.GetString(), config.DatabaseMaxOpenConnections.GetInt()); limit > 0 {
+		router.AddMiddleware(limitHandlers(limit, registry))
+	}
+
+	for topic, funcs := range listeners {
+		for _, handler := range funcs {
+			router.AddConsumerHandler(topic+"."+handler.Name(), topic, pubsub, handler.Handle)
+		}
+	}
 }
 
 // Dispatch dispatches an event

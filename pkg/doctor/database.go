@@ -96,10 +96,7 @@ func checkSqliteFile() CheckResult {
 }
 
 func checkDatabaseConnection() CheckResult {
-	s := db.NewSession()
-	defer s.Close()
-
-	if err := s.Ping(); err != nil {
+	if err := db.Ping(); err != nil {
 		return CheckResult{
 			Name:   "Connection",
 			Passed: false,

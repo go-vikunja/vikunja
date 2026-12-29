@@ -20,6 +20,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
@@ -81,4 +82,19 @@ func TestDoRequestSucceeds(t *testing.T) {
 	assert.True(t, resp.Valid)
 	assert.Equal(t, int64(5), resp.MaxUsers)
 	assert.JSONEq(t, `{"license_key":"abc"}`, string(gotBody))
+}
+
+func TestDoRequestRejectsOversizedResponse(t *testing.T) {
+	config.InitDefaultConfig()
+	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
+	defer config.OutgoingRequestsAllowNonRoutableIPs.Set("false")
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"valid":true,"message":"` + strings.Repeat("x", maxResponseBytes) + `"}`))
+	}))
+	defer server.Close()
+
+	resp, err := doRequest(server.URL, []byte(`{}`))
+	require.Error(t, err)
+	assert.Nil(t, resp)
 }

@@ -33,7 +33,7 @@ func (b *Bucket) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
 		return false, err
 	}
 
-	// Capped here rather than in Create so imports and duplication can copy larger boards.
+	// Imports have a separate, higher limit in CheckItemLimit. Duplication can copy larger boards.
 	count, err := s.Where("project_view_id = ?", pv.ID).Count(&Bucket{})
 	if err != nil {
 		return false, err

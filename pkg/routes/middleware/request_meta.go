@@ -17,6 +17,7 @@
 package middleware
 
 import (
+	"code.vikunja.io/api/pkg/audit"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/utils"
 
@@ -36,7 +37,7 @@ func RequestMeta() echo.MiddlewareFunc {
 			ctx := events.WithRequestMeta(req.Context(), &events.RequestMeta{
 				IP:        c.RealIP(),
 				UserAgent: utils.TruncateUTF8(req.UserAgent(), maxUserAgentLength),
-				RequestID: c.Response().Header().Get(echo.HeaderXRequestID),
+				RequestID: utils.TruncateUTF8(c.Response().Header().Get(echo.HeaderXRequestID), audit.MaxRequestIDLength),
 			})
 			c.SetRequest(req.WithContext(ctx))
 			return next(c)

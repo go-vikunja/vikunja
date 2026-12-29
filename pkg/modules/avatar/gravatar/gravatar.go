@@ -44,6 +44,9 @@ type avatar struct {
 type Provider struct {
 }
 
+// Gravatar images are at most 2048px; this is far above any real response.
+const maxAvatarBytes = 1 << 20
+
 var gravatarFetchGroup singleflight.Group
 
 // FlushCache removes all gravatar cache entries for a user
@@ -101,9 +104,15 @@ func (g *Provider) GetAvatar(ctx context.Context, user *user.User, size int64) (
 			return nil, err
 		}
 		defer resp.Body.Close()
-		avatarContent, err := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("gravatar returned status %d", resp.StatusCode)
+		}
+		avatarContent, err := io.ReadAll(io.LimitReader(resp.Body, maxAvatarBytes+1))
 		if err != nil {
 			return nil, err
+		}
+		if len(avatarContent) > maxAvatarBytes {
+			return nil, fmt.Errorf("gravatar response exceeds %d bytes", maxAvatarBytes)
 		}
 
 		mimeType := "image/jpeg"

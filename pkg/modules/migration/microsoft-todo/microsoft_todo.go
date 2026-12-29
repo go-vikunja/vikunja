@@ -198,33 +198,24 @@ func makeAuthenticatedGetRequest(token, urlPart string, v interface{}) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 
-	resp, err := utils.NewSSRFSafeHTTPClient().Do(req) //nolint:gosec // SSRF protection is handled by the SSRF-safe client
-	if err != nil {
-		return err
+	operation := "microsoft graph tasks"
+	if urlPart == "lists/delta" {
+		operation = "microsoft graph lists/delta"
 	}
-	defer resp.Body.Close()
-
-	buf := &bytes.Buffer{}
-	read, err := buf.ReadFrom(io.LimitReader(resp.Body, migration.MaxResponseBytes+1))
-	if err != nil {
-		return err
-	}
-	if read > migration.MaxResponseBytes {
-		return migration.ErrResponseTooLarge
-	}
-
-	if resp.StatusCode > 399 {
-		return migration.NewErrUpstreamRequestFailed("microsoft graph", resp.StatusCode, buf.String())
-	}
-
-	// If the response is an empty json array, we need to exit here, otherwise this breaks the json parser since it
-	// expects a null for an empty slice
-	str := buf.String()
-	if str == "[]" {
-		return nil
-	}
-
-	return json.Unmarshal(buf.Bytes(), v)
+	reader := migration.JSONReader{Do: utils.NewSSRFSafeHTTPClient().Do}
+	return reader.FetchReadOnly(req, operation, func(body io.Reader) error {
+		raw, err := io.ReadAll(body)
+		if err != nil {
+			return err
+		}
+		if int64(len(raw)) > migration.MaxResponseBytes {
+			return migration.ErrResponseTooLarge
+		}
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("[]")) {
+			return nil
+		}
+		return json.Unmarshal(raw, v)
+	})
 }
 
 func getMicrosoftTodoData(token string) (microsoftTodoData []*project, err error) {

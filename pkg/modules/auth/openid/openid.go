@@ -145,10 +145,6 @@ func (p *Provider) setOicdProvider() (err error) {
 		return providerErr
 	})
 
-	if err != nil && p.RequireAvailability {
-		log.Fatalf("OpenID Connect provider '%s' is not available and require_availability is enabled: %s", p.Name, err)
-	}
-
 	return err
 }
 
@@ -477,16 +473,14 @@ func getLinkedUser(s *xorm.Session, idToken *oidc.IDToken) (*user.User, bool, er
 
 func getOrCreateUser(s *xorm.Session, cl *claims, provider *Provider, idToken *oidc.IDToken) (u *user.User, linked bool, err error) {
 
+	cl.Name = user.TruncateDisplayName(cl.Name)
 	// set defaults
 	fallbackMatchFound := false
 	alreadyCreatedFromIssuer := false
 
 	// first check if the user already signed up using the provider
 
-	u, err = user.GetUserWithEmail(s, &user.User{
-		Issuer:  idToken.Issuer,
-		Subject: idToken.Subject,
-	})
+	u, err = user.GetUserByIssuerAndSubject(s, idToken.Issuer, idToken.Subject)
 	if err != nil && !user.IsErrUserDoesNotExist(err) && !user.IsErrUserStatusError(err) {
 		return nil, false, err
 	}

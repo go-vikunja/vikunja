@@ -98,7 +98,7 @@ export const parseDate = (text: string, now: Date = new Date()): dateParseResult
 		return addTimeToDate(text, parsed.date, parsed.foundText, true)
 	}
 
-	parsed = getDayFromText(text, now)
+	parsed = getDayFromText(text.trimEnd(), now)
 	if (parsed.date !== null) {
 		const month = getMonthFromText(text, parsed.date)
 		return addTimeToDate(month.newText, month.date, parsed.foundText, true)

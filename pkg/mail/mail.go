@@ -46,7 +46,7 @@ func getClient() (*mail.Client, error) {
 	}
 
 	tlsPolicy := mail.TLSOpportunistic
-	if config.MailerForceSSL.GetBool() {
+	if config.MailerForceSSL.GetBool() || config.MailerForceStartTLS.GetBool() {
 		tlsPolicy = mail.TLSMandatory
 	}
 

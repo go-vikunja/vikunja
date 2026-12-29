@@ -3,6 +3,7 @@ import {mount, flushPromises, type VueWrapper} from '@vue/test-utils'
 import {setActivePinia, createPinia} from 'pinia'
 import {createI18n} from 'vue-i18n'
 import ApiTokenForm from './ApiTokenForm.vue'
+import Datepicker from '@/components/input/Datepicker.vue'
 import {VueQueryPlugin, QueryClient} from '@tanstack/vue-query'
 import en from '@/i18n/lang/en.json'
 
@@ -97,6 +98,32 @@ describe('ApiTokenForm', () => {
 		expect(mounted.errors).toEqual([])
 	})
 
+	it('rejects past custom expiries and submits the selected future date', async () => {
+		const mounted = mountForm({
+			initialTitle: 'Calendar',
+			routes: {caldav: {access: {}}},
+			lockedScopes: {caldav: ['access']},
+		})
+		wrapper = mounted.wrapper
+		const expiry = wrapper.get('select#apiTokenExpiry')
+		await expiry.setValue('custom')
+		const picker = wrapper.getComponent(Datepicker)
+		picker.vm.$emit('update:modelValue', new Date(0))
+		await wrapper.get('form').trigger('submit')
+		await flushPromises()
+		expect(create).not.toHaveBeenCalled()
+		expect(wrapper.text()).toContain(i18n.global.t('user.settings.apiTokens.expiryInvalid'))
+
+		const date = new Date('2099-01-01T12:00:00Z')
+		picker.vm.$emit('update:modelValue', date)
+		await wrapper.get('form').trigger('submit')
+		await flushPromises()
+		expect(create).toHaveBeenCalledWith({body: expect.objectContaining({expires_at: date.toISOString()})})
+		expect(wrapper.text()).not.toContain(i18n.global.t('user.settings.apiTokens.expiryInvalid'))
+		expect((expiry.element as HTMLSelectElement).value).toBe('30')
+		expect(mounted.errors).toEqual([])
+	})
+
 	it('creates a token with the available Veans permissions', async () => {
 		const mounted = mountForm({
 			initialTitle: 'Veans',
@@ -104,6 +131,7 @@ describe('ApiTokenForm', () => {
 				tasks: {update: {}, delete: {}},
 				projects: {tasks_by_index: {}, views_buckets_tasks_update: {}, delete: {}},
 				tasks_attachments: {create: {}, delete: {}},
+				tasks_references: {update: {}, delete: {}},
 				teams: {read_all: {}},
 			},
 		})
@@ -119,6 +147,7 @@ describe('ApiTokenForm', () => {
 					tasks: ['update'],
 					projects: ['tasks_by_index', 'views_buckets_tasks_update'],
 					tasks_attachments: ['create'],
+					tasks_references: ['update'],
 				},
 			}),
 		}))

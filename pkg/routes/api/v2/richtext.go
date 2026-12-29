@@ -20,14 +20,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
+	"sync"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/humabridge"
 	"code.vikunja.io/api/pkg/richtext"
+	"code.vikunja.io/api/pkg/web"
+	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 const (
@@ -139,27 +144,52 @@ func convertTasksToMarkdown(ctx context.Context, tasks ...*models.Task) {
 	}
 }
 
-// convertToHTML converts the given Markdown fields to canonical HTML in place,
-// rebuilding @mentions, when the request asked for markdown (no-op otherwise).
-// Write handlers call it on the request body before persisting.
-func convertToHTML(ctx context.Context, fields ...*string) error {
-	if !requestWantsMarkdown(ctx) {
-		return nil
-	}
+// The handler checks permissions on the embedded model before calling Create or Update.
+type markdownWrite struct {
+	handler.CObject
+	scope  richtext.MentionScope
+	fields []*string
+}
 
-	a, err := authFromCtx(ctx)
-	if err != nil {
+func withMarkdown(ctx context.Context, obj handler.CObject, scope richtext.MentionScope, fields ...*string) handler.CObject {
+	if !requestWantsMarkdown(ctx) {
+		return obj
+	}
+	return &markdownWrite{CObject: obj, scope: scope, fields: fields}
+}
+
+func (w *markdownWrite) Create(s *xorm.Session, a web.Auth) error {
+	if err := w.convertToHTML(s, a); err != nil {
 		return err
 	}
+	return w.CObject.Create(s, a)
+}
 
-	s := db.NewSession()
-	defer s.Close()
+func (w *markdownWrite) Update(s *xorm.Session, a web.Auth) error {
+	if err := w.convertToHTML(s, a); err != nil {
+		return err
+	}
+	return w.CObject.Update(s, a)
+}
 
-	for _, field := range fields {
+func (w *markdownWrite) convertToHTML(s *xorm.Session, a web.Auth) error {
+	scope := w.scope
+	if inner := scope; inner != nil {
+		once := sync.OnceValues(func() ([]int64, error) { return inner(s) })
+		scope = func(*xorm.Session) ([]int64, error) { return once() }
+	}
+
+	for _, field := range w.fields {
 		if field == nil {
 			continue
 		}
-		htmlDesc, err := richtext.MarkdownToHTMLWithMentions(s, a, *field)
+		htmlDesc, err := richtext.MarkdownToHTMLWithMentions(s, a, scope, *field)
+		if errors.Is(err, richtext.ErrMarkdownTooLarge) {
+			return models.ErrInvalidData{Message: richtext.ErrMarkdownTooLarge.Error()}
+		}
+		if errors.Is(err, richtext.ErrInvalidMarkdown) {
+			return models.ErrInvalidData{Message: richtext.ErrInvalidMarkdown.Error()}
+		}
 		if errors.Is(err, richtext.ErrTooManyTableCells) {
 			return models.ErrInvalidData{Message: fmt.Sprintf("Tables may have at most %d cells in total.", richtext.MaxTableCells)}
 		}
@@ -169,4 +199,54 @@ func convertToHTML(ctx context.Context, fields ...*string) error {
 		*field = htmlDesc
 	}
 	return nil
+}
+
+func projectMentionScope(a web.Auth, projectID int64) richtext.MentionScope {
+	return func(s *xorm.Session) ([]int64, error) {
+		return models.VisibleProjectUserIDs(s, projectID, a)
+	}
+}
+
+func taskMentionScope(a web.Auth, taskID int64) richtext.MentionScope {
+	return func(s *xorm.Session) ([]int64, error) {
+		task, err := models.GetTaskByIDSimple(s, taskID)
+		if err != nil {
+			return nil, err
+		}
+		return models.VisibleProjectUserIDs(s, task.ProjectID, a)
+	}
+}
+
+// Intersects the projects' scopes so nobody is resolved in a task they can't see.
+func bulkMentionScope(a web.Auth, bt *models.BulkTaskUpdate) richtext.MentionScope {
+	// A selector's tasks resolve later; its project (not subprojects or pseudo projects) scopes them.
+	if sel := bt.Selector; sel != nil && sel.ProjectID > 0 {
+		return projectMentionScope(a, sel.ProjectID)
+	}
+	return func(s *xorm.Session) ([]int64, error) {
+		tasks, err := models.GetTasksSimpleByIDs(s, bt.TaskIDs)
+		if err != nil {
+			return nil, err
+		}
+		var allowed map[int64]bool
+		done := make(map[int64]bool)
+		for _, task := range tasks {
+			if done[task.ProjectID] {
+				continue
+			}
+			done[task.ProjectID] = true
+			ids, err := models.VisibleProjectUserIDs(s, task.ProjectID, a)
+			if err != nil {
+				return nil, err
+			}
+			next := make(map[int64]bool, len(ids))
+			for _, id := range ids {
+				if allowed == nil || allowed[id] {
+					next[id] = true
+				}
+			}
+			allowed = next
+		}
+		return slices.Collect(maps.Keys(allowed)), nil
+	}
 }

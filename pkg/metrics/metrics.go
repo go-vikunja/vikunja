@@ -17,6 +17,7 @@
 package metrics
 
 import (
+	"sync"
 	"time"
 
 	"code.vikunja.io/api/pkg/db"
@@ -53,14 +54,17 @@ var countTables = map[string]string{
 	AttachmentsCountKey: "task_attachments",
 }
 
-var registry *prometheus.Registry
+var (
+	registry     *prometheus.Registry
+	initRegistry sync.Once
+)
 
 func GetRegistry() *prometheus.Registry {
-	if registry == nil {
+	initRegistry.Do(func() {
 		registry = prometheus.NewRegistry()
 		registry.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 		registry.MustRegister(collectors.NewGoCollector())
-	}
+	})
 
 	return registry
 }

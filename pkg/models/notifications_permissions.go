@@ -57,7 +57,7 @@ func notificationProjectID(t *Task, p *Project) int64 {
 }
 
 // NotificationProjectFilter restricts stored notifications to the ones the
-// caller may read. No isInstanceAdmin bypass on purpose: admin says nothing
+// caller may read. No IsInstanceAdmin bypass on purpose: admin says nothing
 // about whether they may still read a project they were removed from.
 func NotificationProjectFilter(s *xorm.Session, a web.Auth) (builder.Cond, error) {
 	if isLinkShare(a) {

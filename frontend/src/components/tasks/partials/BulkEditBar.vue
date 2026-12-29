@@ -7,6 +7,7 @@
 	>
 		<Teleport to="#bottom-banners-actions">
 			<section
+				ref="bar"
 				class="bulk-edit-bar"
 				:aria-label="$t('task.bulkEdit.label')"
 			>
@@ -15,7 +16,7 @@
 						class="bulk-edit-bar__count"
 						role="status"
 					>
-						{{ $t('task.bulkEdit.selected', {count: selectedCount}, selectedCount) }}
+						{{ countLabel }}
 					</span>
 					<XButton
 						v-if="!selection.allSelected.value"
@@ -23,6 +24,13 @@
 						@click="selection.selectAll()"
 					>
 						{{ $t('task.bulkEdit.selectAll') }}
+					</XButton>
+					<XButton
+						v-if="selection.matchingTotal.value !== undefined"
+						variant="tertiary"
+						@click="selectAllMatching()"
+					>
+						{{ $t('task.bulkEdit.selectAllMatching', {count: selection.matchingTotal.value}, selection.matchingTotal.value) }}
 					</XButton>
 				</div>
 
@@ -225,12 +233,11 @@
 								v-if="isOpen"
 								class="bulk-edit-bar__card"
 							>
-								<div class="bulk-edit-bar__form">
-									<ProjectSearch
-										:filter="project => project.id !== projectId"
-										@update:modelValue="project => moveTo(project, close)"
-									/>
-								</div>
+								<BulkMoveProject
+									:source-project-id="projectId"
+									:pending="isPending"
+									:move="(project, bucket) => moveTo(project, bucket, close)"
+								/>
 							</Card>
 						</template>
 					</Popup>
@@ -248,6 +255,7 @@
 				</div>
 
 				<XButton
+					ref="clearTrigger"
 					v-tooltip="$t('input.multiselect.clear')"
 					variant="tertiary"
 					icon="times"
@@ -257,24 +265,44 @@
 				/>
 			</section>
 		</Teleport>
+
+		<Modal
+			:enabled="confirmation !== null"
+			:teleport-to="confirmHost"
+			@close="settleConfirmation(false)"
+			@submit="settleConfirmation(true)"
+		>
+			<template #header>
+				<span>{{ $t('task.bulkEdit.confirmTitle', {count: confirmTotal}, confirmTotal) }}</span>
+			</template>
+			<template #text>
+				<p class="tw:text-balance">
+					{{ $t('task.bulkEdit.confirmText') }}
+				</p>
+			</template>
+		</Modal>
 	</div>
 </template>
 
 <script setup lang="ts">
-import {computed, ref, useTemplateRef, type ComponentPublicInstance} from 'vue'
+import {computed, onBeforeUnmount, ref, useTemplateRef, type ComponentPublicInstance} from 'vue'
 import {useElementBounding, useEventListener} from '@vueuse/core'
 import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
+import Modal from '@/components/misc/Modal.vue'
 import Popup from '@/components/misc/Popup.vue'
 import DatepickerPanel from '@/components/input/DatepickerPanel.vue'
 import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
 import BulkLabelChecklist from '@/components/tasks/partials/BulkLabelChecklist.vue'
 import EditAssignees from '@/components/tasks/partials/EditAssignees.vue'
-import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
+import BulkMoveProject from '@/components/tasks/partials/BulkMoveProject.vue'
 
-import {useBulkUpdateTasksMutation, type BulkUpdateTasksInput} from '@/client/queries/taskMutations'
-import type {ProjectResponse} from '@/client/queries/projects'
+import {
+	useBulkUpdateTasksMutation,
+	type BulkUpdateTasksInput,
+	type TaskSelectionTarget,
+} from '@/client/queries/taskMutations'
 import type {TaskSelection} from '@/composables/useTaskSelection'
 import type {User} from '@/client/generated'
 import {PRIORITIES} from '@/constants/priorities'
@@ -284,7 +312,17 @@ import {useIsMobile} from '@/composables/useIsMobile'
 import {captureFocus} from '@/composables/useFocusAfterRemoval'
 
 const props = defineProps<{
-	selection: Pick<TaskSelection, 'selectedTasks' | 'allSelected' | 'selectAll' | 'clear'>,
+	selection: Pick<
+		TaskSelection,
+		| 'target'
+		| 'selectedTasks'
+		| 'count'
+		| 'allSelected'
+		| 'matchingTotal'
+		| 'selectAll'
+		| 'selectAllMatching'
+		| 'clear'
+	>,
 	projectId: number,
 }>()
 
@@ -292,11 +330,16 @@ const {t} = useI18n({useScope: 'global'})
 
 const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
 
-const selectedCount = computed(() => props.selection.selectedTasks.value.length)
+const selectedCount = computed(() => props.selection.count.value)
+const countLabel = computed(() => props.selection.target.value.kind === 'query'
+	? t('task.bulkEdit.selectedAll', {count: selectedCount.value}, selectedCount.value)
+	: t('task.bulkEdit.selected', {count: selectedCount.value}, selectedCount.value))
 
 const isMobile = useIsMobile()
 const labelsTitle = computed(() => t('task.bulkEdit.labelsTitle', {count: selectedCount.value}, selectedCount.value))
-const allFavorite = computed(() => props.selection.selectedTasks.value.every(task => task.is_favorite))
+// Only the loaded rows are known in query mode, so it always favorites rather than guess.
+const allFavorite = computed(() => props.selection.target.value.kind === 'ids'
+	&& props.selection.selectedTasks.value.every(task => task.is_favorite))
 const favoriteLabel = computed(() => allFavorite.value
 	? t('task.detail.actions.unfavorite')
 	: t('task.detail.actions.favorite'))
@@ -310,19 +353,58 @@ const priorityTrigger = ref<ComponentPublicInstance | null>(null)
 const labelsTrigger = ref<ComponentPublicInstance | null>(null)
 const assigneesTrigger = ref<ComponentPublicInstance | null>(null)
 const moveTrigger = ref<ComponentPublicInstance | null>(null)
+const clearTrigger = ref<ComponentPublicInstance | null>(null)
+
+const confirmation = ref<((confirmed: boolean) => void) | null>(null)
+// Kept after the dialog closes so its text does not change during the fade-out.
+const confirmTotal = ref(0)
+const confirmHost = ref<string | HTMLElement>('body')
+const bar = useTemplateRef('bar')
+
+function confirmQuery(total: number) {
+	confirmTotal.value = total
+	// showModal() hides every popover the dialog is not nested in.
+	confirmHost.value = bar.value?.querySelector<HTMLElement>('.popup.is-open') ?? 'body'
+	return new Promise<boolean>(resolve => { confirmation.value = resolve })
+}
+
+function settleConfirmation(confirmed: boolean) {
+	confirmation.value?.(confirmed)
+	confirmation.value = null
+}
+
+onBeforeUnmount(() => settleConfirmation(false))
+
+async function selectAllMatching() {
+	const moveFocus = captureFocus()
+	props.selection.selectAllMatching()
+	await moveFocus(() => clearTrigger.value?.$el)
+}
+
+function isSameQuery(a: TaskSelectionTarget, b: TaskSelectionTarget) {
+	return a.kind === 'query' && b.kind === 'query' && a.selector === b.selector
+}
 
 const {left, right} = useElementBounding(useTemplateRef('spacer'))
 const bannersOffset = useBottomBannersOffset(() => ({left: left.value, right: right.value}))
 
 async function apply(values: BulkUpdateTasksInput['values'], labelChanges?: BulkUpdateTasksInput['labelChanges']): Promise<boolean> {
-	if (isPending.value) {
+	if (isPending.value || confirmation.value) {
+		return false
+	}
+	const target = props.selection.target.value
+	if (target.kind === 'query' && !await confirmQuery(target.total)) {
 		return false
 	}
 	try {
-		await mutateAsync({taskIds: props.selection.selectedTasks.value.map(({id}) => id), values, labelChanges})
+		await mutateAsync({target, values, labelChanges})
 	} catch {
 		// The mutation shows the error.
 		return false
+	}
+	// The matched tasks have changed or left the view, so the selection no longer describes them.
+	if (isSameQuery(target, props.selection.target.value)) {
+		props.selection.clear()
 	}
 	return true
 }
@@ -336,7 +418,7 @@ async function applyFromPopup(
 	const moveFocus = captureFocus()
 	if (await apply(values, labelChanges)) {
 		close()
-		await moveFocus(() => trigger?.$el)
+		await moveFocus(() => trigger?.$el, () => document.getElementById('main-content'))
 	}
 }
 
@@ -352,13 +434,15 @@ function applyAssignees(close: () => void) {
 	return applyFromPopup({assignees: assignees.value}, close, assigneesTrigger.value)
 }
 
-async function moveTo(project: ProjectResponse | null, close: () => void) {
-	if (project === null) {
-		return
-	}
-	if (await apply({project_id: project.id})) {
+async function moveTo(project: number, bucket: number | undefined, close: () => void) {
+	const moveFocus = captureFocus()
+	// No bucket_id key at all for the default: `fields` is built from the keys.
+	const moved = await apply(bucket === undefined ? {project_id: project} : {project_id: project, bucket_id: bucket})
+	if (moved) {
 		close()
+		await moveFocus(() => moveTrigger.value?.$el, () => document.getElementById('main-content'))
 	}
+	return moved
 }
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {

@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	ics "github.com/arran4/golang-ical"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gopkg.in/d4l3k/messagediff.v1"
 )
 
@@ -69,6 +70,27 @@ END:VCALENDAR`,
 				Title:       "Todo #1",
 				UID:         "randomuid",
 				Description: "Lorem Ipsum",
+				Updated:     time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "Description with escaped backslash before n",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+DESCRIPTION:C:\\new\, line one\nline two
+LAST-MODIFIED:00010101T000000
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title:       "Todo #1",
+				UID:         "randomuid",
+				Description: "C:\\new, line one\nline two",
 				Updated:     time.Unix(1543626724, 0).In(config.GetTimeZone()),
 			},
 		},
@@ -203,6 +225,33 @@ END:VCALENDAR`,
 				Labels: []*models.Label{
 					{Title: "cat1"},
 					{Title: "cat2"},
+				},
+				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
+			},
+		},
+		{
+			name: "With escaped characters in categories",
+			args: args{content: `BEGIN:VCALENDAR
+VERSION:2.0
+X-PUBLISHED-TTL:PT4H
+X-WR-CALNAME:test
+PRODID:-//RandomProdID which is not random//EN
+BEGIN:VTODO
+UID:randomuid
+DTSTAMP:20181201T011204
+SUMMARY:Todo #1
+CATEGORIES:a\,b,c\;d,e\\,f\\\,g
+END:VTODO
+END:VCALENDAR`,
+			},
+			wantVTask: &models.Task{
+				Title: "Todo #1",
+				UID:   "randomuid",
+				Labels: []*models.Label{
+					{Title: "a,b"},
+					{Title: "c;d"},
+					{Title: `e\`},
+					{Title: `f\,g`},
 				},
 				Updated: time.Unix(1543626724, 0).In(config.GetTimeZone()),
 			},
@@ -1248,5 +1297,24 @@ func TestParseTaskFromVTODORefusesAnUnqueryableUID(t *testing.T) {
 				"SUMMARY:Task\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
 			assert.ErrorIs(t, err, errUnqueryableUID)
 		})
+	}
+}
+
+func TestTaskETagIgnoresRelationMapOrder(t *testing.T) {
+	task := &models.Task{
+		ID:      1,
+		UID:     "task",
+		Title:   "Task",
+		Updated: time.Unix(1700000000, 0).UTC(),
+		RelatedTasks: models.RelatedTaskMap{
+			models.RelationKindParenttask: {{UID: "parent"}},
+			models.RelationKindSubtask:    {{UID: "child"}},
+			models.RelationKindRelated:    {{UID: "related"}},
+		},
+	}
+
+	want := TaskETag(task)
+	for range 50 {
+		require.Equal(t, want, TaskETag(task))
 	}
 }

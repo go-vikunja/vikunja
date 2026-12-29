@@ -32,8 +32,6 @@ import (
 	"code.vikunja.io/api/pkg/log"
 
 	"github.com/go-sql-driver/mysql"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/collectors"
 	"xorm.io/builder"
 	"xorm.io/xorm"
 	"xorm.io/xorm/names"
@@ -46,6 +44,7 @@ import (
 var (
 	x           *xorm.Engine
 	writeEngine *xorm.Engine
+	engineReady = make(chan struct{})
 	// paradedbInstalled marks whether the paradedb extension is available
 	// and can be used for full text search.
 	paradedbInstalled bool
@@ -143,7 +142,7 @@ func CreateDBEngine() (engine *xorm.Engine, err error) {
 		return nil, err
 	}
 
-	engine.AddHook(writeInvalidationHook{})
+	engine.AddHook(sessionHook{pool: &primaryPool})
 	writeEngine, err = newWriteEngine(engine)
 	if err != nil {
 		_ = engine.Close()
@@ -151,6 +150,7 @@ func CreateDBEngine() (engine *xorm.Engine, err error) {
 	}
 
 	x = engine
+	close(engineReady)
 	return
 }
 
@@ -168,7 +168,7 @@ func newWriteEngine(engine *xorm.Engine) (*xorm.Engine, error) {
 	writer.SetLogger(engine.Logger())
 	writer.SetTZLocation(engine.GetTZLocation())
 	writer.SetTZDatabase(engine.GetTZDatabase())
-	writer.AddHook(writeInvalidationHook{})
+	writer.AddHook(sessionHook{pool: &sqliteWriterPool})
 	return writer, nil
 }
 
@@ -622,13 +622,18 @@ func WipeEverything() error {
 	return nil
 }
 
+// Ping checks connectivity without reserving a second connection for a transaction.
+func Ping() error {
+	return x.Ping()
+}
+
 // NewSession creates an active transaction (READ COMMITTED on MySQL and PostgreSQL).
 // The caller must call s.Commit() on success or s.Rollback() on error.
 // s.Close() will auto-rollback any uncommitted transaction.
 func NewSession() *xorm.Session {
 	s, err := beginSession(x)
 	if err != nil {
-		log.Fatalf("Failed to begin database transaction: %s", err)
+		panic(fmt.Errorf("failed to begin database transaction: %w", err))
 	}
 	return s
 }
@@ -640,7 +645,9 @@ func NewWriteSession() (*xorm.Session, error) {
 
 func beginSession(engine *xorm.Engine) (*xorm.Session, error) {
 	s := engine.NewSession()
-	attachSessionCache(s)
+	cache := attachSessionCache(s)
+	// Skip Callers, beginSession and New[Write]Session.
+	runtime.Callers(3, cache.caller[:])
 	if err := s.Begin(); err != nil {
 		_ = s.Close()
 		return nil, err
@@ -664,24 +671,6 @@ func NewReadSession() *xorm.Session {
 // Type returns the db type of the currently configured db
 func Type() schemas.DBType {
 	return x.Dialect().URI().DBType
-}
-
-// RegisterConnectionPoolMetrics exposes stats for each connection pool.
-func RegisterConnectionPoolMetrics(registry *prometheus.Registry) {
-	if x == nil {
-		log.Warningf("Database not initialized, skipping connection pool metrics")
-		return
-	}
-
-	register := func(engine *xorm.Engine, name string) {
-		if err := registry.Register(collectors.NewDBStatsCollector(engine.DB().DB, name)); err != nil {
-			log.Criticalf("Could not register db stats metrics: %s", err)
-		}
-	}
-	register(x, string(Type()))
-	if writeEngine != x {
-		register(writeEngine, string(Type())+"_writer")
-	}
 }
 
 func GetDialect() string {

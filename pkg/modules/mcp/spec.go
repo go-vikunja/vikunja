@@ -56,7 +56,7 @@ const formatParamDescription = "Rich-text format for description fields: html (d
 const formatArgHint = "Pass format=markdown to exchange rich-text fields as Markdown."
 
 const serverInstructions = `Rich-text fields (task and project descriptions, comments) are HTML by default. Pass format: "markdown" on read, list and update tools to exchange them as GFM Markdown.
-Read and list tools return every field by default; pass fields to get only the ones you need.
+Tools return every field by default, also after a create or update; pass fields to get only the ones you need, e.g. ["id", "title"]. In tasks_bulk_update, fields instead names the task fields to change.
 Filter queries combine conditions with && and ||, not "and"/"or". Call ` + toolFilterSyntax + ` for the full filter syntax.
 More actions exist than the tools listed: ` + toolFindAction + ` (when listed) returns their names and input schemas, and ` + toolDoAction + ` runs one as {"action": "<name>", "arguments": {...}}, with the action's own arguments under "arguments".
 Many tasks in one call: tasks_bulk_create, tasks_bulk_update (when listed).
@@ -135,10 +135,17 @@ func buildToolSpec(oapi *huma.OpenAPI, op *huma.Operation) (*toolSpec, error) {
 	}
 	proj := projectionFor(oapi, op)
 	if proj != noProjection {
-		if _, clash := props[fieldsParam]; clash {
+		_, taken := props[fieldsParam]
+		_, isParam := params[fieldsParam]
+		switch {
+		case isParam:
 			return nil, fmt.Errorf("mcp: %s: %q collides with the response projection argument", op.OperationID, fieldsParam)
+		case taken:
+			// A body field of that name has to reach the route.
+			proj = noProjection
+		default:
+			props[fieldsParam] = fieldsSchema()
 		}
-		props[fieldsParam] = fieldsSchema()
 	}
 	required = slices.DeleteFunc(required, func(name string) bool { return props[name] == nil })
 	sort.Strings(required)

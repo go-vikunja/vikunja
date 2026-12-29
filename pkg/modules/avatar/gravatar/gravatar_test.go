@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
@@ -77,4 +78,38 @@ func TestGetAvatarSSRF(t *testing.T) {
 		assert.Equal(t, "not-really-an-image", string(content))
 		assert.Equal(t, "image/png", mimeType)
 	})
+}
+
+func TestGetAvatarRejectsBadResponses(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"error status", http.StatusInternalServerError, "<html>error</html>"},
+		{"oversized body", http.StatusOK, strings.Repeat("x", maxAvatarBytes+1)},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			keyvalue.InitStorage()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer server.Close()
+
+			oldBaseURL := config.AvatarGravatarBaseURL.GetString()
+			config.AvatarGravatarBaseURL.Set(server.URL)
+			config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
+			defer func() {
+				config.AvatarGravatarBaseURL.Set(oldBaseURL)
+				config.OutgoingRequestsAllowNonRoutableIPs.Set("false")
+			}()
+
+			u := &user.User{ID: int64(100 + i), Username: "gravatar-bad-" + tt.name, Email: "bad@example.com"}
+			_, _, err := (&Provider{}).GetAvatar(t.Context(), u, 64)
+			require.Error(t, err)
+		})
+	}
 }

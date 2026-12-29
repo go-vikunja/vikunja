@@ -7,6 +7,7 @@ import {computed} from 'vue'
 
 import {useConfigStore} from './config'
 import {InvalidApiUrlProvidedError} from '@/helpers/apiUrl'
+import {removeToken, saveToken} from '@/helpers/auth'
 
 describe('config store', () => {
 	beforeEach(() => {
@@ -213,6 +214,23 @@ describe('config store', () => {
 			await expect(store.update()).resolves.toBe(false)
 
 			expect(store.version).toBe('')
+		})
+
+		it('applies the response when the session is dropped while it loads', async () => {
+			saveToken(`header.${btoa(JSON.stringify({
+				id: 1,
+				type: 1,
+				exp: 1,
+			}))}.signature`, true)
+			sdk.info.mockImplementation(async () => {
+				removeToken()
+				return {data: {version: 'v2'}}
+			})
+			const store = useConfigStore()
+
+			await expect(store.update()).resolves.toBe(true)
+
+			expect(store.version).toBe('v2')
 		})
 	})
 

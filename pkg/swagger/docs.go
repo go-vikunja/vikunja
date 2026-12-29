@@ -6204,7 +6204,7 @@ const docTemplate = `{
                         "JWTKeyAuth": []
                     }
                 ],
-                "description": "Copies a task with all its properties (labels, assignees, attachments, reminders) into the same project. Creates a \"copied from\" relation between the new and original task.",
+                "description": "Copies a task with all its properties (labels, assignees, attachments, references, reminders) into the same project. Creates a \"copied from\" relation between the new and original task.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10808,7 +10808,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "updated": {
                     "description": "A timestamp when this task was last updated. You cannot change this value.",
@@ -10918,7 +10919,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "overdue_tasks_reminders_enabled": {
                     "type": "boolean"
@@ -10966,7 +10968,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "permission": {
                     "$ref": "#/definitions/models.Permission"
@@ -11015,6 +11018,18 @@ const docTemplate = `{
                 "id": {
                     "description": "The generated ID of this webhook target",
                     "type": "integer"
+                },
+                "is_enabled": {
+                    "description": "Disabled webhooks do not deliver events.",
+                    "type": "boolean"
+                },
+                "owner": {
+                    "description": "The user whose access controls delivery.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/user.User"
+                        }
+                    ]
                 },
                 "project_id": {
                     "description": "The project ID of the project this webhook target belongs to",
@@ -11196,7 +11211,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "status": {
                     "$ref": "#/definitions/user.Status"
@@ -11536,7 +11552,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "updated": {
                     "description": "A timestamp when this task was last updated. You cannot change this value.",
@@ -11689,7 +11706,8 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "The full name of the user.",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 250
                 },
                 "pending_email": {
                     "type": "string"

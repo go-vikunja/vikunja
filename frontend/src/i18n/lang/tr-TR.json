@@ -514,13 +514,11 @@
 			"accessCleanup": {
 				"others": {
 					"assignments": "görev atamaları",
-					"subscriptions": "görev ve proje abonelikleri",
-					"webhooks": "oluşturdukları webhook'lar"
+					"subscriptions": "görev ve proje abonelikleri"
 				},
 				"self": {
 					"assignments": "sana atanan görevler",
-					"subscriptions": "görev ve proje aboneliklerin",
-					"webhooks": "oluşturduğun webhook'lar"
+					"subscriptions": "görev ve proje aboneliklerin"
 				}
 			},
 			"permission": {
@@ -886,7 +884,6 @@
 		"custom": "Özel",
 		"id": "Kimlik (ID)",
 		"created": "Oluşturulma",
-		"createdBy": "Oluşturan: {0}",
 		"actions": "İşlemler",
 		"cannotBeUndone": "Bu işlem geri alınamaz!",
 		"avatarOfUser": "{user} kullanıcısının profil resmi",
@@ -1353,21 +1350,18 @@
 				"header": "Ekibi sil",
 				"text1": "Bu ekibi ve tüm üyelerini silmek istediğinden emin misin?",
 				"text2": "Tüm ekip üyeleri bu ekiple paylaşılan projelere erişimini kaybedecektir. BU İŞLEM GERİ ALINAMAZ!",
-				"cleanupText": "Ekip üyelerinin erişimini kaybettiği projelerde şunlar da silinecektir:",
 				"success": "Ekip başarıyla silindi."
 			},
 			"deleteUser": {
 				"header": "Kullanıcıyı ekipten çıkar",
 				"text1": "Bu kullanıcıyı ekipten çıkarmak istediğinden emin misin?",
 				"text2": "Bu kullanıcının ekibe ait tüm projelere erişimi kesilecektir. BU İŞLEM GERİ ALINAMAZ!",
-				"cleanupText": "Bu kullanıcının erişimini kaybettiği projelerde şunlar da silinecektir:",
 				"success": "Kullanıcı ekipten başarıyla çıkarıldı."
 			},
 			"leave": {
 				"title": "Ekipten ayrıl",
 				"text1": "Bu ekipten ayrılmak istediğinden emin misin?",
 				"text2": "Bu ekibin erişebildiği tüm projelere erişimini kaybedeceksin. Fikrini değiştirirsen bir ekip yöneticisinin seni yeniden eklemesi gerekir.",
-				"cleanupText": "Erişimini kaybettiğin projelerde şunlar da silinecektir:",
 				"success": "Ekipten başarıyla ayrıldın."
 			}
 		},

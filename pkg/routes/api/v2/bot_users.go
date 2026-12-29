@@ -121,7 +121,7 @@ func botUsersRead(ctx context.Context, in *struct {
 		return nil, translateDomainError(err)
 	}
 	body := &botUserReadBody{BotUser: *bot, MaxPermission: models.Permission(maxPermission)}
-	return conditionalReadResponse(&in.Params, body, bot.Updated, maxPermission)
+	return conditionalReadResponse(&in.Params, body, bot.Updated)
 }
 
 func botUsersCreate(ctx context.Context, in *struct {

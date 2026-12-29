@@ -17,6 +17,9 @@
 package routes
 
 import (
+	"net/url"
+	"strings"
+
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 
@@ -46,6 +49,16 @@ func init() {
 
 		return len(str) <= maxLength
 	}
+
+	govalidator.TagMap["http_url"] = isHTTPURL
+}
+
+func isHTTPURL(str string) bool {
+	u, err := url.Parse(strings.TrimSpace(str))
+	return err == nil &&
+		(u.Scheme == "http" || u.Scheme == "https") &&
+		u.Hostname() != "" &&
+		u.User == nil
 }
 
 // Validate validates stuff

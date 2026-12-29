@@ -34,7 +34,7 @@ import (
 // json:"-" so they don't leak when it is embedded in other responses
 // (assignees, created_by, members …).
 type UserGeneralSettings struct {
-	Name                         string `json:"name" doc:"The full name of the user."`
+	Name                         string `json:"name" valid:"runelength(0|250)" maxLength:"250" doc:"The full name of the user."`
 	EmailRemindersEnabled        bool   `json:"email_reminders_enabled" doc:"If enabled, sends email reminders of tasks to the user."`
 	DiscoverableByName           bool   `json:"discoverable_by_name" doc:"If true, this user can be found by their name or parts of it when searching."`
 	DiscoverableByEmail          bool   `json:"discoverable_by_email" doc:"If true, the user can be found when searching for their exact email."`

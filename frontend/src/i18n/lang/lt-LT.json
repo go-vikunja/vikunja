@@ -536,7 +536,6 @@
 		"custom": "Pasirinktinai",
 		"id": "ID",
 		"created": "Sukurta",
-		"createdBy": "Sukurta {0}",
 		"actions": "Veiksmai",
 		"cannotBeUndone": "Atšaukti negalėsite!",
 		"avatarOfUser": "{user} profilio paveiksliukas"

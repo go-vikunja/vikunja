@@ -37,6 +37,11 @@ jobs:
           # unless opted in; see the threat model at the top of this file.
           ref: refs/pull/${{ github.event.pull_request.number }}/head
           allow-unsafe-pr-checkout: true
+      # The PR head ref can move after approval; tags and approval refer to head.sha.
+      - name: Verify checked-out commit
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Git describe
         id: ghd
         uses: proudust/gh-describe@9b42731dd866e3cd8165a65f94cc58613def3114 # v2.2.2

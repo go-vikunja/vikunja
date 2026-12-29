@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/adlio/trello"
 	"github.com/d4l3k/messagediff"
@@ -280,8 +281,8 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 	require.NoError(t, err)
 
 	// Serve the attachment from a local test server so the test does not depend
-	// on an external host being reachable. The SSRF-safe client used by
-	// migration.DownloadFile rejects non-routable IPs by default, so allow them
+	// on an external host being reachable. The SSRF-safe client used for
+	// downloads rejects non-routable IPs by default, so allow them
 	// for the duration of this test.
 	prevAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
 	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
@@ -312,11 +313,10 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 			},
 			{
 				Project: models.Project{
-					ID:                    2,
-					ParentProjectID:       models.Ptr(int64(1)),
-					Title:                 "TestBoard",
-					Description:           "This is a description",
-					BackgroundInformation: bytes.NewBuffer(exampleFile),
+					ID:              2,
+					ParentProjectID: models.Ptr(int64(1)),
+					Title:           "TestBoard",
+					Description:     "This is a description",
 				},
 				Buckets: []*models.Bucket{
 					{
@@ -545,7 +545,7 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 
 	organizationMap := getTrelloOrganizationsWithBoards(trelloData)
 	for organizationID, boards := range organizationMap {
-		spool, err := migration.NewSpooledFiles()
+		spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = spool.Close() })
 
@@ -560,6 +560,13 @@ func TestConvertTrelloToVikunja(t *testing.T) {
 		if organizationID == "orgid" {
 			assert.Equal(t, exampleFile, readSpooledAttachment(t, spool, hierarchy[1].Tasks[0].Attachments[0]))
 			assert.Equal(t, exampleFile, readSpooledAttachment(t, spool, hierarchy[1].Tasks[8].Attachments[0]))
+			background, _, err := spool.OpenBackground(hierarchy[1])
+			require.NoError(t, err)
+			require.NotNil(t, background)
+			content, err := io.ReadAll(background)
+			require.NoError(t, err)
+			require.NoError(t, background.Close())
+			assert.Equal(t, exampleFile, content)
 		}
 	}
 }
@@ -616,7 +623,7 @@ func TestDownloadAttachmentDropsTokenOnRedirect(t *testing.T) {
 	}))
 	t.Cleanup(origin.Close)
 
-	spool, err := migration.NewSpooledFiles()
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = spool.Close() })
 
@@ -625,4 +632,77 @@ func TestDownloadAttachmentDropsTokenOnRedirect(t *testing.T) {
 	assert.Equal(t, "file", string(readSpooledAttachment(t, spool, attachment)))
 	assert.Contains(t, originAuth, "secret-token")
 	assert.Empty(t, redirectedAuth, "the oauth token must not follow a redirect")
+}
+
+func TestConvertTrelloBackgroundOverBudget(t *testing.T) {
+	prevAllowNonRoutable := config.OutgoingRequestsAllowNonRoutableIPs.GetBool()
+	config.OutgoingRequestsAllowNonRoutableIPs.Set("true")
+	t.Cleanup(func() { config.OutgoingRequestsAllowNonRoutableIPs.Set(prevAllowNonRoutable) })
+	prevMaxUserStorage := config.MigrationMaxUserStorage.GetString()
+	config.MigrationMaxUserStorage.Set("1KB")
+	t.Cleanup(func() { config.MigrationMaxUserStorage.Set(prevMaxUserStorage) })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(bytes.Repeat([]byte("x"), 2048))
+	}))
+	t.Cleanup(srv.Close)
+
+	spool, err := migration.NewSpooledFiles(&user.User{ID: 1})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = spool.Close() })
+
+	board := &trello.Board{Name: "board", Prefs: trello.BoardPrefs{BackgroundImage: srv.URL + "/background.jpg"}}
+	_, err = convertTrelloDataToVikunja("org", []*trello.Board{board}, &trello.Client{}, nil, spool)
+	var budget *migration.ErrImportBudgetExceeded
+	require.ErrorAs(t, err, &budget)
+}
+
+func TestTrelloRetriesIncompleteCardPage(t *testing.T) {
+	var pages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "token", r.URL.Query().Get("token"))
+		assert.Equal(t, "key", r.URL.Query().Get("key"))
+		switch r.URL.Path {
+		case "/boards/b/lists":
+			_, _ = io.WriteString(w, `[{"id":"l"}]`)
+		case "/boards/b/cards":
+			pages = append(pages, r.URL.Query().Get("before"))
+			switch len(pages) {
+			case 1:
+				_, _ = io.WriteString(w, `[{"id":"2","idList":"l"}]`)
+			case 2:
+				_, _ = io.WriteString(w, `[{"id":"1"`)
+			case 3:
+				_, _ = io.WriteString(w, `[{"id":"1","idList":"l","badges":{"attachments":1}}]`)
+			default:
+				_, _ = io.WriteString(w, "[]")
+			}
+		case "/cards/1/attachments":
+			_, _ = io.WriteString(w, `[{"id":"a"}]`)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	client := trello.NewClient("key", "token")
+	client.BaseURL = srv.URL
+	client.Client = srv.Client()
+	board := &trello.Board{ID: "b"}
+	require.NoError(t, fillCardData(client, board))
+	require.Equal(t, []string{"", "2", "2", "1"}, pages)
+	require.Len(t, board.Lists, 1)
+	require.Len(t, board.Lists[0].Cards, 2)
+	require.Len(t, board.Lists[0].Cards[1].Attachments, 1)
+}
+
+func TestTrelloRejectsStalledCardPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `[{"id":"one"}]`)
+	}))
+	t.Cleanup(srv.Close)
+	client := trello.NewClient("key", "token")
+	client.BaseURL = srv.URL
+	client.Client = srv.Client()
+	_, err := getBoardCards(client, "b")
+	require.ErrorIs(t, err, errCardPagination)
 }

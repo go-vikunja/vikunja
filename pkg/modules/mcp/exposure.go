@@ -93,6 +93,7 @@ var exposedOperations = map[string]toolTier{
 	"task-labels-create":              catalogTool,
 	"task-labels-delete":              catalogTool,
 	"task-labels-list":                catalogTool,
+	"task-references-upsert":          typedTool,
 	"task-time-entries-list":          catalogTool,
 	"tasks-bulk-create":               typedTool,
 	"tasks-bulk-update":               typedTool,

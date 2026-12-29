@@ -6,6 +6,7 @@ import {
 	webhookEventsQuery,
 	createWebhookMutationOptions,
 	deleteWebhookMutationOptions,
+	enableWebhookMutationOptions,
 } from './webhooks'
 const sdk = vi.hoisted(() => ({
 	webhooksList: vi.fn(),
@@ -14,6 +15,8 @@ const sdk = vi.hoisted(() => ({
 	userWebhooksCreate: vi.fn(),
 	webhooksDelete: vi.fn(),
 	userWebhooksDelete: vi.fn(),
+	webhooksEnable: vi.fn(),
+	userWebhooksEnable: vi.fn(),
 	webhooksEventsList: vi.fn(),
 	userWebhooksEvents: vi.fn(),
 }))
@@ -135,4 +138,25 @@ it('reads the available events from the operation matching the scope', async () 
 	expect(await client.fetchQuery(webhookEventsQuery('user'))).toEqual([])
 	expect(sdk.webhooksEventsList).toHaveBeenCalledWith({signal: expect.anything()})
 	expect(sdk.userWebhooksEvents).toHaveBeenCalledWith({signal: expect.anything()})
+})
+it('enables through the scoped operation and stales only that scope', async () => {
+	const client = new QueryClient()
+	client.setQueryData(webhookKeys.list({kind: 'project', projectId: 7}, 1), webhookPage([{id: 3}]))
+	client.setQueryData(webhookKeys.list({kind: 'user'}, 1), webhookPage([{id: 4}]))
+	sdk.webhooksEnable.mockResolvedValue({data: {id: 3, is_enabled: true}})
+	sdk.userWebhooksEnable.mockResolvedValue({data: {id: 4, is_enabled: true}})
+	const enabled = await client.getMutationCache().build(client, enableWebhookMutationOptions()).execute({
+		scope: {kind: 'project', projectId: 7},
+		id: 3,
+	})
+	expect(enabled).toEqual({id: 3, is_enabled: true})
+	expect(sdk.webhooksEnable).toHaveBeenCalledWith({path: {project: 7, webhook: 3}})
+	expect(client.getQueryState(webhookKeys.list({kind: 'project', projectId: 7}, 1))?.isInvalidated).toBe(true)
+	expect(client.getQueryState(webhookKeys.list({kind: 'user'}, 1))?.isInvalidated).toBe(false)
+	await client.getMutationCache().build(client, enableWebhookMutationOptions()).execute({
+		scope: {kind: 'user'},
+		id: 4,
+	})
+	expect(sdk.userWebhooksEnable).toHaveBeenCalledWith({path: {webhook: 4}})
+	expect(client.getQueryState(webhookKeys.list({kind: 'user'}, 1))?.isInvalidated).toBe(true)
 })

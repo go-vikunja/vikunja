@@ -78,6 +78,6 @@ func BuildOverview(s *xorm.Session) (*Overview, error) {
 			TeamShares: teamShares,
 			UserShares: userShares,
 		},
-		License: license.CurrentInfo(),
+		License: license.CurrentInfo(s),
 	}, nil
 }

@@ -278,7 +278,7 @@ func getReadableTrashedProject(s *xorm.Session, a web.Auth, projectID int64) (*P
 	if err != nil {
 		return nil, 0, err
 	}
-	if isInstanceAdmin(s, a) || project.OwnerID == a.GetID() {
+	if IsInstanceAdmin(s, a) || project.OwnerID == a.GetID() {
 		return project, PermissionAdmin, nil
 	}
 	access, err := getProjectAccessIncludingTrash(s, a.GetID())

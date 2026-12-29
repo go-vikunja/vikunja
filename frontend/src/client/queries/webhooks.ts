@@ -6,10 +6,12 @@ import {
 import {
 	webhooksList,
 	webhooksCreate,
+	webhooksEnable,
 	webhooksDelete,
 	webhooksEventsList,
 	userWebhooksList,
 	userWebhooksCreate,
+	userWebhooksEnable,
 	userWebhooksDelete,
 	userWebhooksEvents,
 } from '@/client/generated'
@@ -29,6 +31,7 @@ import {i18n} from '@/i18n'
 export type WebhookScope = {kind: 'project', projectId: number} | {kind: 'user'}
 export type WebhookPage = Paginated<Webhook>
 export const webhookKeys = {
+	projects: ['webhooks', 'list', 'project'] as const,
 	scope: (scope: WebhookScope) => scope.kind === 'project'
 		? ['webhooks', 'list', 'project', scope.projectId] as const
 		: ['webhooks', 'list', 'user'] as const,
@@ -81,5 +84,14 @@ export function deleteWebhookMutationOptions() {
 		successMessage: () => i18n.global.t('project.webhooks.deleteSuccess'),
 	})
 }
+export function enableWebhookMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({scope, id}: {scope: WebhookScope, id: number}) => (await (scope.kind === 'project'
+			? webhooksEnable({path: {project: scope.projectId, webhook: id}})
+			: userWebhooksEnable({path: {webhook: id}}))).data,
+		onSettled: ({scope}, client) => client.invalidateQueries({queryKey: webhookKeys.scope(scope)}),
+	})
+}
 export function useCreateWebhookMutation() { return useSecretMutation(createWebhookMutationOptions()) }
 export function useDeleteWebhookMutation() { return useMutation(deleteWebhookMutationOptions()) }
+export function useEnableWebhookMutation() { return useMutation(enableWebhookMutationOptions()) }

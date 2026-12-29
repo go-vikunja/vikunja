@@ -55,6 +55,16 @@ func TestHTMLToMarkdown_TipTap(t *testing.T) {
 			want: "@someuser hi",
 		},
 		{
+			name: "mention data-id that is not a username is not written as markdown",
+			html: `<p>x <mention-user data-id="a <img src=x onerror=alert(1)> [c](javascript:alert(2))" data-label="a">@a</mention-user></p>`,
+			want: "x @a",
+		},
+		{
+			name: "empty mention with a non-token data-id keeps its text",
+			html: `<p><mention-user data-id="o'brien" data-label="O'Brien"></mention-user> hello</p>`,
+			want: "@o'brien hello",
+		},
+		{
 			name: "tiptap task list checked and unchecked",
 			html: `<ul data-type="taskList"><li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>done item</p></div></li><li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>todo item</p></div></li></ul>`,
 			want: "- [x] done item\n- [ ] todo item",

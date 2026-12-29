@@ -17,10 +17,12 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
 
 	"github.com/spf13/cobra"
 )
@@ -56,7 +58,11 @@ func init() {
 
 // Execute starts the application
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
+	ctx, cancel := context.WithCancel(context.Background())
+	go db.WatchConnectionPools(ctx)
+	err := rootCmd.ExecuteContext(ctx)
+	cancel()
+	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}

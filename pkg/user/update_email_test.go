@@ -32,18 +32,21 @@ import (
 	"xorm.io/xorm"
 )
 
-var emailConfirmTokenRegex = regexp.MustCompile(`#userEmailConfirm=([^"'\s<&]+)`)
-
-// confirmTokenFromSentMail returns the clear text token from the confirmation link of the
-// sent mails. It is only available there, the db only holds its hash.
 func confirmTokenFromSentMail(t *testing.T) string {
+	t.Helper()
+	return tokenFromSentMail(t, "userEmailConfirm")
+}
+
+func tokenFromSentMail(t *testing.T, action string) string {
+	t.Helper()
+	pattern := regexp.MustCompile(`#` + regexp.QuoteMeta(action) + `=([^"'\s<&]+)`)
 	for _, sent := range mail.SentMails() {
-		matches := emailConfirmTokenRegex.FindStringSubmatch(sent.Message + sent.HTMLMessage)
+		matches := pattern.FindStringSubmatch(sent.Message + sent.HTMLMessage)
 		if len(matches) == 2 {
 			return matches[1]
 		}
 	}
-	t.Fatal("no mail with a confirmation link was sent")
+	t.Fatalf("no mail with a %s link was sent", action)
 	return ""
 }
 

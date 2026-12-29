@@ -23,24 +23,11 @@ import (
 
 // CanRead implements the read permission check for a link share
 func (share *LinkSharing) CanRead(s *xorm.Session, a web.Auth) (bool, int, error) {
-	// Don't allow creating link shares if the user itself authenticated with a link share
-	if _, is := a.(*LinkSharing); is {
-		return false, 0, nil
-	}
-
-	if share.ProjectID != 0 {
-		can, err := share.canDoLinkShare(s, a)
-		if err != nil || !can {
-			return false, 0, err
-		}
-		return true, int(PermissionAdmin), nil
-	}
-
-	project, err := GetProjectByShareHash(s, share.Hash)
-	if err != nil {
+	can, err := share.canDoLinkShare(s, a)
+	if err != nil || !can {
 		return false, 0, err
 	}
-	return project.CanRead(s, a)
+	return true, int(PermissionAdmin), nil
 }
 
 // CanDelete implements the delete permission check for a link share

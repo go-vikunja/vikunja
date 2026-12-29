@@ -67,7 +67,7 @@ func RegisterProjectRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "projects-update",
 		Summary:     "Update a project",
-		Description: "Replaces a project's fields. Requires write access (admin to reparent or delete). Use PATCH for a partial update.",
+		Description: "Replaces a project's fields. Requires write access (admin to reparent or delete). Use PATCH for a partial update. Moving the project removes the task assignments and subscriptions of users who lose access through the move; delete_webhooks and revoke_link_shares decide what happens to their webhooks and link shares. Set ask_before_access_loss to return affected counts for confirmation before applying the move.",
 		Method:      http.MethodPut,
 		Path:        "/projects/{id}",
 		Tags:        tags,
@@ -118,6 +118,11 @@ func projectsList(ctx context.Context, in *struct {
 // list route), so the embed just reuses it rather than declaring a sibling.
 type projectReadBody struct {
 	models.Project
+	// Body fields, not query params: AutoPatch drops the query string on its GET→PUT round trip.
+	AskBeforeAccessLoss bool `json:"ask_before_access_loss,omitempty" writeOnly:"true" doc:"Only read when the update moves the project. If any user would lose access to a project holding webhooks they own or link shares they created, fail with 409 and code 3022 without changing anything. i18n_params carries the webhooks and link_shares counts."`
+	// Pointer: Huma overwrites a zero-valued body field with its default, so a plain bool could never be false.
+	DeleteWebhooks   *bool `json:"delete_webhooks,omitempty" default:"true" writeOnly:"true" doc:"Only read when the update moves the project. Delete the webhooks owned by users who lose access. Set to false to keep them: they transfer to you with the same destination if you can write to the project; otherwise they are disabled. Your own webhooks are deleted if you lose access."`
+	RevokeLinkShares bool  `json:"revoke_link_shares,omitempty" writeOnly:"true" doc:"Only read when the update moves the project. Delete the link shares created by users who lose access. By default they keep working."`
 }
 
 func projectsRead(ctx context.Context, in *struct {
@@ -153,10 +158,7 @@ func projectsCreate(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
-	if err := convertToHTML(ctx, &in.Body.Description); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := handler.DoCreate(ctx, &in.Body, a); err != nil {
+	if err := handler.DoCreate(ctx, withMarkdown(ctx, &in.Body, nil, &in.Body.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &in.Body.Description)
@@ -175,10 +177,12 @@ func projectsUpdate(ctx context.Context, in *struct {
 	}
 	project := &in.Body.Project
 	project.ID = in.ID // URL wins over body
-	if err := convertToHTML(ctx, &project.Description); err != nil {
-		return nil, translateDomainError(err)
+	project.AskBeforeAccessLoss = in.Body.AskBeforeAccessLoss
+	project.AccessLossCleanup = models.AccessLossCleanup{
+		KeepWebhooks:     in.Body.DeleteWebhooks != nil && !*in.Body.DeleteWebhooks,
+		RevokeLinkShares: in.Body.RevokeLinkShares,
 	}
-	if err := handler.DoUpdate(ctx, project, a); err != nil {
+	if err := handler.DoUpdate(ctx, withMarkdown(ctx, project, projectMentionScope(a, in.ID), &project.Description), a); err != nil {
 		return nil, translateDomainError(err)
 	}
 	convertToMarkdown(ctx, &project.Description)

@@ -21,14 +21,21 @@ package picker
 
 import (
 	"sort"
+	"strings"
+	"unicode"
 
 	"code.vikunja.io/veans/internal/client"
 )
 
+// node holds the control-stripped title and identifier next to the project:
+// project stays untouched because Pick returns it, while everything shown or
+// fuzzy-matched uses the clean copies so match indexes line up with the display.
 type node struct {
-	project  *client.Project
-	depth    int
-	children []*node
+	project    *client.Project
+	title      string
+	identifier string
+	depth      int
+	children   []*node
 }
 
 // buildForest turns a flat project slice into a depth-annotated forest. A
@@ -42,7 +49,7 @@ func buildForest(projects []*client.Project) []*node {
 		if p == nil {
 			continue
 		}
-		byID[p.ID] = &node{project: p}
+		byID[p.ID] = &node{project: p, title: stripControl(p.Title), identifier: stripControl(p.Identifier)}
 	}
 
 	var roots []*node
@@ -65,14 +72,25 @@ func buildForest(projects []*client.Project) []*node {
 
 func sortAndAssignDepth(nodes []*node, depth int) {
 	sort.SliceStable(nodes, func(i, j int) bool {
-		a, b := nodes[i].project, nodes[j].project
-		if a.Position != b.Position {
-			return a.Position < b.Position
+		a, b := nodes[i], nodes[j]
+		if a.project.Position != b.project.Position {
+			return a.project.Position < b.project.Position
 		}
-		return a.Title < b.Title
+		return a.title < b.title
 	})
 	for _, n := range nodes {
 		n.depth = depth
 		sortAndAssignDepth(n.children, depth+1)
 	}
+}
+
+// stripControl replaces C0, DEL and C1 runes with spaces: the terminal acts on
+// them (newline adds a fake row, ESC/C1 start escape sequences).
+func stripControl(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
 }

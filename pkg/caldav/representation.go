@@ -26,7 +26,7 @@ import (
 
 // updated has only second precision, so it cannot tell two writes in one second apart (#4536).
 func TaskETag(t *models.Task) string {
-	return `"` + strconv.FormatInt(t.ID, 10) + `-` + utils.Sha256Hex(RenderTask(t))[:16] + `"`
+	return `"` + utils.ETag([]byte(RenderTask(t))) + `"`
 }
 
 // The ctag and sync-token derive from this, so a purge must move it too.

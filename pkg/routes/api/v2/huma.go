@@ -161,8 +161,7 @@ func EnableAutoPatch(api huma.API) {
 // entire body, which any real upload blows through - but a negative value would
 // clear the deadline outright and let a client trickle a body forever.
 func withUploadLimits(op huma.Operation) huma.Operation {
-	// #nosec G115 - configured value won't exceed int64 max in practice.
-	op.MaxBodyBytes = (int64(config.GetMaxFileSizeInMBytes()) + 2) * 1024 * 1024
+	op.MaxBodyBytes = config.MaxUploadBodyBytes()
 	op.BodyReadTimeout = 15 * time.Minute
 	return op
 }

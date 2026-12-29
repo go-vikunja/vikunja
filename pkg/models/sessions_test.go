@@ -105,6 +105,11 @@ func TestDeleteAllUserSessions(t *testing.T) {
 	s := db.NewSession()
 	defer s.Close()
 
+	_, err := CreateOAuthCode(s, 2, "client", "http://localhost/cb", "challenge", "S256")
+	require.NoError(t, err)
+	otherCode, err := CreateOAuthCode(s, 1, "client", "http://localhost/cb", "challenge", "S256")
+	require.NoError(t, err)
+
 	cacheKey := func() string {
 		key, err := user.SessionAuthCacheKey(2, "some-session")
 		require.NoError(t, err)
@@ -121,6 +126,8 @@ func TestDeleteAllUserSessions(t *testing.T) {
 	events.DispatchPending(context.Background(), s)
 
 	db.AssertMissing(t, "sessions", map[string]interface{}{"user_id": 2})
+	db.AssertMissing(t, "oauth_codes", map[string]interface{}{"user_id": 2})
+	db.AssertExists(t, "oauth_codes", map[string]interface{}{"code": HashSessionToken(otherCode)}, false)
 	assert.Equal(t, &SessionsRevokedEvent{UserID: 2}, singleDispatchedEvent[*SessionsRevokedEvent](t))
 	// GHSA-4qvp-948j-4cgv: a request racing the transaction may have cached under beforeCommit.
 	assert.NotEqual(t, beforeCommit, cacheKey(), "must invalidate again once DispatchPending returns")

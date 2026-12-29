@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"math"
 	"os"
 	"strconv"
 	"time"
@@ -30,9 +29,8 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
-
 	"code.vikunja.io/api/pkg/web"
-	"github.com/c2h5oh/datasize"
+
 	"github.com/gabriel-vasile/mimetype"
 	"xorm.io/xorm"
 )
@@ -161,14 +159,7 @@ func CreateWithMimeAndSession(s *xorm.Session, f io.ReadSeeker, realname string,
 	}
 
 	if checkFileSizeLimit {
-		// Overflow-safe: exabyte-range configs would wrap uint64.
-		maxMB := config.GetMaxFileSizeInMBytes()
-		var maxBytes uint64
-		if maxMB > math.MaxUint64/uint64(datasize.MB) {
-			maxBytes = math.MaxUint64
-		} else {
-			maxBytes = maxMB * uint64(datasize.MB)
-		}
+		maxBytes := config.GetMaxFileSizeInBytes()
 		if measured > maxBytes {
 			return nil, ErrFileIsTooLarge{Size: measured}
 		}

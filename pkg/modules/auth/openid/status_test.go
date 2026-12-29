@@ -372,3 +372,36 @@ func TestRetryBackoffResetsWhenUnavailableSetChanges(t *testing.T) {
 	assert.Equal(t, []string{"alsodown", "flaky"}, providerRetryState.lastUnavailable)
 	providerRetryState.Unlock()
 }
+
+func TestUnreachableRequiredProviderDoesNotExit(t *testing.T) {
+	defer func() {
+		config.AuthOpenIDEnabled.Set(false)
+		config.AuthOpenIDProviders.Set(nil)
+		CleanupSavedOpenIDProviders()
+	}()
+	CleanupSavedOpenIDProviders()
+
+	var lc net.ListenConfig
+	listener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	providerURL := "http://" + listener.Addr().String()
+	require.NoError(t, listener.Close())
+
+	config.AuthOpenIDEnabled.Set(true)
+	config.AuthOpenIDProviders.Set(map[string]interface{}{
+		"required": map[string]interface{}{
+			"name":                "Required Provider",
+			"authurl":             providerURL,
+			"clientid":            "client1",
+			"clientsecret":        "secret1",
+			"requireavailability": true,
+		},
+	})
+
+	// A request-path lookup must return an error instead of exiting the process.
+	_, err = GetProvider("required")
+	require.Error(t, err)
+
+	// Startup decides whether to fail.
+	require.Error(t, RequiredProviderUnavailable())
+}

@@ -22,6 +22,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"code.vikunja.io/api/pkg/models"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -270,4 +272,55 @@ func TestHumaTaskCollection_Buckets(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 		assert.Contains(t, rec.Body.String(), `testbucket1`)
 	})
+}
+
+func TestHumaTaskCollection_LinkShare(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+	token := linkShareToken(t, 1, "test", 1, models.PermissionRead)
+
+	for _, tc := range []struct {
+		name string
+		path string
+		code int
+	}{
+		{
+			name: "own project",
+			path: "/api/v2/projects/1/tasks",
+			code: http.StatusOK,
+		},
+		{
+			name: "no project",
+			path: "/api/v2/tasks",
+			code: http.StatusOK,
+		},
+		{
+			name: "another project",
+			path: "/api/v2/projects/2/tasks",
+			code: http.StatusForbidden,
+		},
+		{
+			name: "nonexistent project",
+			path: "/api/v2/projects/99999/tasks",
+			code: http.StatusNotFound,
+		},
+		{
+			name: "view of another project",
+			path: "/api/v2/projects/2/views/8/tasks",
+			code: http.StatusForbidden,
+		},
+		{
+			name: "buckets of another project",
+			path: "/api/v2/projects/2/views/8/buckets/tasks",
+			code: http.StatusForbidden,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := humaRequest(t, e, http.MethodGet, tc.path, "", token, "")
+			require.Equal(t, tc.code, rec.Code, "body: %s", rec.Body.String())
+			if tc.code == http.StatusOK {
+				assert.Contains(t, rec.Body.String(), `task #1`)
+			}
+		})
+	}
 }

@@ -299,8 +299,8 @@ func (p *Provider) Set(s *xorm.Session, image *background.Image, project *models
 	log.Debugf("Pinged unsplash download endpoint for photo %s", image.ID)
 
 	// Enforce max file size to prevent OOM from unexpectedly large responses
-	maxSize := config.GetMaxFileSizeInMBytes() * 1024 * 1024
-	if resp.ContentLength > 0 && uint64(resp.ContentLength) > maxSize {
+	maxSize := config.MaxFileReadSize()
+	if resp.ContentLength > 0 && resp.ContentLength > maxSize {
 		return files.ErrFileIsTooLarge{Size: uint64(resp.ContentLength)}
 	}
 
@@ -314,12 +314,12 @@ func (p *Provider) Set(s *xorm.Session, image *background.Image, project *models
 	defer tmpFile.Close()
 
 	// Use LimitReader as a safety net in case Content-Length was missing or inaccurate.
-	limitedReader := io.LimitReader(resp.Body, int64(maxSize)+1) // #nosec G115 -- maxSize is configured, not user input
+	limitedReader := io.LimitReader(resp.Body, maxSize+1)
 	written, err := io.Copy(tmpFile, limitedReader)
 	if err != nil {
 		return fmt.Errorf("could not write unsplash download to temp file: %w", err)
 	}
-	if uint64(written) > maxSize {
+	if written > maxSize {
 		return files.ErrFileIsTooLarge{Size: uint64(written)}
 	}
 

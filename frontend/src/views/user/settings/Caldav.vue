@@ -53,27 +53,31 @@
 
 		<div
 			v-if="tokens.length > 0"
-			class="loader-container"
+			class="loader-container has-horizontal-overflow"
 			:class="{'is-loading': tokenQuery.isPlaceholderData.value}"
 		>
 			<table class="table">
 				<tr>
 					<th>{{ $t('misc.id') }}</th>
+					<th>{{ $t('user.settings.apiTokens.attributes.title') }}</th>
 					<th>{{ $t('misc.created') }}</th>
+					<th>{{ $t('user.settings.apiTokens.attributes.expiresAt') }}</th>
 					<th class="has-text-end">
 						{{ $t('misc.actions') }}
 					</th>
 				</tr>
 				<tr
-					v-for="tk in tokens"
-					:key="tk.id"
+					v-for="row in tokens"
+					:key="`${row.kind}-${row.token.id}`"
 				>
-					<td>{{ tk.id }}</td>
-					<td>{{ formatDateShort(tk.created) }}</td>
+					<td>{{ row.token.id }}</td>
+					<td>{{ row.kind === 'api' ? row.token.title : '—' }}</td>
+					<td>{{ formatDateShort(row.token.created) }}</td>
+					<td>{{ row.kind === 'api' ? formatDateShort(row.token.expires_at) : '—' }}</td>
 					<td class="has-text-end">
 						<XButton
 							variant="secondary"
-							@click="deleteToken(tk)"
+							@click="deleteToken(row)"
 						>
 							{{ $t('misc.delete') }}
 						</XButton>
@@ -103,14 +107,28 @@
 			{{ $t('user.settings.caldav.wontSeeItAgain') }}
 		</Message>
 
-		<XButton
-			icon="plus"
-			class="mbe-4"
-			:loading="createMutation.isPending.value"
-			@click="createToken"
+		<form
+			class="mbs-5"
+			@submit.prevent="createToken"
 		>
-			{{ $t('user.settings.caldav.createToken') }}
-		</XButton>
+			<FormField
+				ref="titleField"
+				v-model="title"
+				:label="$t('user.settings.apiTokens.attributes.title')"
+				:placeholder="$t('user.settings.apiTokens.attributes.titlePlaceholder')"
+				:error="titleRequired ? $t('user.settings.apiTokens.titleRequired') : null"
+				@input="titleRequired = false"
+			/>
+			<ApiTokenExpiry ref="expiry" />
+			<XButton
+				icon="plus"
+				type="submit"
+				class="mbe-4"
+				:loading="createMutation.isPending.value"
+			>
+				{{ $t('user.settings.caldav.createToken') }}
+			</XButton>
+		</form>
 
 		<p>
 			<BaseButton
@@ -124,7 +142,7 @@
 </template>
 
 <script lang="ts" setup>
-import {computed, ref} from 'vue'
+import {computed, ref, useTemplateRef} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useRouteQuery} from '@vueuse/router'
 
@@ -132,15 +150,23 @@ import {CALDAV_DOCS} from '@/urls'
 import {useTitle} from '@/composables/useTitle'
 import {useClampedPage} from '@/composables/useClampedPage'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
+import ApiTokenExpiry from '@/components/token/ApiTokenExpiry.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Message from '@/components/misc/Message.vue'
 import FormField from '@/components/input/FormField.vue'
 import Pagination from '@/components/misc/Pagination.vue'
 import {useQuery} from '@tanstack/vue-query'
-import {caldavTokensQuery, useCreateCaldavTokenMutation, useDeleteCaldavTokenMutation} from '@/client/queries/caldavTokens'
+import {
+	caldavTokensQuery,
+	isCaldavOnlyToken,
+	caldavApiToken,
+	useDeleteCaldavApiTokenMutation,
+	useDeleteCaldavTokenMutation,
+} from '@/client/queries/caldavTokens'
+import {allApiTokensQuery, useCreateApiTokenMutation} from '@/client/queries/apiTokens'
 import {normalizePageNumber} from '@/client/queries/pagination'
 import { formatDateShort } from '@/helpers/time/formatDate'
-import type {Token} from '@/client/generated'
+import type {ApiToken, Token} from '@/client/generated'
 import {useConfigStore} from '@/stores/config'
 import {useAuthStore} from '@/stores/auth'
 
@@ -157,24 +183,57 @@ const tokenQuery = useQuery(computed(() => ({
 	...caldavTokensQuery(page.value),
 	enabled: caldav_enabled.value,
 })))
-const tokens = computed(() => tokenQuery.data.value?.items ?? [])
+const apiTokenQuery = useQuery(computed(() => ({
+	...allApiTokensQuery(),
+	enabled: caldav_enabled.value,
+})))
 const totalPages = computed(() => tokenQuery.data.value?.total_pages ?? 0)
+
+type TokenRow = {kind: 'legacy', token: Token} | {kind: 'api', token: ApiToken}
+
+// Only the legacy list is paged by the server.
+const tokens = computed<TokenRow[]>(() => [
+	...(tokenQuery.data.value?.items ?? []).map(token => ({kind: 'legacy' as const, token})),
+	...(page.value === 1
+		? (apiTokenQuery.data.value ?? []).filter(isCaldavOnlyToken).map(token => ({kind: 'api' as const, token}))
+		: []),
+])
 useClampedPage(page, tokenQuery)
-const createMutation = useCreateCaldavTokenMutation()
+const createMutation = useCreateApiTokenMutation()
 const deleteMutation = useDeleteCaldavTokenMutation()
-const newToken = ref<Token>()
+const deleteApiTokenMutation = useDeleteCaldavApiTokenMutation()
+const newToken = ref<ApiToken>()
+const title = ref('CalDAV')
+const titleField = useTemplateRef('titleField')
+const titleRequired = ref(false)
+const expiry = useTemplateRef('expiry')
 
 async function createToken() {
+	if (!title.value.trim()) {
+		titleRequired.value = true
+		titleField.value?.focus()
+		return
+	}
+	const expiresAt = expiry.value?.getExpiry()
+	if (!expiresAt) return
 	try {
-		newToken.value = await createMutation.mutateAsync()
+		newToken.value = await createMutation.mutateAsync(caldavApiToken({title: title.value.trim(), expiresAt}))
+		title.value = 'CalDAV'
+		expiry.value?.reset()
+		page.value = 1
 	} catch { return }
 }
 
-async function deleteToken(token: Token) {
-	if (!token.id) return
+async function deleteToken(row: TokenRow) {
+	const id = row.token.id
+	if (!id) return
 	try {
-		await deleteMutation.mutateAsync(token.id)
-		if (newToken.value?.id === token.id) newToken.value = undefined
+		if (row.kind === 'legacy') {
+			await deleteMutation.mutateAsync(id)
+			return
+		}
+		await deleteApiTokenMutation.mutateAsync(id)
+		if (newToken.value?.id === id) newToken.value = undefined
 	} catch { return }
 }
 

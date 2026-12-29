@@ -69,12 +69,16 @@ func TestParseFields_WholeValueWins(t *testing.T) {
 	assert.Equal(t, fieldTree{"owner": nil}, parseFields([]string{"owner.name", "owner"}))
 	assert.Equal(t, fieldTree{"owner": nil}, parseFields([]string{"owner", "owner.name"}))
 }
-func TestBuildToolSpec_FieldsOnlyOnReads(t *testing.T) {
+func TestBuildToolSpec_FieldsOnToolsWithAResponseBody(t *testing.T) {
 	api := newTestAPI(t)
 	assert.Contains(t, specFor(t, api, http.MethodGet, "/things/{id}").schema.Properties, fieldsParam)
 	assert.Contains(t, specFor(t, api, http.MethodGet, "/things").schema.Properties, fieldsParam)
-	assert.NotContains(t, specFor(t, api, http.MethodPost, "/things").schema.Properties, fieldsParam)
-	assert.NotContains(t, specFor(t, api, http.MethodPatch, "/things/{id}").schema.Properties, fieldsParam)
+	assert.Contains(t, specFor(t, api, http.MethodPost, "/things").schema.Properties, fieldsParam)
+	assert.Contains(t, specFor(t, api, http.MethodPatch, "/things/{id}").schema.Properties, fieldsParam)
+
+	del, err := buildToolSpec(api.OpenAPI(), api.OpenAPI().Paths["/things/{id}"].Delete)
+	require.NoError(t, err)
+	assert.NotContains(t, del.schema.Properties, fieldsParam)
 }
 func TestBuildToolSpec_FieldsParamCollision(t *testing.T) {
 	_, api := humatest.New(t)
@@ -97,6 +101,25 @@ func TestCallTool_FieldsProjectsTheResponse(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"title": "stored",
 		"owner": map[string]any{"id": json.Number("1")},
+	}, res)
+}
+func TestCallTool_FieldsProjectsWriteResponses(t *testing.T) {
+	m, ctx := newTestCaller(t)
+	res, err := m.callTool(ctx, "things_create", json.RawMessage(`{"title":"hi","done":true,"fields":["body.title"]}`))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"body": map[string]any{"title": "hi"}}, res)
+
+	res, err = m.callTool(ctx, "things_update", json.RawMessage(`{"id":7,"done":true,"fields":["body.done"]}`))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"body": map[string]any{"done": true}}, res)
+}
+func TestCallTool_FieldsKeepsTheUnchangedMarker(t *testing.T) {
+	m, ctx := newTestCaller(t)
+	res, err := m.callTool(ctx, "things_update", json.RawMessage(`{"id":7,"title":"stored","fields":["title"]}`))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"ok":        true,
+		"unchanged": true,
 	}, res)
 }
 func TestCallTool_FieldsRejectsEmptyList(t *testing.T) {

@@ -39,7 +39,7 @@ func (p *Project) CanWrite(s *xorm.Session, a web.Auth) (bool, error) {
 		return false, err
 	}
 
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		return true, nil
 	}
 
@@ -133,7 +133,7 @@ func checkReadPermissionsForProjects(s *xorm.Session, a web.Auth, projectIDs []i
 		return nil, err
 	}
 
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		for _, projectID := range projectIDsWithRow {
 			permissions[projectID] = &projectReadPermission{
 				canRead:       true,
@@ -235,7 +235,7 @@ func (p *Project) CanUpdate(s *xorm.Session, a web.Auth) (canUpdate bool, err er
 		return false, err
 	}
 
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		return true, nil
 	}
 
@@ -273,13 +273,15 @@ func (p *Project) CanUpdate(s *xorm.Session, a web.Auth) (canUpdate bool, err er
 
 // CanDelete checks if the user can delete a project
 func (p *Project) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
-	// IsAdmin covers the instance admin bypass, but only after denying pseudo projects.
+	if _, isShare := a.(*LinkSharing); isShare {
+		return false, nil
+	}
 	return p.IsAdmin(s, a)
 }
 
 // CanCreate checks if the user can create a project
 func (p *Project) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		return true, nil
 	}
 	if pid := p.parentID(); pid > 0 {
@@ -306,7 +308,7 @@ func (p *Project) IsAdmin(s *xorm.Session, a web.Auth) (bool, error) {
 		return false, err
 	}
 
-	if isInstanceAdmin(s, a) {
+	if IsInstanceAdmin(s, a) {
 		return true, nil
 	}
 

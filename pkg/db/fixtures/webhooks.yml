@@ -6,6 +6,7 @@
   basic_auth_user: "webhook-user"
   basic_auth_password: "webhook-password"
   created_by_id: 1
+  owner_id: 1
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00
 # Webhooks 2-4 back the v2 permission matrix: project 9 is shared to user1
@@ -16,6 +17,7 @@
   events: '["task.updated"]'
   project_id: 9
   created_by_id: 6
+  owner_id: 6
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00
 - id: 3
@@ -23,6 +25,7 @@
   events: '["task.updated"]'
   project_id: 10
   created_by_id: 6
+  owner_id: 6
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00
 - id: 4
@@ -30,6 +33,7 @@
   events: '["task.updated"]'
   project_id: 11
   created_by_id: 6
+  owner_id: 6
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00
 # Webhook #5 lives in project 2 (owned by user3, not shared to user1) so the
@@ -39,6 +43,7 @@
   events: '["task.updated"]'
   project_id: 2
   created_by_id: 3
+  owner_id: 3
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00
 # Webhooks 6-8 are user-level (project_id null, user_id set) and back the v2
@@ -63,6 +68,7 @@
   basic_auth_user: "uwh-basicauth-user"
   basic_auth_password: "uwh-basicauth-pass"
   created_by_id: 6
+  owner_id: 6
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00
 - id: 7
@@ -70,6 +76,7 @@
   events: '["task.reminder.fired"]'
   user_id: 6
   created_by_id: 6
+  owner_id: 6
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00
 - id: 8
@@ -77,5 +84,6 @@
   events: '["task.updated"]'
   user_id: 1
   created_by_id: 1
+  owner_id: 1
   created: 2024-01-01 00:00:00
   updated: 2024-01-01 00:00:00

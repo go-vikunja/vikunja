@@ -88,7 +88,7 @@ type User struct {
 	// The unique, numeric id of this user.
 	ID int64 `xorm:"bigint autoincr not null unique pk" json:"id" param:"bot" readOnly:"true" doc:"The unique, numeric id of this user."`
 	// The full name of the user.
-	Name string `xorm:"text null" json:"name" doc:"The full name of the user."`
+	Name string `xorm:"text null" json:"name" valid:"runelength(0|250)" maxLength:"250" doc:"The full name of the user."`
 	// The username of the user. Is always unique.
 	Username string `xorm:"varchar(250) not null unique" json:"username" valid:"length(1|250)" minLength:"1" maxLength:"250" doc:"The username of the user. Is always unique. For bot users it must start with the 'bot-' prefix."`
 	Password string `xorm:"varchar(250) null" json:"-"`
@@ -503,6 +503,9 @@ func getUserByUsernameOrEmail(s *xorm.Session, usernameOrEmail string) (u *User,
 // CheckUserCredentials checks user credentials. The context carries request
 // metadata for the audit trail of failed attempts. Rolls s back on a wrong password.
 func CheckUserCredentials(ctx context.Context, s *xorm.Session, u *Login) (*User, error) {
+	if !config.AuthLocalEnabled.GetBool() {
+		return nil, ErrWrongUsernameOrPassword{}
+	}
 	// Check if we have any credentials
 	if u.Password == "" || u.Username == "" {
 		return nil, ErrNoUsernamePassword{}
@@ -525,16 +528,12 @@ func CheckUserCredentials(ctx context.Context, s *xorm.Session, u *Login) (*User
 		return &User{}, ErrEmailNotConfirmed{UserID: user.ID}
 	}
 
+	if err := CheckUserCanAuthenticate(user); err != nil {
+		_ = CheckUserPassword(user, u.Password)
+		return nil, err
+	}
 	if err := CheckUserPasswordCountingFailures(ctx, s, user, u.Password); err != nil {
 		return user, err
-	}
-
-	// After successful password verification, check if the account is disabled or locked
-	if user.Status == StatusDisabled {
-		return nil, &ErrAccountDisabled{UserID: user.ID}
-	}
-	if user.Status == StatusAccountLocked {
-		return nil, &ErrAccountLocked{UserID: user.ID}
 	}
 
 	return user, nil
@@ -710,7 +709,6 @@ var baseUserUpdateColumns = [...]string{
 	"email",
 	"avatar_provider",
 	"avatar_file_id",
-	"status",
 	"name",
 	"email_reminders_enabled",
 	"discoverable_by_name",
@@ -744,6 +742,9 @@ func userUpdateColumns(s *xorm.Session, user, theUser *User, forceOverride bool)
 		// A direct change supersedes a pending one, the link already mailed out must not work anymore.
 		user.PendingEmail = ""
 		cols = append(cols, "pending_email")
+		if err := InvalidatePasswordResets(s, user); err != nil {
+			return nil, err
+		}
 		if err := removeTokens(s, user, TokenEmailConfirm); err != nil {
 			return nil, err
 		}
@@ -862,6 +863,20 @@ func UpdateUser(s *xorm.Session, user *User, forceOverride bool) (updatedUser *U
 	return updatedUser, err
 }
 
+// setStatusIf moves the user from one status to another only if the row still
+// has the expected one, and reports whether it did.
+func (u *User) setStatusIf(s *xorm.Session, from, to Status) (changed bool, err error) {
+	n, err := s.
+		Where("id = ? AND status = ?", u.ID, from).
+		Cols("status").
+		Update(&User{Status: to})
+	if err != nil || n == 0 {
+		return false, err
+	}
+	u.Status = to
+	return true, InvalidateSessionAuthCacheOnCommit(s, u.ID)
+}
+
 func SetUserStatus(s *xorm.Session, user *User, status Status) (err error) {
 	_, err = s.Where("id = ?", user.ID).
 		Cols("status").
@@ -919,17 +934,27 @@ func UpdateUserPassword(s *xorm.Session, user *User, newPassword string) (err er
 	if err != nil {
 		return err
 	}
-	theUser.Password = hashed
+	return savePassword(s, theUser, hashed)
+}
 
-	// Update it
-	_, err = s.
-		Where("id = ?", user.ID).
-		Update(&User{Password: hashed})
-	if err != nil {
+func savePassword(s *xorm.Session, u *User, hash string) error {
+	if err := InvalidatePasswordResets(s, u); err != nil {
 		return err
 	}
-
+	if err := removePendingTOTP(s, u.ID); err != nil {
+		return err
+	}
+	if u.PendingEmail != "" {
+		if err := removeTokens(s, u, TokenEmailConfirm); err != nil {
+			return err
+		}
+	}
+	_, err := s.Where("id = ?", u.ID).Cols("password", "pending_email").Update(&User{Password: hash})
 	return err
+}
+
+func InvalidatePasswordResets(s *xorm.Session, u *User) error {
+	return removeTokens(s, u, TokenPasswordReset)
 }
 
 // SetStatus sets a users status in the database
@@ -943,4 +968,15 @@ func (u *User) SetStatus(s *xorm.Session, status Status) (err error) {
 		return err
 	}
 	return InvalidateSessionAuthCacheOnCommit(s, u.ID)
+}
+
+func TruncateDisplayName(name string) string {
+	count := 0
+	for i := range name {
+		if count == 250 {
+			return name[:i]
+		}
+		count++
+	}
+	return name
 }

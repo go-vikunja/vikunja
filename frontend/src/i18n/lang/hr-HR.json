@@ -448,7 +448,6 @@
 		"custom": "Prilagođeno",
 		"id": "ID",
 		"created": "Stvoreno u",
-		"createdBy": "Stvorio/la: {0}",
 		"actions": "Akcije",
 		"cannotBeUndone": "Ovo se ne može poništiti!",
 		"avatarOfUser": "Profilna slika od {user}"

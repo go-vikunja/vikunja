@@ -64,6 +64,19 @@
 			</div>
 
 			<div
+				v-if="selectedCmd !== null && !isQuickAddMode"
+				class="submit-cmd"
+			>
+				<XButton
+					icon="plus"
+					:disabled="query === ''"
+					@click="doCmd"
+				>
+					{{ $t('misc.create') }}
+				</XButton>
+			</div>
+
+			<div
 				v-if="hintText !== '' && !isNewTaskCommand"
 				class="help has-text-grey-light p-2"
 			>
@@ -865,6 +878,12 @@ onBeforeUnmount(() => {
 
 .prefill-description-remove {
 	padding: 0 .5rem;
+}
+
+.submit-cmd {
+	display: flex;
+	justify-content: flex-end;
+	padding: .5rem 1rem 1rem;
 }
 
 .results {

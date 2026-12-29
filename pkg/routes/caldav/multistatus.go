@@ -21,6 +21,7 @@ import (
 	"encoding/xml"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
@@ -81,6 +82,23 @@ func (v hrefValue) writeValue(w *xmlWriter) { w.textElement(davName("href"), str
 func (v elementsValue) writeValue(w *xmlWriter) {
 	for _, el := range v {
 		w.emptyElement(el.name, el.attrs)
+	}
+}
+
+type wrappedNames struct {
+	wrappers []xml.Name
+	names    []xml.Name
+}
+
+func (v wrappedNames) writeValue(w *xmlWriter) {
+	for _, name := range v.names {
+		for _, wrapper := range v.wrappers {
+			w.open(wrapper)
+		}
+		w.emptyElement(name, nil)
+		for _, wrapper := range slices.Backward(v.wrappers) {
+			w.close(wrapper)
+		}
 	}
 }
 
