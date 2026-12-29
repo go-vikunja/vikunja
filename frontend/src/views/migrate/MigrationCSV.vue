@@ -252,7 +252,6 @@ watch(step, async (newStep) => {
 
 const config = ref<CsvImportDraft>({
 	delimiter: ',',
-	quote_char: '"',
 	date_format: '2006-01-02',
 	skip_rows: 0,
 	mapping: [],
@@ -323,7 +322,6 @@ async function handleFileUpload() {
 		// Apply detected values
 		config.value = {
 			delimiter: result?.delimiter ?? ',',
-			quote_char: result?.quote_char ?? '"',
 			date_format: result?.date_format ?? '2006-01-02',
 			skip_rows: 0,
 			mapping: structuredClone(result?.suggested_mapping ?? []),
@@ -382,7 +380,6 @@ function resetToUpload() {
 	}
 	config.value = {
 		delimiter: ',',
-		quote_char: '"',
 		date_format: '2006-01-02',
 		skip_rows: 0,
 		mapping: [],

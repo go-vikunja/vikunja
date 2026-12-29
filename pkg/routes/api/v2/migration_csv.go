@@ -73,7 +73,7 @@ func RegisterMigrationCSVRoutes(api huma.API) {
 	Register(api, withUploadLimits(huma.Operation{
 		OperationID:   "migration-csv-detect",
 		Summary:       "Detect a CSV file's structure",
-		Description:   "Analyzes an uploaded CSV file and returns its detected columns, delimiter, quote character and date format, plus a suggested column-to-attribute mapping the client can edit before previewing or migrating. Read-only: nothing is imported.",
+		Description:   "Analyzes an uploaded CSV file and returns its detected columns, delimiter and date format, plus a suggested column-to-attribute mapping the client can edit before previewing or migrating. Read-only: nothing is imported.",
 		Method:        http.MethodPost,
 		Path:          "/migration/csv/detect",
 		DefaultStatus: http.StatusOK,

@@ -53,6 +53,12 @@ func (c *MigratorWeb) Status(ctx *echo.Context) error {
 	return migrationHandler.Status(&Migrator{}, ctx)
 }
 
+// v1DetectionResult still returns the quote character, although no parser reads it.
+type v1DetectionResult struct {
+	*DetectionResult
+	QuoteChar string `json:"quote_char"`
+} // @name csv.DetectionResult
+
 // Detect analyzes a CSV file and returns detection results
 // @Summary Detect CSV structure
 // @Description Analyzes a CSV file and returns auto-detected columns, delimiter, quote character, and date format with suggested column mappings.
@@ -61,7 +67,7 @@ func (c *MigratorWeb) Status(ctx *echo.Context) error {
 // @Produce json
 // @Security JWTKeyAuth
 // @Param import formData file true "The CSV file to analyze"
-// @Success 200 {object} DetectionResult "Detection results with suggested mappings"
+// @Success 200 {object} v1DetectionResult "Detection results with suggested mappings"
 // @Failure 400 {object} models.Message "Invalid CSV file"
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /migration/csv/detect [put]
@@ -87,7 +93,10 @@ func (c *MigratorWeb) Detect(ctx *echo.Context) error {
 		return err
 	}
 
-	return ctx.JSON(http.StatusOK, result)
+	return ctx.JSON(http.StatusOK, v1DetectionResult{
+		DetectionResult: result,
+		QuoteChar:       result.quoteChar,
+	})
 }
 
 // Preview generates a preview of the import

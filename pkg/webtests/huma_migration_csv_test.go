@@ -58,6 +58,7 @@ func TestHumaMigrationCSV(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"columns"`)
 		assert.Contains(t, rec.Body.String(), `"suggested_mapping"`)
 		assert.Contains(t, rec.Body.String(), "Title")
+		assert.NotContains(t, rec.Body.String(), "quote_char")
 	})
 
 	t.Run("preview returns tasks without importing", func(t *testing.T) {
