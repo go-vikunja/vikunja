@@ -239,7 +239,7 @@ export function useTaskList(
 		// Scope updates before the restore decision is made; hold the fetch until then.
 		enabled: () => !pendingQueryRestore.value && projectViewId.value === syncedViewId.value,
 	})
-	const loading = query.isFetching
+	const loading = query.isLoading
 	const {tasks, totalPages} = query
 
 	watch(query.error, cause => {

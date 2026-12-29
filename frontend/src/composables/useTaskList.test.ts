@@ -94,6 +94,8 @@ function listRequests() {
 	}))
 }
 
+let loading: ReturnType<typeof useTaskList>['loading']
+
 async function mountTaskList(query: Record<string, string>): Promise<Router> {
 	const router = createRouter({
 		history: createMemoryHistory(),
@@ -104,7 +106,7 @@ async function mountTaskList(query: Record<string, string>): Promise<Router> {
 
 	const TestComponent = defineComponent({
 		setup() {
-			useTaskList(() => 1, () => 1)
+			loading = useTaskList(() => 1, () => 1).loading
 			return () => h('div')
 		},
 	})
@@ -156,6 +158,23 @@ describe('useTaskList sort handling for relevance ranking', () => {
 		expect(query.sort_by).toEqual(['id'])
 		expect(query.order_by).toEqual(['desc'])
 	})
+})
+
+it('only counts as loading until the tasks are there, not while they are read again', async () => {
+	const pending = new Promise(() => {})
+	sdk.projectViewTasksList.mockReturnValueOnce(pending)
+	await mountTaskList({})
+	expect(loading.value).toBe(true)
+
+	queryClient.clear()
+	await mountTaskList({})
+	expect(loading.value).toBe(false)
+
+	sdk.projectViewTasksList.mockReturnValueOnce(pending)
+	void queryClient.refetchQueries()
+	await flushPromises()
+	expect(sdk.projectViewTasksList).toHaveBeenCalledTimes(3)
+	expect(loading.value).toBe(false)
 })
 
 describe('useTaskList error reporting', () => {

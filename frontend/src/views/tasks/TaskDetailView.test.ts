@@ -5,6 +5,7 @@ import {enableAutoUnmount, flushPromises, shallowMount, type VueWrapper} from '@
 import {createMemoryHistory, createRouter, type RouteLocationRaw} from 'vue-router'
 
 const sdk = vi.hoisted(() => ({
+	projectsRead: vi.fn(async () => ({data: {id: 1, title: 'Project', views: []}})),
 	tasksRead: vi.fn(),
 	patchTasksRead: vi.fn(),
 	tasksList: vi.fn(async () => ({data: {items: []}})),
@@ -30,10 +31,13 @@ import {ApiError} from '@/client/problem'
 import BaseButton from '@/components/base/BaseButton.vue'
 import ProjectInTrashNotice from '@/components/project/ProjectInTrashNotice.vue'
 import TaskInTrashNotice from '@/components/tasks/partials/TaskInTrashNotice.vue'
+import {applyRecordMessage} from '@/client/queries/recordMessages'
 import {mapTaskEverywhere} from '@/client/queries/taskCache'
 import {taskKeys} from '@/client/queries/tasks'
+import {LOADING_TIMEOUT} from '@/stores/helper'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
+import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
 import ColorPicker from '@/components/input/ColorPicker.vue'
 import Datepicker from '@/components/input/Datepicker.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
@@ -116,6 +120,39 @@ describe('TaskDetailView draft', () => {
 		expect(sdk.patchTasksRead).not.toHaveBeenCalled()
 		expect(dueDatePicker(wrapper).props('modelValue')).toEqual(new Date('2024-02-02T10:00:00Z'))
 		expect(wrapper.findComponent(EditLabels).props('modelValue')).toEqual([{id: 1, title: 'First'}, {id: 2, title: 'Second'}])
+	})
+
+	it('follows remote changes of untouched fields and keeps the edited ones', async () => {
+		const wrapper = await mountDetail(1, {stubs: {BaseButton: {template: '<button><slot/></button>'}}})
+		dueDatePicker(wrapper).vm.$emit('update:modelValue', new Date('2024-02-02T10:00:00Z'))
+		await flushPromises()
+
+		mapTaskEverywhere(queryClient, 1, task => ({
+			...task,
+			priority: 4,
+			hex_color: 'ff0000',
+			repeat_after: 172800,
+			due_date: '2024-05-05T10:00:00Z',
+		}))
+		await flushPromises()
+
+		expect(wrapper.findComponent(PrioritySelect).props('modelValue')).toBe(4)
+		expect(wrapper.findComponent(ColorPicker).props('modelValue')).toBe('ff0000')
+		expect(wrapper.find('.property-repeat').text()).toContain('task.repeat.summary.days')
+		expect(dueDatePicker(wrapper).props('modelValue')).toEqual(new Date('2024-02-02T10:00:00Z'))
+	})
+
+	it('stays usable while the open task is read again', async () => {
+		const wrapper = await mountDetail()
+		vi.useFakeTimers()
+		sdk.tasksRead.mockReturnValue(new Promise(() => {}))
+		void queryClient.refetchQueries({queryKey: taskKeys.details})
+		await vi.advanceTimersByTimeAsync(LOADING_TIMEOUT)
+		vi.useRealTimers()
+
+		expect(sdk.tasksRead).toHaveBeenCalledTimes(2)
+		expect(wrapper.classes()).not.toContain('is-loading')
+		expect(dueDatePicker(wrapper).props('disabled')).toBe(false)
 	})
 
 	it('shows the next monthly occurrence and restores the schedule and checklist on Undo', async () => {
@@ -251,6 +288,58 @@ describe('TaskDetailView mark done and go back', () => {
 
 		expect(sdk.patchTasksRead).not.toHaveBeenCalled()
 		expect(wrapper.vm.$router.currentRoute.value.path).toBe('/tasks/1')
+	})
+})
+
+describe('TaskDetailView of a task deleted elsewhere', () => {
+	const deletion = {
+		resource: 'task' as const,
+		operation: 'deleted' as const,
+		id: 1,
+		project_id: 1,
+	}
+
+	beforeEach(() => {
+		message.error.mockClear()
+		sdk.tasksRead.mockReset()
+		sdk.tasksRead.mockImplementation(async ({path}: {path: {task: number}}) => ({data: serverTask(path.task)}))
+	})
+
+	it('replaces the open task with the trash notice', async () => {
+		const wrapper = await mountDetail(1, {visited: ['/tasks/1']})
+		const inTrash = {
+			id: 1,
+			project_id: 1,
+			deleted_at: '2026-01-01T00:00:00Z',
+			can_restore: true,
+		}
+		sdk.tasksRead.mockRejectedValue(new ApiError({
+			status: 404,
+			code: 4040,
+			detail: 'task in trash',
+			details: inTrash,
+		}))
+
+		applyRecordMessage(queryClient, deletion)
+
+		await vi.waitFor(() => expect(wrapper.findComponent(TaskInTrashNotice).exists()).toBe(true), {timeout: 2000})
+		expect(wrapper.findComponent(TaskInTrashNotice).props('inTrash')).toEqual(inTrash)
+		expect(message.error).not.toHaveBeenCalled()
+		expect(wrapper.vm.$router.currentRoute.value.path).toBe('/tasks/1')
+	})
+
+	it('leaves the task when access to it is gone', async () => {
+		const wrapper = await mountDetail(1, {visited: ['/tasks/1']})
+		sdk.tasksRead.mockRejectedValue(new ApiError({status: 403, detail: 'forbidden'}))
+		applyRecordMessage(queryClient, {
+			resource: 'project',
+			operation: 'deleted',
+			id: 1,
+		})
+		await vi.waitFor(
+			() => expect(wrapper.vm.$router.currentRoute.value.name).toBe('not-found'),
+			{timeout: 2000},
+		)
 	})
 })
 

@@ -36,7 +36,7 @@
 			@keydown.enter.prevent.stop="!$event.isComposing && ($event.target as HTMLInputElement).blur()"
 			@keydown.esc.prevent.stop="!$event.isComposing && cancel($event.target as HTMLInputElement)"
 		>
-			{{ (task.title ?? '').trim() }}
+			{{ shownTitle }}
 		</h1>
 		<CustomTransition name="fade">
 			<span
@@ -130,14 +130,19 @@ onBeforeUnmount(() => {
 	window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 
+const shownTitle = ref('')
+
 // Reset titleHasChanges when the task changes
 watch(() => props.task.id, () => {
 	titleHasChanges.value = false
 })
+watch([() => props.task.id, () => props.task.title, titleHasChanges], () => {
+	if (!titleHasChanges.value) shownTitle.value = (props.task.title ?? '').trim()
+}, {immediate: true})
 
 function handleTitleInput(event: Event) {
 	const target = event.target as HTMLInputElement
-	titleHasChanges.value = target.textContent !== (props.task.title ?? '')
+	titleHasChanges.value = target.textContent !== shownTitle.value
 }
 
 async function save(element: HTMLElement) {
@@ -153,7 +158,8 @@ async function save(element: HTMLElement) {
 
 	// We only want to save if the title was actually changed.
 	// so we only continue if the task title changed.
-	if (title === props.task.title) {
+	if (title === shownTitle.value || title === props.task.title) {
+		titleHasChanges.value = false
 		return
 	}
 

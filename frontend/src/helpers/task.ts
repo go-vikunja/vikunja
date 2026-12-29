@@ -121,14 +121,14 @@ export function mapTasksDeep(tasks: readonly Task[], id: number, update: (task: 
 	})
 }
 
-export function removeTask(tasks: readonly Task[], id: number): Task[] {
+export function removeTasks(tasks: readonly Task[], matches: (task: Task) => boolean): Task[] {
 	return tasks
-		.filter(task => task.id !== id)
+		.filter(task => !matches(task))
 		.map(task => task.related_tasks ? {
 			...task,
 			related_tasks: Object.fromEntries(
 				Object.entries(task.related_tasks)
-					.map(([kind, children]) => [kind, removeTask(children ?? [], id)]),
+					.map(([kind, children]) => [kind, removeTasks(children ?? [], matches)]),
 			),
 		} : task)
 }

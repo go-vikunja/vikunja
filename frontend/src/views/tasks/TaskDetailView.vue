@@ -651,18 +651,26 @@ const task = ref(createTaskDraft())
 
 // Only fields edited here stay local; the rest follows the cache.
 function followServerFields(loaded: ITask, previous: ITask) {
-	const {priority, percent_done, due_date, start_date, end_date, reminders, repeat_after, repeat_mode} = task.value
+	const edited = task.value
+	const base = createTaskDraft(previous)
 	const draft = createTaskDraft(klona(loaded))
+	const editableFields = [
+		'priority',
+		'percent_done',
+		'due_date',
+		'start_date',
+		'end_date',
+		'reminders',
+		'repeat_after',
+		'repeat_mode',
+	] as const
+	const editedFields = editableFields.filter(field => !isEqual(edited[field], base[field]))
 	task.value = {
 		...draft,
-		priority,
-		percent_done,
-		due_date: due_date === previous.due_date ? loaded.due_date : due_date,
-		start_date: start_date === previous.start_date ? loaded.start_date : start_date,
-		end_date: end_date === previous.end_date ? loaded.end_date : end_date,
-		reminders: isEqual(reminders, previous.reminders) ? draft.reminders : reminders,
-		repeat_after,
-		repeat_mode,
+		...Object.fromEntries(editedFields.map(field => [field, edited[field]])),
+	}
+	if (taskColor.value === base.hex_color) {
+		taskColor.value = draft.hex_color
 	}
 }
 
@@ -865,7 +873,7 @@ onMounted(async () => {
 	updateScrollable()
 })
 
-const taskBusy = useDelayedLoading(() => taskQuery.isFetching.value || taskMutating.value)
+const taskBusy = useDelayedLoading(() => taskQuery.isLoading.value || taskMutating.value)
 
 
 type FieldType =

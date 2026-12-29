@@ -25,18 +25,21 @@ import {
 	type TasksRelationsDeleteData,
 	type TaskPositionWritable,
 	type JsonPatchOp,
-	type Bucket,
 } from '@/client/generated'
 import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
 import {contextMutationOptions} from './contextMutation'
-import {normalizeTask, taskKeys, type PaginatedTaskResponse, type TaskResponse} from './tasks'
-import {bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
+import {normalizeTask, taskKeys, type TaskResponse} from './tasks'
+import {kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {
+	cachedTaskBucketId,
+	cachedViewBuckets,
 	insertTaskIntoBoards,
 	invalidateTaskMembership,
 	mapTaskEverywhere,
 	removeTaskEverywhere,
 	replaceTaskEverywhere,
+	repositionInLists,
+	setTaskBucket,
 	taskQueryKeys,
 } from './taskCache'
 import {getCachedProject, projectKeys} from './projects'
@@ -134,21 +137,6 @@ function reconcileDoneBucketsWithoutBoard(client: QueryClient, task: TaskRespons
 			task: task.id,
 		})
 	}
-}
-
-function cachedTaskBucketId(client: QueryClient, task: number, view: number): number | undefined {
-	for (const [, detail] of client.getQueriesData<TaskResponse>({queryKey: taskKeys.details})) {
-		if (detail?.id !== task) continue
-		const bucket = detail.buckets?.find(item => item.project_view_id === view)
-		if (bucket?.id !== undefined) return bucket.id
-	}
-	return undefined
-}
-
-function cachedViewBuckets(client: QueryClient, project: number, view: number) {
-	const board = client.getQueriesData<BoardData>({queryKey: kanbanKeys.view(project, view)})
-		.find(([, data]) => data)?.[1]
-	return board?.buckets ?? client.getQueryData<Bucket[]>(bucketKeys.list(project, view))
 }
 
 export function createTaskMutationOptions() {
@@ -385,19 +373,8 @@ export function updateTaskPositionMutationOptions() {
 		mutationFn: async ({taskId, ...body}: TaskPositionWritable & {taskId: number}) =>
 			(await tasksPositionUpdate({path: {task: taskId}, body})).data,
 		onSuccess: (data, {taskId, project_view_id}, client) => {
-			for (const [key, list] of client.getQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists})) {
-				const params = taskKeys.paramsOf(key)
-				if (!list || !params || taskKeys.viewOf(key) !== project_view_id) continue
-				const direction = params.order_by?.[0] === 'desc' ? -1 : 1
-				const items = list.items.map(task => task.id === taskId
-					? {...task, position: data.position ?? task.position}
-					: task)
-				client.setQueryData(key, {
-					...list,
-					items: params.sort_by?.[0] === 'position'
-						? items.sort((a, b) => direction * (a.position - b.position))
-						: items,
-				})
+			if (data.position !== undefined && project_view_id !== undefined) {
+				repositionInLists(client, taskId, project_view_id, data.position)
 			}
 			for (const [key, board] of client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})) {
 				if (board && kanbanKeys.viewOf(key) === project_view_id) client.setQueryData(key, {
@@ -417,25 +394,9 @@ export function updateTaskPositionMutationOptions() {
 	})
 }
 
-// The detail's buckets array is the only source of the bucket label and nothing refetches it.
-function reconcileTaskBuckets(
-	client: QueryClient,
-	{project, view, bucket, task}: {project: number, view: number, bucket: number, task: number},
-) {
-	const target = cachedViewBuckets(client, project, view)?.find(item => item.id === bucket)
-	if (!target) {
-		void client.invalidateQueries({queryKey: [...taskKeys.details, task], refetchType: 'active'})
-		return
-	}
-	const {tasks: _tasks, ...entry} = target
-	mapTaskEverywhere(client, task, current => current.buckets
-		? {
-			...current,
-			buckets: current.buckets.map(item => item.project_view_id === view
-				? {...entry, project_view_id: view}
-				: item),
-		}
-		: current)
+function reconcileTaskBuckets(client: QueryClient, move: Parameters<typeof setTaskBucket>[1]) {
+	if (setTaskBucket(client, move)) return
+	void client.invalidateQueries({queryKey: [...taskKeys.details, move.task], refetchType: 'active'})
 }
 
 export function moveTaskMutationOptions() {
