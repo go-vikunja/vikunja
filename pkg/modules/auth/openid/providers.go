@@ -26,6 +26,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -192,27 +193,22 @@ func getCachedProviders() (providers []*Provider, exists bool) {
 	return providers, exists
 }
 
-// GetProvider retrieves a provider from keyvalue
-func GetProvider(key string) (provider *Provider, err error) {
-	provider = &Provider{}
-	exists, err := keyvalue.GetWithValue("openid_provider_"+key, provider)
+func GetProvider(key string) (*Provider, error) {
+	provider, err := getCachedProvider(key)
 	if err != nil {
 		return nil, err
 	}
-	if !exists {
-		_, err = GetAllProviders() // This will put all providers in cache
-		if err != nil {
-			return nil, err
+	if provider == nil {
+		if rawProviderConfigs()[key] == nil {
+			return nil, &models.ErrOpenIDBadRequest{Message: "Provider does not exist"}
 		}
-
-		_, err = keyvalue.GetWithValue("openid_provider_"+key, provider)
-		if err != nil {
-			return nil, err
-		}
+		return nil, fmt.Errorf("OpenID Connect provider %q is unavailable", key)
 	}
 
-	err = provider.setOicdProvider()
-	return
+	if err := provider.setOicdProvider(); err != nil {
+		return nil, err
+	}
+	return provider, nil
 }
 
 func FindProviderByIssuer(providers []*Provider, issuer string) *Provider {
@@ -242,8 +238,8 @@ func getCachedProvider(key string) (provider *Provider, err error) {
 			return nil, err
 		}
 
-		_, err = keyvalue.GetWithValue("openid_provider_"+key, provider)
-		if err != nil {
+		exists, err = keyvalue.GetWithValue("openid_provider_"+key, provider)
+		if err != nil || !exists {
 			return nil, err
 		}
 	}

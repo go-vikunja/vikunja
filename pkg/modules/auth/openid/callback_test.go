@@ -33,6 +33,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/avatar"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/user"
@@ -147,6 +148,15 @@ func (idp *mockIDP) configure(t *testing.T) {
 }
 
 func TestAuthenticateCallback(t *testing.T) {
+	t.Run("unknown provider", func(t *testing.T) {
+		idp := newMockIDP(t)
+		idp.configure(t)
+
+		_, _, err := AuthenticateCallback(t.Context(), &Callback{Code: "code"}, "nonexistent")
+		var badRequest *models.ErrOpenIDBadRequest
+		require.ErrorAs(t, err, &badRequest)
+		assert.Equal(t, "Provider does not exist", badRequest.Message)
+	})
 	t.Run("OIDC-created user gets email, name, avatar and teams synced", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		pictureURL, hits := servePicture(t)

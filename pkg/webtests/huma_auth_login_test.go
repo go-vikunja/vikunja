@@ -271,12 +271,9 @@ func TestHumaOpenIDGating(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 
-		// No provider is configured, so the call fails downstream — but it must
-		// not 404 as an unknown route nor 401 for missing auth, which proves the
-		// public route is registered.
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/auth/openid/doesnotexist/callback", body, "", "")
-		assert.NotEqual(t, http.StatusNotFound, rec.Code)
-		assert.NotEqual(t, http.StatusUnauthorized, rec.Code)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		assert.Equal(t, models.ErrCodeOpenIDError, problemCode(t, rec))
 	})
 }
 

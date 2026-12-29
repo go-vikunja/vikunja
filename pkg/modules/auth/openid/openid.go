@@ -649,9 +649,6 @@ func exchangeOidcTokens(ctx context.Context, cb *Callback, providerKey string) (
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
-	if provider == nil {
-		return nil, nil, nil, "", &models.ErrOpenIDBadRequest{Message: "Provider does not exist"}
-	}
 
 	log.Debugf("Trying to authenticate user using provider: %s", provider.Key)
 
