@@ -39,6 +39,10 @@ func CheckDowngradeAndHops(req *http.Request, via []*http.Request, origin *url.U
 	if origin.Scheme == "https" && req.URL.Scheme != "https" {
 		return fmt.Errorf("%w: redirected to a non-https url", ErrRedirectRefused)
 	}
+	return CheckHops(via)
+}
+
+func CheckHops(via []*http.Request) error {
 	if len(via) >= maxRedirects {
 		return fmt.Errorf("%w: too many redirects", ErrRedirectRefused)
 	}

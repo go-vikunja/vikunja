@@ -117,7 +117,7 @@ func TestConvertWekanToVikunja(t *testing.T) {
 	assert.Contains(t, task1.Description, "Steps to reproduce")
 	assert.Contains(t, task1.Description, "Open browser")
 	assert.Contains(t, task1.Description, "Click login")
-	assert.Contains(t, task1.Description, `checked="checked"`) // first item is done
+	assert.Contains(t, task1.Description, `data-checked="true"`) // first item is done
 
 	// Comment on task 1 (markdown converted to HTML)
 	require.Len(t, task1.Comments, 1)
@@ -322,7 +322,7 @@ func TestConvertWekanChecklistEscapesTitles(t *testing.T) {
 
 	result := convertWekanToVikunja(board)
 	desc := result[0].Tasks[0].Description
-	assert.Contains(t, desc, "<h2> A &lt; B &amp; C</h2>")
+	assert.Contains(t, desc, "<h2>A &lt; B &amp; C</h2>")
 	assert.Contains(t, desc, "<p>&lt;b&gt;x&lt;/b&gt; &amp; y</p>")
 }
 

@@ -32,18 +32,18 @@ func requireBudgetExceeded(t *testing.T, err error, exceeded string) {
 
 func TestImportBudget(t *testing.T) {
 	t.Run("response bytes", func(t *testing.T) {
-		b := NewImportBudget(10, 100, 100)
+		b := &ImportBudget{MaxResponseBytes: 10, BytesLeft: 100, EntitiesLeft: 100}
 		var out string
 		requireBudgetExceeded(t, b.Decode(strings.NewReader(`"0123456789"`), &out), "response bytes")
 	})
 	t.Run("aggregate response bytes", func(t *testing.T) {
-		b := NewImportBudget(10, 15, 100)
+		b := &ImportBudget{MaxResponseBytes: 10, BytesLeft: 15, EntitiesLeft: 100}
 		var out []int
 		require.NoError(t, b.Decode(strings.NewReader("[1,2,3,4]"), &out))
 		requireBudgetExceeded(t, b.Decode(strings.NewReader("[1,2,3,4]"), &out), "aggregate response bytes")
 	})
 	t.Run("entities count every array entry", func(t *testing.T) {
-		b := NewImportBudget(100, 100, 2)
+		b := &ImportBudget{MaxResponseBytes: 100, BytesLeft: 100, EntitiesLeft: 2}
 		var out []any
 		require.NoError(t, b.Decode(strings.NewReader("[null]"), &out))
 		require.Equal(t, []any{nil}, out)

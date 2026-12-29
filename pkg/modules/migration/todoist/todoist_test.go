@@ -942,6 +942,34 @@ func TestConvertTodoistToVikunjaPreservesDescriptions(t *testing.T) {
 	assert.Equal(t, "A note", hierachie[1].Tasks[2].Description)
 }
 
+func TestConvertTodoistToVikunjaSubtasks(t *testing.T) {
+	testSync := &sync{
+		Projects: []*project{{ID: "1", Name: "Project1"}},
+		Items: []*item{
+			{ID: "10", ProjectID: "1", Content: "Parent"},
+			{ID: "11", ProjectID: "1", Content: "Child", ParentID: "10"},
+			{ID: "12", ProjectID: "1", Content: "Grandchild", ParentID: "11"},
+		},
+		Notes:     []*note{{ID: "20", ItemID: "11", Content: "A note"}},
+		Reminders: []*reminder{{ID: "30", ItemID: "12", Due: &dueDate{Date: "2020-06-15T07:00:00"}}},
+	}
+
+	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil, "")
+	require.NoError(t, err)
+	require.Len(t, hierachie, 2)
+	require.Len(t, hierachie[1].Tasks, 1)
+
+	children := hierachie[1].Tasks[0].RelatedTasks[models.RelationKindSubtask]
+	require.Len(t, children, 1)
+	assert.Equal(t, "Child", children[0].Title)
+	assert.Equal(t, "A note", children[0].Description)
+
+	grandchildren := children[0].RelatedTasks[models.RelationKindSubtask]
+	require.Len(t, grandchildren, 1)
+	assert.Equal(t, "Grandchild", grandchildren[0].Title)
+	assert.Len(t, grandchildren[0].Reminders, 1)
+}
+
 func TestTodoistItemDecoding(t *testing.T) {
 	// The v1 sync API returns `description` on every item, the decoder must not
 	// silently drop it.

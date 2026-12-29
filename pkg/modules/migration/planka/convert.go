@@ -18,7 +18,6 @@ package planka
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -323,14 +322,16 @@ func (c *converter) convertBoard(bd *plankaBoardData, project *models.ProjectWit
 				md.WriteString(*card.Description)
 			}
 			md.WriteString(customFieldsMarkdown(valuesByCard[card.ID], groupsByID, fieldsByID, c.data.BaseCustomFieldGroups))
-			md.WriteString(checklistsMarkdown(taskListsByCard[card.ID], tasksByList))
-			md.WriteString(linkAttachmentsMarkdown(attachmentsByCard[card.ID]))
 
 			description, err := richtext.MarkdownToHTML(md.String())
 			if err != nil {
 				return fmt.Errorf("converting description of card %s: %w", card.ID, err)
 			}
-			task.Description = description
+			links, err := richtext.MarkdownToHTML(linkAttachmentsMarkdown(attachmentsByCard[card.ID]))
+			if err != nil {
+				return fmt.Errorf("converting links of card %s: %w", card.ID, err)
+			}
+			task.Description = strings.TrimSpace(description + checklistsHTML(taskListsByCard[card.ID], tasksByList) + "\n" + links)
 
 			for _, labelID := range labelIDsByCard[card.ID] {
 				label, has := labelsByID[labelID]
@@ -353,9 +354,7 @@ func (c *converter) convertBoard(bd *plankaBoardData, project *models.ProjectWit
 				}
 				buf, err := c.download(a)
 				if err != nil {
-					// Budget failures abort; ordinary download failures remain skippable.
-					var budgetErr *migration.ErrImportBudgetExceeded
-					if errors.As(err, &budgetErr) {
+					if migration.MustAbort(err) {
 						return err
 					}
 					log.Errorf("[Planka Migration] Could not download attachment %s of card %s, skipping: %s", a.ID, card.ID, err)
@@ -424,28 +423,19 @@ func labelTitle(l plankaLabel) string {
 	return l.Color
 }
 
-func checklistsMarkdown(taskLists []plankaTaskList, tasksByList map[string][]plankaTask) string {
+func checklistsHTML(taskLists []plankaTaskList, tasksByList map[string][]plankaTask) string {
 	sort.SliceStable(taskLists, func(i, j int) bool { return taskLists[i].Position < taskLists[j].Position })
 
-	var md strings.Builder
+	var lists strings.Builder
 	for _, tl := range taskLists {
 		tasks := tasksByList[tl.ID]
-		if len(tasks) == 0 {
-			continue
-		}
 		sort.SliceStable(tasks, func(i, j int) bool { return tasks[i].Position < tasks[j].Position })
 
-		md.WriteString("\n\n## " + notifications.EscapeMarkdown(tl.Name) + "\n\n")
-		for _, t := range tasks {
-			if t.IsCompleted {
-				md.WriteString("- [x] ")
-			} else {
-				md.WriteString("- [ ] ")
-			}
-			md.WriteString(notifications.EscapeMarkdown(t.Name) + "\n")
-		}
+		lists.WriteString(migration.ChecklistHTML(tl.Name, tasks, func(t plankaTask) (string, bool) {
+			return t.Name, t.IsCompleted
+		}))
 	}
-	return md.String()
+	return lists.String()
 }
 
 func linkAttachmentsMarkdown(attachments []plankaAttachment) string {

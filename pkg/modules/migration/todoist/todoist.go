@@ -17,13 +17,13 @@
 package todoist
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,25 +42,25 @@ const paginationLimit = 200
 // maxPages ends cursor loops against a server that never stops paginating.
 const maxPages = 1000
 
-// cursorGuard rejects a cursor the server already handed out and caps the page count.
-type cursorGuard struct {
-	what string
-	seen map[string]struct{}
-}
-
-func newCursorGuard(what string) *cursorGuard {
-	return &cursorGuard{what: what, seen: map[string]struct{}{}}
-}
-
-func (g *cursorGuard) next(cursor string) error {
-	if _, repeated := g.seen[cursor]; repeated {
-		return fmt.Errorf("todoist returned a repeated cursor for %s", g.what)
+// fetchPages rejects a cursor the server already handed out and caps the page count.
+func fetchPages(what string, fetch func(cursor string) (nextCursor string, err error)) error {
+	seen := make(map[string]bool)
+	cursor := ""
+	for {
+		next, err := fetch(cursor)
+		if err != nil || next == "" {
+			return err
+		}
+		if seen[next] {
+			return fmt.Errorf("todoist returned a repeated cursor for %s", what)
+		}
+		if len(seen) >= maxPages {
+			return fmt.Errorf("todoist did not finish %s after %d pages", what, maxPages)
+		}
+		seen[next] = true
+		cursor = next
+		log.Debugf("[Todoist Migration] There are more %s, looping to get them; iteration %d", what, len(seen))
 	}
-	if len(g.seen) >= maxPages {
-		return fmt.Errorf("todoist did not finish %s after %d pages", g.what, maxPages)
-	}
-	g.seen[cursor] = struct{}{}
-	return nil
 }
 
 // vars, not consts, so tests can point them at a local server
@@ -77,11 +77,6 @@ type Migration struct {
 
 func (m *Migration) OAuthState() string {
 	return m.State
-}
-
-type apiTokenResponse struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
 }
 
 type label struct {
@@ -212,10 +207,9 @@ func (s *sync) itemCount() int64 {
 	return int64(len(s.Projects) + len(s.Items) + len(s.Labels) + len(s.Notes) + len(s.ProjectNotes) + len(s.Reminders) + len(s.Sections))
 }
 
-var todoistColors = map[string]string{}
+var todoistColors map[string]string
 
 func init() {
-	todoistColors = make(map[string]string, 19)
 	// The todoists colors are static, taken from https://developer.todoist.com/guides/#colors
 	todoistColors = map[string]string{
 		"berry_red":   "b8256f",
@@ -382,10 +376,7 @@ func newAttachmentClient() *http.Client {
 		} else if strings.HasPrefix(req.URL.Path, "/auth/") {
 			return fmt.Errorf("%w: todoist redirected to its login page", migration.ErrRedirectRefused)
 		}
-		if len(via) >= 10 {
-			return fmt.Errorf("%w: too many redirects", migration.ErrRedirectRefused)
-		}
-		return nil
+		return migration.CheckHops(via)
 	}
 	return hc
 }
@@ -464,12 +455,6 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 	}
 
 	for _, i := range sync.Items {
-
-		if i == nil {
-			// This should never happen
-			continue
-		}
-
 		task := &models.TaskWithComments{
 			Task: models.Task{
 				Title:       i.Content,
@@ -524,39 +509,36 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 
 	// If the parenId of a task is not 0, create a task relation
 	// We're looping again here to make sure we have seen all tasks before and have them in our map
+	subtasks := make(map[*models.TaskWithComments]bool)
 	for _, i := range sync.Items {
 		if i.ParentID == "" {
 			continue
 		}
 
-		if _, exists := tasks[i.ParentID]; !exists {
+		parent, exists := tasks[i.ParentID]
+		if !exists {
 			log.Debugf("[Todoist Migration] Could not find task %s in tasks map while trying to resolve subtasks for task %s", i.ParentID, i.ID)
 			continue
 		}
 
-		// Prevent all those nil errors
-		if tasks[i.ParentID].RelatedTasks == nil {
-			tasks[i.ParentID].RelatedTasks = make(models.RelatedTaskMap)
-		}
-
-		if _, exists := tasks[i.ID]; !exists {
-			log.Debugf("[Todoist Migration] Could not find task %s in tasks map while trying to add it as subtask", i.ID)
+		// Recurring tasks are in the data twice, open and completed
+		task := tasks[i.ID]
+		if subtasks[task] {
 			continue
 		}
+		subtasks[task] = true
 
-		tasks[i.ParentID].RelatedTasks[models.RelationKindSubtask] = append(tasks[i.ParentID].RelatedTasks[models.RelationKindSubtask], &tasks[i.ID].Task)
-
-		// Remove the task from the top level structure, otherwise it is added twice
-	outer:
-		for _, list := range lists {
-			for in, t := range list.Tasks {
-				if t == tasks[i.ID] {
-					list.Tasks = append(list.Tasks[:in], list.Tasks[in+1:]...)
-					break outer
-				}
-			}
+		if parent.RelatedTasks == nil {
+			parent.RelatedTasks = make(models.RelatedTaskMap)
 		}
-		delete(tasks, i.ID)
+		parent.RelatedTasks[models.RelationKindSubtask] = append(parent.RelatedTasks[models.RelationKindSubtask], &task.Task)
+	}
+
+	// Remove subtasks from the top level structure, otherwise they are added twice
+	for _, list := range lists {
+		list.Tasks = slices.DeleteFunc(list.Tasks, func(task *models.TaskWithComments) bool {
+			return subtasks[task]
+		})
 	}
 
 	// Task Notes -> Task Descriptions
@@ -587,9 +569,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 			}
 
 			attachment, err := spool.DownloadAttachment(hc, n.FileAttachment.FileURL, attachmentHeaders(n.FileAttachment.FileURL, token), n.FileAttachment.FileName, n.FileAttachment.FileType)
-			// Skipping would drop every attachment on a full or unwritable disk.
-			var budget *migration.ErrImportBudgetExceeded
-			if migration.IsErrSpoolFailed(err) || errors.As(err, &budget) {
+			if migration.MustAbort(err) {
 				return nil, err
 			}
 			if err != nil {
@@ -636,28 +616,12 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 }
 
 func getAccessTokenFromAuthToken(authToken string) (accessToken string, err error) {
-
-	form := url.Values{
+	return migration.ExchangeOAuthCode("todoist oauth", "todoist access token", oauthTokenURL, url.Values{
 		"client_id":     []string{config.MigrationTodoistClientID.GetString()},
 		"client_secret": []string{config.MigrationTodoistClientSecret.GetString()},
 		"code":          []string{authToken},
 		"redirect_uri":  []string{config.MigrationTodoistRedirectURL.GetString()},
-	}
-	resp, err := migration.DoPost(oauthTokenURL, form)
-	if err != nil {
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode > 399 {
-		buf := &bytes.Buffer{}
-		_, _ = buf.ReadFrom(resp.Body)
-		return "", fmt.Errorf("could not get todoist access token: %w", migration.NewErrUpstreamRequestFailed("todoist oauth", resp.StatusCode, buf.String()))
-	}
-
-	token := &apiTokenResponse{}
-	err = migration.DecodeJSONLimited(resp.Body, token, migration.MaxResponseBytes)
-	return token.AccessToken, err
+	})
 }
 
 func fetchTodoist(reader migration.JSONReader, token, operation, endpoint string, out any) error {
@@ -705,11 +669,6 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		return
 	}
 
-	if token == "" {
-		log.Debugf("[Todoist Migration] Could not get token")
-		return
-	}
-
 	log.Debugf("[Todoist Migration] Got user token for user %d", u.ID)
 	log.Debugf("[Todoist Migration] Getting todoist data for user %d", u.ID)
 
@@ -728,12 +687,8 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 	log.Debugf("[Todoist Migration] Getting done items for user %d", u.ID)
 
 	// Get all done tasks and projects using cursor-based pagination
-	var cursor string
 	doneItems := make(map[string]*doneItem)
-	iteration := 0
-	completedGuard := newCursorGuard("completed tasks")
-
-	for {
+	err = fetchPages("completed tasks", func(cursor string) (nextCursor string, err error) {
 		completedURL := apiPrefix + "tasks/completed?limit=" + strconv.Itoa(paginationLimit)
 		if cursor != "" {
 			completedURL += "&cursor=" + url.QueryEscape(cursor)
@@ -782,16 +737,10 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 			syncResponse.Items = append(syncResponse.Items, doneI)
 		}
 
-		// Check if there are more pages
-		if completedSyncResponse.NextCursor == "" {
-			break
-		}
-		if err = completedGuard.next(completedSyncResponse.NextCursor); err != nil {
-			return
-		}
-		cursor = completedSyncResponse.NextCursor
-		iteration++
-		log.Debugf("[Todoist Migration] User %d has more than %d done tasks or projects, looping to get more; iteration %d", u.ID, paginationLimit, iteration)
+		return completedSyncResponse.NextCursor, nil
+	})
+	if err != nil {
+		return
 	}
 
 	log.Debugf("[Todoist Migration] Got %d done items for user %d", len(doneItems), u.ID)
@@ -799,11 +748,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 	// Get all archived projects using cursor-based pagination
 	archivedProjects := []*project{}
-	cursor = "" // reuse cursor variable
-	iteration = 0
-	archivedGuard := newCursorGuard("archived projects")
-
-	for {
+	err = fetchPages("archived projects", func(cursor string) (nextCursor string, err error) {
 		archivedURL := apiPrefix + "projects/archived"
 		if cursor != "" {
 			archivedURL += "?cursor=" + url.QueryEscape(cursor)
@@ -822,15 +767,10 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 
 		archivedProjects = append(archivedProjects, archivedResponse.Results...)
 
-		if archivedResponse.NextCursor == "" {
-			break
-		}
-		if err = archivedGuard.next(archivedResponse.NextCursor); err != nil {
-			return
-		}
-		cursor = archivedResponse.NextCursor
-		iteration++
-		log.Debugf("[Todoist Migration] User %d has more archived projects, fetching more; iteration %d", u.ID, iteration)
+		return archivedResponse.NextCursor, nil
+	})
+	if err != nil {
+		return
 	}
 
 	syncResponse.Projects = append(syncResponse.Projects, archivedProjects...)

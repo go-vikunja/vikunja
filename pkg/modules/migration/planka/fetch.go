@@ -17,7 +17,6 @@
 package planka
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -27,9 +26,6 @@ import (
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/migration"
 )
-
-// maxPages stops the paged loops from spinning forever on a server that keeps returning cards.
-const maxPages = 10000
 
 func fetchAll(c *client) (*plankaData, error) {
 	log.Debugf("[Planka Migration] Fetching projects")
@@ -106,8 +102,7 @@ func fetchBoard(c *client, boardID string) (*plankaBoardData, error) {
 			continue
 		}
 		if err := fetchArchivedCards(c, l.ID, bd); err != nil {
-			var budgetErr *migration.ErrImportBudgetExceeded
-			if errors.As(err, &budgetErr) {
+			if migration.MustAbort(err) {
 				return nil, err
 			}
 			log.Errorf("[Planka Migration] Could not fetch all cards of archive list %s on board %s, keeping the ones already fetched: %s", l.ID, boardID, err)
@@ -120,8 +115,7 @@ func fetchBoard(c *client, boardID string) (*plankaBoardData, error) {
 		}
 		comments, users, err := fetchComments(c, card.ID)
 		if err != nil {
-			var budgetErr *migration.ErrImportBudgetExceeded
-			if errors.As(err, &budgetErr) {
+			if migration.MustAbort(err) {
 				return nil, err
 			}
 			log.Errorf("[Planka Migration] Could not fetch all comments of card %s, keeping the %d already fetched: %s", card.ID, len(comments), err)
@@ -142,11 +136,7 @@ func fetchArchivedCards(c *client, listID string, bd *plankaBoardData) error {
 		beforeAt time.Time
 		beforeID string
 	)
-	for page := 0; ; page++ {
-		if page >= maxPages {
-			return fmt.Errorf("cards of list %s did not end after %d pages", listID, maxPages)
-		}
-
+	for {
 		query := url.Values{}
 		if beforeID != "" {
 			query.Set("before[listChangedAt]", beforeAt.UTC().Format(time.RFC3339Nano))
@@ -191,11 +181,7 @@ func fetchComments(c *client, cardID string) (all []plankaComment, users []plank
 	defer func() { slices.Reverse(all) }()
 
 	var beforeID string
-	for page := 0; ; page++ {
-		if page >= maxPages {
-			return all, users, fmt.Errorf("comments of card %s did not end after %d pages", cardID, maxPages)
-		}
-
+	for {
 		query := url.Values{}
 		if beforeID != "" {
 			query.Set("beforeId", beforeID)

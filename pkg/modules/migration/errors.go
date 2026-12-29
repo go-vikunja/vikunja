@@ -86,6 +86,12 @@ func IsErrSpoolFailed(err error) bool {
 	return errors.As(err, &spoolErr)
 }
 
+// MustAbort is true when every later file would fail as well: the budget is used up or the disk is not writable.
+func MustAbort(err error) bool {
+	var budgetErr *ErrImportBudgetExceeded
+	return IsErrSpoolFailed(err) || errors.As(err, &budgetErr)
+}
+
 func (err *ErrSpoolFailed) Error() string {
 	const msg = "could not store a downloaded attachment on disk"
 	// The path would reach the user's failure mail and status.

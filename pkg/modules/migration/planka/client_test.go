@@ -622,7 +622,7 @@ func TestPlankaIncompletePageConsumesBudget(t *testing.T) {
 	c, err := newClient(srv.URL)
 	require.NoError(t, err)
 	c.apiKey = "key"
-	c.decodeBudget = migration.NewImportBudget(20, 20, 100)
+	c.decodeBudget = &migration.ImportBudget{MaxResponseBytes: 20, BytesLeft: 20, EntitiesLeft: 100}
 	err = c.get("/api/projects", nil, &projectsResponse{})
 	var budget *migration.ErrImportBudgetExceeded
 	require.ErrorAs(t, err, &budget)

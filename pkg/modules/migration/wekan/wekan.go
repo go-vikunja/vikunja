@@ -17,12 +17,9 @@
 package wekan
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"sort"
 	"strings"
@@ -253,25 +250,13 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 		}
 
 		// Checklists → append to description as HTML task list
-		// This follows the same pattern as the Trello importer.
 		if checklists, ok := checklistsByCardID[card.ID]; ok {
 			var desc strings.Builder
 			desc.WriteString(task.Description)
 			for _, cl := range checklists {
-				items, hasItems := checklistItemsByChecklistID[cl.ID]
-				if !hasItems || len(items) == 0 {
-					continue
-				}
-				desc.WriteString("\n\n<h2> " + html.EscapeString(cl.Title) + "</h2>\n\n" + `<ul data-type="taskList">`)
-				for _, item := range items {
-					desc.WriteString("\n")
-					if item.IsFinished {
-						desc.WriteString(`<li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>` + html.EscapeString(item.Title) + `</p></div></li>`)
-					} else {
-						desc.WriteString(`<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>` + html.EscapeString(item.Title) + `</p></div></li>`)
-					}
-				}
-				desc.WriteString("</ul>")
+				desc.WriteString(migration.ChecklistHTML(cl.Title, checklistItemsByChecklistID[cl.ID], func(item wekanChecklistItem) (string, bool) {
+					return item.Title, item.IsFinished
+				}))
 			}
 			task.Description = desc.String()
 		}
@@ -337,22 +322,12 @@ func convertWekanToVikunja(board *wekanBoard) []*models.ProjectWithTasksAndBucke
 
 func parseWekanJSON(r io.Reader) (*wekanBoard, error) {
 	var board wekanBoard
-	decoder := json.NewDecoder(skipUTF8BOM(r))
+	decoder := json.NewDecoder(migration.SkipUTF8BOM(r))
 	err := decoder.Decode(&board)
 	if err != nil {
 		return nil, err
 	}
 	return &board, nil
-}
-
-// skipUTF8BOM drops a leading byte order mark. Editors on Windows add one when
-// re-saving an export and Go's json decoder chokes on it.
-func skipUTF8BOM(r io.Reader) io.Reader {
-	br := bufio.NewReader(r)
-	if b, err := br.Peek(3); err == nil && bytes.Equal(b, []byte{0xEF, 0xBB, 0xBF}) {
-		_, _ = br.Discard(3)
-	}
-	return br
 }
 
 type wekanBoardShape struct {
@@ -396,7 +371,7 @@ type Migrator struct{}
 // convertWekanToVikunja replays checklists and comments into every card sharing an id.
 func (m *Migrator) ValidateFile(file io.ReaderAt, size int64) error {
 	var shape wekanBoardShape
-	if err := json.NewDecoder(skipUTF8BOM(io.NewSectionReader(file, 0, size))).Decode(&shape); err != nil {
+	if err := json.NewDecoder(migration.SkipUTF8BOM(io.NewSectionReader(file, 0, size))).Decode(&shape); err != nil {
 		return nil //nolint:nilerr // the import job reports parse errors
 	}
 

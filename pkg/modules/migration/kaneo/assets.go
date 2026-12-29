@@ -19,7 +19,6 @@ package kaneo
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"mime"
 	"net/url"
@@ -129,9 +128,7 @@ func (a *taskAssets) reference(e assetEmbed) (string, error) {
 	attachment, seen := a.attached[id]
 	if !seen {
 		attachment, err = a.c.client.download(a.c.spool, id)
-		// Skipping would drop every attachment on a full or unwritable disk.
-		var budget *migration.ErrImportBudgetExceeded
-		if migration.IsErrSpoolFailed(err) || errors.As(err, &budget) {
+		if migration.MustAbort(err) {
 			return "", err
 		}
 		// Spool leaves empty files unregistered, so the insert would drop them.
