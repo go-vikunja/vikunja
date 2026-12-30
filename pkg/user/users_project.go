@@ -76,6 +76,11 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 
 	queryParts := strings.Split(search, ",")
 
+	discoverableEmailCond := builder.And(
+		builder.In("email", queryParts),
+		builder.Eq{"discoverable_by_email": true},
+	)
+
 	if search != "" {
 		for _, queryPart := range queryParts {
 
@@ -115,12 +120,7 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 	}
 
 	if !opts.MatchFuzzily {
-		conds = append(conds,
-			builder.And(
-				builder.In("email", queryParts),
-				builder.Eq{"discoverable_by_email": true},
-			),
-		)
+		conds = append(conds, discoverableEmailCond)
 	}
 
 	cond := builder.Or(conds...)
@@ -147,10 +147,7 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 				cond,
 				builder.Or(
 					teamMemberCond,
-					builder.And(
-						builder.In("email", queryParts),
-						builder.Eq{"discoverable_by_email": true},
-					),
+					discoverableEmailCond,
 				),
 			)
 		} else {
@@ -182,10 +179,7 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 				cond,
 				builder.Or(
 					builder.In("id", externalTeamMemberIDs),
-					builder.And(
-						builder.In("email", queryParts),
-						builder.Eq{"discoverable_by_email": true},
-					),
+					discoverableEmailCond,
 				),
 			)
 		}
@@ -205,14 +199,6 @@ func ListUsers(s *xorm.Session, search string, currentUser *User, opts *ProjectU
 	if search != "" {
 		botSearchConds := []builder.Cond{}
 		for _, queryPart := range queryParts {
-			if opts.MatchFuzzily {
-				botSearchConds = append(botSearchConds,
-					db.ILIKE("name", queryPart),
-					db.ILIKE("username", queryPart),
-				)
-				continue
-			}
-
 			botSearchConds = append(botSearchConds,
 				db.ILIKE("username", queryPart),
 				db.ILIKE("name", queryPart),

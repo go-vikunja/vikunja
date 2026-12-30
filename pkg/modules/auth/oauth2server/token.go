@@ -23,7 +23,6 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
@@ -141,41 +140,23 @@ func exchangeAuthorizationCode(ctx context.Context, req *TokenRequest, deviceInf
 	s := db.NewSession()
 	defer s.Close()
 
-	// Create a session (reuses existing session infrastructure)
-	session, err := models.CreateSession(s, oauthCode.UserID, deviceInfo, ipAddress, false, nil)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
 	u, err := user.GetUserByIDForAuth(s, oauthCode.UserID)
+	// Released first: IssueUserToken opens its own session.
+	_ = s.Rollback()
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
 	}
 
-	// Generate JWT
-	accessToken, err := auth.NewUserJWTAuthtoken(u, session.ID)
+	token, err := auth.IssueUserToken(ctx, u, deviceInfo, ipAddress, false, nil)
 	if err != nil {
-		_ = s.Rollback()
 		return nil, err
-	}
-
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-
-	// The code exchange mints a fresh session, so it is a login for the
-	// audit trail, same as NewUserAuthTokenResponse.
-	if err := events.DispatchWithContext(ctx, &user.LoginSucceededEvent{User: u}); err != nil {
-		log.Errorf("Could not dispatch login succeeded event: %s", err)
 	}
 
 	return &TokenResponse{
-		AccessToken:  accessToken,
+		AccessToken:  token.AccessToken,
 		TokenType:    "bearer",
 		ExpiresIn:    config.ServiceJWTTTLShort.GetInt64(),
-		RefreshToken: session.RefreshToken,
+		RefreshToken: token.RefreshToken,
 	}, nil
 }
 

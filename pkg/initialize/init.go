@@ -18,7 +18,6 @@ package initialize
 
 import (
 	"context"
-	"time"
 
 	"code.vikunja.io/api/pkg/audit"
 	"code.vikunja.io/api/pkg/config"
@@ -51,11 +50,6 @@ func LightInit() {
 
 	// Init the config
 	config.InitConfig()
-
-	// Check if the configured time zone is valid
-	if _, err := time.LoadLocation(config.ServiceTimeZone.GetString()); err != nil {
-		log.Criticalf("Error parsing default time zone: %s", err)
-	}
 
 	// Init redis
 	red.InitRedis()

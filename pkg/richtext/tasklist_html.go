@@ -19,6 +19,7 @@ package richtext
 import (
 	"bytes"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/JohannesKaufmann/dom"
@@ -68,7 +69,7 @@ func convertTaskListItems(n *html.Node) {
 	dom.RemoveNode(input)
 
 	setAttribute(n, "data-type", "taskItem")
-	setAttribute(n, "data-checked", boolString(checked))
+	setAttribute(n, "data-checked", strconv.FormatBool(checked))
 	wrapLeadingInlineInParagraph(n)
 
 	if p := n.Parent; p != nil && p.Type == html.ElementNode && (p.Data == "ul" || p.Data == "ol") {
@@ -142,13 +143,6 @@ func setAttribute(n *html.Node, key, val string) {
 		}
 	}
 	n.Attr = append(n.Attr, html.Attribute{Key: key, Val: val})
-}
-
-func boolString(b bool) string {
-	if b {
-		return "true"
-	}
-	return "false"
 }
 
 func isWhitespaceText(n *html.Node) bool {

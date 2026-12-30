@@ -30,7 +30,6 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
-	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/web"
 
@@ -565,33 +564,12 @@ func handleFailedPassword(ctx context.Context, user *User) {
 		return
 	}
 
-	key := user.GetFailedPasswordAttemptsKey()
-	err := keyvalue.IncrBy(key, 1)
-	if err != nil {
-		log.Errorf("Could not set failed password attempts: %s", err)
-		return
-	}
-
-	attempts, _, err := keyvalue.GetInt64(key)
-	if err != nil {
-		log.Errorf("Could not get failed password attempts for user %d: %s", user.ID, err)
-		return
-	}
-	if attempts == 3 {
-		err = notifications.Notify(user, &FailedLoginAttemptNotification{
-			User: user,
-		})
-		if err != nil {
-			log.Errorf("Could not send invalid password mail to user: %s", err)
-		}
-		return
-	}
-
-	if attempts < maxFailedLoginAttempts {
-		return
-	}
-
-	lockAccount(user, key, &AccountLockedAfterInvalidPasswordNotification{User: user})
+	countFailedAttempt(
+		user,
+		user.GetFailedPasswordAttemptsKey(),
+		&FailedLoginAttemptNotification{User: user},
+		&AccountLockedAfterInvalidPasswordNotification{User: user},
+	)
 }
 
 // CheckUserPassword checks and verifies a user's password. The user object needs to contain the hashed password from the database.
@@ -623,15 +601,10 @@ func GetCurrentUser(c *echo.Context) (user *User, err error) {
 		return apiUser, nil
 	}
 
-	jwtinf, is := c.Get("user").(*jwt.Token)
+	jwtinf, _ := c.Get("user").(*jwt.Token)
 	if jwtinf == nil {
 		log.Error("No user found in context")
 		return nil, ErrInvalidUserContext{Reason: "no user found in context"}
-	}
-
-	if !is {
-		log.Errorf("User in context is not a JWT token, got type: %T", jwtinf)
-		return nil, ErrInvalidUserContext{Reason: "user in context is not a JWT token"}
 	}
 
 	claims := jwtinf.Claims.(jwt.MapClaims)
@@ -888,7 +861,7 @@ func SetUserStatus(s *xorm.Session, user *User, status Status) (err error) {
 }
 
 // GuardLastAdmin refuses demoting or deleting the last reachable admin; only active, non-deletion-scheduled admins count since the rest cannot log in.
-// SELECT ... FOR UPDATE closes the TOCTOU race between concurrent demotions on MySQL (xorm only emits it for MySQL; SQLite serializes writes, postgres relies on serializable isolation).
+// SELECT ... FOR UPDATE closes the TOCTOU race between concurrent demotions on MySQL (SQLite serializes writes, postgres does not allow it with aggregates).
 func GuardLastAdmin(s *xorm.Session, target *User) error {
 	if !target.IsAdmin {
 		return nil

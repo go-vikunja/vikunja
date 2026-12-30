@@ -24,7 +24,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -209,11 +208,7 @@ func initMysqlEngine() (engine *xorm.Engine, err error) {
 	}
 	engine.SetMaxOpenConns(config.DatabaseMaxOpenConnections.GetInt())
 	engine.SetMaxIdleConns(config.DatabaseMaxIdleConnections.GetInt())
-	maxLifetime, err := time.ParseDuration(strconv.Itoa(config.DatabaseMaxConnectionLifetime.GetInt()) + `ms`)
-	if err != nil {
-		return
-	}
-	engine.SetConnMaxLifetime(maxLifetime)
+	engine.SetConnMaxLifetime(time.Duration(config.DatabaseMaxConnectionLifetime.GetInt()) * time.Millisecond)
 	return
 }
 
@@ -343,11 +338,7 @@ func newPostgresEngine(queryExecMode string) (engine *xorm.Engine, err error) {
 	engine.SetSchema(config.DatabaseSchema.GetString())
 	engine.SetMaxOpenConns(config.DatabaseMaxOpenConnections.GetInt())
 	engine.SetMaxIdleConns(config.DatabaseMaxIdleConnections.GetInt())
-	maxLifetime, err := time.ParseDuration(strconv.Itoa(config.DatabaseMaxConnectionLifetime.GetInt()) + `ms`)
-	if err != nil {
-		return
-	}
-	engine.SetConnMaxLifetime(maxLifetime)
+	engine.SetConnMaxLifetime(time.Duration(config.DatabaseMaxConnectionLifetime.GetInt()) * time.Millisecond)
 
 	return
 }
@@ -565,22 +556,7 @@ func isSystemDirectory(path string) bool {
 			absPath = strings.ToLower(filepath.Clean(abs))
 		}
 
-		// Check common Windows system directories using prefix matching
-		// This prevents false positives like C:\myapp\windows\data
-		windowsSystemPrefixes := []string{
-			"c:\\windows\\system32",
-			"c:\\windows\\syswow64",
-			"c:\\windows\\winsxs",
-			"c:\\windows\\servicing",
-		}
-
-		for _, prefix := range windowsSystemPrefixes {
-			if strings.HasPrefix(absPath, prefix) {
-				return true
-			}
-		}
-
-		// Also check for direct C:\Windows (not subdirectories like C:\myapp\windows)
+		// Check for direct C:\Windows (not subdirectories like C:\myapp\windows)
 		// by ensuring it starts with the drive and windows directory
 		if absPath == "c:\\windows" || strings.HasPrefix(absPath, "c:\\windows\\") {
 			// Exclude some safe subdirectories under C:\Windows

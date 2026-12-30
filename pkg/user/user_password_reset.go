@@ -65,7 +65,7 @@ func ResetPassword(s *xorm.Session, reset *PasswordReset) (userID int64, err err
 		return
 	}
 
-	consumed, err := s.Where("id = ? AND user_id = ? AND kind = ?", token.ID, user.ID, TokenPasswordReset).Delete(&Token{})
+	consumed, err := removeTokenByID(s, user, TokenPasswordReset, token.ID)
 	if err != nil {
 		return 0, err
 	}

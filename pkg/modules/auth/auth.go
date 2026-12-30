@@ -238,17 +238,6 @@ func GetAuthFromClaims(c *echo.Context) (a web.Auth, err error) {
 	if u, ok := c.Get("api_user").(*user.User); ok {
 		return u, nil
 	}
-	// check if we have a token in context and use it if that's the case
-	if c.Get("api_token") != nil {
-		apiToken := c.Get("api_token").(*models.APIToken)
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByID(s, apiToken.OwnerID)
-		if err != nil {
-			return nil, err
-		}
-		return u, nil
-	}
 
 	jwtinf, is := c.Get("user").(*jwt.Token)
 	if !is {

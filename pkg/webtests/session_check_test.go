@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"testing"
 
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/user"
@@ -58,8 +59,10 @@ func TestUserJWTRequiresLiveSession(t *testing.T) {
 				// Warm the session cache so the revocation has to bust it.
 				require.Equal(t, http.StatusOK, humaRequest(t, e, http.MethodGet, userRoute, "", token, "").Code)
 
+				events.ClearDispatchedEvents()
 				rec := humaRequest(t, e, http.MethodPost, api.logout, "", token, "")
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.Equal(t, []events.Event{&user.LogoutEvent{UserID: 1}}, events.GetDispatchedEvents((&user.LogoutEvent{}).Name()))
 
 				rec = humaRequest(t, e, http.MethodGet, userRoute, "", token, "")
 				assert.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())

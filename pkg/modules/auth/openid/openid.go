@@ -341,8 +341,6 @@ func getTeamDataFromToken(groups []map[string]interface{}, provider *Provider) (
 			switch id := t["oidcID"].(type) {
 			case string:
 				oidcID = id
-			case int64:
-				oidcID = strconv.FormatInt(id, 10)
 			case float64:
 				oidcID = strconv.FormatFloat(id, 'f', -1, 64)
 			default:
@@ -474,9 +472,7 @@ func getLinkedUser(s *xorm.Session, idToken *oidc.IDToken) (*user.User, bool, er
 func getOrCreateUser(s *xorm.Session, cl *claims, provider *Provider, idToken *oidc.IDToken) (u *user.User, linked bool, err error) {
 
 	cl.Name = user.TruncateDisplayName(cl.Name)
-	// set defaults
 	fallbackMatchFound := false
-	alreadyCreatedFromIssuer := false
 
 	// first check if the user already signed up using the provider
 
@@ -484,13 +480,13 @@ func getOrCreateUser(s *xorm.Session, cl *claims, provider *Provider, idToken *o
 	if err != nil && !user.IsErrUserDoesNotExist(err) && !user.IsErrUserStatusError(err) {
 		return nil, false, err
 	}
-	alreadyCreatedFromIssuer = err == nil || user.IsErrUserStatusError(err)
 
 	// If the user exists but is disabled/locked, return early — don't update their profile or sync avatar.
 	// HandleCallback will reject the auth attempt.
-	if alreadyCreatedFromIssuer && user.IsErrUserStatusError(err) {
+	if user.IsErrUserStatusError(err) {
 		return u, false, nil
 	}
+	alreadyCreatedFromIssuer := err == nil
 
 	if !alreadyCreatedFromIssuer {
 		u, linked, err = getLinkedUser(s, idToken)

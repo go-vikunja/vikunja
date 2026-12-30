@@ -21,7 +21,7 @@ import (
 	"math/big"
 )
 
-// CryptoRandomInt returns a crypto random integer between 0 and limit, inclusive
+// CryptoRandomInt returns a crypto random integer in the range [0, limit)
 // Copied from https://github.com/go-gitea/gitea/blob/main/modules/util/util.go#L121-L127
 func CryptoRandomInt(limit int64) (int64, error) {
 	rInt, err := rand.Int(rand.Reader, big.NewInt(limit))

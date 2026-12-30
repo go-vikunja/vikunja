@@ -20,6 +20,7 @@ import (
 	"context"
 	"regexp"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
@@ -311,6 +312,22 @@ func TestResendEmailConfirmation(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, after, 1)
 		assert.Equal(t, before[0].Token, after[0].Token)
+	})
+
+	t.Run("after the cooldown", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		config.MailerEnabled.Set(true)
+		defer config.MailerEnabled.Set(false)
+		resetEmailConfirmationCooldown(t, 1)
+
+		synctest.Test(t, func(t *testing.T) {
+			s := db.NewSession()
+			defer s.Close()
+
+			require.NoError(t, UpdateEmail(s, &EmailUpdate{User: &User{ID: 1}, NewEmail: "new1@example.com"}))
+			time.Sleep(emailConfirmationResendCooldown)
+			require.NoError(t, ResendEmailConfirmation(s, &User{ID: 1}))
+		})
 	})
 }
 

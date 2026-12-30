@@ -22,8 +22,12 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/i18n"
+	"code.vikunja.io/api/pkg/mail"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
+	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/pquerna/otp/totp"
@@ -155,6 +159,58 @@ func TestHandleFailedTOTPAuthLocksAccount(t *testing.T) {
 	assert.True(t, IsErrAccountLocked(err), "expected ErrAccountLocked, got: %v", err)
 	assert.Equal(t, StatusAccountLocked, fresh.Status)
 	assert.Equal(t, gen+2, sessionAuthGeneration(t, user.ID), "must invalidate before and after commit")
+}
+
+func TestFailedLoginNotifications(t *testing.T) {
+	config.MailerEnabled.Set(true)
+	t.Cleanup(func() { config.MailerEnabled.Set(false) })
+	t.Cleanup(mail.ResetSent)
+
+	for _, tc := range []struct {
+		name    string
+		fail    func(*User)
+		key     func(*User) string
+		warning string
+		lockout notifications.Notification
+	}{
+		{
+			name:    "password",
+			fail:    func(u *User) { handleFailedPassword(context.Background(), u) },
+			key:     (*User).GetFailedPasswordAttemptsKey,
+			warning: "notifications.login.failed.message",
+			lockout: &AccountLockedAfterInvalidPasswordNotification{},
+		},
+		{
+			name:    "totp",
+			fail:    HandleFailedTOTPAuth,
+			key:     (*User).GetFailedTOTPAttemptsKey,
+			warning: "notifications.totp.invalid.message",
+			lockout: &PasswordAccountLockedAfterInvalidTOTPNotification{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			u, err := GetUserWithEmail(s, &User{ID: 10})
+			require.NoError(t, err)
+			require.NoError(t, s.Close())
+			require.NoError(t, keyvalue.Del(tc.key(u)))
+			mail.ResetSent()
+
+			var sent []int
+			for range 9 {
+				tc.fail(u)
+				sent = append(sent, len(mail.SentMails()))
+			}
+			require.Equal(t, []int{0, 0, 1, 1, 1, 1, 1, 1, 1}, sent)
+			assert.Contains(t, mail.SentMails()[0].Message, i18n.T("en", tc.warning))
+
+			notifications.Fake()
+			t.Cleanup(notifications.Unfake)
+			tc.fail(u)
+			notifications.AssertSent(t, tc.lockout)
+		})
+	}
 }
 
 func TestHandleFailedTOTPAuthLockoutCanBeUnlockedByPasswordReset(t *testing.T) {

@@ -120,10 +120,9 @@ func removeTokens(s *xorm.Session, u *User, kind TokenKind) (err error) {
 	return
 }
 
-func removeTokenByID(s *xorm.Session, u *User, kind TokenKind, id int64) (err error) {
-	_, err = s.Where("id = ? AND user_id = ? AND kind = ?", id, u.ID, kind).
+func removeTokenByID(s *xorm.Session, u *User, kind TokenKind, id int64) (deleted int64, err error) {
+	return s.Where("id = ? AND user_id = ? AND kind = ?", id, u.ID, kind).
 		Delete(&Token{})
-	return
 }
 
 // CleanupOldTokens removes all password reset, account deletion and email change tokens older than 24 hours.

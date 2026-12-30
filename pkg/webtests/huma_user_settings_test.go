@@ -123,7 +123,7 @@ func TestHumaUserUpdateEmail(t *testing.T) {
 	t.Run("Mailer enabled", func(t *testing.T) {
 		config.MailerEnabled.Set(true)
 		defer config.MailerEnabled.Set(false)
-		require.NoError(t, keyvalue.Del("email_confirm_sent_1"))
+		require.NoError(t, keyvalue.Del("email_confirm_cooldown_1"))
 
 		rec := humaRequest(t, e, http.MethodPut, "/api/v2/user/settings/email",
 			`{"new_email":"confirm@example.com","password":"12345678"}`, token, "")
@@ -165,7 +165,7 @@ func TestHumaUserPendingEmail(t *testing.T) {
 		rec = humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/email/resend", "", token, "")
 		assert.Equal(t, http.StatusTooManyRequests, rec.Code, "body: %s", rec.Body.String())
 
-		require.NoError(t, keyvalue.Del("email_confirm_sent_1"))
+		require.NoError(t, keyvalue.Del("email_confirm_cooldown_1"))
 		rec = humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/email/resend", "", token, "")
 		assert.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 

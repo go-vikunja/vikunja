@@ -166,29 +166,12 @@ type LogoutResponse struct {
 func Logout(c *echo.Context) (err error) {
 	auth.ClearRefreshTokenCookie(c)
 
-	var sid string
-	var userID int64
-	if raw := c.Get("user"); raw != nil {
-		if jwtinf, ok := raw.(*jwt.Token); ok {
-			if claims, ok := jwtinf.Claims.(jwt.MapClaims); ok {
-				sid, _ = claims["sid"].(string)
-				// Only user tokens carry a sid, but check the type explicitly
-				// so a link share id can never be logged as a user id.
-				if typ, ok := claims["type"].(float64); ok && int(typ) == auth.AuthTypeUser {
-					if id, ok := claims["id"].(float64); ok {
-						userID = int64(id)
-					}
-				}
-			}
-		}
-	}
-
-	oidcLogoutURL, err := shared.LogoutSession(sid)
+	oidcLogoutURL, err := shared.LogoutSession(auth.SessionIDFromContext(c))
 	if err != nil {
 		return err
 	}
 
-	if userID != 0 {
+	if userID := auth.SessionUserIDFromContext(c); userID != 0 {
 		if err := events.DispatchWithContext(c.Request().Context(), &user2.LogoutEvent{UserID: userID}); err != nil {
 			log.Errorf("Could not dispatch logout event: %s", err)
 		}

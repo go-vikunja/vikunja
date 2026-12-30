@@ -147,20 +147,18 @@ func ResendEmailConfirmation(s *xorm.Session, u *User) (err error) {
 }
 
 func emailConfirmationCooldownKey(userID int64) string {
-	return "email_confirm_sent_" + strconv.FormatInt(userID, 10)
+	return "email_confirm_cooldown_" + strconv.FormatInt(userID, 10)
 }
 
 func sendEmailConfirmation(s *xorm.Session, u *User) (err error) {
 	// Kept outside the db so the cooldown survives cancelling the change or rotating tokens.
 	cooldownKey := emailConfirmationCooldownKey(u.ID)
-	sentAt, exists, err := keyvalue.GetInt64(cooldownKey)
+	_, coolingDown, err := keyvalue.Get(cooldownKey)
 	if err != nil {
 		return
 	}
-	if exists {
-		if time.Since(time.Unix(sentAt, 0)) < emailConfirmationResendCooldown {
-			return ErrEmailConfirmationCooldown{UserID: u.ID}
-		}
+	if coolingDown {
+		return ErrEmailConfirmationCooldown{UserID: u.ID}
 	}
 
 	err = removeTokens(s, u, TokenEmailConfirm)
@@ -188,7 +186,7 @@ func sendEmailConfirmation(s *xorm.Session, u *User) (err error) {
 		return
 	}
 
-	return keyvalue.Put(cooldownKey, time.Now().Unix())
+	return keyvalue.PutWithTTL(cooldownKey, true, emailConfirmationResendCooldown)
 }
 
 func checkEmailNotTaken(s *xorm.Session, email string) error {

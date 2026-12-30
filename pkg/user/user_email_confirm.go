@@ -47,10 +47,6 @@ func ConfirmEmail(s *xorm.Session, c *EmailConfirm) (err error) {
 	if token == nil {
 		return ErrInvalidEmailConfirmToken{Token: c.Token}
 	}
-
-	if token.UserID < 1 {
-		return ErrInvalidEmailConfirmToken{Token: c.Token}
-	}
 	token.ClearTextToken = c.Token
 
 	user, err := GetUserWithEmail(s, &User{ID: token.UserID})
@@ -71,7 +67,7 @@ func confirmEmailWithToken(s *xorm.Session, token *Token, user *User) (err error
 	var cols []string
 	if user.PendingEmail != "" {
 		if time.Since(token.Created) > emailChangeTokenValidity {
-			if err := removeTokenByID(s, user, TokenEmailConfirm, token.ID); err != nil {
+			if _, err := removeTokenByID(s, user, TokenEmailConfirm, token.ID); err != nil {
 				return err
 			}
 			return invalidToken
@@ -90,8 +86,7 @@ func confirmEmailWithToken(s *xorm.Session, token *Token, user *User) (err error
 	}
 
 	// A concurrent email change rotates the tokens; a token that is already gone must not confirm the new address.
-	consumed, err := s.Where("id = ? AND user_id = ? AND kind = ?", token.ID, user.ID, TokenEmailConfirm).
-		Delete(&Token{})
+	consumed, err := removeTokenByID(s, user, TokenEmailConfirm, token.ID)
 	if err != nil {
 		return
 	}

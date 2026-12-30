@@ -94,18 +94,20 @@ func ConnectAndBindToLDAPDirectory() (l *ldap.Conn, err error) {
 		return nil, fmt.Errorf("could not connect to LDAP server: %w", err)
 	}
 
+	if config.AuthLdapBindDN.GetString() == "" || config.AuthLdapBindPassword.GetString() == "" {
+		log.Info("No LDAP bind DN or password configured, attempting anonymous bind")
+	}
+	return l, bindServiceAccount(l)
+}
+
+func bindServiceAccount(l *ldap.Conn) error {
 	bindDN := config.AuthLdapBindDN.GetString()
 	bindPassword := config.AuthLdapBindPassword.GetString()
-
-	if bindDN != "" && bindPassword != "" {
-		// Standard authentication
-		err = l.Bind(bindDN, bindPassword)
-	} else {
+	if bindDN == "" || bindPassword == "" {
 		// Anonymous bind attempt (depending on the server, this call is explicit or automatic)
-		log.Info("No LDAP bind DN or password configured, attempting anonymous bind")
-		err = l.UnauthenticatedBind("")
+		return l.UnauthenticatedBind("")
 	}
-	return
+	return l.Bind(bindDN, bindPassword)
 }
 
 // Adjusted from https://github.com/go-gitea/gitea/blob/6ca91f555ab9778310ac46cbbe33849c59286793/services/auth/source/ldap/source_search.go#L34
@@ -210,16 +212,8 @@ func AuthenticateUserInLDAP(s *xorm.Session, username, password string, syncGrou
 	// end user. Many directories restrict group searches to service accounts, so
 	// re-bind as the service account before enumerating groups when configured.
 	if config.AuthLdapGroupSyncUseServiceAccount.GetBool() {
-		bindDN := config.AuthLdapBindDN.GetString()
-		bindPassword := config.AuthLdapBindPassword.GetString()
-		if bindDN != "" && bindPassword != "" {
-			if err = l.Bind(bindDN, bindPassword); err != nil {
-				return nil, nil, fmt.Errorf("could not re-bind service account for group sync: %w", err)
-			}
-		} else {
-			if err = l.UnauthenticatedBind(""); err != nil {
-				return nil, nil, fmt.Errorf("could not re-bind anonymously for group sync: %w", err)
-			}
+		if err = bindServiceAccount(l); err != nil {
+			return nil, nil, fmt.Errorf("could not re-bind service account for group sync: %w", err)
 		}
 	}
 

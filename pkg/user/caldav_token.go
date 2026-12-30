@@ -92,7 +92,7 @@ func DeleteCaldavTokenByID(u *User, id int64) error {
 	s := db.NewSession()
 	defer s.Close()
 
-	err := removeTokenByID(s, u, TokenCaldavAuth, id)
+	_, err := removeTokenByID(s, u, TokenCaldavAuth, id)
 	if err != nil {
 		_ = s.Rollback()
 		return err
