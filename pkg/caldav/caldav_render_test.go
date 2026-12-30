@@ -23,41 +23,43 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/models"
+
 	"github.com/stretchr/testify/assert"
 )
 
-func todoWithAlarms(count, titleLength int) *Todo {
-	alarms := make([]Alarm, count)
-	for i := range alarms {
-		alarms[i] = Alarm{Time: time.Unix(int64(1_700_000_000+i*60), 0)}
+func taskWithReminders(count, titleLength int) *models.Task {
+	reminders := make([]*models.TaskReminder, count)
+	for i := range reminders {
+		reminders[i] = &models.TaskReminder{Reminder: time.Unix(int64(1_700_000_000+i*60), 0)}
 	}
-	return &Todo{
+	return &models.Task{
 		UID:       "uid",
-		Summary:   strings.Repeat("a", titleLength),
-		Timestamp: time.Unix(1_700_000_000, 0),
-		Alarms:    alarms,
+		Title:     strings.Repeat("a", titleLength),
+		Updated:   time.Unix(1_700_000_000, 0),
+		Reminders: reminders,
 	}
 }
 
-func TestParseTodosAllocatesLinearly(t *testing.T) {
-	todo := todoWithAlarms(500, 1000)
+func TestRenderTaskAllocatesLinearly(t *testing.T) {
+	task := taskWithReminders(500, 1000)
 
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	out := ParseTodos(&Config{Name: "test"}, []*Todo{todo})
+	out := RenderTask(task)
 	runtime.ReadMemStats(&after)
 
 	assert.Equal(t, 500, strings.Count(out, "BEGIN:VALARM"))
 	assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(10*len(out)))
 }
 
-func BenchmarkParseTodosAlarms(b *testing.B) {
+func BenchmarkRenderTaskReminders(b *testing.B) {
 	for _, count := range []int{100, 200, 400} {
-		todo := todoWithAlarms(count, 1000)
+		task := taskWithReminders(count, 1000)
 		b.Run(strconv.Itoa(count), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				ParseTodos(&Config{Name: "test"}, []*Todo{todo})
+				RenderTask(task)
 			}
 		})
 	}

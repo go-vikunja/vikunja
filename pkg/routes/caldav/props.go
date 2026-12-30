@@ -376,12 +376,12 @@ func (r *taskResource) content() string {
 }
 
 // Rendered only once written, so propname need not render the task.
-type contentLength struct{ r *taskResource }
+type lazyText func() string
 
-func (v contentLength) writeValue(w *xmlWriter) { w.text(strconv.Itoa(len(v.r.content()))) }
+func (v lazyText) writeValue(w *xmlWriter) { w.text(v()) }
 
 func (r *taskResource) dav() davResource {
-	etag := textValue(caldavpkg.TaskETag(r.task))
+	etag := lazyText(func() string { return caldavpkg.RenderedETag(r.content()) })
 	return davResource{
 		href: r.href,
 		props: []propDef{
@@ -403,7 +403,7 @@ func (r *taskResource) dav() davResource {
 					return modTime(r.task.Updated)
 				},
 			},
-			fixed(propGetContentLength, contentLength{r}),
+			fixed(propGetContentLength, lazyText(func() string { return strconv.Itoa(len(r.content())) })),
 			{
 				name: propCalendarData,
 				resolve: func(propContext) (propValue, bool) {

@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	caldavpkg "code.vikunja.io/api/pkg/caldav"
 	"code.vikunja.io/api/pkg/models"
 
 	"github.com/stretchr/testify/assert"
@@ -64,6 +65,8 @@ func TestTaskContentIsRenderedOnce(t *testing.T) {
 	assert.Equal(t, content, again)
 	length, _ := resolveProp(testCtx, r.dav().props, propGetContentLength)
 	assert.Equal(t, strconv.Itoa(len(content.(textValue))), writtenValue(t, length))
+	etag, _ := resolveProp(testCtx, r.dav().props, propGetETag)
+	assert.Contains(t, writtenValue(t, etag), strings.Trim(caldavpkg.RenderedETag(string(content.(textValue))), `"`))
 }
 
 func writtenValue(t *testing.T, v propValue) string {
