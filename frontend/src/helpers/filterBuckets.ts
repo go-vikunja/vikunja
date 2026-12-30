@@ -8,9 +8,10 @@ export type BucketFilterClause = {
 	values: string[]
 }
 
-const CLAUSE = /^(assignees|labels)\s*(\??!?=|(?:not\s+)?in\b)\s*([^|()]+)$/
+const CLAUSE = /^(assignees|labels)\s*(\??!?=|(?:not\s+)?in\b)\s*([^|()\\]+)$/
 
-export function parseBucketFilter(bucket?: Pick<TaskCollection, 'filter' | 's'> | null): BucketFilterClause[] | null {
+export function parseBucketFilter(bucket?: TaskCollection): BucketFilterClause[] | null {
+	if (!/\b(assignees|labels)\b/.test(bucket?.filter ?? '')) return []
 	if (!bucket?.filter || bucket.s) return null
 	const clauses: BucketFilterClause[] = []
 	for (const part of bucket.filter.split('&&')) {
@@ -20,8 +21,12 @@ export function parseBucketFilter(bucket?: Pick<TaskCollection, 'filter' | 's'> 
 		const negated = /!|not/.test(match[2])
 		const values = trimQuotes(match[3]).split(',').map(value => value.trim())
 		if (!negated && values.length > 1) return null
-		if (!values.every(value => field === 'labels' ? /^\d+$/.test(value) : value)) return null
-		clauses.push({field, negated, values})
+		if (!values.every(value => field === 'labels' ? /^[1-9]\d*$/.test(value) : value)) return null
+		clauses.push({
+			field,
+			negated,
+			values,
+		})
 	}
 	return clauses
 }
@@ -30,7 +35,10 @@ export function filterBucketChanges(field: Field, from: BucketFilterClause[], to
 	const values = (clauses: BucketFilterClause[], negated: boolean) => clauses
 		.filter(clause => clause.field === field && clause.negated === negated)
 		.flatMap(clause => clause.values)
-	const add = values(to, false)
+	const add = [...new Set(values(to, false))]
 	const remove = [...values(from, false), ...values(to, true)].filter(value => !add.includes(value))
-	return {add, remove}
+	return {
+		add,
+		remove,
+	}
 }

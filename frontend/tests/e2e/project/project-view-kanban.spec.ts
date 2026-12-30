@@ -728,7 +728,11 @@ test.describe('Project View Kanban', () => {
 		await expect(limitSpan).toContainText('Limit reached')
 	})
 
-	test('Dragging between filter buckets applies the target filter', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('Dragging between filter buckets applies the target filter', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
 		const headers = {Authorization: `Bearer ${userToken}`}
 		const [project] = await ProjectFactory.create(1)
 		const [alice, bob] = await UserFactory.create(2, {id: (i: number) => 100 + i}, false)
@@ -764,9 +768,17 @@ test.describe('Project View Kanban', () => {
 			return (await board.json()).items[0].tasks.map(({id}) => id)
 		}).toEqual([other.id, task.id])
 
-		await card(1).dragTo(column(3))
+		await card(1).hover()
+		await page.mouse.down()
+		await column(3).hover()
+		await column(3).hover({position: {x: 20, y: 20}})
+		await expect(page.locator('.kanban')).toHaveClass(/is-dragging/)
 		await expect(card(1)).toBeVisible()
 		await expect(card(3)).toHaveCount(0)
+		await Promise.all([
+			page.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith('/position')),
+			page.mouse.up(),
+		])
 		expect(await stored()).toEqual([[alice.username], []])
 
 		await card(1).dragTo(column(2))
@@ -779,5 +791,8 @@ test.describe('Project View Kanban', () => {
 		await expect(card(3)).toHaveCount(0)
 		await expect(card(1)).toBeVisible()
 		expect(await stored()).toEqual([[alice.username], []])
+		await page.reload()
+		await expect(card(1)).toBeVisible()
+		await expect(card(2)).toHaveCount(0)
 	})
 })

@@ -475,7 +475,8 @@ const bucketFilters = computed(() => props.view.bucket_configuration_mode === 'f
 	? (props.view.bucket_configuration ?? []).map(({title, filter}, id) =>
 		getBucketById(id)?.title === title ? parseBucketFilter(filter) : null)
 	: null)
-const canDragTasks = computed(() => canWrite.value || (hasWritePermission.value && bucketFilters.value !== null))
+const canDragTasks = computed(() => canWrite.value ||
+	(hasWritePermission.value && bucketFilters.value !== null && !authStore.authLinkShare))
 const savingFilterDrop = computed(() => bucketFilters.value !== null && board.dragBuckets.value !== null && !drag.value)
 const canCreateTasks = computed(() => canWrite.value && projectId.value > 0)
 
@@ -678,9 +679,9 @@ async function applyFilterDrop(
 	from: number,
 	to: number,
 ) {
+	const source = filters?.[from]
 	const target = filters?.[to]
-	if (!target || from === to) return
-	const source = filters[from] ?? []
+	if (!source || !target?.length || from === to) return
 	const labels = filterBucketChanges('labels', source, target)
 	const users = filterBucketChanges('assignees', source, target)
 	const changed = [...users.add, ...users.remove]
@@ -689,14 +690,22 @@ async function applyFilterDrop(
 		const {assignees} = await refreshTask(id)
 		const added = await Promise.all(users.add.map(async username => {
 			const isMatch = (user: User) => user.username === username
-			return assignees.find(isMatch) ?? (await searchProjectUsers(project_id, username)).find(isMatch) ?? {username}
+			return assignees.find(isMatch)
+				?? (await searchProjectUsers(project_id, username)).find(isMatch)
+				?? {username}
 		}))
 		values.assignees = [...assignees.filter(user => !changed.includes(user.username ?? '')), ...added]
 	}
 	await bulkUpdateMutation.mutateAsync({
-		target: {kind: 'ids', taskIds: [id]},
+		target: {
+			kind: 'ids',
+			taskIds: [id],
+		},
 		values,
-		labelChanges: {add: labels.add.map(Number), remove: labels.remove.map(Number)},
+		labelChanges: {
+			add: labels.add.map(Number),
+			remove: labels.remove.map(Number),
+		},
 	})
 	await board.refetch()
 }
@@ -887,7 +896,8 @@ function isBucketFull(bucket: BucketResponse) {
 
 function shouldAcceptDrop(bucket: BucketResponse) {
 	if (bucketFilters.value && bucket.id !== sourceBucket.value) {
-		return Boolean(bucketFilters.value[bucket.id]) && !bucket.tasks.some(task => task.id === draggedTask.value?.id)
+		return Boolean(bucketFilters.value[sourceBucket.value] && bucketFilters.value[bucket.id]?.length)
+			&& !bucket.tasks.some(task => task.id === draggedTask.value?.id)
 	}
 	return (
 		// When dragging from a bucket who has its limit reached, dragging should still be possible

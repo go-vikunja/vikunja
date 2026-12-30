@@ -1,9 +1,10 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {QueryClient, type MutationOptions} from '@tanstack/vue-query'
+import {QueryClient, QueryObserver, type MutationOptions} from '@tanstack/vue-query'
 
 import {queryClient} from '@/client/queryClient'
 import type {ProjectView} from '@/client/generated'
 import {normalizeProject, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
+import {kanbanKeys} from './kanban'
 import {error, success} from '@/message'
 
 const sdk = vi.hoisted(() => ({
@@ -226,6 +227,42 @@ describe('project view cache reconciliation', () => {
 		expect(embeddedViews()?.map(view => view.id))
 			.toEqual([2, 1, 3])
 		expect(queryClient.getQueryData<ProjectResponse>(projectKeys.detail(7))?.views).toEqual(embeddedViews())
+	})
+
+	it.each(['filter', 'manual'] as const)('drops the closed board of an updated %s view', async bucket_configuration_mode => {
+		queryClient.setQueryData(kanbanKeys.board(7, 2), {buckets: []})
+		queryClient.setQueryData(kanbanKeys.board(7, 3), {buckets: []})
+		sdk.projectViewsUpdate.mockResolvedValue({data: {...views[2], bucket_configuration_mode}})
+
+		await updateProjectView({projectId: 7, viewId: 2, view: {title: 'Board', bucket_configuration_mode}})
+
+		expect(queryClient.getQueryData(kanbanKeys.board(7, 2))).toBeUndefined()
+		expect(queryClient.getQueryData(kanbanKeys.board(7, 3))).toBeDefined()
+	})
+
+	it.each([
+		['reloads', 'filter', 2],
+		['does not reload', 'manual', 1],
+	] as const)('%s the open board of an updated %s view without holding up the save', async (_, bucket_configuration_mode, loads) => {
+		const loadBoard = vi.fn().mockResolvedValueOnce({buckets: []}).mockReturnValue(new Promise(() => {}))
+		const queryKey = kanbanKeys.board(7, 2)
+		const unsubscribe = new QueryObserver(queryClient, {queryKey, queryFn: loadBoard}).subscribe(() => {})
+		await vi.waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeDefined())
+		sdk.projectViewsUpdate.mockResolvedValue({data: {...views[2], bucket_configuration_mode}})
+
+		await updateProjectView({projectId: 7, viewId: 2, view: {title: 'Board', bucket_configuration_mode}})
+
+		expect(loadBoard).toHaveBeenCalledTimes(loads)
+		unsubscribe()
+	})
+
+	it('keeps the closed board when updating its view fails', async () => {
+		queryClient.setQueryData(kanbanKeys.board(7, 2), {buckets: []})
+		sdk.projectViewsUpdate.mockRejectedValue(new Error('failed'))
+
+		await expect(updateProjectView({projectId: 7, viewId: 2, view: {title: 'Board', bucket_configuration_mode: 'filter'}})).rejects.toThrow('failed')
+
+		expect(queryClient.getQueryData(kanbanKeys.board(7, 2))).toBeDefined()
 	})
 
 	it('removes a deleted view from view and nested project caches', async () => {
