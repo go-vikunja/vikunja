@@ -40,17 +40,6 @@ type trashListResponse struct {
 	Total int64 `json:"total"`
 }
 
-func trashedIDs(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var list trashListResponse
-	require.NoError(t, json.Unmarshal(body, &list))
-	ids := []int64{}
-	for _, item := range list.Items {
-		ids = append(ids, item.ID)
-	}
-	return ids
-}
-
 func assertTaskInTrash(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
@@ -88,12 +77,12 @@ func TestHumaTaskTrash(t *testing.T) {
 
 		rec := humaRequest(t, e, http.MethodGet, "/api/v2/tasks/deleted", "", user1(t), "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, []int64{51}, trashedIDs(t, rec.Body.Bytes()))
+		assert.Equal(t, []int64{51}, listIDs(t, rec.Body.Bytes()))
 		assert.Contains(t, rec.Body.String(), `"deleted_at"`)
 
 		rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks/deleted", "", stranger(t), "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Empty(t, trashedIDs(t, rec.Body.Bytes()))
+		assert.Empty(t, listIDs(t, rec.Body.Bytes()))
 	})
 	t.Run("link shares have no trash", func(t *testing.T) {
 		e, err := setupTestEnv()
@@ -270,7 +259,7 @@ func TestHumaTaskTrash(t *testing.T) {
 
 		rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks/deleted", "", user1(t), "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, []int64{19}, trashedIDs(t, rec.Body.Bytes()))
+		assert.Equal(t, []int64{19}, listIDs(t, rec.Body.Bytes()))
 
 		rec = humaRequest(t, e, http.MethodPost, "/api/v2/tasks/19/restore", "", user1(t), "")
 		assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -285,7 +274,7 @@ func TestHumaTaskTrash(t *testing.T) {
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 51}, false)
 		rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks/deleted", "", user1(t), "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, []int64{51}, trashedIDs(t, rec.Body.Bytes()))
+		assert.Equal(t, []int64{51}, listIDs(t, rec.Body.Bytes()))
 	})
 	t.Run("empty trash keeps other people's deletions when asked", func(t *testing.T) {
 		e, err := setupTestEnv()
@@ -305,7 +294,7 @@ func TestHumaTaskTrash(t *testing.T) {
 
 		rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks/deleted", "", user1(t), "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, []int64{51}, trashedIDs(t, rec.Body.Bytes()))
+		assert.Equal(t, []int64{51}, listIDs(t, rec.Body.Bytes()))
 	})
 	t.Run("empty trash", func(t *testing.T) {
 		e, err := setupTestEnv()
@@ -319,6 +308,6 @@ func TestHumaTaskTrash(t *testing.T) {
 
 		rec = humaRequest(t, e, http.MethodGet, "/api/v2/tasks/deleted", "", user1(t), "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Empty(t, trashedIDs(t, rec.Body.Bytes()))
+		assert.Empty(t, listIDs(t, rec.Body.Bytes()))
 	})
 }

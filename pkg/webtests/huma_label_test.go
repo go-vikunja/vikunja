@@ -17,7 +17,6 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
@@ -61,7 +60,7 @@ func TestHumaLabel(t *testing.T) {
 			rec, err := testHandler.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
 
-			ids := labelIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.ElementsMatch(t, []int64{1, 2, 4, 5, 7, 8, 10}, ids,
 				"ReadAll must return exactly {1,2,4,5,7,8,10}; body: %s", rec.Body.String())
 		})
@@ -69,37 +68,37 @@ func TestHumaLabel(t *testing.T) {
 		t.Run("Pagination - full page forces the Count() fallback", func(t *testing.T) {
 			rec, err := testHandler.testReadAllWithUser(url.Values{"page": {"1"}, "per_page": {"3"}}, nil)
 			require.NoError(t, err)
-			ids := labelIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.Equal(t, []int64{1, 2, 4}, ids,
 				"a full page 1 of 3 must slice the first 3 ids in order; body: %s", rec.Body.String())
-			assert.EqualValues(t, 7, totalFromReadAll(t, rec.Body.Bytes()),
+			assert.EqualValues(t, 7, paginationEnvelopeFrom(t, rec.Body.Bytes()).Total,
 				"a full unfiltered page must report the true total via Count(); body: %s", rec.Body.String())
 		})
 		t.Run("Pagination - partial last page uses the start+len shortcut", func(t *testing.T) {
 			rec, err := testHandler.testReadAllWithUser(url.Values{"page": {"3"}, "per_page": {"3"}}, nil)
 			require.NoError(t, err)
-			ids := labelIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.Equal(t, []int64{10}, ids,
 				"the short last page must contain only the trailing id; body: %s", rec.Body.String())
-			assert.EqualValues(t, 7, totalFromReadAll(t, rec.Body.Bytes()),
+			assert.EqualValues(t, 7, paginationEnvelopeFrom(t, rec.Body.Bytes()).Total,
 				"a short last page must still report the true total; body: %s", rec.Body.String())
 		})
 		t.Run("Pagination - page past the end still reports the true total", func(t *testing.T) {
 			rec, err := testHandler.testReadAllWithUser(url.Values{"page": {"4"}, "per_page": {"3"}}, nil)
 			require.NoError(t, err)
-			ids := labelIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.Empty(t, ids, "a page past the end must return no items; body: %s", rec.Body.String())
-			assert.EqualValues(t, 7, totalFromReadAll(t, rec.Body.Bytes()),
+			assert.EqualValues(t, 7, paginationEnvelopeFrom(t, rec.Body.Bytes()).Total,
 				"an empty page with a non-zero offset must fall back to Count(), not report 0 or the offset; body: %s", rec.Body.String())
 		})
 		t.Run("Pagination - full non-last page respects the q filter", func(t *testing.T) {
 			// q keeps 4 labels, so a full page 1 (2 of 4) isn't the last page - start+len would wrongly report 2.
 			rec, err := testHandler.testReadAllWithUser(url.Values{"q": {"1,2,4,5"}, "page": {"1"}, "per_page": {"2"}}, nil)
 			require.NoError(t, err)
-			ids := labelIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.Equal(t, []int64{1, 2}, ids,
 				"a full filtered page 1 of 2 must slice the first 2 filtered ids; body: %s", rec.Body.String())
-			assert.EqualValues(t, 4, totalFromReadAll(t, rec.Body.Bytes()),
+			assert.EqualValues(t, 4, paginationEnvelopeFrom(t, rec.Body.Bytes()).Total,
 				"a full non-last page must report the true filtered total, not start+len; body: %s", rec.Body.String())
 		})
 	})
@@ -213,30 +212,4 @@ func TestHumaLabel(t *testing.T) {
 			})
 		})
 	})
-}
-
-// labelIDsFromReadAll extracts the label IDs from a v2 paginated list body so
-// the visible set can be asserted exactly rather than via substring matching.
-func labelIDsFromReadAll(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
-}
-
-func totalFromReadAll(t *testing.T, body []byte) int64 {
-	t.Helper()
-	var resp struct {
-		Total int64 `json:"total"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	return resp.Total
 }

@@ -21,14 +21,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -51,24 +48,20 @@ func TestWebhookErrorResponseBodyIsTruncated(t *testing.T) {
 	previousClient := webhookClient
 	webhookClient = nil
 
-	logDir := t.TempDir()
-	log.ConfigureStandardLogger(true, "file", logDir, "ERROR", "text")
+	logged := captureLog(t, "ERROR")
 
 	t.Cleanup(func() {
 		config.OutgoingRequestsAllowNonRoutableIPs.Set(previousAllowNonRoutable)
 		webhookClient = previousClient
-		log.InitLogger()
 	})
 
 	w := &Webhook{ID: 42, TargetURL: ts.URL}
 	err := w.sendWebhookPayload(&WebhookPayload{EventName: "task.updated"})
 	require.Error(t, err)
 
-	logged, err := os.ReadFile(filepath.Join(logDir, "standard.log"))
-	require.NoError(t, err)
-
-	assert.Contains(t, string(logged), "from webhook 42")
-	loggedBodyBytes := strings.Count(string(logged), bodyMarker)
+	output := logged()
+	assert.Contains(t, output, "from webhook 42")
+	loggedBodyBytes := strings.Count(output, bodyMarker)
 	assert.Positive(t, loggedBodyBytes, "the response body should still be logged for diagnostics")
 	assert.LessOrEqual(t, loggedBodyBytes, maxWebhookErrorBodySize, "the response body must not be read and logged unbounded")
 }

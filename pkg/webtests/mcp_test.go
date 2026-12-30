@@ -28,7 +28,6 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/modules/mcp"
 	"code.vikunja.io/api/pkg/user"
 	"github.com/labstack/echo/v5"
@@ -179,8 +178,7 @@ func TestMCP_JWTRejected(t *testing.T) {
 	defer s.Close()
 	u, err := user.GetUserByID(s, 1)
 	require.NoError(t, err)
-	jwt, err := auth.NewUserJWTAuthtoken(u, testSessionID(u))
-	require.NoError(t, err)
+	jwt := humaTokenFor(t, u)
 	req := mcpRequest(http.MethodPost, initializeBody)
 	req.Header.Set(echo.HeaderAuthorization, "Bearer "+jwt)
 	rec := httptest.NewRecorder()

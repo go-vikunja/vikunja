@@ -33,8 +33,7 @@ func TestTaskByProjectIndex(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
 
-	token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
 
 	doWith := func(token, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)

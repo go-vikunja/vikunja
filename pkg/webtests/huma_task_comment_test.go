@@ -23,7 +23,6 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -204,15 +203,7 @@ func TestHumaTaskComment(t *testing.T) {
 			// attributed to the synthetic link-share user (author_id == -2,
 			// i.e. share.ID * -1). Driven through the full Huma stack with a
 			// real link-share JWT so v2's auth bridging is exercised too.
-			token, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-				ID:          2,
-				Hash:        "test2",
-				ProjectID:   2,
-				Permission:  models.PermissionWrite,
-				SharingType: models.SharingTypeWithoutPassword,
-				SharedByID:  1,
-			})
-			require.NoError(t, err)
+			token := linkShareToken(t, 2, "test2", 2, models.PermissionWrite)
 			rec := humaRequest(t, onTask1.e, http.MethodPost, "/api/v2/tasks/13/comments", `{"comment":"Lorem Ipsum"}`, token, "")
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 			assert.Contains(t, rec.Body.String(), `"comment":"Lorem Ipsum"`)

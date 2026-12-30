@@ -30,19 +30,10 @@ import (
 )
 
 // getBackgroundRequest issues a GET against the background download route with an
-// optional If-Modified-Since header (humaRequest can't set arbitrary headers).
+// optional If-Modified-Since header.
 func getBackgroundRequest(t *testing.T, e *echo.Echo, project, token, ifModifiedSince string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/projects/"+project+"/background", nil)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if ifModifiedSince != "" {
-		req.Header.Set("If-Modified-Since", ifModifiedSince)
-	}
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	return rec
+	return humaRequest(t, e, http.MethodGet, "/api/v2/projects/"+project+"/background", "", token, "", map[string]string{"If-Modified-Since": ifModifiedSince})
 }
 
 // TestHumaProjectBackgroundDownload covers GET /projects/{project}/background. The

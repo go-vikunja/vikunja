@@ -98,7 +98,7 @@ func TestHumaTimeEntry(t *testing.T) {
 	t.Run("ReadAll returns the readable set", func(t *testing.T) {
 		rec, err := testHandler.testReadAllWithUser(nil, nil)
 		require.NoError(t, err)
-		assert.ElementsMatch(t, []int64{1, 2, 3, 4}, timeEntryIDsFromReadAll(t, rec.Body.Bytes()),
+		assert.ElementsMatch(t, []int64{1, 2, 3, 4}, listIDs(t, rec.Body.Bytes()),
 			"body: %s", rec.Body.String())
 	})
 
@@ -243,14 +243,14 @@ func TestHumaTimeEntry_Filter(t *testing.T) {
 		q := url.Values{"filter": {"task_id = 1"}}
 		rec := humaRequest(t, e, http.MethodGet, "/api/v2/time-entries?"+q.Encode(), "", token, "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.ElementsMatch(t, []int64{1, 4}, timeEntryIDsFromReadAll(t, rec.Body.Bytes()))
+		assert.ElementsMatch(t, []int64{1, 4}, listIDs(t, rec.Body.Bytes()))
 	})
 
 	t.Run("running timers via null end_time", func(t *testing.T) {
 		q := url.Values{"filter": {"end_time = null"}}
 		rec := humaRequest(t, e, http.MethodGet, "/api/v2/time-entries?"+q.Encode(), "", token, "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.ElementsMatch(t, []int64{4}, timeEntryIDsFromReadAll(t, rec.Body.Bytes()))
+		assert.ElementsMatch(t, []int64{4}, listIDs(t, rec.Body.Bytes()))
 	})
 }
 
@@ -272,21 +272,6 @@ func TestHumaTimeEntry_TimerStop(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/time-entries/timer/stop", "", humaTokenFor(t, &testuser2), "")
 		assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	})
-}
-
-func timeEntryIDsFromReadAll(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
 }
 
 func TestHumaTimeEntry_WithoutContainer(t *testing.T) {
@@ -389,7 +374,7 @@ func TestHumaTimeEntry_WithoutContainer(t *testing.T) {
 		q := url.Values{"filter": {"project_id = null"}}
 		rec = humaRequest(t, e, http.MethodGet, "/api/v2/time-entries?"+q.Encode(), "", token, "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.ElementsMatch(t, []int64{2}, timeEntryIDsFromReadAll(t, rec.Body.Bytes()))
+		assert.ElementsMatch(t, []int64{2}, listIDs(t, rec.Body.Bytes()))
 	})
 }
 

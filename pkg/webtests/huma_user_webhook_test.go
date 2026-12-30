@@ -61,7 +61,7 @@ func TestHumaUserWebhook(t *testing.T) {
 		t.Run("Normal - sees only own webhooks", func(t *testing.T) {
 			rec, err := owner.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
-			ids := webhookIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			// user6 owns #6 and #7; #8 belongs to user1 and must not appear.
 			assert.ElementsMatch(t, []int64{6, 7}, ids, "body: %s", rec.Body.String())
 			assert.Contains(t, rec.Body.String(), `"target_url"`)

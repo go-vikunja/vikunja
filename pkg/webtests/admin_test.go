@@ -19,7 +19,6 @@ package webtests
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
@@ -27,7 +26,6 @@ import (
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
@@ -70,16 +68,11 @@ func promoteToAdmin(t *testing.T, userID int64) *user.User {
 }
 
 func adminReq(t *testing.T, e *echo.Echo, method, path string, u *user.User, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	tok := ""
 	if u != nil {
-		tok, err := auth.NewUserJWTAuthtoken(u, testSessionID(u))
-		require.NoError(t, err)
-		req.Header.Set(echo.HeaderAuthorization, "Bearer "+tok)
+		tok = humaTokenFor(t, u)
 	}
-	res := httptest.NewRecorder()
-	e.ServeHTTP(res, req)
-	return res
+	return humaRequest(t, e, method, path, body, tok, "")
 }
 
 func TestAdmin_GateUnlicensed(t *testing.T) {

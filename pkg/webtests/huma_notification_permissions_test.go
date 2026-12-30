@@ -67,7 +67,7 @@ func TestHumaNotification_ProjectPermissions(t *testing.T) {
 		rec := humaRequest(t, e, http.MethodGet, "/api/v2/notifications", "", humaTokenFor(t, &testuser13), "")
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
-		ids := notificationIDsFromReadAll(t, rec.Body.Bytes())
+		ids := listIDs(t, rec.Body.Bytes())
 		assert.ElementsMatch(t, []int64{readableID, accountID}, ids,
 			"the readable and the account-level notification must be returned, the revoked one must not")
 

@@ -60,14 +60,7 @@ func multipartFilesBody(t *testing.T, files map[string][]byte) (*bytes.Buffer, s
 
 func uploadAttachmentRequest(t *testing.T, e *echo.Echo, taskID string, body *bytes.Buffer, contentType, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/api/v2/tasks/"+taskID+"/attachments", body)
-	req.Header.Set("Content-Type", contentType)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	return rec
+	return humaRequest(t, e, http.MethodPost, "/api/v2/tasks/"+taskID+"/attachments", body.String(), token, contentType)
 }
 
 // uploadOneAttachment uploads a single file to task 1 and returns the created

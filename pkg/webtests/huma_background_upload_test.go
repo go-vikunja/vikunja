@@ -56,14 +56,7 @@ func multipartFileBody(t *testing.T, fieldName, filename string, content []byte)
 
 func uploadBackgroundRequest(t *testing.T, e *echo.Echo, project, token string, body *bytes.Buffer, contentType string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPut, "/api/v2/projects/"+project+"/backgrounds/upload", body)
-	req.Header.Set("Content-Type", contentType)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	return rec
+	return humaRequest(t, e, http.MethodPut, "/api/v2/projects/"+project+"/backgrounds/upload", body.String(), token, contentType)
 }
 
 func TestHumaProjectBackgroundUpload(t *testing.T) {

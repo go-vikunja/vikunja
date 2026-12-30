@@ -566,6 +566,25 @@ func TestWriteThroughAnotherProject(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "SUMMARY:Read-only task")
 }
 
+// #3482: a client that still holds the href from before the task moved to another
+// project completes it there. The stale collection must not gain a copy.
+func TestCompleteThroughStaleCollection(t *testing.T) {
+	e := setupTestEnv(t)
+
+	const uid = "issue-3482"
+	created := caldavPUT(t, e, "/dav/projects/36/"+uid+".ics", NewVTodo(uid, "Task G").Build())
+	assert.Equal(t, http.StatusCreated, created.Code)
+
+	stale := caldavPUT(t, e, "/dav/projects/38/"+uid+".ics", NewVTodo(uid, "Task G").Status("COMPLETED").Build())
+	assert.Equal(t, http.StatusNotFound, stale.Code)
+
+	assert.Equal(t, http.StatusNotFound, caldavGET(t, e, "/dav/projects/38/"+uid+".ics").Code)
+	assert.Equal(t, http.StatusOK, caldavGET(t, e, "/dav/projects/36/"+uid+".ics").Code)
+
+	report := caldavREPORT(t, e, "/dav/projects/38/", ReportCalendarQuery)
+	assert.NotContains(t, report.Body.String(), uid)
+}
+
 // A pseudo collection has no permissions: the task's project decides, creating is refused.
 func TestAccessPerMethodFavorites(t *testing.T) {
 	const favorites = "/dav/projects/-1"

@@ -25,7 +25,6 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -172,15 +171,7 @@ func TestHumaUserDeletion(t *testing.T) {
 func TestHumaUserDeletion_LinkShareForbidden(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
-	token, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-		ID:          1,
-		Hash:        "test",
-		ProjectID:   1,
-		Permission:  models.PermissionRead,
-		SharingType: models.SharingTypeWithoutPassword,
-		SharedByID:  1,
-	})
-	require.NoError(t, err)
+	token := linkShareToken(t, 1, "test", 1, models.PermissionRead)
 
 	for _, tc := range []struct {
 		name string

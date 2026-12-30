@@ -68,6 +68,18 @@ func TestWebhookDeliveryListener_SkipsDisabledQueuedWebhook(t *testing.T) {
 	assert.Zero(t, requests.Load())
 }
 
+// The webhook row can be deleted between fan-out and delivery: drop quietly, without a retry.
+func TestWebhookDeliveryListener_DropsDeletedWebhook(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	payload, err := json.Marshal(&WebhookDeliveryEvent{
+		WebhookID: 9_999_999,
+		Payload:   &WebhookPayload{EventName: "task.updated"},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, (&WebhookDeliveryListener{}).Handle(message.NewMessage("deleted", payload)))
+}
+
 func TestWebhookListener_SkipsDisabledDeletedProject(t *testing.T) {
 	f := setupAccessLoss(t)
 	_, err := f.s.ID(f.child.ID).Delete(&Project{})

@@ -23,8 +23,6 @@ import (
 	"strings"
 	"testing"
 
-	"code.vikunja.io/api/pkg/modules/auth"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,8 +47,7 @@ func TestErrorResponseFormats(t *testing.T) {
 	require.NoError(t, err)
 
 	// Get auth token for testuser1
-	token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
 
 	t.Run("validation error returns invalid_fields in JSON body", func(t *testing.T) {
 		// Update a project with empty title - this should trigger validation error

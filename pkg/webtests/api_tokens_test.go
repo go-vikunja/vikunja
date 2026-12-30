@@ -42,8 +42,7 @@ func TestAPITokenRoutesIncludesCaldav(t *testing.T) {
 	defer s.Close()
 	u, err := user.GetUserByID(s, 1)
 	require.NoError(t, err)
-	jwt, err := auth.NewUserJWTAuthtoken(u, testSessionID(u))
-	require.NoError(t, err)
+	jwt := humaTokenFor(t, u)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/routes", nil)
 	req.Header.Set(echo.HeaderAuthorization, "Bearer "+jwt)
@@ -182,8 +181,7 @@ func TestAPIToken(t *testing.T) {
 		defer s.Close()
 		u, err := user.GetUserByID(s, 1)
 		require.NoError(t, err)
-		jwt, err := auth.NewUserJWTAuthtoken(u, testSessionID(u))
-		require.NoError(t, err)
+		jwt := humaTokenFor(t, u)
 
 		req.Header.Set(echo.HeaderAuthorization, "Bearer "+jwt)
 		require.NoError(t, h(c))
@@ -204,9 +202,7 @@ func userJWT(t *testing.T, id int64) string {
 	defer s.Close()
 	u, err := user.GetUserByID(s, id)
 	require.NoError(t, err)
-	jwt, err := auth.NewUserJWTAuthtoken(u, testSessionID(u))
-	require.NoError(t, err)
-	return jwt
+	return humaTokenFor(t, u)
 }
 
 // GHSA-vvcv-vpph-h844: link_share id 2 (hash test2) collides with user id 2,
@@ -214,16 +210,7 @@ func userJWT(t *testing.T, id int64) string {
 // list, create, or delete that user's API tokens.
 func TestAPITokenLinkShareCollision(t *testing.T) {
 	linkShareJWT := func(t *testing.T) string {
-		jwt, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-			ID:          2,
-			Hash:        "test2",
-			ProjectID:   2,
-			Permission:  models.PermissionWrite,
-			SharingType: models.SharingTypeWithoutPassword,
-			SharedByID:  1,
-		})
-		require.NoError(t, err)
-		return jwt
+		return linkShareToken(t, 2, "test2", 2, models.PermissionWrite)
 	}
 
 	const createBody = `{"title":"collision","permissions":{"tasks":["read_all"]},"expires_at":"2099-01-01T00:00:00Z"}`

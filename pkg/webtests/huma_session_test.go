@@ -17,7 +17,6 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
@@ -96,14 +95,11 @@ func TestHumaSession(t *testing.T) {
 // body so the visible set can be asserted exactly.
 func sessionIDsFromReadAll(t *testing.T, body []byte) []string {
 	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID string `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]string, 0, len(resp.Items))
-	for _, it := range resp.Items {
+	items := listItems[struct {
+		ID string `json:"id"`
+	}](t, body)
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
 		ids = append(ids, it.ID)
 	}
 	return ids

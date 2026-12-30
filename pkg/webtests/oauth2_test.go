@@ -30,7 +30,6 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/modules/auth/oauth2server"
 
 	"github.com/labstack/echo/v5"
@@ -116,8 +115,7 @@ func TestOAuth2AuthorizeEndpoint(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 
-		token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
 
 		body := authorizeRequestBody("code", "vikunja", "vikunja-flutter://callback", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "S256", "teststate")
 		rec := doAuthorize(e, token, body)
@@ -136,8 +134,7 @@ func TestOAuth2AuthorizeEndpoint(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 
-		token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
 
 		body := authorizeRequestBody("code", "vikunja", "https://evil.com/callback", "test", "S256", "")
 		rec := doAuthorize(e, token, body)
@@ -148,8 +145,7 @@ func TestOAuth2AuthorizeEndpoint(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 
-		token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-		require.NoError(t, err)
+		token := humaTokenFor(t, &testuser1)
 
 		body := authorizeRequestBody("code", "vikunja", "vikunja-flutter://callback", "", "", "")
 		rec := doAuthorize(e, token, body)
@@ -199,15 +195,14 @@ func TestOAuth2AuthorizeEndpoint(t *testing.T) {
 func getAuthorizationCode(t *testing.T, e http.Handler, codeChallenge, state string) string {
 	t.Helper()
 
-	token, err := auth.NewUserJWTAuthtoken(&testuser1, testSessionID(&testuser1))
-	require.NoError(t, err)
+	token := humaTokenFor(t, &testuser1)
 
 	body := authorizeRequestBody("code", "vikunja", "vikunja-flutter://callback", codeChallenge, "S256", state)
 	rec := doAuthorize(e, token, body)
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	var resp oauth2server.AuthorizeResponse
-	err = json.Unmarshal(rec.Body.Bytes(), &resp)
+	err := json.Unmarshal(rec.Body.Bytes(), &resp)
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.Code)
 

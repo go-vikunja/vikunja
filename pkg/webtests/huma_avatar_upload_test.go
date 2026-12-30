@@ -58,18 +58,6 @@ func pngBytes(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-func multipartAvatarBody(t *testing.T, fieldName, filename string, content []byte) (*bytes.Buffer, string) {
-	t.Helper()
-	buf := &bytes.Buffer{}
-	w := multipart.NewWriter(buf)
-	fw, err := w.CreateFormFile(fieldName, filename)
-	require.NoError(t, err)
-	_, err = fw.Write(content)
-	require.NoError(t, err)
-	require.NoError(t, w.Close())
-	return buf, w.FormDataContentType()
-}
-
 func multipartAvatarBodyWithPartType(t *testing.T, fieldName, filename, partContentType string, content []byte) (*bytes.Buffer, string) {
 	t.Helper()
 	buf := &bytes.Buffer{}
@@ -87,14 +75,7 @@ func multipartAvatarBodyWithPartType(t *testing.T, fieldName, filename, partCont
 
 func uploadAvatarRequest(t *testing.T, e *echo.Echo, body *bytes.Buffer, contentType, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPut, avatarUploadPath, body)
-	req.Header.Set("Content-Type", contentType)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	return rec
+	return humaRequest(t, e, http.MethodPut, avatarUploadPath, body.String(), token, contentType)
 }
 
 func TestAvatarUpload(t *testing.T) {
@@ -103,7 +84,7 @@ func TestAvatarUpload(t *testing.T) {
 		require.NoError(t, err)
 		token := humaTokenFor(t, &testuser1)
 
-		body, contentType := multipartAvatarBody(t, "avatar", "avatar.png", pngBytes(t))
+		body, contentType := multipartFileBody(t, "avatar", "avatar.png", pngBytes(t))
 		rec := uploadAvatarRequest(t, e, body, contentType, token)
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "uploaded successfully")
@@ -139,7 +120,7 @@ func TestAvatarUpload(t *testing.T) {
 		require.NoError(t, err)
 		token := humaTokenFor(t, &testuser1)
 
-		body, contentType := multipartAvatarBody(t, "avatar", "not-an-image.txt", []byte("this is plain text, not an image"))
+		body, contentType := multipartFileBody(t, "avatar", "not-an-image.txt", []byte("this is plain text, not an image"))
 		rec := uploadAvatarRequest(t, e, body, contentType, token)
 		require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 
@@ -158,7 +139,7 @@ func TestAvatarUpload(t *testing.T) {
 
 		svg := []byte(`<?xml version="1.0" encoding="UTF-8"?>` +
 			`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#abc"/></svg>`)
-		body, contentType := multipartAvatarBody(t, "avatar", "avatar.svg", svg)
+		body, contentType := multipartFileBody(t, "avatar", "avatar.svg", svg)
 		rec := uploadAvatarRequest(t, e, body, contentType, token)
 		require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 
@@ -173,7 +154,7 @@ func TestAvatarUpload(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
 
-		body, contentType := multipartAvatarBody(t, "avatar", "avatar.png", pngBytes(t))
+		body, contentType := multipartFileBody(t, "avatar", "avatar.png", pngBytes(t))
 		rec := uploadAvatarRequest(t, e, body, contentType, "")
 		require.Equal(t, http.StatusUnauthorized, rec.Code, "body: %s", rec.Body.String())
 	})
@@ -225,7 +206,7 @@ func TestAvatarUploadRemovesReplacedFile(t *testing.T) {
 			token := humaTokenFor(t, &testuser1)
 
 			upload := func() int64 {
-				body, contentType := multipartAvatarBody(t, "avatar", "avatar.png", pngBytes(t))
+				body, contentType := multipartFileBody(t, "avatar", "avatar.png", pngBytes(t))
 				req := httptest.NewRequest(http.MethodPut, path, body)
 				req.Header.Set("Content-Type", contentType)
 				req.Header.Set("Authorization", "Bearer "+token)
@@ -261,7 +242,7 @@ func TestAvatarUploadImageBounds(t *testing.T) {
 		require.NoError(t, err)
 		token := humaTokenFor(t, &testuser1)
 
-		body, contentType := multipartAvatarBody(t, "avatar", "bomb.png", pngWithClaimedDimensionsPatch(t, 8000, 8000))
+		body, contentType := multipartFileBody(t, "avatar", "bomb.png", pngWithClaimedDimensionsPatch(t, 8000, 8000))
 		rec := uploadAvatarRequest(t, e, body, contentType, token)
 		assert.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 		assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, imageutils.ErrCodeImageTooLarge))
@@ -275,7 +256,7 @@ func TestAvatarUploadImageBounds(t *testing.T) {
 		// Larger than the smallest allowed avatar size (16), so a fit is observable.
 		src := &bytes.Buffer{}
 		require.NoError(t, png.Encode(src, image.NewRGBA(image.Rect(0, 0, 64, 64))))
-		body, contentType := multipartAvatarBody(t, "avatar", "avatar.png", src.Bytes())
+		body, contentType := multipartFileBody(t, "avatar", "avatar.png", src.Bytes())
 		rec := uploadAvatarRequest(t, e, body, contentType, token)
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
@@ -306,13 +287,13 @@ func TestAvatarDecodeIsBounded(t *testing.T) {
 		require.NoError(t, err)
 		token := humaTokenFor(t, &testuser1)
 
-		body, contentType := multipartAvatarBody(t, "avatar", "avatar.png", pngBytes(t))
+		body, contentType := multipartFileBody(t, "avatar", "avatar.png", pngBytes(t))
 		rec := uploadAvatarRequest(t, e, body, contentType, token)
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 
 		release := imageutils.ExhaustBudgetForTests(10 * time.Millisecond)
 		t.Cleanup(release)
-		body, contentType = multipartAvatarBody(t, "avatar", "avatar.png", pngBytes(t))
+		body, contentType = multipartFileBody(t, "avatar", "avatar.png", pngBytes(t))
 		rec = uploadAvatarRequest(t, e, body, contentType, token)
 		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "body: %s", rec.Body.String())
 		assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, imageutils.ErrCodeDecodeBusy))
@@ -333,7 +314,7 @@ func TestAvatarDecodeIsBounded(t *testing.T) {
 		t.Cleanup(release)
 
 		ctx := &doneSignalCtx{Context: t.Context(), waiting: make(chan struct{})}
-		body, contentType := multipartAvatarBody(t, "avatar", "avatar.png", pngBytes(t))
+		body, contentType := multipartFileBody(t, "avatar", "avatar.png", pngBytes(t))
 		req := httptest.NewRequest(http.MethodPut, avatarUploadPath, body).WithContext(ctx)
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -375,7 +356,7 @@ func TestAvatarDecodeIsBounded(t *testing.T) {
 		require.NoError(t, err)
 		token := humaTokenFor(t, &testuser1)
 
-		body, contentType := multipartAvatarBody(t, "avatar", "avatar.png", pngBytes(t))
+		body, contentType := multipartFileBody(t, "avatar", "avatar.png", pngBytes(t))
 		rec := uploadAvatarRequest(t, e, body, contentType, token)
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 

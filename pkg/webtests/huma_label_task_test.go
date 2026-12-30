@@ -17,7 +17,6 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -89,7 +88,7 @@ func TestLabelTask(t *testing.T) {
 			rec, err := owned.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
 			// task 1 has exactly label #4 attached.
-			ids := labelTaskIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.ElementsMatch(t, []int64{4}, ids,
 				"ReadAll on task 1 must return exactly {4}; body: %s", rec.Body.String())
 		})
@@ -101,7 +100,7 @@ func TestLabelTask(t *testing.T) {
 		t.Run("Search", func(t *testing.T) {
 			rec, err := owned.testReadAllWithUser(map[string][]string{"q": {"4"}}, nil)
 			require.NoError(t, err)
-			ids := labelTaskIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.ElementsMatch(t, []int64{4}, ids)
 		})
 		t.Run("Forbidden", func(t *testing.T) {
@@ -192,21 +191,4 @@ func TestLabelTask(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 	})
-}
-
-// labelTaskIDsFromReadAll extracts the label IDs from a v2 paginated list body
-// so the attached set can be asserted exactly rather than via substring match.
-func labelTaskIDsFromReadAll(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
 }

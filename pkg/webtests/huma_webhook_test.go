@@ -84,7 +84,7 @@ func TestHumaWebhook(t *testing.T) {
 			rec, err := owned.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
 			// project 1 has exactly fixture webhook #1.
-			ids := webhookIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.ElementsMatch(t, []int64{1}, ids, "body: %s", rec.Body.String())
 			assert.Contains(t, rec.Body.String(), `"target_url"`)
 		})
@@ -103,7 +103,7 @@ func TestHumaWebhook(t *testing.T) {
 		t.Run("Write share can list", func(t *testing.T) {
 			rec, err := writeShared.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
-			ids := webhookIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.ElementsMatch(t, []int64{3}, ids, "body: %s", rec.Body.String())
 		})
 		t.Run("Forbidden", func(t *testing.T) {
@@ -130,11 +130,11 @@ func TestHumaWebhook(t *testing.T) {
 
 			rec, err := owned.testReadAllWithUser(url.Values{"per_page": {"2"}, "page": {"1"}}, nil)
 			require.NoError(t, err)
-			page1 := webhookIDsFromReadAll(t, rec.Body.Bytes())
+			page1 := listIDs(t, rec.Body.Bytes())
 
 			rec, err = owned.testReadAllWithUser(url.Values{"per_page": {"2"}, "page": {"2"}}, nil)
 			require.NoError(t, err)
-			page2 := webhookIDsFromReadAll(t, rec.Body.Bytes())
+			page2 := listIDs(t, rec.Body.Bytes())
 
 			assert.Equal(t, want[:2], page1, "page 1 must list the two lowest ids in ascending order")
 			assert.Equal(t, want[2:], page2, "page 2 must list the remaining ids in ascending order")
@@ -383,23 +383,6 @@ func TestHumaWebhook_FieldValidation(t *testing.T) {
 			`{"events":["task.updated"]}`, token, "")
 		assert422WithField(t, rec, "target_url")
 	})
-}
-
-// webhookIDsFromReadAll pulls the webhook IDs out of a v2 paginated list body so
-// the visible set can be asserted exactly rather than via substring matching.
-func webhookIDsFromReadAll(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
 }
 
 func disableWebhook(t *testing.T, id int64) {

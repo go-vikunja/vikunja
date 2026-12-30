@@ -17,7 +17,6 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
@@ -73,7 +72,7 @@ func TestHumaTaskAssignee(t *testing.T) {
 		t.Run("Normal", func(t *testing.T) {
 			rec, err := onTask30.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
-			ids := assigneeIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			// task 30's assignees are exactly user1 and user2.
 			assert.ElementsMatch(t, []int64{1, 2}, ids,
 				"ReadAll must return exactly {1,2}; body: %s", rec.Body.String())
@@ -84,14 +83,14 @@ func TestHumaTaskAssignee(t *testing.T) {
 			// task 1 has no assignees; the list envelope is still well-formed.
 			rec, err := onTask1.testReadAllWithUser(nil, nil)
 			require.NoError(t, err)
-			ids := assigneeIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.Empty(t, ids)
 		})
 		t.Run("Search filter", func(t *testing.T) {
 			// ReadAll's search is an ILIKE on username; case-insensitive.
 			rec, err := onTask30.testReadAllWithUser(url.Values{"q": []string{"USER2"}}, nil)
 			require.NoError(t, err)
-			ids := assigneeIDsFromReadAll(t, rec.Body.Bytes())
+			ids := listIDs(t, rec.Body.Bytes())
 			assert.Equal(t, []int64{2}, ids, "search must narrow to user2; body: %s", rec.Body.String())
 		})
 		t.Run("Nonexisting task", func(t *testing.T) {
@@ -256,21 +255,4 @@ func TestHumaTaskAssignee(t *testing.T) {
 			assert.Empty(t, rec.Body.String())
 		})
 	})
-}
-
-// assigneeIDsFromReadAll extracts the user ids from a v2 paginated assignee list
-// so the visible set can be asserted exactly rather than via substring matching.
-func assigneeIDsFromReadAll(t *testing.T, body []byte) []int64 {
-	t.Helper()
-	var resp struct {
-		Items []struct {
-			ID int64 `json:"id"`
-		} `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(body, &resp), "ReadAll body must be a paginated envelope: %s", string(body))
-	ids := make([]int64, 0, len(resp.Items))
-	for _, it := range resp.Items {
-		ids = append(ids, it.ID)
-	}
-	return ids
 }

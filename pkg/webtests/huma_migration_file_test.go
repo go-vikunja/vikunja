@@ -57,14 +57,7 @@ func multipartImportBody(t *testing.T, filename string, content []byte, values m
 
 func migrationUploadRequest(t *testing.T, e *echo.Echo, path string, body *bytes.Buffer, contentType, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, path, body)
-	req.Header.Set("Content-Type", contentType)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	return rec
+	return humaRequest(t, e, http.MethodPost, path, body.String(), token, contentType)
 }
 
 // runQueuedImport runs the job for the import the preceding request queued:

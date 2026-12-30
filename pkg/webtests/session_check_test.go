@@ -105,15 +105,7 @@ func TestUserJWTRequiresLiveSession(t *testing.T) {
 			t.Run("link share tokens carry no session", func(t *testing.T) {
 				e, err := setupTestEnv()
 				require.NoError(t, err)
-				token, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{
-					ID:          1,
-					Hash:        "test",
-					ProjectID:   1,
-					Permission:  models.PermissionRead,
-					SharingType: models.SharingTypeWithoutPassword,
-					SharedByID:  1,
-				})
-				require.NoError(t, err)
+				token := linkShareToken(t, 1, "test", 1, models.PermissionRead)
 				rec := humaRequest(t, e, http.MethodGet, "/api/"+api.version+"/projects/1", "", token, "")
 				assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			})

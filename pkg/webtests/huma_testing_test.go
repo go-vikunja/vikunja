@@ -25,15 +25,9 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/events"
-	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/license"
-	"code.vikunja.io/api/pkg/log"
-	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/modules/migration"
 	"code.vikunja.io/api/pkg/routes"
-	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -43,22 +37,14 @@ import (
 
 const testingToken = "test-testing-token"
 
-// setupTestingEnv mirrors setupTestEnv but sets the testing token before
+// setupTestingEnv is setupTestEnv, but sets the testing token before
 // registering routes, so the config-gated /api/v2/test/* endpoints mount.
 // When token is empty the endpoints stay unmounted (the disabled case).
 func setupTestingEnv(t *testing.T, token string) *echo.Echo {
 	t.Helper()
-	config.InitDefaultConfig()
-	config.ServicePublicURL.Set("https://localhost")
+	require.NoError(t, InitTestEnv())
 	config.ServiceTestingtoken.Set(token)
 	t.Cleanup(func() { config.ServiceTestingtoken.Set("") })
-
-	log.InitLogger()
-	files.InitTests()
-	user.InitTests()
-	models.SetupTests()
-	events.Fake()
-	keyvalue.InitStorage()
 
 	// models.SetupTests only syncs models + notifications tables, but
 	// TruncateAllTables walks *every* registered table — including ones created
@@ -69,8 +55,6 @@ func setupTestingEnv(t *testing.T, token string) *echo.Echo {
 	require.NoError(t, err)
 	extraTables := append(append([]any{new(xormigrate.Migration)}, license.GetTables()...), migration.GetTables()...)
 	require.NoError(t, engine.Sync2(extraTables...))
-
-	require.NoError(t, db.LoadFixtures())
 
 	e := routes.NewEcho()
 	routes.RegisterRoutes(e)
