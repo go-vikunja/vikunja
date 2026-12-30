@@ -14,11 +14,6 @@
       "count": 1
     }
   },
-  "src/components/gantt/GanttChart.vue": {
-    "max-depth": {
-      "count": 2
-    }
-  },
   "src/components/input/editor/editorExtensions.ts": {
     "max-depth": {
       "count": 1

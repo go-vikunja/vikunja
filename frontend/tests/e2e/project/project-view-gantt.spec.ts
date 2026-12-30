@@ -230,4 +230,44 @@ test.describe('Project View Gantt', () => {
 		await expect(page).toHaveURL(/dateFrom=2022-09-25/)
 		await expect(page).toHaveURL(/dateTo=2022-11-05/)
 	})
+
+	test('Moves and opens a dragged task with the keyboard', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await ProjectFactory.create(1)
+		await ProjectViewFactory.create(1, {id: 2, project_id: 1, view_kind: 1})
+		const today = dayjs().startOf('day')
+		const [, task] = await TaskFactory.create(2, {
+			start_date: (i: number) => today.add(i, 'day').hour(9).toISOString(),
+			end_date: (i: number) => today.add(i + 4, 'day').hour(17).toISOString(),
+		})
+		await page.goto('/projects/1/2')
+
+		const waitForSave = () => page.waitForResponse(response =>
+			response.url().includes('/tasks/') && response.request().method() === 'PATCH',
+		)
+		const bar = page.locator('.gantt-row-bars').filter({hasText: task.title}).locator('.gantt-bar')
+		await bar.hover()
+		const {x, y, width, height} = (await bar.boundingBox())!
+		const startX = x + width / 2
+		const startY = y + height / 2
+
+		await page.mouse.down()
+		await page.mouse.move(startX + 10, startY)
+		await page.mouse.move(startX + 3 * width / 5, startY)
+		const dragSaved = waitForSave()
+		await page.mouse.up()
+		await dragSaved
+
+		const keySaved = waitForSave()
+		await page.keyboard.press('ArrowRight')
+		await keySaved
+
+		const stored = await (await apiContext.get(`tasks/${task.id}`, {
+			headers: {Authorization: `Bearer ${userToken}`},
+		})).json()
+		expect(dayjs(stored.start_date).diff(today, 'day')).toBe(6)
+		expect(dayjs(stored.end_date).diff(today, 'day')).toBe(10)
+
+		await page.keyboard.press('Enter')
+		await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`))
+	})
 })
