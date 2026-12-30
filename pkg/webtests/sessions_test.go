@@ -68,7 +68,7 @@ func TestSessions(t *testing.T) {
 			},
 			t: t,
 		}
-		rec, err := testHandler.testDeleteWithUser(nil, map[string]string{"session": "550e8400-e29b-41d4-a716-446655440002"})
+		rec, err := testHandler.testDeleteWithUser(map[string]string{"session": "550e8400-e29b-41d4-a716-446655440002"})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
 	})
@@ -81,7 +81,7 @@ func TestSessions(t *testing.T) {
 			},
 			t: t,
 		}
-		_, err := testHandler.testDeleteWithUser(nil, map[string]string{"session": "550e8400-e29b-41d4-a716-446655440003"})
+		_, err := testHandler.testDeleteWithUser(map[string]string{"session": "550e8400-e29b-41d4-a716-446655440003"})
 		require.Error(t, err)
 		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 	})

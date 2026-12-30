@@ -70,34 +70,34 @@ func TestLinkSharing(t *testing.T) {
 		}
 		t.Run("Forbidden", func(t *testing.T) {
 			t.Run("read only", func(t *testing.T) {
-				_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "20"}, `{"permission":0}`)
+				_, err := testHandler.testCreateWithUser(map[string]string{"project": "20"}, `{"permission":0}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("write", func(t *testing.T) {
-				_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "20"}, `{"permission":1}`)
+				_, err := testHandler.testCreateWithUser(map[string]string{"project": "20"}, `{"permission":1}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("admin", func(t *testing.T) {
-				_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "20"}, `{"permission":2}`)
+				_, err := testHandler.testCreateWithUser(map[string]string{"project": "20"}, `{"permission":2}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 		})
 		t.Run("Read only access", func(t *testing.T) {
 			t.Run("read only", func(t *testing.T) {
-				_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "9"}, `{"permission":0}`)
+				_, err := testHandler.testCreateWithUser(map[string]string{"project": "9"}, `{"permission":0}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("write", func(t *testing.T) {
-				_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "9"}, `{"permission":1}`)
+				_, err := testHandler.testCreateWithUser(map[string]string{"project": "9"}, `{"permission":1}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("admin", func(t *testing.T) {
-				_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "9"}, `{"permission":2}`)
+				_, err := testHandler.testCreateWithUser(map[string]string{"project": "9"}, `{"permission":2}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
@@ -105,30 +105,30 @@ func TestLinkSharing(t *testing.T) {
 		t.Run("Write access", func(t *testing.T) {
 			// GHSA-fmmf-xq98-g327: managing link shares requires project admin.
 			for _, perm := range []string{"0", "1", "2"} {
-				_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "10"}, `{"permission":`+perm+`}`)
+				_, err := testHandler.testCreateWithUser(map[string]string{"project": "10"}, `{"permission":`+perm+`}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			}
 		})
 		t.Run("Admin access", func(t *testing.T) {
 			t.Run("read only", func(t *testing.T) {
-				req, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "11"}, `{"permission":0}`)
+				req, err := testHandler.testCreateWithUser(map[string]string{"project": "11"}, `{"permission":0}`)
 				require.NoError(t, err)
 				assert.Contains(t, req.Body.String(), `"hash":`)
 			})
 			t.Run("write", func(t *testing.T) {
-				req, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "11"}, `{"permission":1}`)
+				req, err := testHandler.testCreateWithUser(map[string]string{"project": "11"}, `{"permission":1}`)
 				require.NoError(t, err)
 				assert.Contains(t, req.Body.String(), `"hash":`)
 			})
 			t.Run("admin", func(t *testing.T) {
-				req, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "11"}, `{"permission":2}`)
+				req, err := testHandler.testCreateWithUser(map[string]string{"project": "11"}, `{"permission":2}`)
 				require.NoError(t, err)
 				assert.Contains(t, req.Body.String(), `"hash":`)
 			})
 		})
 		t.Run("Short password", func(t *testing.T) {
-			_, err := testHandler.testCreateWithUser(nil, map[string]string{"project": "11"}, `{"permission":0,"password":"short77"}`)
+			_, err := testHandler.testCreateWithUser(map[string]string{"project": "11"}, `{"permission":0,"password":"short77"}`)
 			var validationErr models.ValidationHTTPError
 			require.ErrorAs(t, err, &validationErr)
 			assert.Equal(t, http.StatusPreconditionFailed, validationErr.HTTPCode)
@@ -140,16 +140,16 @@ func TestLinkSharing(t *testing.T) {
 		t.Run("ReadOne requires project admin", func(t *testing.T) {
 			// A by-ID read discloses the access-bearing hash (GHSA-qfwc-vx6f-3g6g).
 			insertTestShare(t, 7, 9)
-			_, err := testHandler.testReadOneWithUser(nil, map[string]string{"project": "9", "share": "7"})
+			_, err := testHandler.testReadOneWithUser(map[string]string{"project": "9", "share": "7"})
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 
 			insertTestShare(t, 8, 10)
-			_, err = testHandler.testReadOneWithUser(nil, map[string]string{"project": "10", "share": "8"})
+			_, err = testHandler.testReadOneWithUser(map[string]string{"project": "10", "share": "8"})
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 
-			rec, err := testHandler.testReadOneWithUser(nil, map[string]string{"project": "1", "share": "1"})
+			rec, err := testHandler.testReadOneWithUser(map[string]string{"project": "1", "share": "1"})
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"hash":"test"`)
 		})
@@ -202,35 +202,35 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("ReadOne", func(t *testing.T) {
 			t.Run("Normal", func(t *testing.T) {
-				rec, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(nil, map[string]string{"project": "1"})
+				rec, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(map[string]string{"project": "1"})
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"Test1"`)
 				assert.NotContains(t, rec.Body.String(), `"title":"Test2"`)
 			})
 			t.Run("Nonexisting", func(t *testing.T) {
-				_, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(nil, map[string]string{"project": "9999999"})
+				_, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(map[string]string{"project": "9999999"})
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, models.ErrCodeProjectDoesNotExist)
 			})
 			t.Run("Permissions check", func(t *testing.T) {
 				t.Run("Forbidden", func(t *testing.T) {
 					// Project 2, not shared with this token
-					_, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(nil, map[string]string{"project": "2"})
+					_, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(map[string]string{"project": "2"})
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `You don't have the permission to see this`)
 				})
 				t.Run("Shared readonly", func(t *testing.T) {
-					rec, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(nil, map[string]string{"project": "1"})
+					rec, err := testHandlerProjectReadOnly.testReadOneWithLinkShare(map[string]string{"project": "1"})
 					require.NoError(t, err)
 					assert.Contains(t, rec.Body.String(), `"title":"Test1"`)
 				})
 				t.Run("Shared write", func(t *testing.T) {
-					rec, err := testHandlerProjectWrite.testReadOneWithLinkShare(nil, map[string]string{"project": "2"})
+					rec, err := testHandlerProjectWrite.testReadOneWithLinkShare(map[string]string{"project": "2"})
 					require.NoError(t, err)
 					assert.Contains(t, rec.Body.String(), `"title":"Test2"`)
 				})
 				t.Run("Shared admin", func(t *testing.T) {
-					rec, err := testHandlerProjectAdmin.testReadOneWithLinkShare(nil, map[string]string{"project": "3"})
+					rec, err := testHandlerProjectAdmin.testReadOneWithLinkShare(map[string]string{"project": "3"})
 					require.NoError(t, err)
 					assert.Contains(t, rec.Body.String(), `"title":"Test3"`)
 				})
@@ -238,28 +238,28 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Update", func(t *testing.T) {
 			t.Run("Nonexisting", func(t *testing.T) {
-				_, err := testHandlerProjectReadOnly.testUpdateWithLinkShare(nil, map[string]string{"project": "9999999"}, `{"title":"TestLoremIpsum"}`)
+				_, err := testHandlerProjectReadOnly.testUpdateWithLinkShare(map[string]string{"project": "9999999"}, `{"title":"TestLoremIpsum"}`)
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, models.ErrCodeProjectDoesNotExist)
 			})
 			t.Run("Permissions check", func(t *testing.T) {
 				t.Run("Forbidden", func(t *testing.T) {
-					_, err := testHandlerProjectReadOnly.testUpdateWithLinkShare(nil, map[string]string{"project": "2"}, `{"title":"TestLoremIpsum"}`)
+					_, err := testHandlerProjectReadOnly.testUpdateWithLinkShare(map[string]string{"project": "2"}, `{"title":"TestLoremIpsum"}`)
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared readonly", func(t *testing.T) {
-					_, err := testHandlerProjectReadOnly.testUpdateWithLinkShare(nil, map[string]string{"project": "1"}, `{"title":"TestLoremIpsum"}`)
+					_, err := testHandlerProjectReadOnly.testUpdateWithLinkShare(map[string]string{"project": "1"}, `{"title":"TestLoremIpsum"}`)
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared write", func(t *testing.T) {
-					rec, err := testHandlerProjectWrite.testUpdateWithLinkShare(nil, map[string]string{"project": "2"}, `{"title":"TestLoremIpsum","namespace_id":1}`)
+					rec, err := testHandlerProjectWrite.testUpdateWithLinkShare(map[string]string{"project": "2"}, `{"title":"TestLoremIpsum","namespace_id":1}`)
 					require.NoError(t, err)
 					assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
 				})
 				t.Run("Shared admin", func(t *testing.T) {
-					rec, err := testHandlerProjectAdmin.testUpdateWithLinkShare(nil, map[string]string{"project": "3"}, `{"title":"TestLoremIpsum","namespace_id":2}`)
+					rec, err := testHandlerProjectAdmin.testUpdateWithLinkShare(map[string]string{"project": "3"}, `{"title":"TestLoremIpsum","namespace_id":2}`)
 					require.NoError(t, err)
 					assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
 				})
@@ -267,28 +267,28 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Delete", func(t *testing.T) {
 			t.Run("Nonexisting", func(t *testing.T) {
-				_, err := testHandlerProjectReadOnly.testDeleteWithLinkShare(nil, map[string]string{"project": "9999999"})
+				_, err := testHandlerProjectReadOnly.testDeleteWithLinkShare(map[string]string{"project": "9999999"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), "Forbidden")
 			})
 			t.Run("Permissions check", func(t *testing.T) {
 				t.Run("Forbidden", func(t *testing.T) {
-					_, err := testHandlerProjectReadOnly.testDeleteWithLinkShare(nil, map[string]string{"project": "1"})
+					_, err := testHandlerProjectReadOnly.testDeleteWithLinkShare(map[string]string{"project": "1"})
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared readonly", func(t *testing.T) {
-					_, err := testHandlerProjectReadOnly.testDeleteWithLinkShare(nil, map[string]string{"project": "1"})
+					_, err := testHandlerProjectReadOnly.testDeleteWithLinkShare(map[string]string{"project": "1"})
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared write", func(t *testing.T) {
-					_, err := testHandlerProjectWrite.testDeleteWithLinkShare(nil, map[string]string{"project": "2"})
+					_, err := testHandlerProjectWrite.testDeleteWithLinkShare(map[string]string{"project": "2"})
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared admin", func(t *testing.T) {
-					_, err := testHandlerProjectAdmin.testDeleteWithLinkShare(nil, map[string]string{"project": "3"})
+					_, err := testHandlerProjectAdmin.testDeleteWithLinkShare(map[string]string{"project": "3"})
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), "Forbidden")
 				})
@@ -298,23 +298,23 @@ func TestLinkSharing(t *testing.T) {
 		// Creating a project should always be forbidden
 		t.Run("Create", func(t *testing.T) {
 			t.Run("Nonexisting", func(t *testing.T) {
-				_, err := testHandlerProjectReadOnly.testCreateWithLinkShare(nil, nil, `{"title":"Lorem"}`)
+				_, err := testHandlerProjectReadOnly.testCreateWithLinkShare(nil, `{"title":"Lorem"}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Permissions check", func(t *testing.T) {
 				t.Run("Shared readonly", func(t *testing.T) {
-					_, err := testHandlerProjectReadOnly.testCreateWithLinkShare(nil, map[string]string{"namespace": "1"}, `{"title":"Lorem","description":"Lorem Ipsum"}`)
+					_, err := testHandlerProjectReadOnly.testCreateWithLinkShare(map[string]string{"namespace": "1"}, `{"title":"Lorem","description":"Lorem Ipsum"}`)
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared write", func(t *testing.T) {
-					_, err := testHandlerProjectWrite.testCreateWithLinkShare(nil, map[string]string{"namespace": "2"}, `{"title":"Lorem","description":"Lorem Ipsum"}`)
+					_, err := testHandlerProjectWrite.testCreateWithLinkShare(map[string]string{"namespace": "2"}, `{"title":"Lorem","description":"Lorem Ipsum"}`)
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
 				t.Run("Shared admin", func(t *testing.T) {
-					_, err := testHandlerProjectAdmin.testCreateWithLinkShare(nil, map[string]string{"namespace": "3"}, `{"title":"Lorem","description":"Lorem Ipsum"}`)
+					_, err := testHandlerProjectAdmin.testCreateWithLinkShare(map[string]string{"namespace": "3"}, `{"title":"Lorem","description":"Lorem Ipsum"}`)
 					require.Error(t, err)
 					assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 				})
@@ -363,34 +363,34 @@ func TestLinkSharing(t *testing.T) {
 				})
 				t.Run("Create", func(t *testing.T) {
 					t.Run("Shared readonly", func(t *testing.T) {
-						_, err := testHandlerProjectUserReadOnly.testCreateWithLinkShare(nil, map[string]string{"project": "1"}, `{"user_id":"user1"}`)
+						_, err := testHandlerProjectUserReadOnly.testCreateWithLinkShare(map[string]string{"project": "1"}, `{"user_id":"user1"}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared write", func(t *testing.T) {
-						_, err := testHandlerProjectUserWrite.testCreateWithLinkShare(nil, map[string]string{"project": "2"}, `{"user_id":"user1"}`)
+						_, err := testHandlerProjectUserWrite.testCreateWithLinkShare(map[string]string{"project": "2"}, `{"user_id":"user1"}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared admin", func(t *testing.T) {
-						_, err := testHandlerProjectUserAdmin.testCreateWithLinkShare(nil, map[string]string{"project": "3"}, `{"user_id":"user1"}`)
+						_, err := testHandlerProjectUserAdmin.testCreateWithLinkShare(map[string]string{"project": "3"}, `{"user_id":"user1"}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 				})
 				t.Run("Update", func(t *testing.T) {
 					t.Run("Shared readonly", func(t *testing.T) {
-						_, err := testHandlerProjectUserReadOnly.testUpdateWithLinkShare(nil, map[string]string{"project": "1"}, `{"user_id":"user1"}`)
+						_, err := testHandlerProjectUserReadOnly.testUpdateWithLinkShare(map[string]string{"project": "1"}, `{"user_id":"user1"}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared write", func(t *testing.T) {
-						_, err := testHandlerProjectUserWrite.testUpdateWithLinkShare(nil, map[string]string{"project": "2"}, `{"user_id":"user1"}`)
+						_, err := testHandlerProjectUserWrite.testUpdateWithLinkShare(map[string]string{"project": "2"}, `{"user_id":"user1"}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared admin", func(t *testing.T) {
-						_, err := testHandlerProjectUserAdmin.testUpdateWithLinkShare(nil, map[string]string{"project": "3"}, `{"user_id":"user1"}`)
+						_, err := testHandlerProjectUserAdmin.testUpdateWithLinkShare(map[string]string{"project": "3"}, `{"user_id":"user1"}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
@@ -398,17 +398,17 @@ func TestLinkSharing(t *testing.T) {
 				})
 				t.Run("Delete", func(t *testing.T) {
 					t.Run("Shared readonly", func(t *testing.T) {
-						_, err := testHandlerProjectUserReadOnly.testDeleteWithLinkShare(nil, map[string]string{"project": "1"})
+						_, err := testHandlerProjectUserReadOnly.testDeleteWithLinkShare(map[string]string{"project": "1"})
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared write", func(t *testing.T) {
-						_, err := testHandlerProjectUserWrite.testDeleteWithLinkShare(nil, map[string]string{"project": "2"})
+						_, err := testHandlerProjectUserWrite.testDeleteWithLinkShare(map[string]string{"project": "2"})
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared admin", func(t *testing.T) {
-						_, err := testHandlerProjectUserAdmin.testDeleteWithLinkShare(nil, map[string]string{"project": "3"})
+						_, err := testHandlerProjectUserAdmin.testDeleteWithLinkShare(map[string]string{"project": "3"})
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
@@ -455,34 +455,34 @@ func TestLinkSharing(t *testing.T) {
 				})
 				t.Run("Create", func(t *testing.T) {
 					t.Run("Shared readonly", func(t *testing.T) {
-						_, err := testHandlerProjectTeamReadOnly.testCreateWithLinkShare(nil, map[string]string{"project": "1"}, `{"team_id":1}`)
+						_, err := testHandlerProjectTeamReadOnly.testCreateWithLinkShare(map[string]string{"project": "1"}, `{"team_id":1}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared write", func(t *testing.T) {
-						_, err := testHandlerProjectTeamWrite.testCreateWithLinkShare(nil, map[string]string{"project": "2"}, `{"team_id":1}`)
+						_, err := testHandlerProjectTeamWrite.testCreateWithLinkShare(map[string]string{"project": "2"}, `{"team_id":1}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared admin", func(t *testing.T) {
-						_, err := testHandlerProjectTeamAdmin.testCreateWithLinkShare(nil, map[string]string{"project": "3"}, `{"team_id":1}`)
+						_, err := testHandlerProjectTeamAdmin.testCreateWithLinkShare(map[string]string{"project": "3"}, `{"team_id":1}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 				})
 				t.Run("Update", func(t *testing.T) {
 					t.Run("Shared readonly", func(t *testing.T) {
-						_, err := testHandlerProjectTeamReadOnly.testUpdateWithLinkShare(nil, map[string]string{"project": "1"}, `{"team_id":1}`)
+						_, err := testHandlerProjectTeamReadOnly.testUpdateWithLinkShare(map[string]string{"project": "1"}, `{"team_id":1}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared write", func(t *testing.T) {
-						_, err := testHandlerProjectTeamWrite.testUpdateWithLinkShare(nil, map[string]string{"project": "2"}, `{"team_id":1}`)
+						_, err := testHandlerProjectTeamWrite.testUpdateWithLinkShare(map[string]string{"project": "2"}, `{"team_id":1}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared admin", func(t *testing.T) {
-						_, err := testHandlerProjectTeamAdmin.testUpdateWithLinkShare(nil, map[string]string{"project": "3"}, `{"team_id":1}`)
+						_, err := testHandlerProjectTeamAdmin.testUpdateWithLinkShare(map[string]string{"project": "3"}, `{"team_id":1}`)
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
@@ -490,17 +490,17 @@ func TestLinkSharing(t *testing.T) {
 				})
 				t.Run("Delete", func(t *testing.T) {
 					t.Run("Shared readonly", func(t *testing.T) {
-						_, err := testHandlerProjectTeamReadOnly.testDeleteWithLinkShare(nil, map[string]string{"project": "1"})
+						_, err := testHandlerProjectTeamReadOnly.testDeleteWithLinkShare(map[string]string{"project": "1"})
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared write", func(t *testing.T) {
-						_, err := testHandlerProjectTeamWrite.testDeleteWithLinkShare(nil, map[string]string{"project": "2"})
+						_, err := testHandlerProjectTeamWrite.testDeleteWithLinkShare(map[string]string{"project": "2"})
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
 					t.Run("Shared admin", func(t *testing.T) {
-						_, err := testHandlerProjectTeamAdmin.testDeleteWithLinkShare(nil, map[string]string{"project": "3"})
+						_, err := testHandlerProjectTeamAdmin.testDeleteWithLinkShare(map[string]string{"project": "3"})
 						require.Error(t, err)
 						assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 					})
@@ -608,34 +608,34 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Create", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerTaskReadOnly.testCreateWithLinkShare(nil, map[string]string{"project": "1"}, `{"title":"Lorem Ipsum"}`)
+				_, err := testHandlerTaskReadOnly.testCreateWithLinkShare(map[string]string{"project": "1"}, `{"title":"Lorem Ipsum"}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				rec, err := testHandlerTaskWrite.testCreateWithLinkShare(nil, map[string]string{"project": "2"}, `{"title":"Lorem Ipsum"}`)
+				rec, err := testHandlerTaskWrite.testCreateWithLinkShare(map[string]string{"project": "2"}, `{"title":"Lorem Ipsum"}`)
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"Lorem Ipsum"`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				rec, err := testHandlerTaskAdmin.testCreateWithLinkShare(nil, map[string]string{"project": "3"}, `{"title":"Lorem Ipsum"}`)
+				rec, err := testHandlerTaskAdmin.testCreateWithLinkShare(map[string]string{"project": "3"}, `{"title":"Lorem Ipsum"}`)
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"Lorem Ipsum"`)
 			})
 		})
 		t.Run("Update", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerTaskReadOnly.testUpdateWithLinkShare(nil, map[string]string{"projecttask": "1"}, `{"title":"Lorem Ipsum"}`)
+				_, err := testHandlerTaskReadOnly.testUpdateWithLinkShare(map[string]string{"projecttask": "1"}, `{"title":"Lorem Ipsum"}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				rec, err := testHandlerTaskWrite.testUpdateWithLinkShare(nil, map[string]string{"projecttask": "13"}, `{"title":"Lorem Ipsum"}`)
+				rec, err := testHandlerTaskWrite.testUpdateWithLinkShare(map[string]string{"projecttask": "13"}, `{"title":"Lorem Ipsum"}`)
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"Lorem Ipsum"`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				rec, err := testHandlerTaskAdmin.testUpdateWithLinkShare(nil, map[string]string{"projecttask": "32"}, `{"title":"Lorem Ipsum"}`)
+				rec, err := testHandlerTaskAdmin.testUpdateWithLinkShare(map[string]string{"projecttask": "32"}, `{"title":"Lorem Ipsum"}`)
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"Lorem Ipsum"`)
 			})
@@ -643,17 +643,17 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Delete", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerTaskReadOnly.testDeleteWithLinkShare(nil, map[string]string{"projecttask": "1"})
+				_, err := testHandlerTaskReadOnly.testDeleteWithLinkShare(map[string]string{"projecttask": "1"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				rec, err := testHandlerTaskWrite.testDeleteWithLinkShare(nil, map[string]string{"projecttask": "13"})
+				rec, err := testHandlerTaskWrite.testDeleteWithLinkShare(map[string]string{"projecttask": "13"})
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `Successfully deleted.`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				rec, err := testHandlerTaskAdmin.testDeleteWithLinkShare(nil, map[string]string{"projecttask": "32"})
+				rec, err := testHandlerTaskAdmin.testDeleteWithLinkShare(map[string]string{"projecttask": "32"})
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `Successfully deleted.`)
 			})
@@ -701,17 +701,17 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Update", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerTeamReadOnly.testUpdateWithLinkShare(nil, map[string]string{"team": "1"}, `{"name":"Lorem Ipsum"}`)
+				_, err := testHandlerTeamReadOnly.testUpdateWithLinkShare(map[string]string{"team": "1"}, `{"name":"Lorem Ipsum"}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				_, err := testHandlerTeamWrite.testUpdateWithLinkShare(nil, map[string]string{"team": "2"}, `{"name":"Lorem Ipsum"}`)
+				_, err := testHandlerTeamWrite.testUpdateWithLinkShare(map[string]string{"team": "2"}, `{"name":"Lorem Ipsum"}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				_, err := testHandlerTeamAdmin.testUpdateWithLinkShare(nil, map[string]string{"team": "3"}, `{"name":"Lorem Ipsum"}`)
+				_, err := testHandlerTeamAdmin.testUpdateWithLinkShare(map[string]string{"team": "3"}, `{"name":"Lorem Ipsum"}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
@@ -719,17 +719,17 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Delete", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerTeamReadOnly.testDeleteWithLinkShare(nil, map[string]string{"team": "1"})
+				_, err := testHandlerTeamReadOnly.testDeleteWithLinkShare(map[string]string{"team": "1"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				_, err := testHandlerTeamWrite.testDeleteWithLinkShare(nil, map[string]string{"team": "2"})
+				_, err := testHandlerTeamWrite.testDeleteWithLinkShare(map[string]string{"team": "2"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				_, err := testHandlerTeamAdmin.testDeleteWithLinkShare(nil, map[string]string{"team": "3"})
+				_, err := testHandlerTeamAdmin.testDeleteWithLinkShare(map[string]string{"team": "3"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
@@ -748,7 +748,7 @@ func TestLinkSharing(t *testing.T) {
 				strFunc:   func() handler.CObject { return &models.Team{} },
 				t:         t,
 			}
-			_, err := testHandler.testReadOneWithLinkShare(nil, map[string]string{"team": "1"})
+			_, err := testHandler.testReadOneWithLinkShare(map[string]string{"team": "1"})
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
@@ -761,7 +761,7 @@ func TestLinkSharing(t *testing.T) {
 				strFunc:   func() handler.CObject { return &models.TeamMember{} },
 				t:         t,
 			}
-			_, err := testHandler.testDeleteWithLinkShare(nil, map[string]string{"team": "1", "user": "user1"})
+			_, err := testHandler.testDeleteWithLinkShare(map[string]string{"team": "1", "user": "user1"})
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 
@@ -793,7 +793,7 @@ func TestLinkSharing(t *testing.T) {
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 
-			_, err = testHandler.testDeleteWithLinkShare(nil, map[string]string{"bot": "23"})
+			_, err = testHandler.testDeleteWithLinkShare(map[string]string{"bot": "23"})
 			require.Error(t, err)
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 
@@ -842,34 +842,34 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Create", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerLinkShareReadOnly.testCreateWithLinkShare(nil, map[string]string{"project": "1"}, `{}`)
+				_, err := testHandlerLinkShareReadOnly.testCreateWithLinkShare(map[string]string{"project": "1"}, `{}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				_, err := testHandlerLinkShareWrite.testCreateWithLinkShare(nil, map[string]string{"project": "2"}, `{}`)
+				_, err := testHandlerLinkShareWrite.testCreateWithLinkShare(map[string]string{"project": "2"}, `{}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				_, err := testHandlerLinkShareAdmin.testCreateWithLinkShare(nil, map[string]string{"project": "3"}, `{}`)
+				_, err := testHandlerLinkShareAdmin.testCreateWithLinkShare(map[string]string{"project": "3"}, `{}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 		})
 		t.Run("Update", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerLinkShareReadOnly.testUpdateWithLinkShare(nil, map[string]string{"share": "1"}, `{}`)
+				_, err := testHandlerLinkShareReadOnly.testUpdateWithLinkShare(map[string]string{"share": "1"}, `{}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				_, err := testHandlerLinkShareWrite.testUpdateWithLinkShare(nil, map[string]string{"share": "2"}, `{}`)
+				_, err := testHandlerLinkShareWrite.testUpdateWithLinkShare(map[string]string{"share": "2"}, `{}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				_, err := testHandlerLinkShareAdmin.testUpdateWithLinkShare(nil, map[string]string{"share": "3"}, `{}`)
+				_, err := testHandlerLinkShareAdmin.testUpdateWithLinkShare(map[string]string{"share": "3"}, `{}`)
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
@@ -877,17 +877,17 @@ func TestLinkSharing(t *testing.T) {
 		})
 		t.Run("Delete", func(t *testing.T) {
 			t.Run("Shared readonly", func(t *testing.T) {
-				_, err := testHandlerLinkShareReadOnly.testDeleteWithLinkShare(nil, map[string]string{"share": "1"})
+				_, err := testHandlerLinkShareReadOnly.testDeleteWithLinkShare(map[string]string{"share": "1"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared write", func(t *testing.T) {
-				_, err := testHandlerLinkShareWrite.testDeleteWithLinkShare(nil, map[string]string{"share": "2"})
+				_, err := testHandlerLinkShareWrite.testDeleteWithLinkShare(map[string]string{"share": "2"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})
 			t.Run("Shared admin", func(t *testing.T) {
-				_, err := testHandlerLinkShareAdmin.testDeleteWithLinkShare(nil, map[string]string{"share": "3"})
+				_, err := testHandlerLinkShareAdmin.testDeleteWithLinkShare(map[string]string{"share": "3"})
 				require.Error(t, err)
 				assert.Contains(t, getHTTPErrorMessage(err), `Forbidden`)
 			})

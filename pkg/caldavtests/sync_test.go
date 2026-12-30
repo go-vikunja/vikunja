@@ -107,8 +107,8 @@ func TestCTagBehavior(t *testing.T) {
 		// Get initial CTag
 		rec1 := caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindCalendarCollectionProperties)
 		assertResponseStatus(t, rec1, 207)
-		ms1 := parseMultistatus(t, rec1)
-		ctag1 := getSuccessfulProp(t, ms1.Responses[0]).GetCTag
+		ms1 := parseDAVResponses(t, rec1)
+		ctag1 := getSuccessfulProp(t, ms1[0])[csGetCTag].Text
 
 		// Add a task
 		vtodo := NewVTodo("ctag-test-add", "CTag Test Add").Build()
@@ -118,8 +118,8 @@ func TestCTagBehavior(t *testing.T) {
 		// Get new CTag
 		rec2 := caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindCalendarCollectionProperties)
 		assertResponseStatus(t, rec2, 207)
-		ms2 := parseMultistatus(t, rec2)
-		ctag2 := getSuccessfulProp(t, ms2.Responses[0]).GetCTag
+		ms2 := parseDAVResponses(t, rec2)
+		ctag2 := getSuccessfulProp(t, ms2[0])[csGetCTag].Text
 
 		require.NotEmpty(t, ctag1)
 		require.NotEmpty(t, ctag2)
@@ -133,8 +133,8 @@ func TestCTagBehavior(t *testing.T) {
 		// Get initial CTag
 		rec1 := caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindCalendarCollectionProperties)
 		assertResponseStatus(t, rec1, 207)
-		ms1 := parseMultistatus(t, rec1)
-		ctag1 := getSuccessfulProp(t, ms1.Responses[0]).GetCTag
+		ms1 := parseDAVResponses(t, rec1)
+		ctag1 := getSuccessfulProp(t, ms1[0])[csGetCTag].Text
 
 		// Delete a task
 		delRec := caldavDELETE(t, e, "/dav/projects/36/uid-caldav-test.ics")
@@ -143,8 +143,8 @@ func TestCTagBehavior(t *testing.T) {
 		// Get new CTag
 		rec2 := caldavPROPFIND(t, e, "/dav/projects/36", "0", PropfindCalendarCollectionProperties)
 		assertResponseStatus(t, rec2, 207)
-		ms2 := parseMultistatus(t, rec2)
-		ctag2 := getSuccessfulProp(t, ms2.Responses[0]).GetCTag
+		ms2 := parseDAVResponses(t, rec2)
+		ctag2 := getSuccessfulProp(t, ms2[0])[csGetCTag].Text
 
 		require.NotEmpty(t, ctag1)
 		require.NotEmpty(t, ctag2)

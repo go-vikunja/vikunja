@@ -24,26 +24,24 @@ import (
 
 // VTodoBuilder constructs VCALENDAR/VTODO strings for test requests.
 type VTodoBuilder struct {
-	uid             string
-	summary         string
-	description     string
-	priority        int
-	due             time.Time
-	dtstart         time.Time
-	completed       time.Time
-	status          string
-	categories      []string
-	relatedTo       []relatedToEntry
-	alarms          []alarmEntry
-	rrule           string
-	color           string
-	percentComplete int
-	sequence        int
-	duration        string
-	dtstamp         time.Time
-	created         time.Time
-	lastMod         time.Time
-	extraProps      []string
+	uid         string
+	summary     string
+	description string
+	priority    int
+	due         time.Time
+	dtstart     time.Time
+	completed   time.Time
+	status      string
+	categories  []string
+	relatedTo   []relatedToEntry
+	alarms      []alarmEntry
+	rrule       string
+	color       string
+	duration    string
+	dtstamp     time.Time
+	created     time.Time
+	lastMod     time.Time
+	extraProps  []string
 }
 
 type relatedToEntry struct {
@@ -68,21 +66,17 @@ func NewVTodo(uid, summary string) *VTodoBuilder {
 	}
 }
 
-func (b *VTodoBuilder) Description(d string) *VTodoBuilder     { b.description = d; return b }
-func (b *VTodoBuilder) Priority(p int) *VTodoBuilder           { b.priority = p; return b }
-func (b *VTodoBuilder) Due(t time.Time) *VTodoBuilder          { b.due = t; return b }
-func (b *VTodoBuilder) DtStart(t time.Time) *VTodoBuilder      { b.dtstart = t; return b }
-func (b *VTodoBuilder) Completed(t time.Time) *VTodoBuilder    { b.completed = t; return b }
-func (b *VTodoBuilder) Status(s string) *VTodoBuilder          { b.status = s; return b }
-func (b *VTodoBuilder) Categories(c ...string) *VTodoBuilder   { b.categories = c; return b }
-func (b *VTodoBuilder) Rrule(r string) *VTodoBuilder           { b.rrule = r; return b }
-func (b *VTodoBuilder) Color(c string) *VTodoBuilder           { b.color = c; return b }
-func (b *VTodoBuilder) Sequence(s int) *VTodoBuilder           { b.sequence = s; return b }
-func (b *VTodoBuilder) Duration(d string) *VTodoBuilder        { b.duration = d; return b }
-func (b *VTodoBuilder) DtStamp(t time.Time) *VTodoBuilder      { b.dtstamp = t; return b }
-func (b *VTodoBuilder) Created(t time.Time) *VTodoBuilder      { b.created = t; return b }
-func (b *VTodoBuilder) LastModified(t time.Time) *VTodoBuilder { b.lastMod = t; return b }
-func (b *VTodoBuilder) PercentComplete(p int) *VTodoBuilder    { b.percentComplete = p; return b }
+func (b *VTodoBuilder) Description(d string) *VTodoBuilder   { b.description = d; return b }
+func (b *VTodoBuilder) Priority(p int) *VTodoBuilder         { b.priority = p; return b }
+func (b *VTodoBuilder) Due(t time.Time) *VTodoBuilder        { b.due = t; return b }
+func (b *VTodoBuilder) DtStart(t time.Time) *VTodoBuilder    { b.dtstart = t; return b }
+func (b *VTodoBuilder) Completed(t time.Time) *VTodoBuilder  { b.completed = t; return b }
+func (b *VTodoBuilder) Status(s string) *VTodoBuilder        { b.status = s; return b }
+func (b *VTodoBuilder) Categories(c ...string) *VTodoBuilder { b.categories = c; return b }
+func (b *VTodoBuilder) Rrule(r string) *VTodoBuilder         { b.rrule = r; return b }
+func (b *VTodoBuilder) Color(c string) *VTodoBuilder         { b.color = c; return b }
+func (b *VTodoBuilder) Duration(d string) *VTodoBuilder      { b.duration = d; return b }
+func (b *VTodoBuilder) DtStamp(t time.Time) *VTodoBuilder    { b.dtstamp = t; return b }
 func (b *VTodoBuilder) ExtraProp(line string) *VTodoBuilder {
 	b.extraProps = append(b.extraProps, line)
 	return b
@@ -169,12 +163,6 @@ func (b *VTodoBuilder) Build() string {
 	}
 	if b.color != "" {
 		fmt.Fprintf(&sb, "X-APPLE-CALENDAR-COLOR:%s\r\n", b.color)
-	}
-	if b.percentComplete > 0 {
-		fmt.Fprintf(&sb, "PERCENT-COMPLETE:%d\r\n", b.percentComplete)
-	}
-	if b.sequence > 0 {
-		fmt.Fprintf(&sb, "SEQUENCE:%d\r\n", b.sequence)
 	}
 	if b.duration != "" {
 		fmt.Fprintf(&sb, "DURATION:%s\r\n", b.duration)

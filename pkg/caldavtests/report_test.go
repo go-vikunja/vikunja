@@ -43,15 +43,15 @@ func TestReportCalendarQuery(t *testing.T) {
 		rec := caldavREPORT(t, e, "/dav/projects/36", ReportCalendarQuery)
 
 		require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
-		ms := parseMultistatus(t, rec)
-		require.Len(t, ms.Responses, len(project36TaskTitles))
-		for i, r := range ms.Responses {
+		ms := parseDAVResponses(t, rec)
+		require.Len(t, ms, len(project36TaskTitles))
+		for i, r := range ms {
 			prop := getSuccessfulProp(t, r)
-			assert.NotEmpty(t, prop.CalendarData,
+			assert.NotEmpty(t, prop[calName("calendar-data")].Text,
 				"Response %d should include calendar-data. Href: %s", i, r.Href)
 
 			// Each calendar-data should be parseable iCalendar
-			cal := parseICalFromString(t, prop.CalendarData)
+			cal := parseICalFromString(t, prop[calName("calendar-data")].Text)
 			vtodo := getVTodo(t, cal)
 
 			uid := getVTodoProperty(vtodo, ics.ComponentPropertyUniqueId)
@@ -76,9 +76,9 @@ func TestReportCalendarQuery(t *testing.T) {
 		rec := caldavREPORT(t, e, "/dav/projects/38", ReportCalendarQuery)
 
 		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
+		ms := parseDAVResponses(t, rec)
 		// Project 38 has 2 tasks (44, 46)
-		assert.Len(t, ms.Responses, 2,
+		assert.Len(t, ms, 2,
 			"Project 38 should have 2 tasks")
 	})
 
@@ -123,15 +123,15 @@ func TestReportCalendarMultiget(t *testing.T) {
 		// Get ETag via PROPFIND
 		propfindRec := caldavPROPFIND(t, e, "/dav/projects/36/uid-caldav-test.ics", "0", PropfindResourceProperties)
 		assertResponseStatus(t, propfindRec, 207)
-		propfindMs := parseMultistatus(t, propfindRec)
-		propfindEtag := getSuccessfulProp(t, propfindMs.Responses[0]).GetETag
+		propfindMs := parseDAVResponses(t, propfindRec)
+		propfindEtag := getSuccessfulProp(t, propfindMs[0])[davName("getetag")].Text
 
 		// Get ETag via multiget REPORT
 		body := ReportCalendarMultiget("/dav/projects/36/uid-caldav-test.ics")
 		reportRec := caldavREPORT(t, e, "/dav/projects/36", body)
 		assertResponseStatus(t, reportRec, 207)
-		reportMs := parseMultistatus(t, reportRec)
-		reportEtag := getSuccessfulProp(t, reportMs.Responses[0]).GetETag
+		reportMs := parseDAVResponses(t, reportRec)
+		reportEtag := getSuccessfulProp(t, reportMs[0])[davName("getetag")].Text
 
 		// ETags should match between PROPFIND and REPORT
 		assert.Equal(t, propfindEtag, reportEtag,

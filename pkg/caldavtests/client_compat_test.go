@@ -61,13 +61,13 @@ func TestClientDAVx5Flow(t *testing.T) {
 
 		rec := caldavREPORT(t, e, "/dav/projects/36", ReportCalendarQuery)
 		assertResponseStatus(t, rec, 207)
-		ms := parseMultistatus(t, rec)
-		assert.NotEmpty(t, ms.Responses,
+		ms := parseDAVResponses(t, rec)
+		assert.NotEmpty(t, ms,
 			"Step 5: calendar-query should return tasks")
 
 		// Collect hrefs for multiget
 		var hrefs []string
-		for _, r := range ms.Responses {
+		for _, r := range ms {
 			if strings.HasSuffix(r.Href, ".ics") {
 				hrefs = append(hrefs, r.Href)
 			}
@@ -78,8 +78,8 @@ func TestClientDAVx5Flow(t *testing.T) {
 			body := ReportCalendarMultiget(hrefs[:1]...) // Just fetch first task
 			rec = caldavREPORT(t, e, "/dav/projects/36", body)
 			assertResponseStatus(t, rec, 207)
-			ms = parseMultistatus(t, rec)
-			assert.Len(t, ms.Responses, 1,
+			ms = parseDAVResponses(t, rec)
+			assert.Len(t, ms, 1,
 				"Step 6: multiget should return requested task")
 		}
 

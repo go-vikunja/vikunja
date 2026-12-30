@@ -32,12 +32,12 @@ func TestUserPasswordReset(t *testing.T) {
 		rec, err := newTestRequest(t, http.MethodPost, apiv1.UserResetPassword, `{
 	"new_password": "12345678",
 	"token": "passwordresettesttoken"
-}`, nil, nil)
+}`, nil)
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `The password was updated successfully.`)
 	})
 	t.Run("Empty payload", func(t *testing.T) {
-		_, err := newTestRequest(t, http.MethodPost, apiv1.UserResetPassword, `{}`, nil, nil)
+		_, err := newTestRequest(t, http.MethodPost, apiv1.UserResetPassword, `{}`, nil)
 		require.Error(t, err)
 		assert.Equal(t, http.StatusBadRequest, getHTTPErrorCode(err))
 	})
@@ -45,7 +45,7 @@ func TestUserPasswordReset(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.UserResetPassword, `{
 	"new_password": "",
 	"token": "passwordresettesttoken"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeNoUsernamePassword)
 	})
@@ -53,7 +53,7 @@ func TestUserPasswordReset(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.UserResetPassword, `{
 	"new_password": "12345678",
 	"token": "invalidtoken"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeInvalidPasswordResetToken)
 	})
@@ -61,7 +61,7 @@ func TestUserPasswordReset(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.UserResetPassword, `{
 	"new_password": "1234567",
 	"token": "passwordresettesttoken"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assert.Equal(t, http.StatusPreconditionFailed, getHTTPErrorCode(err))
 	})
@@ -69,7 +69,7 @@ func TestUserPasswordReset(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.UserResetPassword, `{
 	"new_password": "12345678",
 	"token": "disableduserpasswordresettoken"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeAccountDisabled)
 	})

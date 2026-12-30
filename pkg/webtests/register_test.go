@@ -37,7 +37,7 @@ func TestRegister(t *testing.T) {
   "username": "newUser",
   "password": "12345678",
   "email": "email@example.com"
-}`, nil, nil)
+}`, nil)
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `"username":"newUser"`)
 	})
@@ -53,7 +53,7 @@ func TestRegister(t *testing.T) {
   "username": "newUserUnconfirmed",
   "password": "12345678",
   "email": "unconfirmed-registration@example.com"
-}`, nil, nil)
+}`, nil)
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), `"username":"newUserUnconfirmed"`)
 
@@ -73,7 +73,7 @@ func TestRegister(t *testing.T) {
 		assert.True(t, user.IsErrEmailNotConfirmed(err))
 	})
 	t.Run("Empty payload", func(t *testing.T) {
-		_, err := newTestRequest(t, http.MethodPost, apiv1.RegisterUser, `{}`, nil, nil)
+		_, err := newTestRequest(t, http.MethodPost, apiv1.RegisterUser, `{}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeNoUsernamePassword)
 	})
@@ -82,7 +82,7 @@ func TestRegister(t *testing.T) {
   "username": "",
   "password": "12345678",
   "email": "email@example.com"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeNoUsernamePassword)
 	})
@@ -91,7 +91,7 @@ func TestRegister(t *testing.T) {
   "username": "newUser",
   "password": "",
   "email": "email@example.com"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeNoUsernamePassword)
 	})
@@ -100,7 +100,7 @@ func TestRegister(t *testing.T) {
   "username": "newUser",
   "password": "12345678",
   "email": ""
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeNoUsernamePassword)
 	})
@@ -109,7 +109,7 @@ func TestRegister(t *testing.T) {
   "username": "user1",
   "password": "12345678",
   "email": "email@example.com"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrorCodeUsernameExists)
 	})
@@ -118,7 +118,7 @@ func TestRegister(t *testing.T) {
   "username": "newUser",
   "password": "12345678",
   "email": "user1@example.com"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrorCodeUserEmailExists)
 	})

@@ -35,12 +35,12 @@ func TestLogin(t *testing.T) {
 		rec, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{
   "username": "user1",
   "password": "12345678"
-}`, nil, nil)
+}`, nil)
 		require.NoError(t, err)
 		assert.Contains(t, rec.Body.String(), "token")
 	})
 	t.Run("Empty payload", func(t *testing.T) {
-		_, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{}`, nil, nil)
+		_, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeNoUsernamePassword)
 	})
@@ -48,7 +48,7 @@ func TestLogin(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{
   "username": "userWichDoesNotExist",
   "password": "12345678"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeWrongUsernameOrPassword)
 	})
@@ -56,7 +56,7 @@ func TestLogin(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{
   "username": "user1",
   "password": "wrong"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeWrongUsernameOrPassword)
 	})
@@ -64,7 +64,7 @@ func TestLogin(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{
   "username": "user5",
   "password": "12345678"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeEmailNotConfirmed)
 	})
@@ -72,7 +72,7 @@ func TestLogin(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{
   "username": "user17",
   "password": "12345678"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeAccountDisabled)
 	})
@@ -80,7 +80,7 @@ func TestLogin(t *testing.T) {
 		_, err := newTestRequest(t, http.MethodPost, apiv1.Login, `{
   "username": "user18",
   "password": "12345678"
-}`, nil, nil)
+}`, nil)
 		require.Error(t, err)
 		assertHandlerErrorCode(t, err, user.ErrCodeAccountLocked)
 	})
