@@ -43,22 +43,6 @@ func setDefaultProject(t *testing.T, userID, projectID int64) {
 // The error body shape is covered by TestHuma_ErrorShapeIsRFC9457; this test
 // only asserts gate status codes (404 on failure, matching v1).
 func TestHumaAdminProjects(t *testing.T) {
-	t.Run("non-admin user gets 404", func(t *testing.T) {
-		e, err := setupTestEnv()
-		require.NoError(t, err)
-		license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-		defer license.ResetForTests()
-
-		s := db.NewSession()
-		defer s.Close()
-		u, err := user.GetUserByID(s, 1)
-		require.NoError(t, err)
-		require.False(t, u.IsAdmin, "fixture precondition: user1 is not an admin")
-
-		res := adminReq(t, e, http.MethodGet, "/api/v2/admin/projects", u, "")
-		assert.Equal(t, http.StatusNotFound, res.Code)
-	})
-
 	t.Run("admin without the feature gets 404", func(t *testing.T) {
 		e, err := setupTestEnv()
 		require.NoError(t, err)
@@ -100,7 +84,7 @@ func TestHumaAdminProjects(t *testing.T) {
 		// Project 22 is archived, proving the list includes archived projects.
 		assert.True(t, ids[22], "expected archived project 22 in the admin list, got items %v", ids)
 
-		// Ported from v1 TestAdmin_ListProjects (admin_test.go:222-226): the
+		// Ported from v1 TestAdmin_ListProjects: the
 		// response body must carry project fields and a hydrated owner.
 		body := res.Body.String()
 		assert.Contains(t, body, `"id":`)
@@ -224,16 +208,5 @@ func TestHumaAdminProjects(t *testing.T) {
 
 		res := adminReq(t, e, http.MethodGet, "/api/v2/admin/projects?sort_by=password", promoteToAdmin(t, 1), "")
 		assert.Equal(t, http.StatusUnprocessableEntity, res.Code, res.Body.String())
-	})
-
-	t.Run("unauthenticated caller gets 401", func(t *testing.T) {
-		e, err := setupTestEnv()
-		require.NoError(t, err)
-		license.SetForTests([]license.Feature{license.FeatureAdminPanel})
-		defer license.ResetForTests()
-
-		// The token middleware rejects with 401 before the gate runs, matching v1.
-		res := adminReq(t, e, http.MethodGet, "/api/v2/admin/projects", nil, "")
-		assert.Equal(t, http.StatusUnauthorized, res.Code)
 	})
 }

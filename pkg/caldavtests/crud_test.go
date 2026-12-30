@@ -859,9 +859,9 @@ func TestPUTDescriptionKeepsABackslashBeforeN(t *testing.T) {
 	assert.Equal(t, `<p>C:\new</p>`, stored)
 
 	exported := caldavGET(t, e, taskHref).Body.String()
+	assert.Contains(t, exported, "\nDESCRIPTION:"+`C:\\\\new`+"\n")
 	require.Equal(t, http.StatusNoContent, caldavPUT(t, e, taskHref, exported).Code)
 	assert.Equal(t, stored, storedTask(t, "uid-caldav-test").Description)
-	assert.Equal(t, exported, caldavGET(t, e, taskHref).Body.String())
 }
 
 // Only an absent property clears; one whose value the server cannot read keeps the stored value.

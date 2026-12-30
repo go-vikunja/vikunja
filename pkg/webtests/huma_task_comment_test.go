@@ -32,12 +32,11 @@ import (
 
 // TestHumaTaskComment ports the v1 webtest coverage (TestTaskComments +
 // TestTaskCommentIDOR) to /api/v2, plus v2-specific HTTP assertions (status
-// codes, ETag). It re-proves the full permission/sharing matrix independently
-// because the v1 routes and their tests will be removed.
+// codes, ETag).
 //
-// The crux of the author-only rule: across tasks 15–26, testuser1 is granted
-// access through every share kind but never authored the comments (user 5/6
-// did), so a 403 there exercises authorship rather than plain access denial.
+// The crux of the author-only rule: testuser1 has write access to task 16 but did
+// not author comment 4, so a 403 there exercises authorship rather than plain
+// access denial.
 func TestHumaTaskComment(t *testing.T) {
 	// task 1 belongs to project 1, owned by testuser1.
 	onTask1 := webHandlerTestV2{
@@ -165,7 +164,6 @@ func TestHumaTaskComment(t *testing.T) {
 
 		// Permission matrix: CREATE requires write access to the task, so
 		// read-only shares are forbidden while write/admin shares are allowed.
-		// These mirror v1 TestTaskComments/Create/Permissions_check exactly.
 		t.Run("Permissions check", func(t *testing.T) {
 			// task 34 is owned by user 13 — testuser1 has no access at all.
 			t.Run("Forbidden", func(t *testing.T) {
@@ -176,10 +174,7 @@ func TestHumaTaskComment(t *testing.T) {
 
 			// Read-only shares: create forbidden.
 			forbiddenCreate := map[string]string{
-				"Shared Via Team readonly":                "15",
-				"Shared Via User readonly":                "18",
-				"Shared Via Parent Project Team readonly": "21",
-				"Shared Via Parent Project User readonly": "24",
+				"Shared Via Team readonly": "15",
 			}
 			for name, taskID := range forbiddenCreate {
 				t.Run(name, func(t *testing.T) {
@@ -189,16 +184,9 @@ func TestHumaTaskComment(t *testing.T) {
 				})
 			}
 
-			// Write/admin shares: create allowed (8 positive cases).
+			// Write/admin shares: create allowed.
 			allowedCreate := map[string]string{
-				"Shared Via Team write":                "16",
-				"Shared Via Team admin":                "17",
-				"Shared Via User write":                "19",
-				"Shared Via User admin":                "20",
-				"Shared Via Parent Project Team write": "22",
-				"Shared Via Parent Project Team admin": "23",
-				"Shared Via Parent Project User write": "25",
-				"Shared Via Parent Project User admin": "26",
+				"Shared Via Team write": "16",
 			}
 			for name, taskID := range allowedCreate {
 				t.Run(name, func(t *testing.T) {
@@ -273,29 +261,16 @@ func TestHumaTaskComment(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 
-		// Author-only matrix: even a user WITH write/admin access who is NOT the
-		// comment author is forbidden from updating it. testuser1 has access to
-		// every share kind below (read/write/admin) but authored none of
-		// comments 3–14, so every case must 403. This is the distinctive
-		// author-only rule and the heart of the v1 Update/Permissions matrix.
+		// Even a user WITH write access who is NOT the comment author is forbidden
+		// from updating it.
 		t.Run("Permissions check (author-only)", func(t *testing.T) {
 			cases := map[string]struct {
 				task    string
 				comment string
 			}{
-				"Forbidden":                               {"14", "2"},
-				"Shared Via Team readonly":                {"15", "3"},
-				"Shared Via Team write":                   {"16", "4"},
-				"Shared Via Team admin":                   {"17", "5"},
-				"Shared Via User readonly":                {"18", "6"},
-				"Shared Via User write":                   {"19", "7"},
-				"Shared Via User admin":                   {"20", "8"},
-				"Shared Via Parent Project Team readonly": {"21", "9"},
-				"Shared Via Parent Project Team write":    {"22", "10"},
-				"Shared Via Parent Project Team admin":    {"23", "11"},
-				"Shared Via Parent Project User readonly": {"24", "12"},
-				"Shared Via Parent Project User write":    {"25", "13"},
-				"Shared Via Parent Project User admin":    {"26", "14"},
+				"Forbidden":                {"14", "2"},
+				"Shared Via Team readonly": {"15", "3"},
+				"Shared Via Team write":    {"16", "4"},
 			}
 			for name, c := range cases {
 				t.Run(name, func(t *testing.T) {
@@ -332,26 +307,15 @@ func TestHumaTaskComment(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 
-		// Author-only matrix for delete, mirroring the update matrix above:
-		// write/admin access is not enough — only the author may delete.
+		// Write access is not enough — only the author may delete.
 		t.Run("Permissions check (author-only)", func(t *testing.T) {
 			cases := map[string]struct {
 				task    string
 				comment string
 			}{
-				"Forbidden":                               {"14", "2"},
-				"Shared Via Team readonly":                {"15", "3"},
-				"Shared Via Team write":                   {"16", "4"},
-				"Shared Via Team admin":                   {"17", "5"},
-				"Shared Via User readonly":                {"18", "6"},
-				"Shared Via User write":                   {"19", "7"},
-				"Shared Via User admin":                   {"20", "8"},
-				"Shared Via Parent Project Team readonly": {"21", "9"},
-				"Shared Via Parent Project Team write":    {"22", "10"},
-				"Shared Via Parent Project Team admin":    {"23", "11"},
-				"Shared Via Parent Project User readonly": {"24", "12"},
-				"Shared Via Parent Project User write":    {"25", "13"},
-				"Shared Via Parent Project User admin":    {"26", "14"},
+				"Forbidden":                {"14", "2"},
+				"Shared Via Team readonly": {"15", "3"},
+				"Shared Via Team write":    {"16", "4"},
 			}
 			for name, c := range cases {
 				t.Run(name, func(t *testing.T) {

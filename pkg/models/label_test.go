@@ -796,6 +796,15 @@ func TestLabel_Update(t *testing.T) {
 			auth:          &user.User{ID: 23},
 			wantForbidden: true,
 		},
+		{
+			name: "bot cannot update its owner's label",
+			fields: fields{
+				ID:    11,
+				Title: "new and better",
+			},
+			auth:          &user.User{ID: 23, BotOwnerID: 21},
+			wantForbidden: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -974,6 +983,7 @@ func TestLabel_ReadAllMatchesCanRead(t *testing.T) {
 		"user 1":       &user.User{ID: 1},
 		"user 13":      &user.User{ID: 13},
 		"user 21":      &user.User{ID: 21},
+		"bot 23":       &user.User{ID: 23, BotOwnerID: 21},
 		"link share 1": share,
 	}
 
@@ -999,6 +1009,7 @@ func TestLabel_ReadAllMatchesCanRead(t *testing.T) {
 		// resolve to owner 21 via SameBotIdentityCond. User 21's own project
 		// (44) has no labeled tasks, so nothing arrives via task access.
 		"user 21": {9, 11, 12},
+		"bot 23":  {9, 11, 12},
 		// Link share 1 grants read on project 1. Only tasks 1 and 2 there
 		// carry a label (4); task 51 is soft-deleted and excluded, and link
 		// shares don't get the bot-identity branch.

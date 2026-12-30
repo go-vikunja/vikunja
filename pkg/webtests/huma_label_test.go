@@ -25,26 +25,11 @@ import (
 	"strings"
 	"testing"
 
-	"code.vikunja.io/api/pkg/user"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// testuser22 is the second bot owner from pkg/db/fixtures/users.yml; user22
-// owns bot 24. Paired with testuser21 to assert bot-owner isolation: each
-// owner sees and acts on their own bots' resources, never the other's.
-var testuser22 = user.User{ID: 22, Username: "user_bot_owner_b", Issuer: "local"}
-
-// Paired to assert a bot inherits its own owner's labels and nobody else's.
-var testbot23 = user.User{ID: 23, Username: "bot-owner-a-assistant", Issuer: "local", BotOwnerID: 21}
-var testbot24 = user.User{ID: 24, Username: "bot-owner-b-assistant", Issuer: "local", BotOwnerID: 22}
-
-// TestHumaLabel mirrors v1's TestProject shape so v2 contract parity is
-// readable side-by-side. Labels has no v1 webtest; coverage is ported 1:1
-// from the model-level matrix in pkg/models/label_test.go so the v2 HTTP
-// surface independently proves the full visibility/permission contract once
-// v1's routes and tests are removed.
+// The visibility and permission matrix lives in pkg/models/label_test.go.
 //
 // Fixture topology the matrix relies on (see pkg/db/fixtures/labels.yml and
 // label_tasks.yml):
@@ -137,13 +122,6 @@ func TestHumaLabel(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 		t.Run("Permissions check", func(t *testing.T) {
-			t.Run("Forbidden - other owner, unattached (#3)", func(t *testing.T) {
-				// Label #3: user2's label with no task attachment. user1 is
-				// neither owner nor has a task path to it.
-				_, err := testHandler.testReadOneWithUser(nil, map[string]string{"label": "3"})
-				require.Error(t, err)
-				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-			})
 			t.Run("Forbidden - GHSA private label only on unreachable task (#6)", func(t *testing.T) {
 				// Label #6: user13's private label, reachable only via task #34
 				// in private project 20. GHSA-hj5c-mhh2-g7jq: must stay hidden.
@@ -159,25 +137,6 @@ func TestHumaLabel(t *testing.T) {
 				require.NoError(t, err)
 				assert.Contains(t, rec.Body.String(), `"title":"Label #4 - visible via other task"`)
 				assert.Contains(t, rec.Body.String(), `"id":4`)
-			})
-			t.Run("Allowed - own label, no task attachment (#7)", func(t *testing.T) {
-				// Creator of an unattached label can read it.
-				rec, err := testHandler.testReadOneWithUser(nil, map[string]string{"label": "7"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Label #7 - created by user 1, no task attachment"`)
-			})
-			t.Run("Allowed - own label only on inaccessible task (#8)", func(t *testing.T) {
-				// Access comes from the creator branch: #8's only label_tasks
-				// row points at inaccessible task #34, yet the owner can read it.
-				rec, err := testHandler.testReadOneWithUser(nil, map[string]string{"label": "8"})
-				require.NoError(t, err)
-				assert.Contains(t, rec.Body.String(), `"title":"Label #8 - user 1 creator, only attached to inaccessible task"`)
-			})
-			t.Run("Forbidden - only on a soft-deleted task in an accessible project (#13)", func(t *testing.T) {
-				// Task #51 is soft-deleted but in project 1 (user1's), so this only passes if the deleted-task filter runs.
-				_, err := testHandler.testReadOneWithUser(nil, map[string]string{"label": "13"})
-				require.Error(t, err)
-				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 			})
 		})
 	})
@@ -223,22 +182,11 @@ func TestHumaLabel(t *testing.T) {
 			assert.Equal(t, http.StatusNotFound, getHTTPErrorCode(err))
 		})
 		t.Run("Permissions check", func(t *testing.T) {
-			t.Run("Forbidden - other owner, unattached (#3)", func(t *testing.T) {
-				// Only the owner may update; #3 belongs to user2.
-				_, err := testHandler.testUpdateWithUser(nil, map[string]string{"label": "3"}, `{"title":"TestLoremIpsum"}`)
-				require.Error(t, err)
-				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-			})
 			t.Run("Forbidden - other owner but readable via task (#4)", func(t *testing.T) {
 				// GHSA-hj5c-mhh2-g7jq read-vs-write case: #4 is READABLE by user1
 				// (visible via an accessible task) but must NOT be updatable —
 				// update requires ownership, which user1 does not have.
 				_, err := testHandler.testUpdateWithUser(nil, map[string]string{"label": "4"}, `{"title":"TestLoremIpsum"}`)
-				require.Error(t, err)
-				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-			})
-			t.Run("Forbidden - GHSA private label (#6)", func(t *testing.T) {
-				_, err := testHandler.testUpdateWithUser(nil, map[string]string{"label": "6"}, `{"title":"TestLoremIpsum"}`)
 				require.Error(t, err)
 				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 			})
@@ -259,12 +207,6 @@ func TestHumaLabel(t *testing.T) {
 			assert.Equal(t, http.StatusNotFound, getHTTPErrorCode(err))
 		})
 		t.Run("Permissions check", func(t *testing.T) {
-			t.Run("Forbidden - other owner, unattached (#3)", func(t *testing.T) {
-				// Only the owner may delete; #3 belongs to user2.
-				_, err := testHandler.testDeleteWithUser(nil, map[string]string{"label": "3"})
-				require.Error(t, err)
-				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-			})
 			t.Run("Forbidden - other owner but readable via task (#4)", func(t *testing.T) {
 				// GHSA-hj5c-mhh2-g7jq read-vs-write case: #4 is READABLE but
 				// must NOT be deletable by the non-owner.
@@ -272,153 +214,7 @@ func TestHumaLabel(t *testing.T) {
 				require.Error(t, err)
 				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 			})
-			t.Run("Forbidden - GHSA private label (#6)", func(t *testing.T) {
-				_, err := testHandler.testDeleteWithUser(nil, map[string]string{"label": "6"})
-				require.Error(t, err)
-				assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-			})
 		})
-	})
-}
-
-// TestHumaLabel_BotOwner asserts that bot owners can read, update, and delete
-// labels that were created by bots they own. Fixture label #9 is owned by
-// bot 23, whose owner is user 21 (testuser21); user 22 owns a different bot
-// and must not see or touch it.
-func TestHumaLabel_BotOwner(t *testing.T) {
-	botOwner := webHandlerTestV2{
-		user:     &testuser21,
-		basePath: "/api/v2/labels",
-		idParam:  "label",
-		t:        t,
-	}
-	require.NoError(t, botOwner.ensureEnv())
-	otherOwner := webHandlerTestV2{
-		user:     &testuser22,
-		basePath: "/api/v2/labels",
-		idParam:  "label",
-		t:        t,
-		e:        botOwner.e,
-	}
-
-	t.Run("ReadOne - bot owner can read label created by their bot", func(t *testing.T) {
-		rec, err := botOwner.testReadOneWithUser(nil, map[string]string{"label": "9"})
-		require.NoError(t, err)
-		assert.Contains(t, rec.Body.String(), `"title":"Label #9 - created by bot 23 owned by user 21"`)
-	})
-	t.Run("ReadOne - non-owner cannot read another owner's bot's label", func(t *testing.T) {
-		_, err := otherOwner.testReadOneWithUser(nil, map[string]string{"label": "9"})
-		require.Error(t, err)
-		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-	})
-	t.Run("ReadAll - bot owner's listing surfaces their bot's labels", func(t *testing.T) {
-		rec, err := botOwner.testReadAllWithUser(nil, nil)
-		require.NoError(t, err)
-		ids := labelIDsFromReadAll(t, rec.Body.Bytes())
-		assert.Contains(t, ids, int64(9), "label #9 (created by user 21's bot) must be listed")
-	})
-	t.Run("Update - bot owner can update label created by their bot", func(t *testing.T) {
-		rec, err := botOwner.testUpdateWithUser(nil, map[string]string{"label": "9"}, `{"title":"renamed by owner"}`)
-		require.NoError(t, err)
-		assert.Contains(t, rec.Body.String(), `"title":"renamed by owner"`)
-	})
-	t.Run("Update - non-owner cannot update another owner's bot's label", func(t *testing.T) {
-		_, err := otherOwner.testUpdateWithUser(nil, map[string]string{"label": "9"}, `{"title":"hijack"}`)
-		require.Error(t, err)
-		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-	})
-	t.Run("Delete - non-owner cannot delete another owner's bot's label", func(t *testing.T) {
-		_, err := otherOwner.testDeleteWithUser(nil, map[string]string{"label": "9"})
-		require.Error(t, err)
-		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-	})
-	t.Run("Delete - bot owner can delete label created by their bot", func(t *testing.T) {
-		// Run last so the earlier subtests still have label #9 to operate on.
-		rec, err := botOwner.testDeleteWithUser(nil, map[string]string{"label": "9"})
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusNoContent, rec.Code)
-	})
-}
-
-// Unattached labels #11 and #12 isolate identity-based access (#3592).
-func TestHumaLabel_BotUsesOwnerLabel(t *testing.T) {
-	bot := webHandlerTestV2{
-		user:     &testbot23,
-		basePath: "/api/v2/labels",
-		idParam:  "label",
-		t:        t,
-	}
-	require.NoError(t, bot.ensureEnv())
-	otherBot := webHandlerTestV2{
-		user:     &testbot24,
-		basePath: "/api/v2/labels",
-		idParam:  "label",
-		t:        t,
-		e:        bot.e,
-	}
-
-	t.Run("ReadAll - bot's listing surfaces its owner's and its siblings' unattached labels", func(t *testing.T) {
-		rec, err := bot.testReadAllWithUser(nil, nil)
-		require.NoError(t, err)
-		ids := labelIDsFromReadAll(t, rec.Body.Bytes())
-		assert.ElementsMatch(t, []int64{9, 11, 12}, ids,
-			"bot's ReadAll must return exactly {9,11,12}; body: %s", rec.Body.String())
-	})
-	t.Run("ReadOne - bot can read a label created by a sibling bot", func(t *testing.T) {
-		rec, err := bot.testReadOneWithUser(nil, map[string]string{"label": "12"})
-		require.NoError(t, err)
-		assert.Contains(t, rec.Body.String(), `"title":"Label #12 - created by bot 25, sibling of bot 23"`)
-	})
-	t.Run("ReadOne - a different owner's bot cannot read the sibling's label", func(t *testing.T) {
-		_, err := otherBot.testReadOneWithUser(nil, map[string]string{"label": "12"})
-		require.Error(t, err)
-		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-	})
-	t.Run("ReadOne - bot can read its owner's unattached label", func(t *testing.T) {
-		rec, err := bot.testReadOneWithUser(nil, map[string]string{"label": "11"})
-		require.NoError(t, err)
-		assert.Contains(t, rec.Body.String(), `"title":"Label #11 - created by user 21, owner of bot 23, no task attachment"`)
-	})
-	t.Run("ReadOne - a different owner's bot cannot read it", func(t *testing.T) {
-		_, err := otherBot.testReadOneWithUser(nil, map[string]string{"label": "11"})
-		require.Error(t, err)
-		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-	})
-	t.Run("ReadAll - a different owner's bot's listing does not surface it", func(t *testing.T) {
-		rec, err := otherBot.testReadAllWithUser(nil, nil)
-		require.NoError(t, err)
-		ids := labelIDsFromReadAll(t, rec.Body.Bytes())
-		assert.Empty(t, ids, "other owner's bot must see no labels; body: %s", rec.Body.String())
-	})
-	t.Run("Update - bot cannot rename its owner's label", func(t *testing.T) {
-		_, err := bot.testUpdateWithUser(nil, map[string]string{"label": "11"}, `{"title":"renamed by bot"}`)
-		require.Error(t, err)
-		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
-	})
-
-	attach := webHandlerTestV2{
-		user:     &testbot23,
-		basePath: "/api/v2/tasks/52/labels",
-		idParam:  "label",
-		t:        t,
-		e:        bot.e,
-	}
-	t.Run("Create - bot can attach its owner's never-used label", func(t *testing.T) {
-		rec, err := attach.testCreateWithUser(nil, nil, `{"label_id":11}`)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		assert.Contains(t, rec.Body.String(), `"label_id":11`)
-	})
-	t.Run("Create - bot can attach a never-used label created by a sibling bot", func(t *testing.T) {
-		rec, err := attach.testCreateWithUser(nil, nil, `{"label_id":12}`)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusCreated, rec.Code)
-		assert.Contains(t, rec.Body.String(), `"label_id":12`)
-	})
-	t.Run("Create - bot cannot attach an unrelated user's label", func(t *testing.T) {
-		_, err := attach.testCreateWithUser(nil, nil, `{"label_id":6}`)
-		require.Error(t, err)
-		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 	})
 }
 

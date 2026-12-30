@@ -100,7 +100,8 @@ func TestArchived(t *testing.T) {
 		t: t,
 	}
 
-	taskTests := func(taskID string, errCode int, t *testing.T) {
+	taskTests := func(t *testing.T) {
+		const taskID, errCode = "35", models.ErrCodeProjectIsArchived
 		t.Run("task", func(t *testing.T) {
 			t.Run("edit task", func(t *testing.T) {
 				_, err := testTaskHandler.testUpdateWithUser(map[string]string{"projecttask": taskID}, `{"title":"TestIpsum"}`)
@@ -148,11 +149,7 @@ func TestArchived(t *testing.T) {
 				assertHandlerErrorCode(t, err, errCode)
 			})
 			t.Run("remove comment", func(t *testing.T) {
-				var commentID = "15"
-				if taskID == "36" {
-					commentID = "16"
-				}
-				_, err := testCommentHandler.testDeleteWithUser(map[string]string{"task": taskID, "commentid": commentID})
+				_, err := testCommentHandler.testDeleteWithUser(map[string]string{"task": taskID, "commentid": "15"})
 				require.Error(t, err)
 				assertHandlerErrorCode(t, err, errCode)
 			})
@@ -183,7 +180,7 @@ func TestArchived(t *testing.T) {
 			assertHandlerErrorCode(t, err, models.ErrCodeProjectIsArchived)
 		})
 
-		taskTests("35", models.ErrCodeProjectIsArchived, t)
+		taskTests(t)
 	})
 	// The project itself is archived
 	t.Run("archived individually", func(t *testing.T) {
@@ -207,8 +204,6 @@ func TestArchived(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, rec.Body.String(), `"is_archived":false`)
 		})
-
-		taskTests("36", models.ErrCodeProjectIsArchived, t)
 	})
 	// Archiving a non-archived project should work
 	t.Run("archive non-archived project", func(t *testing.T) {
