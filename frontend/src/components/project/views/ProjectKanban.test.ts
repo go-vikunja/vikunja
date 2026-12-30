@@ -253,6 +253,41 @@ describe('ProjectKanban', () => {
 		expect(loadBucketPage).not.toHaveBeenCalled()
 	})
 
+	it.each(['filling a short column', 'scrolling'])('loads the cards again which a refetch dropped while %s loaded a page', async trigger => {
+		const scrolls = trigger === 'scrolling'
+		const loaded = (count: number) => ({data: {items: [
+			{id: 1, title: 'Todo', count: 75, tasks: Array.from({length: count}, (_, id) => ({id: id + 100}))},
+		]}})
+		const refetch = async (count: number) => {
+			loadBoard.mockResolvedValue(loaded(count))
+			await queryClient.refetchQueries({queryKey: ['kanban']})
+			await flushPromises()
+		}
+		const pages = () => loadBucketPage.mock.calls.map(([{query}]) => query.page)
+		const wrapper = await mountKanban()
+		const vm = wrapper.vm as unknown as {
+			setTaskContainerRef: (id: number, el: HTMLElement) => void,
+			handleTaskContainerScroll: (id: number, el: HTMLElement) => void,
+		}
+		const column = document.createElement('div')
+		let finishPage = (_page: unknown) => {}
+		loadBucketPage.mockReturnValueOnce(new Promise(resolve => finishPage = resolve))
+
+		if (!scrolls) vm.setTaskContainerRef(1, column)
+		await refetch(50)
+		vm.setTaskContainerRef(1, column)
+		if (scrolls) vm.handleTaskContainerScroll(1, column)
+		await flushPromises()
+		expect(pages()).toEqual([3])
+		await refetch(25)
+		finishPage({data: {items: [{id: 160}]}})
+		await flushPromises()
+
+		expect(pages()).toEqual([3, 2])
+		expect(cachedBoard()?.buckets[0].tasks).toHaveLength(25)
+		wrapper.unmount()
+	})
+
 	it('only accepts tasks from other buckets, never projects from the sidebar', async () => {
 		const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB})
 		const target = new Sortable(document.createElement('ul'), {

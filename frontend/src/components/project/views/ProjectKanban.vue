@@ -569,7 +569,7 @@ function handleTaskContainerScroll(id: number, el: HTMLElement) {
 	if (scrollTopMax > threshold) {
 		return
 	}
-	loadNextBucketPage(id)?.catch(() => { /* Mutation reports the error. */ })
+	loadNextBucketPage(id)?.then(fillUnderfilledBuckets, () => { /* Mutation reports the error. */ })
 }
 
 function loadNextBucketPage(id: number) {
@@ -610,7 +610,7 @@ async function fillUnderfilledBuckets() {
 			const load = loadNextBucketPage(bucket.id)
 			if (!load) return
 			await load
-			if (loadedTaskCount(bucket.id) <= before) exhausted.add(bucket.id)
+			if (loadedTaskCount(bucket.id) === before) exhausted.add(bucket.id)
 		}
 	} catch { /* Mutation reports the error. */ } finally {
 		fillingBuckets = false

@@ -70,6 +70,20 @@ describe('board mutations', () => {
 		expect(client.getQueryData<BoardData>(key)).toBe(board)
 	})
 
+	it.each([
+		['skips a page when a refetch dropped the pages before it', 25, 25],
+		['appends a page when a loaded task was moved away', 49, 50],
+	])('%s', async (_, loaded, expected) => {
+		const client = new QueryClient()
+		const key = kanbanKeys.board(-1, 2)
+		client.setQueryData(key, {buckets: [{id: 3, count: 75, tasks: Array.from({length: loaded}, (_, id) => ({id}))}]})
+		sdk.projectViewTasksList.mockResolvedValue({data: {items: [{id: 60}]}})
+		await client.getMutationCache()
+			.build(client, loadBucketPageMutationOptions())
+			.execute({project: -1, view: 2, params: {}, bucket: 3, page: 3})
+		expect(client.getQueryData<BoardData>(key)!.buckets[0].tasks).toHaveLength(expected)
+	})
+
 	it('invalidates the cached bucket list after adding a column', async () => {
 		const client = new QueryClient()
 		client.setQueryData(bucketKeys.list(1, 2), [{id: 3}])
