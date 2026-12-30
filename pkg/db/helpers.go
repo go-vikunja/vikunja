@@ -211,9 +211,7 @@ func IsUniqueConstraintError(err error, constraintName string) bool {
 	// SQLite: UNIQUE constraint failed: table.column
 	if strings.Contains(errStr, "unique constraint failed") ||
 		(strings.Contains(errStr, "constraint failed") && strings.Contains(errStr, "unique")) {
-		// For SQLite, we check if it mentions the constraint or table.column pattern
-		return strings.Contains(errStr, constraintNameLower) ||
-			strings.Contains(errStr, "task_buckets")
+		return strings.Contains(errStr, constraintNameLower)
 	}
 
 	return false

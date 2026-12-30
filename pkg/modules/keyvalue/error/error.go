@@ -18,22 +18,6 @@ package error
 
 import "fmt"
 
-// ErrValueNotFoundForKey represents an error where a key could not be found
-type ErrValueNotFoundForKey struct {
-	Key string
-}
-
-// Error is the error implementation
-func (e *ErrValueNotFoundForKey) Error() string {
-	return fmt.Sprintf("could not find value for key %s", e.Key)
-}
-
-// IsErrValueNotFoundForKey checks if an error is ErrValueNotFoundForKey
-func IsErrValueNotFoundForKey(err error) bool {
-	_, is := err.(*ErrValueNotFoundForKey)
-	return is
-}
-
 // ErrValueHasWrongType represents an error where a value saved at key has the wrong value
 type ErrValueHasWrongType struct {
 	Key           string

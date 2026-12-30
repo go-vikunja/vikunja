@@ -153,19 +153,6 @@ func (t *Translator) flattenTranslations(langCode string, data map[string]interf
 	}
 }
 
-// GetAvailableLanguages returns a list of available language codes
-func GetAvailableLanguages() []string {
-	translator.mu.RLock()
-	defer translator.mu.RUnlock()
-
-	languages := make([]string, 0, len(translator.translations))
-	for lang := range translator.translations {
-		languages = append(languages, lang)
-	}
-
-	return languages
-}
-
 // T returns the translation for the specified key using dot notation in the specified language
 func T(lang, key string, params ...any) string {
 	translator.mu.RLock()

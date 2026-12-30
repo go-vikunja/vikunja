@@ -230,15 +230,21 @@ func TestIsUniqueConstraintError(t *testing.T) {
 		// SQLite tests
 		{
 			name:           "SQLite unique constraint failed",
-			err:            errors.New("UNIQUE constraint failed: task_buckets.task_id, task_buckets.project_view_id"),
-			constraintName: "UQE_task_buckets_task_project_view",
+			err:            errors.New("UNIQUE constraint failed: totp.user_id"),
+			constraintName: "user_id",
 			expected:       true,
 		},
 		{
 			name:           "SQLite constraint failed with unique",
-			err:            errors.New("constraint failed: UNIQUE constraint failed: task_buckets.task_id"),
-			constraintName: "UQE_task_buckets_task_project_view",
-			expected:       true, // Should match on task_buckets table pattern
+			err:            errors.New("constraint failed: UNIQUE constraint failed: totp.user_id"),
+			constraintName: "user_id",
+			expected:       true,
+		},
+		{
+			name:           "SQLite unique constraint failed on another column",
+			err:            errors.New("UNIQUE constraint failed: totp.id"),
+			constraintName: "user_id",
+			expected:       false,
 		},
 		// General tests
 		{

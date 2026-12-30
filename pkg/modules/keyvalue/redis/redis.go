@@ -138,11 +138,6 @@ func (s *Storage) IncrByWithTTL(key string, update int64, ttl time.Duration) (in
 	return incrByWithTTLScript.Run(context.Background(), s.client, []string{key}, update, ttl.Milliseconds()).Int64()
 }
 
-// DecrBy decreases the value saved at key by the amount provided through update
-func (s *Storage) DecrBy(key string, update int64) (err error) {
-	return s.client.DecrBy(context.Background(), key, update).Err()
-}
-
 var globEscaper = strings.NewReplacer("\\", "\\\\", "*", "\\*", "?", "\\?", "[", "\\[", "]", "\\]")
 
 // ListKeys returns all keys in redis starting with the given prefix
