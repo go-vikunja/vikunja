@@ -19,17 +19,14 @@ package models
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
 	"xorm.io/builder"
 	"xorm.io/xorm"
-	"xorm.io/xorm/schemas"
 )
 
 type ProjectViewKind int
@@ -511,47 +508,10 @@ func addTasksToView(s *xorm.Session, pv *ProjectView, bucketID int64) (added int
 	return len(taskIDs), nil
 }
 
-// insertTaskBuckets places tasks in a bucket, keeping rows whose
-// (task_id, project_view_id) pair already exists. Callers determine the missing
-// tasks with a separate select, so a concurrent transaction can place one of
-// them in the meantime; the existing row is then the newer state and a plain
-// insert would fail on the unique index.
-func insertTaskBuckets(s *xorm.Session, viewID, bucketID int64, taskIDs []int64) (err error) {
-	// Keep statements well below the parameter limits of all supported databases.
-	const batchSize = 100
-
-	var onConflict string
-	if db.Type() == schemas.MYSQL {
-		// The self-assignment is a no-op update which only ignores duplicate
-		// keys, unlike INSERT IGNORE which would swallow unrelated errors too.
-		onConflict = "ON DUPLICATE KEY UPDATE bucket_id = bucket_id"
-	} else {
-		onConflict = "ON CONFLICT (task_id, project_view_id) DO NOTHING"
-	}
-
-	// Raw SQL bypasses xorm's bean-based table-name handling, so qualify the
-	// table ourselves to honor a configured postgres schema (database.schema).
-	table := s.Engine().TableName(&TaskBucket{}, true)
-
-	for start := 0; start < len(taskIDs); start += batchSize {
-		batch := taskIDs[start:min(start+batchSize, len(taskIDs))]
-
-		placeholders := make([]string, 0, len(batch))
-		args := make([]interface{}, 1, len(batch)*3+1)
-		for _, taskID := range batch {
-			placeholders = append(placeholders, "(?, ?, ?)")
-			args = append(args, taskID, bucketID, viewID)
-		}
-
-		args[0] = "INSERT INTO " + table + " (task_id, bucket_id, project_view_id) VALUES " + strings.Join(placeholders, ", ") + " " + onConflict
-
-		_, err = s.Exec(args...)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+func insertTaskBuckets(s *xorm.Session, viewID, bucketID int64, taskIDs []int64) error {
+	return insertTaskViewRows(s, &TaskBucket{}, "bucket_id", taskIDs, false, func(taskID int64) []any {
+		return []any{taskID, viewID, bucketID}
+	})
 }
 
 func tasksWithoutBucketInView(s *xorm.Session, pv *ProjectView) (taskIDs []int64, err error) {

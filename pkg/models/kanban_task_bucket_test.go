@@ -258,6 +258,31 @@ func TestTaskBucket_Update(t *testing.T) {
 		assert.Equal(t, updatedTask.StartDate.Unix(), tb.Task.StartDate.Unix())
 		assert.Equal(t, updatedTask.EndDate.Unix(), tb.Task.EndDate.Unix())
 	})
+	t.Run("moving a repeating task to the done bucket stores the reset checklist and the done date", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.ID(28).
+			Cols("description").
+			Update(&Task{Description: `<ul data-type="taskList"><li data-checked="true" data-type="taskItem">Item</li></ul>`})
+		require.NoError(t, err)
+
+		tb := &TaskBucket{
+			TaskID:        28,
+			BucketID:      3, // Bucket 3 is the done bucket on view 4
+			ProjectViewID: 4,
+			ProjectID:     1,
+		}
+		require.NoError(t, tb.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		task, err := GetTaskByIDSimple(s, 28)
+		require.NoError(t, err)
+		assert.False(t, task.Done)
+		assert.False(t, task.DoneAt.IsZero())
+		assert.Equal(t, `<ul data-type="taskList"><li data-checked="false" data-type="taskItem">Item</li></ul>`, task.Description)
+	})
 	t.Run("moving a repeating task from a non-default bucket to the done bucket moves it to the default bucket", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

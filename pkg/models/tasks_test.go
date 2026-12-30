@@ -1088,6 +1088,20 @@ func TestUpdateDone(t *testing.T) {
 		assert.Equal(t, dueDate.Unix(), newTask.DueDate.Unix())
 		assert.True(t, newTask.Done)
 	})
+	t.Run("negative interval does not repeat", func(t *testing.T) {
+		for _, mode := range []TaskRepeatMode{
+			TaskRepeatModeDefault,
+			TaskRepeatModeFromCurrentDate,
+		} {
+			oldTask := &Task{
+				RepeatAfter: -3600,
+				RepeatMode:  mode,
+			}
+			newTask := &Task{Done: true}
+			updateDone(oldTask, newTask)
+			assert.True(t, newTask.Done, "mode %d", mode)
+		}
+	})
 	t.Run("repeating interval", func(t *testing.T) {
 		t.Run("normal", func(t *testing.T) {
 			oldTask := &Task{

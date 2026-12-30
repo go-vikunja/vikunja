@@ -514,6 +514,44 @@ func TestRepairTaskPositions(t *testing.T) {
 		assert.GreaterOrEqual(t, result.TasksAffected, 4)
 		assert.Empty(t, result.Errors)
 	})
+
+	t.Run("recalculates the view when there is no room between the neighbors", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.Where("project_view_id = ?", 93).Delete(&TaskPosition{})
+		require.NoError(t, err)
+
+		gap := MinPositionSpacing / 10
+		for i, position := range []float64{
+			100,
+			100 + gap,
+			100 + gap,
+			100 + 2*gap,
+		} {
+			_, err = s.Insert(&TaskPosition{
+				TaskID:        int64(800 + i),
+				ProjectViewID: 93,
+				Position:      position,
+			})
+			require.NoError(t, err)
+		}
+
+		result, err := RepairTaskPositions(s, false)
+		require.NoError(t, err)
+		assert.Equal(t, 1, result.FullRecalcViews)
+		assert.Empty(t, result.Errors)
+
+		positions := []*TaskPosition{}
+		err = s.Where("project_view_id = ?", 93).OrderBy("position ASC").Find(&positions)
+		require.NoError(t, err)
+		require.Len(t, positions, 4)
+		for i, position := range positions {
+			assert.Equal(t, int64(800+i), position.TaskID)
+			assert.InDelta(t, float64(i+1)*(1<<30), position.Position, 0)
+		}
+	})
 }
 
 func TestCreateTaskPositionConflictResolution(t *testing.T) {

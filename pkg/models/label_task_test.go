@@ -17,12 +17,14 @@
 package models
 
 import (
+	"context"
 	"reflect"
 	"runtime"
 	"testing"
 	"time"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
@@ -491,6 +493,51 @@ func TestLabelTaskUpdatedTimestamps(t *testing.T) {
 		require.True(t, taskAfter.Updated.After(taskBefore.Updated), "task updated time must advance")
 		require.True(t, projectAfter.Updated.After(projectBefore.Updated), "project updated time must advance")
 	})
+}
+
+func TestLabelTaskBulk_CreateAnnouncesChanges(t *testing.T) {
+	for name, tt := range map[string]struct {
+		labels  []*Label
+		changed bool
+	}{
+		"all labels removed": {
+			changed: true,
+		},
+		"another label": {
+			labels:  []*Label{{ID: 1}},
+			changed: true,
+		},
+		"the same label": {
+			labels: []*Label{{ID: 4}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			events.ClearDispatchedEvents()
+			s := db.NewSession()
+			defer s.Close()
+			taskBefore, err := GetTaskByIDSimple(s, 1)
+			require.NoError(t, err)
+			projectBefore, err := GetProjectSimpleByID(s, 1)
+			require.NoError(t, err)
+
+			bulk := &LabelTaskBulk{
+				TaskID: 1,
+				Labels: tt.labels,
+			}
+			require.NoError(t, bulk.Create(s, &user.User{ID: 1}))
+			require.NoError(t, s.Commit())
+			events.DispatchPending(context.Background(), s)
+
+			taskAfter, err := GetTaskByIDSimple(s, 1)
+			require.NoError(t, err)
+			projectAfter, err := GetProjectSimpleByID(s, 1)
+			require.NoError(t, err)
+			assert.Equal(t, tt.changed, taskAfter.Updated.After(taskBefore.Updated))
+			assert.Equal(t, tt.changed, projectAfter.Updated.After(projectBefore.Updated))
+			assert.Equal(t, 1, events.CountDispatchedEvents((&TaskUpdatedEvent{}).Name()))
+		})
+	}
 }
 
 func TestLabelTaskBulk_CreateLinkShare(t *testing.T) {

@@ -60,13 +60,5 @@ func (t *Task) SetLabelsByTitle(s *xorm.Session, a web.Auth, titles []string) er
 		}
 	}
 
-	stored, _, _, err := GetLabelsByTaskIDs(s, []int64{t.ID}, nil, 0)
-	if err != nil {
-		return err
-	}
-	t.Labels = make([]*Label, 0, len(stored))
-	for _, label := range stored {
-		t.Labels = append(t.Labels, &label.Label)
-	}
 	return t.UpdateTaskLabels(s, a, labels)
 }

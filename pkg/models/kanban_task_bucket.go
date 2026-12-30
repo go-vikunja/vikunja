@@ -17,14 +17,10 @@
 package models
 
 import (
-	"time"
-
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
-	"xorm.io/xorm/schemas"
 )
 
 // TaskBucket represents the relation between a task and a kanban bucket.
@@ -76,21 +72,14 @@ func (b *TaskBucket) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	return taskFitsView(s, a, view, b.TaskID)
 }
 
-func (b *TaskBucket) upsert(s *xorm.Session) (err error) {
-	// A native upsert moves the task in one atomic statement, without
-	// depending on the affected-row count (MySQL/MariaDB report 0 affected
-	// rows for an unchanged value).
-	onConflict := "ON CONFLICT (task_id, project_view_id) DO UPDATE SET bucket_id = excluded.bucket_id"
-	if db.Type() == schemas.MYSQL {
-		onConflict = "ON DUPLICATE KEY UPDATE bucket_id = VALUES(bucket_id)"
-	}
+func (b *TaskBucket) upsert(s *xorm.Session) error {
+	return bulkInsertTaskBuckets(s, []*TaskBucket{b}, true)
+}
 
-	// Raw SQL bypasses xorm's bean-based table-name handling, so qualify the
-	// table ourselves to honor a configured postgres schema (database.schema).
-	table := s.Engine().TableName(b, true)
-	query := "INSERT INTO " + table + " (task_id, project_view_id, bucket_id) VALUES (?, ?, ?) " + onConflict
-	_, err = s.Exec(query, b.TaskID, b.ProjectViewID, b.BucketID)
-	return
+func bulkInsertTaskBuckets(s *xorm.Session, taskBuckets []*TaskBucket, overwrite bool) error {
+	return insertTaskViewRows(s, &TaskBucket{}, "bucket_id", taskBuckets, overwrite, func(b *TaskBucket) []any {
+		return []any{b.TaskID, b.ProjectViewID, b.BucketID}
+	})
 }
 
 // updateTaskBucket is internally used to actually do the update.
@@ -148,13 +137,11 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 	// Only change the done state if the task's done value actually changes
 	var doneChanged bool
 	if view.DoneBucketID != 0 {
+		oldTask := *task
 		if view.DoneBucketID == b.BucketID && !task.Done {
-			doneChanged = true
 			task.Done = true
+			doneChanged = updateDone(&oldTask, task)
 			if task.isRepeating() {
-				oldTask := *task
-				oldTask.Done = false
-				updateDone(&oldTask, task)
 				// A repeating task doesn't stay in the done bucket; route
 				// it back to the view's default bucket so the user sees
 				// the next iteration waiting in the "To-Do" column.
@@ -173,25 +160,14 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 		}
 
 		if oldTaskBucket.BucketID == view.DoneBucketID && task.Done && b.BucketID != view.DoneBucketID {
-			doneChanged = true
 			task.Done = false
+			doneChanged = updateDone(&oldTask, task)
 		}
 	}
 
 	if doneChanged {
-		if task.Done {
-			task.DoneAt = time.Now()
-		} else {
-			task.DoneAt = time.Time{}
-		}
 		_, err = s.Where("id = ?", task.ID).
-			Cols(
-				"done",
-				"due_date",
-				"start_date",
-				"end_date",
-				"done_at",
-			).
+			Cols(doneColumns...).
 			Update(task)
 		if err != nil {
 			return
