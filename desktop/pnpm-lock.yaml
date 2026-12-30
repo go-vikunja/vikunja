@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  minimatch: 11.0.13
+  minimatch: 11.0.25
   tar: 8.1.8
   '@tootallnate/once': 3.0.1
   picomatch: 4.0.7
@@ -259,8 +259,8 @@ packages:
     engines: {node: '>=14.14'}
     hasBin: true
 
-  '@isaacs/nonrecursive-glob-match@1.1.0':
-    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
+  '@isaacs/nonrecursive-glob-match@1.1.14':
+    resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
 
   '@malept/cross-spawn-promise@2.0.0':
     resolution: {integrity: sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg==}
@@ -945,8 +945,8 @@ packages:
     resolution: {integrity: sha512-z0yWI+4FDrrweS8Zmt4Ej5HdJmky15+L2e6Wgn3+iK5fWzb6T3fhNFq2+MeTRb064c6Wr4N/wv0DzQTjNzHNGQ==}
     engines: {node: '>=10'}
 
-  minimatch@11.0.13:
-    resolution: {integrity: sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==}
+  minimatch@11.0.25:
+    resolution: {integrity: sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -1390,7 +1390,7 @@ snapshots:
     dependencies:
       commander: 5.1.0
       glob: 7.2.3
-      minimatch: 11.0.13
+      minimatch: 11.0.25
 
   '@electron/fuses@1.8.0':
     dependencies:
@@ -1462,7 +1462,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       dir-compare: 4.2.0
       fs-extra: 11.4.1
-      minimatch: 11.0.13
+      minimatch: 11.0.25
       plist: 3.1.0
     transitivePeerDependencies:
       - supports-color
@@ -1478,7 +1478,7 @@ snapshots:
       - supports-color
     optional: true
 
-  '@isaacs/nonrecursive-glob-match@1.1.0': {}
+  '@isaacs/nonrecursive-glob-match@1.1.14': {}
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:
@@ -1618,7 +1618,7 @@ snapshots:
       js-yaml: 5.6.0
       json5: 2.2.3
       lazy-val: 1.0.5
-      minimatch: 11.0.13
+      minimatch: 11.0.25
       pkijs: 3.4.3
       plist: 3.1.0
       proper-lockfile: 4.1.2
@@ -1823,7 +1823,7 @@ snapshots:
 
   dir-compare@4.2.0:
     dependencies:
-      minimatch: 11.0.13
+      minimatch: 11.0.25
       p-limit: 3.1.0
 
   dmg-builder@26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0):
@@ -2003,7 +2003,7 @@ snapshots:
 
   filelist@1.0.6:
     dependencies:
-      minimatch: 11.0.13
+      minimatch: 11.0.25
 
   finalhandler@2.1.1(supports-color@7.2.0):
     dependencies:
@@ -2098,7 +2098,7 @@ snapshots:
       fs.realpath: 1.0.0
       inflight: 1.0.6
       inherits: 2.0.4
-      minimatch: 11.0.13
+      minimatch: 11.0.25
       once: 1.4.0
       path-is-absolute: 1.0.1
 
@@ -2289,9 +2289,9 @@ snapshots:
 
   mimic-response@3.1.0: {}
 
-  minimatch@11.0.13:
+  minimatch@11.0.25:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
+      '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.4
 
   minimist@1.2.8: {}
