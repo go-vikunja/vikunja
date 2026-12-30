@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/web/handler"
 
@@ -80,6 +81,70 @@ func TestTaskLimits(t *testing.T) {
 			rec := humaRequest(t, h.e, http.MethodPut, "/api/v2/tasks/1", tooLongTitle, token, "")
 			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "body: %s", rec.Body.String())
 			assert.Contains(t, rec.Body.String(), errCode)
+		})
+	})
+}
+
+func TestTaskValueRanges(t *testing.T) {
+	bodies := []string{
+		`{"repeat_mode":99}`,
+		`{"repeat_mode":-1}`,
+		`{"percent_done":-0.1}`,
+		`{"percent_done":1.1}`,
+	}
+
+	t.Run("v1", func(t *testing.T) {
+		testHandler := webHandlerTest{
+			user:    &testuser1,
+			strFunc: func() handler.CObject { return &models.Task{} },
+			t:       t,
+		}
+
+		for _, body := range bodies {
+			t.Run(body, func(t *testing.T) {
+				_, err := testHandler.testUpdateWithUser(nil, map[string]string{"projecttask": "1"}, body)
+				var verr models.ValidationHTTPError
+				require.ErrorAs(t, err, &verr)
+				assert.Equal(t, http.StatusPreconditionFailed, verr.HTTPCode)
+				assert.Equal(t, models.ErrCodeInvalidData, verr.Code)
+			})
+		}
+	})
+
+	t.Run("v2", func(t *testing.T) {
+		h := webHandlerTestV2{user: &testuser1, t: t}
+		require.NoError(t, h.ensureEnv())
+		token := humaTokenFor(t, &testuser1)
+		const mergePatch = "application/merge-patch+json"
+
+		for _, body := range bodies {
+			t.Run(body, func(t *testing.T) {
+				rec := humaRequest(t, h.e, http.MethodPatch, "/api/v2/tasks/33", body, token, mergePatch)
+				assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "body: %s", rec.Body.String())
+				assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeInvalidData))
+
+				rec = humaRequest(t, h.e, http.MethodGet, "/api/v2/tasks/33", "", token, "")
+				require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+				assert.Contains(t, rec.Body.String(), `"repeat_mode":0`)
+				assert.Contains(t, rec.Body.String(), `"percent_done":0.5`)
+			})
+		}
+
+		// PATCH merges into the stored task, so a stored out of range value is sent back along with every edit.
+		t.Run("task with stored out of range values stays editable", func(t *testing.T) {
+			s := db.NewSession()
+			defer s.Close()
+			_, err := s.ID(33).
+				Cols("repeat_mode", "percent_done").
+				Update(&models.Task{
+					RepeatMode:  99,
+					PercentDone: 2,
+				})
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
+
+			rec := humaRequest(t, h.e, http.MethodPatch, "/api/v2/tasks/33", `{"title":"renamed"}`, token, mergePatch)
+			assert.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 		})
 	})
 }
