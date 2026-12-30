@@ -165,7 +165,7 @@
 									:delay="isTouchDevice ? 300 : 1000"
 									:model-value="bucket.tasks"
 									:group="{name: 'tasks', put: shouldAcceptDrop(bucket) ? ['tasks'] : false}"
-									:disabled="!canWrite"
+									:disabled="!canDragTasks || savingFilterDrop"
 									:data-bucket-index="bucketIndex"
 									tag="ul"
 									:item-key="(task: TaskResponse) => `bucket${bucket.id}-task${task.id}`"
@@ -230,7 +230,7 @@
 											:data-task-id="task.id"
 										>
 											<span
-												v-if="canWrite && isTouchDevice"
+												v-if="canDragTasks && isTouchDevice"
 												class="handle"
 												@click="openTask(task)"
 												@touchstart.passive="onHandleTouchStart"
@@ -304,7 +304,11 @@
 import {useKanban} from '@/composables/useKanban'
 import {bucketHasMore, kanbanKeys, nextBucketPage, type BucketResponse} from '@/client/queries/kanban'
 import {removeTaskFromBoard} from '@/client/queries/taskCache'
-import {useUpdateTaskPositionMutation, useMoveTaskMutation} from '@/client/queries/taskMutations'
+import {
+	useBulkUpdateTasksMutation,
+	useMoveTaskMutation,
+	useUpdateTaskPositionMutation,
+} from '@/client/queries/taskMutations'
 import {
 	useCreateBucketMutation,
 	useDeleteBucketMutation,
@@ -338,13 +342,15 @@ import {
 	saveCollapsedBucketState,
 } from '@/helpers/saveCollapsedBucketState'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
+import {filterBucketChanges, parseBucketFilter, type BucketFilterClause} from '@/helpers/filterBuckets'
 
 import {getSavedFilterIdFromProjectId, isSavedFilterProject} from '@/client/queries/projects'
 import {savedFilterQuery} from '@/client/queries/savedFilters'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
-import type {TaskFilterParams, TaskResponse} from '@/client/queries/tasks'
-import type {ProjectView} from '@/client/generated'
+import {refreshTask, type TaskFilterParams, type TaskResponse} from '@/client/queries/tasks'
+import {searchProjectUsers} from '@/client/queries/userSearch'
+import type {ProjectView, User} from '@/client/generated'
 import {createProjectViewUpdate, useUpdateProjectViewMutation} from '@/client/queries/projectViews'
 
 const props = defineProps<{
@@ -378,13 +384,14 @@ const updateDefaultBucket = useUpdateProjectViewMutation(t('project.kanban.defau
 const updateDoneBucket = useUpdateProjectViewMutation(t('project.kanban.doneBucketSavedSuccess'), isCurrentProject)
 
 const {createNewTask, isLoading: quickAddLoading} = useQuickAddTask()
-const {setDraggedTask} = useTaskDragState()
+const {draggedTask, setDraggedTask} = useTaskDragState()
 const authStore = useAuthStore()
 
 const alwaysShowBucketTaskCount = computed(() => authStore.settings.frontend_settings.always_show_bucket_task_count)
 const {handleTaskDropToProject} = useTaskDragToProject()
 const positionMutation = useUpdateTaskPositionMutation()
 const moveMutation = useMoveTaskMutation()
+const bulkUpdateMutation = useBulkUpdateTasksMutation()
 
 const savedFilter = useQuery(computed(() => savedFilterQuery(getSavedFilterIdFromProjectId(projectId.value)))).data
 
@@ -445,7 +452,7 @@ const getTaskDraggableTaskComponentData = computed(() => (bucket: BucketResponse
 		name: !drag.value ? 'move-card' : null,
 		class: [
 			'tasks',
-			{'dragging-disabled': !canWrite.value},
+			{'dragging-disabled': !canDragTasks.value},
 		],
 	}
 })
@@ -459,11 +466,17 @@ const bucketDraggableComponentData = computed(() => ({
 	],
 }))
 const {currentProject: project} = useCurrentProject()
-const canWrite = computed(() =>
+const hasWritePermission = computed(() =>
 	typeof project.value?.max_permission === 'number' &&
-	project.value.max_permission > Permissions.READ &&
-	props.view.bucket_configuration_mode === 'manual',
+	project.value.max_permission > Permissions.READ,
 )
+const canWrite = computed(() => hasWritePermission.value && props.view.bucket_configuration_mode === 'manual')
+const bucketFilters = computed(() => props.view.bucket_configuration_mode === 'filter'
+	? (props.view.bucket_configuration ?? []).map(({title, filter}, id) =>
+		getBucketById(id)?.title === title ? parseBucketFilter(filter) : null)
+	: null)
+const canDragTasks = computed(() => canWrite.value || (hasWritePermission.value && bucketFilters.value !== null))
+const savingFilterDrop = computed(() => bucketFilters.value !== null && board.dragBuckets.value !== null && !drag.value)
 const canCreateTasks = computed(() => canWrite.value && projectId.value > 0)
 
 const isTouchDevice = ref(false)
@@ -614,6 +627,8 @@ function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent}) {
 	const project = projectId.value
 	const view = props.viewId
+	const from = sourceBucket.value
+	const filters = bucketFilters.value
 	const snapshot = board.dragBuckets.value
 	drag.value = false
 	dragExpandedBuckets.value.clear()
@@ -631,7 +646,7 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 		const task = bucket.tasks[index]
 		const before = bucket.tasks[index - 1]
 		const after = bucket.tasks[index + 1]
-		if (bucket.id !== sourceBucket.value) {
+		if (!filters && bucket.id !== from) {
 			const result = await moveMutation.mutateAsync({project, view, bucket: bucket.id, task})
 			if (result.bucket_id !== undefined && result.bucket_id !== bucket.id) return
 		}
@@ -650,9 +665,40 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 				position: calculateItemPosition(0, afterAfter?.position ?? null),
 			})
 		}
+
+		await applyFilterDrop(task, filters, from, bucket.id)
 	} catch { return } finally {
 		board.endDrag(snapshot)
 	}
+}
+
+async function applyFilterDrop(
+	{id, project_id}: TaskResponse,
+	filters: (BucketFilterClause[] | null)[] | null,
+	from: number,
+	to: number,
+) {
+	const target = filters?.[to]
+	if (!target || from === to) return
+	const source = filters[from] ?? []
+	const labels = filterBucketChanges('labels', source, target)
+	const users = filterBucketChanges('assignees', source, target)
+	const changed = [...users.add, ...users.remove]
+	const values: {assignees?: User[]} = {}
+	if (changed.length > 0) {
+		const {assignees} = await refreshTask(id)
+		const added = await Promise.all(users.add.map(async username => {
+			const isMatch = (user: User) => user.username === username
+			return assignees.find(isMatch) ?? (await searchProjectUsers(project_id, username)).find(isMatch) ?? {username}
+		}))
+		values.assignees = [...assignees.filter(user => !changed.includes(user.username ?? '')), ...added]
+	}
+	await bulkUpdateMutation.mutateAsync({
+		target: {kind: 'ids', taskIds: [id]},
+		values,
+		labelChanges: {add: labels.add.map(Number), remove: labels.remove.map(Number)},
+	})
+	await board.refetch()
 }
 
 function toggleShowNewTaskInput(bucketId: number) {
@@ -840,6 +886,9 @@ function isBucketFull(bucket: BucketResponse) {
 }
 
 function shouldAcceptDrop(bucket: BucketResponse) {
+	if (bucketFilters.value && bucket.id !== sourceBucket.value) {
+		return Boolean(bucketFilters.value[bucket.id]) && !bucket.tasks.some(task => task.id === draggedTask.value?.id)
+	}
 	return (
 		// When dragging from a bucket who has its limit reached, dragging should still be possible
 		bucket.id === sourceBucket.value ||
