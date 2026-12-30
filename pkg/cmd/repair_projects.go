@@ -17,7 +17,6 @@
 package cmd
 
 import (
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/initialize"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
@@ -49,27 +48,7 @@ Use --dry-run to preview what would be fixed without making changes.`,
 		initialize.FullInitWithoutAsync()
 	},
 	Run: func(cmd *cobra.Command, _ []string) {
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-
-		s := db.NewSession()
-		defer s.Close()
-
-		if dryRun {
-			log.Infof("Running in dry-run mode - no changes will be made")
-		}
-
-		result, err := models.RepairOrphanedProjects(s, dryRun)
-		if err != nil {
-			log.Errorf("Failed to repair orphaned projects: %s", err)
-			return
-		}
-
-		if !dryRun {
-			if err := s.Commit(); err != nil {
-				log.Errorf("Failed to commit changes: %s", err)
-				return
-			}
-		}
+		result, dryRun := runRepair(cmd, "Failed to repair orphaned projects", models.RepairOrphanedProjects)
 
 		log.Infof("Repair complete:")
 		log.Infof("  Orphaned projects found: %d", result.Found)

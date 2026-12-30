@@ -44,105 +44,59 @@ func CheckFiles() CheckGroup {
 		defer cancel()
 	}
 
+	group := CheckGroup{Name: fmt.Sprintf("Files (%s)", fileType)}
+
 	// Not InitFileHandler: a diagnostic must not create the storage it reports on.
 	if err := files.InitStorageBackend(ctx); err != nil {
-		return CheckGroup{
-			Name: fmt.Sprintf("Files (%s)", fileType),
-			Results: []CheckResult{
-				{
-					Name:   "Initialization",
-					Passed: false,
-					Error:  storageError(ctx, err),
-				},
-			},
-		}
+		group.Results = []CheckResult{fail("Initialization", storageError(ctx, err))}
+		return group
 	}
-
-	var results []CheckResult
 
 	switch fileType {
 	case "local":
-		results = checkLocalStorage(ctx)
+		group.Results = checkLocalStorage(ctx)
 	case "s3":
-		results = checkS3Storage(ctx)
+		group.Results = checkS3Storage(ctx)
 	default:
-		results = []CheckResult{
-			{
-				Name:   "Type",
-				Passed: false,
-				Error:  fmt.Sprintf("unknown storage type: %s", fileType),
-			},
-		}
+		group.Results = []CheckResult{fail("Type", fmt.Errorf("unknown storage type: %s", fileType))}
 	}
 
-	return CheckGroup{
-		Name:    fmt.Sprintf("Files (%s)", fileType),
-		Results: results,
-	}
+	return group
 }
 
 func checkLocalStorage(ctx context.Context) []CheckResult {
 	basePath := config.FilesBasePath.GetString()
 
-	results := []CheckResult{
-		{
-			Name:   "Path",
-			Passed: true,
-			Value:  basePath,
-		},
-	}
+	results := []CheckResult{pass("Path", basePath)}
 
 	info, err := os.Stat(basePath)
 	if err != nil {
-		results = append(results, CheckResult{
-			Name:   "Directory exists",
-			Passed: false,
-			Error:  err.Error(),
-		})
-		return results
+		return append(results, fail("Directory exists", err))
 	}
 
 	if !info.IsDir() {
-		results = append(results, CheckResult{
-			Name:   "Directory exists",
-			Passed: false,
-			Error:  fmt.Sprintf("%s exists but is not a directory", basePath),
-		})
-		return results
+		return append(results, fail("Directory exists", fmt.Errorf("%s exists but is not a directory", basePath)))
 	}
 
-	results = append(results, CheckResult{
-		Name:   "Directory exists",
-		Passed: true,
-		Value:  "yes",
-	})
-
-	results = append(results, CheckResult{
-		Name:   "Directory permissions",
-		Passed: true,
-		Value:  fmt.Sprintf("%04o", info.Mode().Perm()),
-	})
-
+	results = append(results,
+		pass("Directory exists", "yes"),
+		pass("Directory permissions", fmt.Sprintf("%04o", info.Mode().Perm())),
+	)
 	results = append(results, checkDirectoryOwnership(info)...)
 
+	return append(results,
+		checkWritable(ctx),
+		checkDiskSpace(basePath),
+		checkFileStats(basePath),
+	)
+}
+
+func checkWritable(ctx context.Context) CheckResult {
 	if err := files.ValidateFileStorage(ctx); err != nil {
-		results = append(results, CheckResult{
-			Name:   "Writable",
-			Passed: false,
-			Error:  storageError(ctx, err),
-		})
-	} else {
-		results = append(results, CheckResult{
-			Name:   "Writable",
-			Passed: true,
-			Value:  "yes",
-		})
+		return fail("Writable", storageError(ctx, err))
 	}
 
-	results = append(results, checkDiskSpace(basePath))
-	results = append(results, checkFileStats(basePath))
-
-	return results
+	return pass("Writable", "yes")
 }
 
 func checkFileStats(basePath string) CheckResult {
@@ -169,18 +123,10 @@ func checkFileStats(basePath string) CheckResult {
 	})
 
 	if err != nil {
-		return CheckResult{
-			Name:   "Stored files",
-			Passed: false,
-			Error:  fmt.Sprintf("error scanning directory: %s", err.Error()),
-		}
+		return fail("Stored files", fmt.Errorf("error scanning directory: %w", err))
 	}
 
-	return CheckResult{
-		Name:   "Stored files",
-		Passed: true,
-		Value:  fmt.Sprintf("%d files, %s total", totalFiles, formatBytes(totalSize)),
-	}
+	return pass("Stored files", fmt.Sprintf("%d files, %s total", totalFiles, formatBytes(totalSize)))
 }
 
 func formatBytes(b int64) string {
@@ -203,44 +149,18 @@ func formatBytes(b int64) string {
 }
 
 func checkS3Storage(ctx context.Context) []CheckResult {
-	endpoint := config.FilesS3Endpoint.GetString()
-	bucket := config.FilesS3Bucket.GetString()
-
-	results := []CheckResult{
-		{
-			Name:   "Endpoint",
-			Passed: true,
-			Value:  endpoint,
-		},
-		{
-			Name:   "Bucket",
-			Passed: true,
-			Value:  bucket,
-		},
+	return []CheckResult{
+		pass("Endpoint", config.FilesS3Endpoint.GetString()),
+		pass("Bucket", config.FilesS3Bucket.GetString()),
+		checkWritable(ctx),
 	}
-
-	if err := files.ValidateFileStorage(ctx); err != nil {
-		results = append(results, CheckResult{
-			Name:   "Writable",
-			Passed: false,
-			Error:  storageError(ctx, err),
-		})
-	} else {
-		results = append(results, CheckResult{
-			Name:   "Writable",
-			Passed: true,
-			Value:  "yes",
-		})
-	}
-
-	return results
 }
 
 // storageError replaces the raw backend error with an actionable one when our own
 // probe deadline fired.
-func storageError(ctx context.Context, err error) string {
+func storageError(ctx context.Context, err error) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Sprintf("S3 endpoint %s did not respond within %s", config.FilesS3Endpoint.GetString(), s3ProbeTimeout)
+		return fmt.Errorf("S3 endpoint %s did not respond within %s", config.FilesS3Endpoint.GetString(), s3ProbeTimeout)
 	}
-	return err.Error()
+	return err
 }

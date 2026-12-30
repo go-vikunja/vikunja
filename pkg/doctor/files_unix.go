@@ -19,6 +19,7 @@
 package doctor
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
@@ -32,34 +33,20 @@ import (
 func checkDiskSpace(path string) CheckResult {
 	var stat unix.Statfs_t
 	if err := unix.Statfs(path, &stat); err != nil {
-		return CheckResult{
-			Name:   "Disk space",
-			Passed: false,
-			Error:  err.Error(),
-		}
+		return fail("Disk space", err)
 	}
 
 	// Available space in bytes
 	availableBytes := stat.Bavail * uint64(stat.Bsize)
 	availableGB := float64(availableBytes) / (1024 * 1024 * 1024)
 
-	return CheckResult{
-		Name:   "Disk space",
-		Passed: true,
-		Value:  fmt.Sprintf("%.1f GB available", availableGB),
-	}
+	return pass("Disk space", fmt.Sprintf("%.1f GB available", availableGB))
 }
 
 func checkDirectoryOwnership(info os.FileInfo) []CheckResult {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return []CheckResult{
-			{
-				Name:   "Directory owner",
-				Passed: true,
-				Value:  "unable to determine ownership",
-			},
-		}
+		return []CheckResult{pass("Directory owner", "unable to determine ownership")}
 	}
 
 	uid := stat.Uid
@@ -78,11 +65,7 @@ func checkDirectoryOwnership(info os.FileInfo) []CheckResult {
 	currentUID := os.Getuid()
 
 	results := []CheckResult{
-		{
-			Name:   "Directory owner",
-			Passed: true,
-			Value:  fmt.Sprintf("%s:%s (uid=%d, gid=%d)", ownerName, groupName, uid, gid),
-		},
+		pass("Directory owner", fmt.Sprintf("%s:%s (uid=%d, gid=%d)", ownerName, groupName, uid, gid)),
 	}
 
 	nsActive := utils.IsUserNamespaceActive()
@@ -98,17 +81,9 @@ func checkDirectoryOwnership(info os.FileInfo) []CheckResult {
 				errMsg += fmt.Sprintf(" (user namespace active, host uid=%d)", hostUID)
 			}
 		}
-		results = append(results, CheckResult{
-			Name:   "Ownership match",
-			Passed: false,
-			Error:  errMsg,
-		})
+		results = append(results, fail("Ownership match", errors.New(errMsg)))
 	case currentUID != 0 && nsActive:
-		matchResult := CheckResult{
-			Name:   "Ownership match",
-			Passed: true,
-			Value:  fmt.Sprintf("uid %d matches", currentUID),
-		}
+		matchResult := pass("Ownership match", fmt.Sprintf("uid %d matches", currentUID))
 		if hostUID, ok := utils.MapToHostUID(int64(currentUID)); ok {
 			matchResult.Lines = []string{
 				fmt.Sprintf("WARNING: user namespace active — uid %d maps to host uid %d,", currentUID, hostUID),

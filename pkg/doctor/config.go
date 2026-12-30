@@ -17,6 +17,7 @@
 package doctor
 
 import (
+	"errors"
 	"path/filepath"
 
 	"code.vikunja.io/api/pkg/config"
@@ -47,11 +48,7 @@ func CheckConfig() CheckGroup {
 func checkConfigFile() CheckResult {
 	configFile := viper.ConfigFileUsed()
 	if configFile == "" {
-		return CheckResult{
-			Name:   "Config file",
-			Passed: true,
-			Value:  "none (using defaults/environment)",
-		}
+		return pass("Config file", "none (using defaults/environment)")
 	}
 
 	absPath, err := filepath.Abs(configFile)
@@ -59,38 +56,22 @@ func checkConfigFile() CheckResult {
 		absPath = configFile
 	}
 
-	return CheckResult{
-		Name:   "Config file",
-		Passed: true,
-		Value:  absPath,
-	}
+	return pass("Config file", absPath)
 }
 
 // checkRootPath surfaces service.rootpath because every relative config path
 // resolves against it, and it defaults to the working directory.
 func checkRootPath() CheckResult {
-	return CheckResult{
-		Name:   "Root path",
-		Passed: true,
-		Value:  config.ServiceRootpath.GetString(),
-	}
+	return pass("Root path", config.ServiceRootpath.GetString())
 }
 
 func checkPublicURL() CheckResult {
 	publicURL := config.ServicePublicURL.GetString()
 	if publicURL == "" {
-		return CheckResult{
-			Name:   "Public URL",
-			Passed: false,
-			Error:  "not configured (required for many features)",
-		}
+		return fail("Public URL", errors.New("not configured (required for many features)"))
 	}
 
-	return CheckResult{
-		Name:   "Public URL",
-		Passed: true,
-		Value:  publicURL,
-	}
+	return pass("Public URL", publicURL)
 }
 
 func checkJWTSecret() CheckResult {
@@ -100,39 +81,20 @@ func checkJWTSecret() CheckResult {
 
 	// Auto-generated secrets are 64 hex characters (32 bytes)
 	if len(secret) == 64 {
-		return CheckResult{
-			Name:   "JWT secret",
-			Passed: true,
-			Value:  "configured (auto-generated)",
-		}
+		return pass("JWT secret", "configured (auto-generated)")
 	}
 
-	return CheckResult{
-		Name:   "JWT secret",
-		Passed: true,
-		Value:  "configured",
-	}
+	return pass("JWT secret", "configured")
 }
 
 func checkCORS() CheckResult {
 	origins := config.CorsOrigins.GetStringSlice()
-
-	result := CheckResult{
-		Name:   "CORS origins",
-		Passed: true,
-		Value:  "",
-	}
-
 	if len(origins) == 0 {
-		result.Value = "none configured"
-		return result
+		return pass("CORS origins", "none configured")
 	}
 
 	// Show first origin in the value, rest as additional lines
-	result.Value = origins[0]
-	if len(origins) > 1 {
-		result.Lines = append(result.Lines, origins[1:]...)
-	}
-
+	result := pass("CORS origins", origins[0])
+	result.Lines = origins[1:]
 	return result
 }

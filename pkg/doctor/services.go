@@ -24,6 +24,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,15 +39,15 @@ import (
 // each group to emit as it completes.
 func CheckOptionalServices(emit func(CheckGroup)) {
 	if config.RedisEnabled.GetBool() {
-		emit(checkRedis())
+		emit(checkConnection("Redis", "Connection", connectRedis))
 	}
 
 	if config.MailerEnabled.GetBool() {
-		emit(checkMailer())
+		emit(checkConnection("Mailer", "SMTP connection", connectMailer))
 	}
 
 	if config.AuthLdapEnabled.GetBool() {
-		emit(checkLDAP())
+		emit(checkConnection("LDAP", "Connection", connectLDAP))
 	}
 
 	if config.AuthOpenIDEnabled.GetBool() {
@@ -54,70 +55,37 @@ func CheckOptionalServices(emit func(CheckGroup)) {
 	}
 }
 
-func checkRedis() CheckGroup {
-	// Initialize Redis
-	red.InitRedis()
-
-	r := red.GetRedis()
-	if r == nil {
+func checkConnection(service, name string, connect func() (address string, err error)) CheckGroup {
+	address, err := connect()
+	if err != nil {
 		return CheckGroup{
-			Name: "Redis",
-			Results: []CheckResult{
-				{
-					Name:   "Connection",
-					Passed: false,
-					Error:  "Redis client not initialized",
-				},
-			},
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := r.Ping(ctx).Err(); err != nil {
-		return CheckGroup{
-			Name: "Redis",
-			Results: []CheckResult{
-				{
-					Name:   "Connection",
-					Passed: false,
-					Error:  err.Error(),
-				},
-			},
+			Name:    service,
+			Results: []CheckResult{fail(name, err)},
 		}
 	}
 
 	return CheckGroup{
-		Name: "Redis",
-		Results: []CheckResult{
-			{
-				Name:   "Connection",
-				Passed: true,
-				Value:  fmt.Sprintf("OK (%s)", config.RedisHost.GetString()),
-			},
-		},
+		Name:    service,
+		Results: []CheckResult{pass(name, fmt.Sprintf("OK (%s)", address))},
 	}
 }
 
-func checkMailer() CheckGroup {
-	host := config.MailerHost.GetString()
-	port := config.MailerPort.GetInt()
+func connectRedis() (string, error) {
+	red.InitRedis()
 
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	return config.RedisHost.GetString(), red.GetRedis().Ping(ctx).Err()
+}
+
+func connectMailer() (string, error) {
+	host := config.MailerHost.GetString()
 	if host == "" {
-		return CheckGroup{
-			Name: "Mailer",
-			Results: []CheckResult{
-				{
-					Name:   "SMTP connection",
-					Passed: false,
-					Error:  "mailer host not configured",
-				},
-			},
-		}
+		return "", errors.New("mailer host not configured")
 	}
 
-	address := net.JoinHostPort(host, fmt.Sprintf("%d", port))
+	address := net.JoinHostPort(host, strconv.Itoa(config.MailerPort.GetInt()))
 
 	// Simple TCP dial test with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -126,130 +94,49 @@ func checkMailer() CheckGroup {
 	dialer := &net.Dialer{}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
-		return CheckGroup{
-			Name: "Mailer",
-			Results: []CheckResult{
-				{
-					Name:   "SMTP connection",
-					Passed: false,
-					Error:  err.Error(),
-				},
-			},
-		}
+		return "", err
 	}
 	defer conn.Close()
 
-	return CheckGroup{
-		Name: "Mailer",
-		Results: []CheckResult{
-			{
-				Name:   "SMTP connection",
-				Passed: true,
-				Value:  fmt.Sprintf("OK (%s)", address),
-			},
-		},
-	}
+	return address, nil
 }
 
-func checkLDAP() CheckGroup {
-	host := config.AuthLdapHost.GetString()
-	port := config.AuthLdapPort.GetInt()
-	useTLS := config.AuthLdapUseTLS.GetBool()
-
-	address := net.JoinHostPort(host, fmt.Sprintf("%d", port))
-
+func connectLDAP() (string, error) {
 	protocol := "ldap"
-	if useTLS {
+	if config.AuthLdapUseTLS.GetBool() {
 		protocol = "ldaps"
 	}
 
 	// Use the actual LDAP connection function which tests bind credentials
 	l, err := ldap.ConnectAndBindToLDAPDirectory()
 	if err != nil {
-		return CheckGroup{
-			Name: "LDAP",
-			Results: []CheckResult{
-				{
-					Name:   "Connection",
-					Passed: false,
-					Error:  err.Error(),
-				},
-			},
-		}
+		return "", err
 	}
 	defer l.Close()
 
-	return CheckGroup{
-		Name: "LDAP",
-		Results: []CheckResult{
-			{
-				Name:   "Connection",
-				Passed: true,
-				Value:  fmt.Sprintf("OK (%s://%s)", protocol, address),
-			},
-		},
-	}
+	address := net.JoinHostPort(config.AuthLdapHost.GetString(), strconv.Itoa(config.AuthLdapPort.GetInt()))
+	return protocol + "://" + address, nil
 }
 
 func checkOpenID() CheckGroup {
-	// Parse raw config to get all providers (including ones that fail to connect)
-	rawProviders := config.AuthOpenIDProviders.Get()
-	if rawProviders == nil {
-		return CheckGroup{
-			Name: "OpenID Connect",
-			Results: []CheckResult{
-				{
-					Name:   "Providers",
-					Passed: true,
-					Value:  "none configured",
-				},
-			},
-		}
+	group := CheckGroup{Name: "OpenID Connect"}
+
+	// Not GetAllProviders, which leaves out providers that fail to connect.
+	providers, err := openid.ParseProviderConfigs()
+	if err != nil {
+		group.Results = []CheckResult{fail("Configuration", err)}
+		return group
 	}
 
-	// Convert to map[string]interface{}
-	var providerMap map[string]interface{}
-	switch p := rawProviders.(type) {
-	case map[string]interface{}:
-		providerMap = p
-	case map[interface{}]interface{}:
-		providerMap = make(map[string]interface{}, len(p))
-		for k, v := range p {
-			if key, ok := k.(string); ok {
-				providerMap[key] = v
-			}
-		}
-	default:
-		return CheckGroup{
-			Name: "OpenID Connect",
-			Results: []CheckResult{
-				{
-					Name:   "Configuration",
-					Passed: false,
-					Error:  "invalid provider configuration format",
-				},
-			},
-		}
+	if len(providers) == 0 {
+		group.Results = []CheckResult{pass("Providers", "none configured")}
+		return group
 	}
 
-	if len(providerMap) == 0 {
-		return CheckGroup{
-			Name: "OpenID Connect",
-			Results: []CheckResult{
-				{
-					Name:   "Providers",
-					Passed: true,
-					Value:  "none configured",
-				},
-			},
-		}
-	}
-
-	var results []CheckResult
 	providerIssuers := make(map[string]string)
-	for key, p := range providerMap {
-		result, issuer := checkOpenIDProvider(key, p)
-		results = append(results, result)
+	for key, pi := range providers {
+		result, issuer := checkOpenIDProvider(key, pi)
+		group.Results = append(group.Results, result)
 		if issuer != "" {
 			providerIssuers[key] = issuer
 		}
@@ -257,54 +144,27 @@ func checkOpenID() CheckGroup {
 
 	// Check for duplicate issuers among successful providers
 	for _, dup := range openid.FindDuplicateIssuers(providerIssuers) {
-		results = append(results, CheckResult{
-			Name:   "Duplicate Issuer",
-			Passed: false,
-			Error:  dup.Error(),
-		})
+		group.Results = append(group.Results, fail("Duplicate Issuer", &dup))
 	}
 
-	return CheckGroup{
-		Name:    "OpenID Connect",
-		Results: results,
-	}
+	return group
 }
 
-func checkOpenIDProvider(key string, rawProvider interface{}) (CheckResult, string) {
-	// Extract provider config
-	var pi map[string]interface{}
-	switch p := rawProvider.(type) {
-	case map[string]interface{}:
-		pi = p
-	case map[interface{}]interface{}:
-		pi = make(map[string]interface{}, len(p))
-		for k, v := range p {
-			if kStr, ok := k.(string); ok {
-				pi[kStr] = v
-			}
-		}
-	default:
-		return CheckResult{
-			Name:   fmt.Sprintf("Provider: %s", key),
-			Passed: false,
-			Error:  "invalid configuration format",
-		}, ""
+func checkOpenIDProvider(key string, pi map[string]interface{}) (CheckResult, string) {
+	name := "Provider: " + key
+
+	if pi == nil {
+		return fail(name, errors.New("invalid configuration format")), ""
 	}
 
-	// Get provider name
-	name := key
 	if n, ok := pi["name"].(string); ok {
-		name = n
+		name = "Provider: " + n
 	}
 
 	// Get auth URL
 	authURL, ok := pi["authurl"].(string)
 	if !ok || authURL == "" {
-		return CheckResult{
-			Name:   fmt.Sprintf("Provider: %s", name),
-			Passed: false,
-			Error:  "authurl not configured",
-		}, ""
+		return fail(name, errors.New("authurl not configured")), ""
 	}
 
 	// Check if the provider's discovery endpoint is reachable
@@ -320,11 +180,7 @@ func checkOpenIDProvider(key string, rawProvider interface{}) (CheckResult, stri
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, discoveryURL, nil)
 	if err != nil {
-		return CheckResult{
-			Name:   fmt.Sprintf("Provider: %s", name),
-			Passed: false,
-			Error:  err.Error(),
-		}, ""
+		return fail(name, err), ""
 	}
 
 	client := utils.NewUnguardedHTTPClient()
@@ -340,20 +196,12 @@ func checkOpenIDProvider(key string, rawProvider interface{}) (CheckResult, stri
 	}
 	resp, err := client.Do(req) // #nosec G704 -- URL is from configured OIDC provider endpoints
 	if err != nil {
-		return CheckResult{
-			Name:   fmt.Sprintf("Provider: %s", name),
-			Passed: false,
-			Error:  err.Error(),
-		}, ""
+		return fail(name, err), ""
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return CheckResult{
-			Name:   fmt.Sprintf("Provider: %s", name),
-			Passed: false,
-			Error:  fmt.Sprintf("discovery endpoint returned status %d", resp.StatusCode),
-		}, ""
+		return fail(name, fmt.Errorf("discovery endpoint returned status %d", resp.StatusCode)), ""
 	}
 
 	// Parse the issuer from the discovery response for duplicate detection
@@ -368,9 +216,5 @@ func checkOpenIDProvider(key string, rawProvider interface{}) (CheckResult, stri
 		}
 	}
 
-	return CheckResult{
-		Name:   fmt.Sprintf("Provider: %s", name),
-		Passed: true,
-		Value:  "OK",
-	}, issuer
+	return pass(name, "OK"), issuer
 }

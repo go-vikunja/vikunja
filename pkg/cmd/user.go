@@ -95,28 +95,6 @@ func init() {
 	rootCmd.AddCommand(userCmd)
 }
 
-func setUserAdmin(s *xorm.Session, identifier string, value bool) error {
-	filter := &user.User{}
-	id, err := strconv.ParseInt(identifier, 10, 64)
-	if err != nil {
-		filter.Username = identifier
-	} else {
-		filter.ID = id
-	}
-	u, err := user.GetUserWithEmail(s, filter)
-	if err != nil && !user.IsErrUserStatusError(err) {
-		return err
-	}
-	if !value {
-		if err := user.GuardLastAdmin(s, u); err != nil {
-			return err
-		}
-	}
-	u.IsAdmin = value
-	_, err = s.ID(u.ID).Cols("is_admin").Update(u)
-	return err
-}
-
 var userSetAdminCmd = &cobra.Command{
 	Use:   "set-admin [username-or-id]",
 	Short: "Set or remove the instance-admin flag on a user.",
@@ -133,7 +111,8 @@ var userSetAdminCmd = &cobra.Command{
 		s := db.NewSession()
 		defer s.Close()
 		value := userFlagMakeAdmin
-		if err := setUserAdmin(s, args[0], value); err != nil {
+		u := getUserFromArg(s, args[0])
+		if _, err := models.SetUserAdminFlag(s, nil, u.ID, value); err != nil {
 			_ = s.Rollback()
 			log.Fatalf("Could not update admin flag: %s", err)
 		}
@@ -162,7 +141,7 @@ func getPasswordFromFlagOrInput() (pw string) {
 			log.Fatalf("Error reading password: %s", err)
 		}
 		if string(bytePW) != string(byteConfirmPW) {
-			log.Critical("Passwords don't match!")
+			log.Fatal("Passwords don't match!")
 		}
 		fmt.Printf("\n")
 		pw = strings.TrimSpace(string(bytePW))

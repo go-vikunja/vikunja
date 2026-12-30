@@ -25,6 +25,21 @@ type CheckResult struct {
 	Lines  []string // additional lines to display (e.g., list of CORS origins)
 }
 
+func pass(name, value string) CheckResult {
+	return CheckResult{
+		Name:   name,
+		Passed: true,
+		Value:  value,
+	}
+}
+
+func fail(name string, err error) CheckResult {
+	return CheckResult{
+		Name:  name,
+		Error: err.Error(),
+	}
+}
+
 // CheckGroup represents a category of checks with a header.
 type CheckGroup struct {
 	Name    string // e.g., "Database (sqlite)"
