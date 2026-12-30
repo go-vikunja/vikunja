@@ -18,6 +18,7 @@ package models
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"strings"
 
@@ -25,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/avatar"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/JohannesKaufmann/dom"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"xorm.io/xorm"
@@ -47,36 +49,29 @@ func extractMentionedUsernames(htmlText string) []string {
 		return nil
 	}
 
+	return mentionedUsernames(doc)
+}
+
+func isMention(n *html.Node) bool {
+	return n.Type == html.ElementNode && n.Data == "mention-user"
+}
+
+func mentionedUsernames(roots ...*html.Node) []string {
 	usernames := []string{}
 	seen := make(map[string]bool) // Deduplicate usernames
-
-	var traverse func(*html.Node)
-	traverse = func(n *html.Node) {
-		if n.Type == html.ElementNode && n.Data == "mention-user" {
-			var dataID string
-
-			// Extract data-id attribute
-			for _, attr := range n.Attr {
-				if attr.Key == "data-id" {
-					dataID = attr.Val
-				}
+	for _, root := range roots {
+		for _, n := range dom.AllNodes(root) {
+			if !isMention(n) {
+				continue
 			}
 
-			if dataID != "" {
-				if !seen[dataID] {
-					usernames = append(usernames, dataID)
-					seen[dataID] = true
-				}
+			username := dom.GetAttributeOr(n, "data-id", "")
+			if username != "" && !seen[username] {
+				usernames = append(usernames, username)
+				seen[username] = true
 			}
-		}
-
-		// Traverse child nodes
-		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			traverse(child)
 		}
 	}
-
-	traverse(doc)
 	return usernames
 }
 
@@ -102,154 +97,14 @@ func formatMentionsForEmail(s *xorm.Session, htmlText string) string {
 		return htmlText
 	}
 
-	// If no fragments, return original
-	if len(fragments) == 0 {
-		return htmlText
-	}
-
-	// Extract all usernames first to batch fetch users
-	usernames := extractMentionedUsernames(htmlText)
-	var usersMap map[int64]*user.User
-	var usernameToUser map[string]*user.User
-
+	usernames := mentionedUsernames(fragments...)
 	if len(usernames) == 0 {
 		return htmlText
 	}
 
-	// Create maps for user data and avatar data URIs
-	usernameToAvatarURI := make(map[string]string)
-
-	// Only fetch users if we have a valid session
-	usersMap, err = user.GetUsersByUsername(s, usernames, true)
-	if err != nil {
-		log.Debugf("Failed to fetch users for mention formatting: %v", err)
-		// Continue without user data - we'll fall back to display names from attributes
-	} else {
-		// Create username -> user map for easy lookup and fetch avatar data URIs
-		usernameToUser = make(map[string]*user.User)
-		for _, u := range usersMap {
-			usernameToUser[u.Username] = u
-
-			// Fetch avatar data URI for this user
-			provider := avatar.GetProvider(u)
-			avatarDataURI, err := provider.AsDataURI(context.Background(), u, 20)
-			if err == nil && avatarDataURI != "" {
-				usernameToAvatarURI[u.Username] = avatarDataURI
-			}
-		}
-	}
-
-	// Track nodes to replace (can't modify while traversing)
-	type replacement struct {
-		oldNode *html.Node
-		newNode *html.Node
-	}
-	replacements := []replacement{}
-
-	var traverse func(*html.Node)
-	traverse = func(n *html.Node) {
-		if n.Type == html.ElementNode && n.Data == "mention-user" {
-			var dataLabel, dataID string
-
-			// Extract data-label and data-id attributes
-			for _, attr := range n.Attr {
-				switch attr.Key {
-				case "data-label":
-					dataLabel = attr.Val
-				case "data-id":
-					dataID = attr.Val
-				}
-			}
-
-			// Determine what to display
-			displayName := dataLabel
-			if displayName == "" {
-				displayName = dataID
-			}
-
-			// If still empty and has text content (old format), use that
-			if displayName == "" && n.FirstChild != nil && n.FirstChild.Type == html.TextNode {
-				displayName = strings.TrimPrefix(n.FirstChild.Data, "@")
-			}
-
-			if displayName == "" {
-				log.Debugf("Mention node has no data-label, data-id, or text content, skipping")
-				// Continue traversing children in case there are nested elements
-				for child := n.FirstChild; child != nil; child = child.NextSibling {
-					traverse(child)
-				}
-				return
-			}
-
-			// Create <strong> wrapper
-			strongNode := &html.Node{
-				Type: html.ElementNode,
-				Data: "strong",
-			}
-
-			// Get pre-fetched avatar data URI for the user
-			var avatarDataURI string
-			if dataID != "" {
-				avatarDataURI = usernameToAvatarURI[dataID]
-			}
-
-			// If we have an avatar, add the img element
-			if avatarDataURI != "" {
-				imgNode := &html.Node{
-					Type: html.ElementNode,
-					Data: "img",
-					Attr: []html.Attribute{
-						{Key: "src", Val: avatarDataURI},
-						{Key: "width", Val: "20"},
-						{Key: "height", Val: "20"},
-						{Key: "style", Val: "border-radius: 50%; vertical-align: middle; margin-right: 4px;"},
-						{Key: "alt", Val: displayName},
-					},
-				}
-				strongNode.AppendChild(imgNode)
-
-				// Add display name without @ since we have the avatar
-				textNode := &html.Node{
-					Type: html.TextNode,
-					Data: displayName,
-				}
-				strongNode.AppendChild(textNode)
-			} else {
-				// Fall back to @DisplayName without avatar
-				textNode := &html.Node{
-					Type: html.TextNode,
-					Data: "@" + displayName,
-				}
-				strongNode.AppendChild(textNode)
-			}
-
-			// Schedule replacement
-			replacements = append(replacements, replacement{
-				oldNode: n,
-				newNode: strongNode,
-			})
-
-			// Don't traverse children of mention-user since we're replacing it
-			return
-		}
-
-		// Traverse child nodes
-		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			traverse(child)
-		}
-	}
-
-	// Traverse all fragment nodes
+	avatars := getAvatarsForMentions(s, usernames)
 	for _, fragment := range fragments {
-		traverse(fragment)
-	}
-
-	// Apply replacements
-	for _, r := range replacements {
-		if r.oldNode.Parent != nil {
-			r.oldNode.Parent.InsertBefore(r.newNode, r.oldNode)
-			r.oldNode.Parent.RemoveChild(r.oldNode)
-		}
+		replaceMentions(fragment, avatars)
 	}
 
 	// Render each fragment node back to HTML
@@ -263,4 +118,79 @@ func formatMentionsForEmail(s *xorm.Session, htmlText string) string {
 	}
 
 	return buf.String()
+}
+
+func getAvatarsForMentions(s *xorm.Session, usernames []string) map[string]string {
+	users, err := user.GetUsersByUsername(s, usernames, true)
+	if err != nil {
+		log.Debugf("Failed to fetch users for mention formatting: %v", err)
+		return nil
+	}
+
+	avatars := make(map[string]string, len(users))
+	for _, u := range users {
+		dataURI, err := avatar.GetProvider(u).AsDataURI(context.Background(), u, 20)
+		if err == nil {
+			avatars[u.Username] = dataURI
+		}
+	}
+	return avatars
+}
+
+func replaceMentions(n *html.Node, avatars map[string]string) {
+	if isMention(n) {
+		displayName := mentionDisplayName(n)
+		if displayName != "" {
+			dom.ReplaceNode(n, mentionForEmail(displayName, avatars[dom.GetAttributeOr(n, "data-id", "")]))
+			return
+		}
+		log.Debugf("Mention node has no data-label, data-id, or text content, skipping")
+	}
+
+	for child := n.FirstChild; child != nil; {
+		next := child.NextSibling
+		replaceMentions(child, avatars)
+		child = next
+	}
+}
+
+func mentionDisplayName(mention *html.Node) string {
+	displayName := cmp.Or(
+		dom.GetAttributeOr(mention, "data-label", ""),
+		dom.GetAttributeOr(mention, "data-id", ""),
+	)
+
+	// If still empty and has text content (old format), use that
+	if displayName == "" && mention.FirstChild != nil && mention.FirstChild.Type == html.TextNode {
+		displayName = strings.TrimPrefix(mention.FirstChild.Data, "@")
+	}
+	return displayName
+}
+
+func mentionForEmail(displayName, avatarDataURI string) *html.Node {
+	strongNode := &html.Node{
+		Type: html.ElementNode,
+		Data: "strong",
+	}
+
+	text := "@" + displayName
+	if avatarDataURI != "" {
+		text = displayName
+		strongNode.AppendChild(&html.Node{
+			Type: html.ElementNode,
+			Data: "img",
+			Attr: []html.Attribute{
+				{Key: "src", Val: avatarDataURI},
+				{Key: "width", Val: "20"},
+				{Key: "height", Val: "20"},
+				{Key: "style", Val: "border-radius: 50%; vertical-align: middle; margin-right: 4px;"},
+				{Key: "alt", Val: displayName},
+			},
+		})
+	}
+	strongNode.AppendChild(&html.Node{
+		Type: html.TextNode,
+		Data: text,
+	})
+	return strongNode
 }

@@ -18,6 +18,7 @@ package models
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -42,7 +43,8 @@ func getUndoneOverdueTasks(s *xorm.Session, now time.Time, cond builder.Cond) (u
 	err = s.
 		Where(builder.And(
 			builder.NotNull{"due_date"},
-			builder.Lt{"due_date": nextMinute.Add(time.Hour * 14).Format(dbTimeFormat)},
+			// Also matches the rest of the day on SQLite, the loop below checks the exact time.
+			builder.Lt{"due_date": nextMinute.UTC().Format(dbTimeFormatRestored)},
 			builder.Eq{"projects.is_archived": false},
 			builder.IsNull{"projects.deleted_at"},
 			builder.Eq{"done": false},
@@ -97,11 +99,8 @@ func getUndoneOverdueTasks(s *xorm.Session, now time.Time, cond builder.Cond) (u
 		}
 		tm, err := time.Parse("15:04", remindersTime)
 		if err != nil {
-			tm, err = time.Parse("3:04", remindersTime)
-			if err != nil {
-				log.Errorf("[Undone Overdue Tasks Reminder] Could not parse reminder time %q for user %d: %v", t.User.OverdueTasksRemindersTime, t.User.ID, err)
-				continue
-			}
+			log.Errorf("[Undone Overdue Tasks Reminder] Could not parse reminder time %q for user %d: %v", t.User.OverdueTasksRemindersTime, t.User.ID, err)
+			continue
 		}
 		nowInTz := now.In(tz)
 		overdueMailTime := time.Date(nowInTz.Year(), nowInTz.Month(), nowInTz.Day(), tm.Hour(), tm.Minute(), 0, 0, tz)
@@ -136,7 +135,7 @@ type userWithTasks struct {
 }
 
 func (ut *userWithTasks) allTasks() []*Task {
-	return append(mapToSlice(ut.assigned), mapToSlice(ut.followed)...)
+	return slices.AppendSeq(slices.Collect(maps.Values(ut.assigned)), maps.Values(ut.followed))
 }
 
 // hasNonWebhookListener catches listeners registered by plugins.
@@ -308,12 +307,4 @@ func sendOverdueReminders(s *xorm.Session, uts map[int64]*userWithTasks, emailEn
 		log.Debugf("[Undone Overdue Tasks Reminder] Sent reminder for %d tasks to user %d", len(tasks), ut.user.ID)
 	}
 	return nil
-}
-
-func mapToSlice(m map[int64]*Task) []*Task {
-	tasks := make([]*Task, 0, len(m))
-	for _, t := range m {
-		tasks = append(tasks, t)
-	}
-	return tasks
 }

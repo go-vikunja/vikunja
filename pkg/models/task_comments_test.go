@@ -327,10 +327,11 @@ func TestTaskComment_ReadAll(t *testing.T) {
 
 		tc := &TaskComment{TaskID: 35}
 		u := &user.User{ID: 1}
-		result, _, _, err := tc.ReadAll(s, u, "COMMENT 15", 0, -1)
+		result, _, total, err := tc.ReadAll(s, u, "COMMENT 15", 0, -1)
 		require.NoError(t, err)
 		resultComment := result.([]*TaskComment)
 		assert.Equal(t, int64(15), resultComment[0].ID)
+		assert.Equal(t, int64(1), total)
 	})
 }
 

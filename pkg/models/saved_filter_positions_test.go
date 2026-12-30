@@ -632,3 +632,66 @@ func TestSavedFilterKanbanSingleBucketWithRequestIncludeNulls(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int64{1}, taskIDs(result.([]*Task)))
 }
+
+func TestSavedFilterKanbanManualBucketsIncludeNulls(t *testing.T) {
+	tests := []struct {
+		name    string
+		saved   *TaskCollection
+		request *TaskCollection
+	}{
+		{
+			name:  "set on the request",
+			saved: &TaskCollection{Filter: "project = 1 && done = false"},
+			request: &TaskCollection{
+				Filter:             "labels in 4",
+				FilterIncludeNulls: true,
+			},
+		},
+		{
+			name: "set on the saved filter",
+			saved: &TaskCollection{
+				Filter:             "project = 1 && done = false && labels in 4",
+				FilterIncludeNulls: true,
+			},
+			request: &TaskCollection{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			u := &user.User{ID: 1}
+
+			sf := &SavedFilter{
+				Title:   "manual-buckets-include-nulls",
+				Filters: tt.saved,
+			}
+			require.NoError(t, sf.Create(s, u))
+
+			view := &ProjectView{}
+			exists, err := s.Where("project_id = ? AND view_kind = ?",
+				getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
+			require.NoError(t, err)
+			require.True(t, exists)
+
+			_, err = s.Where("task_id = ? AND project_view_id = ?", 3, view.ID).Delete(&TaskBucket{})
+			require.NoError(t, err)
+
+			tt.request.ProjectID = view.ProjectID
+			tt.request.ProjectViewID = view.ID
+			result, _, _, err := tt.request.ReadAll(s, u, "", -1, 0)
+			require.NoError(t, err)
+
+			ids := []int64{}
+			for _, bucket := range result.([]*Bucket) {
+				for _, task := range bucket.Tasks {
+					ids = append(ids, task.ID)
+				}
+			}
+			// Task 3 matches but is in no bucket.
+			assert.ElementsMatch(t, []int64{1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 33, 47, 48}, ids)
+		})
+	}
+}

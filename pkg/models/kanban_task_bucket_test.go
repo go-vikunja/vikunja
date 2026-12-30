@@ -370,7 +370,7 @@ func TestTaskBucket_Update(t *testing.T) {
 		// such a view's done bucket the sync is a no-op update, but on
 		// MySQL/MariaDB an UPDATE that doesn't change the value reports 0
 		// affected rows. The upsert then mistook that for "row missing" and
-		// inserted, hitting the unique index with ErrTaskAlreadyExistsInBucket.
+		// inserted, hitting the unique index.
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()

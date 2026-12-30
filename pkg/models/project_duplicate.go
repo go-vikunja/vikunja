@@ -396,19 +396,8 @@ func duplicateTasks(s *xorm.Session, doer web.Auth, ld *ProjectDuplicate) (newTa
 		return nil, err
 	}
 
-	// Copy label tasks (not the labels)
-	labelTasks := []*LabelTask{}
-	err = s.In("task_id", oldTaskIDs).Find(&labelTasks)
-	if err != nil {
-		return
-	}
-
-	for _, lt := range labelTasks {
-		lt.ID = 0
-		lt.TaskID = newTaskIDs[lt.TaskID]
-		if _, err := s.Insert(lt); err != nil {
-			return nil, err
-		}
+	if err := copyTaskLabels(s, newTaskIDs); err != nil {
+		return nil, err
 	}
 
 	log.Debugf("Duplicated all labels from project %d into %d", ld.ProjectID, ld.Project.ID)
