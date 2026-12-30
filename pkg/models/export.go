@@ -205,7 +205,7 @@ func getRawTasksForExport(s *xorm.Session, projectIDs []int64, a web.Auth) (task
 		}
 	}
 
-	var dbSearcher taskSearcher = &dbTaskSearcher{
+	dbSearcher := &dbTaskSearcher{
 		s:                   s,
 		a:                   a,
 		hasFavoritesProject: hasFavoritesProject,

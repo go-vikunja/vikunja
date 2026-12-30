@@ -67,6 +67,11 @@ func insertTestProject(t testing.TB, s *xorm.Session, project *Project) {
 	require.NoError(t, insertProjectAncestors(s, project.ID, project.parentID()))
 }
 
+var (
+	testCreatedTime time.Time
+	testUpdatedTime time.Time
+)
+
 func setupTime() {
 	var err error
 	loc, err := time.LoadLocation("GMT")

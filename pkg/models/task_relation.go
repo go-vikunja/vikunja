@@ -257,10 +257,8 @@ func (rel *TaskRelation) create(s *xorm.Session, a web.Auth, checkCycle bool) er
 		}
 	}
 
-	// Check if the relation already exists, in one form or the other.
 	exists, err := s.
-		Where("(task_id = ? AND other_task_id = ? AND relation_kind = ?) OR (task_id = ? AND other_task_id = ? AND relation_kind = ?)",
-			rel.TaskID, rel.OtherTaskID, rel.RelationKind, rel.TaskID, rel.OtherTaskID, rel.RelationKind).
+		Where("task_id = ? AND other_task_id = ? AND relation_kind = ?", rel.TaskID, rel.OtherTaskID, rel.RelationKind).
 		Exist(&TaskRelation{})
 	if err != nil {
 		return err

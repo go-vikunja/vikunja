@@ -35,8 +35,6 @@ import (
 type taskFilterComparator string
 
 const (
-	taskFilterComparatorInvalid taskFilterComparator = "invalid"
-
 	taskFilterComparatorEquals       taskFilterComparator = "="
 	taskFilterComparatorGreater      taskFilterComparator = ">"
 	taskFilterComparatorGreateEquals taskFilterComparator = ">="
@@ -143,11 +141,6 @@ func parseFilterFromExpression(f fexpr.ExprGroup, loc *time.Location, budget *bu
 			values = append(values, subfilter)
 		}
 		filter.value = values
-		return
-	}
-
-	err = validateTaskFieldComparator(filter.comparator)
-	if err != nil {
 		return
 	}
 
@@ -369,26 +362,6 @@ func IsErrInvalidFilter(err error) bool {
 		IsErrInvalidTimezone(err)
 }
 
-func validateTaskFieldComparator(comparator taskFilterComparator) error {
-	switch comparator {
-	case
-		taskFilterComparatorEquals,
-		taskFilterComparatorGreater,
-		taskFilterComparatorGreateEquals,
-		taskFilterComparatorLess,
-		taskFilterComparatorLessEquals,
-		taskFilterComparatorNotEquals,
-		taskFilterComparatorLike,
-		taskFilterComparatorIn,
-		taskFilterComparatorNotIn:
-		return nil
-	case taskFilterComparatorInvalid:
-		fallthrough
-	default:
-		return ErrInvalidTaskFilterComparator{Comparator: comparator}
-	}
-}
-
 func getFilterComparatorFromOp(op fexpr.SignOp) (taskFilterComparator, error) {
 	switch op {
 	case fexpr.SignEq:
@@ -406,15 +379,11 @@ func getFilterComparatorFromOp(op fexpr.SignOp) (taskFilterComparator, error) {
 	case fexpr.SignLike:
 		return taskFilterComparatorLike, nil
 	case fexpr.SignAnyEq:
-		fallthrough
-	case "in":
 		return taskFilterComparatorIn, nil
 	case fexpr.SignAnyNeq:
-		fallthrough
-	case "not in":
 		return taskFilterComparatorNotIn, nil
 	default:
-		return taskFilterComparatorInvalid, ErrInvalidTaskFilterComparator{Comparator: taskFilterComparator(op)}
+		return "", ErrInvalidTaskFilterComparator{Comparator: taskFilterComparator(op)}
 	}
 }
 
@@ -500,13 +469,6 @@ func getValueForField(field reflect.StructField, rawValue string, loc *time.Loca
 		// int64 since we need the id - yes, this assumes we only ever have int64 IDs, but this is fine.
 		if field.Type.Elem().Kind() == reflect.Pointer {
 			value, err = strconv.ParseInt(strings.TrimSpace(rawValue), 10, 64)
-			return
-		}
-
-		// There are probably better ways to do this - please let me know if you have one.
-		if field.Type.Elem().String() == "time.Time" {
-			value, err = time.Parse(time.RFC3339, rawValue)
-			value = value.(time.Time).In(config.GetTimeZone())
 			return
 		}
 		fallthrough

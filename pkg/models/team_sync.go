@@ -47,7 +47,7 @@ func SyncExternalTeamsForUser(s *xorm.Session, u *user.User, teams []*Team, issu
 
 	// Remove user from teams they're no longer a member of
 	teamIDsToLeave := utils.NotIn(oldLdapTeams, externalTeamIDs)
-	err = removeUserFromTeamsByIDs(s, u, teamIDsToLeave)
+	err = removeUserFromTeams(s, u, teamIDsToLeave)
 
 	return
 }
@@ -116,15 +116,6 @@ func assignOrCreateUserToTeams(s *xorm.Session, u *user.User, teamData []*Team, 
 	return syncedTeamIDs, nil
 }
 
-func removeUserFromTeamsByIDs(s *xorm.Session, u *user.User, teamIDs []int64) (err error) {
-	if len(teamIDs) < 1 {
-		return nil
-	}
-
-	log.Debugf("Removing team_member with user_id %v from team_ids %v", u.ID, teamIDs)
-	return removeUserFromTeams(s, u, teamIDs)
-}
-
 func removeUserFromAllTeamsForThisIssuer(s *xorm.Session, u *user.User, issuer string) (err error) {
 	teamIDs := []int64{}
 	err = s.
@@ -145,6 +136,7 @@ func removeUserFromTeams(s *xorm.Session, u *user.User, teamIDs []int64) error {
 		return nil
 	}
 
+	log.Debugf("Removing team_member with user_id %v from team_ids %v", u.ID, teamIDs)
 	_, err := s.
 		In("team_id", teamIDs).
 		And("user_id = ?", u.ID).
