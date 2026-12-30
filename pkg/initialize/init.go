@@ -167,12 +167,5 @@ func FullInit() {
 		if err != nil {
 			log.Fatal(err.Error())
 		}
-
-		err = events.Dispatch(&BootedEvent{
-			BootedAt: time.Now(),
-		})
-		if err != nil {
-			log.Fatal(err)
-		}
 	}()
 }

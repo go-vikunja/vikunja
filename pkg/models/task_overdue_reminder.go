@@ -185,7 +185,7 @@ func RegisterOverdueReminderCron() {
 		log.Info("Mailer is disabled, not sending overdue reminders per mail")
 	}
 
-	err := cron.Schedule("* * * * *", func() {
+	cron.Schedule("* * * * *", func() {
 		s := db.NewSession()
 		defer s.Close()
 
@@ -231,9 +231,6 @@ func RegisterOverdueReminderCron() {
 			log.Errorf("[Undone Overdue Tasks Reminder] Could not commit: %s", err)
 		}
 	})
-	if err != nil {
-		log.Fatalf("Could not register undone overdue tasks reminder cron: %s", err)
-	}
 }
 
 func sendOverdueReminders(s *xorm.Session, uts map[int64]*userWithTasks, emailEnabled, dispatchSingle, dispatchBatch bool) error {

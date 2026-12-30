@@ -155,31 +155,7 @@ func (s *Storage) Del(key string) (err error) {
 	return nil
 }
 
-// IncrBy increases the value saved at key by the amount provided through update
-// It assumes the value saved for the key either does not exist or has a type of int64
-func (s *Storage) IncrBy(key string, update int64) (err error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-
-	s.expiredLocked(key)
-
-	_, exists := s.store[key]
-	if !exists {
-		s.store[key] = int64(0)
-	}
-
-	val, is := s.store[key].(int64)
-	if !is {
-		return &e.ErrValueHasWrongType{Key: key, ExpectedValue: "int64"}
-	}
-	s.store[key] = val + update
-	return nil
-}
-
-func (s *Storage) IncrByWithTTL(key string, update int64, ttl time.Duration) (int64, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-
+func (s *Storage) incrLocked(key string, update int64) (int64, error) {
 	s.expiredLocked(key)
 
 	current, exists := s.store[key]
@@ -191,11 +167,33 @@ func (s *Storage) IncrByWithTTL(key string, update int64, ttl time.Duration) (in
 		return 0, &e.ErrValueHasWrongType{Key: key, ExpectedValue: "int64"}
 	}
 
+	s.store[key] = val + update
+	return val + update, nil
+}
+
+// IncrBy increases the value saved at key by the amount provided through update
+// It assumes the value saved for the key either does not exist or has a type of int64
+func (s *Storage) IncrBy(key string, update int64) (err error) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	_, err = s.incrLocked(key, update)
+	return err
+}
+
+func (s *Storage) IncrByWithTTL(key string, update int64, ttl time.Duration) (int64, error) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	val, err := s.incrLocked(key, update)
+	if err != nil {
+		return 0, err
+	}
+
 	if _, has := s.expires[key]; !has {
 		s.expires[key] = time.Now().Add(ttl)
 	}
-	s.store[key] = val + update
-	return val + update, nil
+	return val, nil
 }
 
 // ListKeys returns all keys in the storage which start with the given prefix

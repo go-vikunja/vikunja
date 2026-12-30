@@ -35,12 +35,9 @@ const TrashRetention = 30 * 24 * time.Hour
 // RegisterTaskCleanupCron registers the cron job that permanently removes
 // tasks which were soft-deleted more than TrashRetention ago.
 func RegisterTaskCleanupCron() {
-	err := cron.Schedule("0 * * * *", func() {
+	cron.Schedule("0 * * * *", func() {
 		deleteExpiredTasks(time.Now())
 	})
-	if err != nil {
-		log.Errorf("Could not register task cleanup cron: %s", err.Error())
-	}
 }
 
 func deleteExpiredTasks(now time.Time) {

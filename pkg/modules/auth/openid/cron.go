@@ -60,7 +60,7 @@ func RemoveEmptySSOTeams(s *xorm.Session) (err error) {
 func RegisterEmptyOpenIDTeamCleanupCron() {
 	const logPrefix = "[Empty openid Team Cleanup Cron] "
 
-	err := cron.Schedule("* * * * *", func() {
+	cron.Schedule("* * * * *", func() {
 		s := db.NewSession()
 		defer s.Close()
 
@@ -74,7 +74,4 @@ func RegisterEmptyOpenIDTeamCleanupCron() {
 			log.Errorf(logPrefix+"Error committing: %s", err)
 		}
 	})
-	if err != nil {
-		log.Fatalf("Could not register empty openid teams cleanup cron: %s", err)
-	}
 }

@@ -37,10 +37,7 @@ func RegisterAPITokenExpiryCheckCron() {
 		return
 	}
 
-	err := cron.Schedule("0 * * * *", func() { checkForExpiringAPITokensAt(time.Now()) })
-	if err != nil {
-		log.Fatalf("Could not register API token expiry check cron: %s", err)
-	}
+	cron.Schedule("0 * * * *", func() { checkForExpiringAPITokensAt(time.Now()) })
 }
 
 func checkForExpiringAPITokensAt(now time.Time) {

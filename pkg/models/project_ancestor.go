@@ -20,11 +20,8 @@ import (
 	"fmt"
 	"slices"
 
-	"code.vikunja.io/api/pkg/db"
-
 	"xorm.io/builder"
 	"xorm.io/xorm"
-	"xorm.io/xorm/schemas"
 )
 
 // ProjectAncestor is the closure table of the project tree: one row per project and ancestor,
@@ -57,14 +54,10 @@ func insertProjectAncestorRows(s *xorm.Session, rows []*ProjectAncestor) error {
 }
 
 // Relinking rewrites the closure from this snapshot, so concurrent relinks of overlapping
-// subtrees must serialize on these rows. SQLite has one writer and no FOR UPDATE.
+// subtrees must serialize on these rows.
 func lockProjectAncestorRows(s *xorm.Session, cond builder.Cond) (rows []*ProjectAncestor, err error) {
 	rows = []*ProjectAncestor{}
-	q := s.Where(cond)
-	if db.Type() != schemas.SQLITE {
-		q = q.ForUpdate()
-	}
-	if err := q.Find(&rows); err != nil {
+	if err := lockingSession(s).Where(cond).Find(&rows); err != nil {
 		return nil, fmt.Errorf("could not get project ancestors: %w", err)
 	}
 	return rows, nil

@@ -659,12 +659,9 @@ func EmptyProjectTrash(s *xorm.Session, a web.Auth, includeOthers bool) (purged 
 
 // RegisterProjectCleanupCron purges projects trashed more than TrashRetention ago.
 func RegisterProjectCleanupCron() {
-	err := cron.Schedule("30 * * * *", func() {
+	cron.Schedule("30 * * * *", func() {
 		deleteExpiredProjects(time.Now())
 	})
-	if err != nil {
-		log.Errorf("Could not register project cleanup cron: %s", err.Error())
-	}
 }
 
 func deleteExpiredProjects(now time.Time) {

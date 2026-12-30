@@ -96,80 +96,17 @@ func (m *messageHandleFailedError) Error() string {
 
 // InitEvents sets up everything needed to work with events
 func InitEvents() (err error) {
-	logger := log.NewWatermillLogger(config.LogEnabled.GetBool(), config.LogEvents.GetString(), config.LogEventsLevel.GetString(), config.LogFormat.GetString())
-
-	router, err := message.NewRouter(
-		message.RouterConfig{},
-		logger,
-	)
+	router, err := newRouter(middleware.Retry{
+		MaxRetries:          5,
+		InitialInterval:     time.Millisecond * 100,
+		MaxInterval:         time.Hour,
+		Multiplier:          2,
+		MaxElapsedTime:      0,
+		RandomizationFactor: 1,
+	}, true, vmetrics.GetRegistry())
 	if err != nil {
 		return err
 	}
-
-	registry := vmetrics.GetRegistry()
-	metricsBuilder := metrics.NewPrometheusMetricsBuilder(registry, "", "")
-	metricsBuilder.AddPrometheusRouterMetrics(router)
-
-	pubsub = gochannel.NewGoChannel(
-		gochannel.Config{
-			OutputChannelBuffer: 1024,
-		},
-		logger,
-	)
-
-	poison, err := middleware.PoisonQueue(pubsub, "poison")
-	if err != nil {
-		return err
-	}
-	router.AddConsumerHandler("poison.logger", "poison", pubsub, func(msg *message.Message) error {
-		meta := ""
-		for s, m := range msg.Metadata {
-			meta += s + "=" + m + ", "
-		}
-		// The payload is deliberately not logged: events can carry credentials and user data.
-		log.Errorf("Error while handling message %s, %s", msg.UUID, meta)
-
-		if config.SentryEnabled.GetBool() && shouldReportPoisonedMessage(msg.Metadata) {
-			failure := &messageHandleFailedError{Metadata: msg.Metadata}
-			sentry.WithScope(func(scope *sentry.Scope) {
-				// The wrapper error itself says nothing about the failure, so group by the handler
-				// that choked and why.
-				errorreport.ApplyFingerprint(scope, failure,
-					"message_handle_failed",
-					msg.Metadata.Get(middleware.PoisonedHandlerKey),
-					errorreport.Normalize(msg.Metadata.Get(middleware.ReasonForPoisonedKey)),
-				)
-				sentry.CaptureException(failure)
-			})
-		}
-		return nil
-	})
-
-	// Include retries in the drain.
-	handlerTracker := func(h message.HandlerFunc) message.HandlerFunc {
-		return func(msg *message.Message) ([]*message.Message, error) {
-			activeHandlers.start()
-			defer activeHandlers.finish()
-			return h(msg)
-		}
-	}
-
-	router.AddMiddleware(
-		handlerTracker,
-		poison,
-		middleware.Retry{
-			MaxRetries:          5,
-			InitialInterval:     time.Millisecond * 100,
-			MaxInterval:         time.Hour,
-			Multiplier:          2,
-			MaxElapsedTime:      0,
-			RandomizationFactor: 1,
-			Logger:              logger,
-		}.Middleware,
-		middleware.Recoverer,
-	)
-
-	registerHandlers(router, registry)
 
 	return router.Run(context.Background())
 }
@@ -179,6 +116,28 @@ func InitEvents() (err error) {
 // It starts the router in a background goroutine and returns a channel that is
 // closed once the router is ready to accept messages.
 func InitEventsForTesting(ctx context.Context) (<-chan struct{}, error) {
+	// No prometheus metrics in tests — avoids duplicate registration panics
+	// No poison queue — keep test output clean, let errors surface directly
+	router, err := newRouter(middleware.Retry{
+		MaxRetries:      3,
+		InitialInterval: time.Millisecond * 50,
+		MaxInterval:     time.Second,
+		Multiplier:      2,
+	}, false, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	ready := router.Running()
+	go func() {
+		if err := router.Run(ctx); err != nil {
+			log.Errorf("Event system error: %s", err)
+		}
+	}()
+	return ready, nil
+}
+
+func newRouter(retry middleware.Retry, withPoison bool, registry prometheus.Registerer) (*message.Router, error) {
 	logger := log.NewWatermillLogger(config.LogEnabled.GetBool(), config.LogEvents.GetString(), config.LogEventsLevel.GetString(), config.LogFormat.GetString())
 
 	router, err := message.NewRouter(
@@ -189,6 +148,10 @@ func InitEventsForTesting(ctx context.Context) (<-chan struct{}, error) {
 		return nil, err
 	}
 
+	if registry != nil {
+		metrics.NewPrometheusMetricsBuilder(registry, "", "").AddPrometheusRouterMetrics(router)
+	}
+
 	pubsub = gochannel.NewGoChannel(
 		gochannel.Config{
 			OutputChannelBuffer: 1024,
@@ -196,38 +159,56 @@ func InitEventsForTesting(ctx context.Context) (<-chan struct{}, error) {
 		logger,
 	)
 
-	// No prometheus metrics in tests — avoids duplicate registration panics
-	// No poison queue — keep test output clean, let errors surface directly
+	router.AddMiddleware(trackHandler)
 
-	handlerTracker := func(h message.HandlerFunc) message.HandlerFunc {
-		return func(msg *message.Message) ([]*message.Message, error) {
-			activeHandlers.start()
-			defer activeHandlers.finish()
-			return h(msg)
+	if withPoison {
+		poison, err := middleware.PoisonQueue(pubsub, "poison")
+		if err != nil {
+			return nil, err
 		}
+		router.AddConsumerHandler("poison.logger", "poison", pubsub, logPoisonedMessage)
+		router.AddMiddleware(poison)
 	}
 
-	router.AddMiddleware(
-		handlerTracker,
-		middleware.Retry{
-			MaxRetries:      3,
-			InitialInterval: time.Millisecond * 50,
-			MaxInterval:     time.Second,
-			Multiplier:      2,
-			Logger:          logger,
-		}.Middleware,
-		middleware.Recoverer,
-	)
+	retry.Logger = logger
+	router.AddMiddleware(retry.Middleware, middleware.Recoverer)
 
-	registerHandlers(router, nil)
+	registerHandlers(router, registry)
 
-	ready := router.Running()
-	go func() {
-		if err := router.Run(ctx); err != nil {
-			log.Errorf("Event system error: %s", err)
-		}
-	}()
-	return ready, nil
+	return router, nil
+}
+
+// Include retries in the drain.
+func trackHandler(h message.HandlerFunc) message.HandlerFunc {
+	return func(msg *message.Message) ([]*message.Message, error) {
+		activeHandlers.start()
+		defer activeHandlers.finish()
+		return h(msg)
+	}
+}
+
+func logPoisonedMessage(msg *message.Message) error {
+	meta := ""
+	for s, m := range msg.Metadata {
+		meta += s + "=" + m + ", "
+	}
+	// The payload is deliberately not logged: events can carry credentials and user data.
+	log.Errorf("Error while handling message %s, %s", msg.UUID, meta)
+
+	if config.SentryEnabled.GetBool() && shouldReportPoisonedMessage(msg.Metadata) {
+		failure := &messageHandleFailedError{Metadata: msg.Metadata}
+		sentry.WithScope(func(scope *sentry.Scope) {
+			// The wrapper error itself says nothing about the failure, so group by the handler
+			// that choked and why.
+			errorreport.ApplyFingerprint(scope, failure,
+				"message_handle_failed",
+				msg.Metadata.Get(middleware.PoisonedHandlerKey),
+				errorreport.Normalize(msg.Metadata.Get(middleware.ReasonForPoisonedKey)),
+			)
+			sentry.CaptureException(failure)
+		})
+	}
+	return nil
 }
 
 func registerHandlers(router *message.Router, registry prometheus.Registerer) {

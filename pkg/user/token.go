@@ -152,7 +152,7 @@ func CleanupOldTokens(s *xorm.Session) (deleted int64, err error) {
 func RegisterTokenCleanupCron() {
 	const logPrefix = "[User Token Cleanup Cron] "
 
-	err := cron.Schedule("0 * * * *", func() {
+	cron.Schedule("0 * * * *", func() {
 		s := db.NewSession()
 		defer s.Close()
 
@@ -169,7 +169,4 @@ func RegisterTokenCleanupCron() {
 			log.Errorf(logPrefix+"Error committing token cleanup: %s", err)
 		}
 	})
-	if err != nil {
-		log.Fatalf("Could not register token cleanup cron: %s", err)
-	}
 }
