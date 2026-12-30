@@ -80,7 +80,7 @@ func TestTaskByProjectIndex(t *testing.T) {
 		// Even if a project had the identifier "999999", a pure-digit value
 		// is parsed as an id; the task lookup then fails.
 		rec := do("/api/v1/projects/999999/tasks/by-index/1")
-		assert.NotEqual(t, http.StatusOK, rec.Code)
+		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 
 	t.Run("link share resolves only its own project's identifier", func(t *testing.T) {

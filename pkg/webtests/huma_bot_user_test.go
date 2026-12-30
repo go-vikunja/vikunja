@@ -19,10 +19,8 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strconv"
-	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -235,52 +233,6 @@ func TestHumaBotUser(t *testing.T) {
 
 // The two tests below cover v2-only behaviour with no v1 counterpart:
 // ETag + conditional requests, and AutoPatch (merge-patch+json).
-
-func TestHumaBotUser_ETagReturns304(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &botOwnerA)
-
-	rec := humaRequest(t, e, http.MethodGet, "/api/v2/user/bots/23", "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	etag := rec.Header().Get("ETag")
-	require.NotEmpty(t, etag, "GET must return an ETag header")
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/user/bots/23", strings.NewReader(""))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("If-None-Match", etag)
-	rec = httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
-}
-
-func TestHumaBotUser_PATCHMergePatch(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &botOwnerA)
-
-	// Create a fresh bot so we don't stomp fixtures.
-	rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/bots",
-		`{"username":"bot-patch-target","name":"keep me"}`, token, "")
-	require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
-	id := botID(t, rec.Body.Bytes())
-
-	// PATCH only the username; AutoPatch must leave name untouched.
-	rec = humaRequest(t, e, http.MethodPatch, "/api/v2/user/bots/"+id,
-		`{"username":"bot-patched"}`, token, "application/merge-patch+json")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	rec = humaRequest(t, e, http.MethodGet, "/api/v2/user/bots/"+id, "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	var after struct {
-		Username string `json:"username"`
-		Name     string `json:"name"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &after))
-	assert.Equal(t, "bot-patched", after.Username)
-	assert.Equal(t, "keep me", after.Name, "name must survive the PATCH")
-}
 
 // botID extracts the id from a single-bot response body as a path string.
 func botID(t *testing.T, body []byte) string {

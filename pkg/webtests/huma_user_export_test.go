@@ -49,7 +49,7 @@ func TestHumaUserExport(t *testing.T) {
 		require.NoError(t, err)
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/export/request",
 			`{"password":"wrong-password"}`, humaTokenFor(t, &testuser1), "")
-		require.NotEqual(t, http.StatusOK, rec.Code,
+		require.Equal(t, http.StatusForbidden, rec.Code,
 			"a wrong password must not start an export; body: %s", rec.Body.String())
 	})
 
@@ -82,7 +82,7 @@ func TestHumaUserExport(t *testing.T) {
 		require.NoError(t, err)
 		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/export/download",
 			`{"password":"wrong-password"}`, humaTokenFor(t, &testuser1), "")
-		require.NotEqual(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
 	})
 
 	t.Run("Download without an export returns 404", func(t *testing.T) {

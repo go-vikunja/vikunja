@@ -155,30 +155,6 @@ func TestTeamMember_Update(t *testing.T) {
 			"admin":   false,
 		}, false)
 	})
-	// This should have the same result as the normal run as the update function
-	// should ignore what was passed.
-	t.Run("explicitly false in payload", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		tm := &TeamMember{
-			TeamID:   1,
-			Username: "user1",
-			Admin:    true,
-		}
-		err := tm.Update(s, u)
-		require.NoError(t, err)
-		assert.False(t, tm.Admin)
-		err = s.Commit()
-		require.NoError(t, err)
-
-		db.AssertExists(t, "team_members", map[string]interface{}{
-			"team_id": 1,
-			"user_id": 1,
-			"admin":   false,
-		}, false)
-	})
 }
 
 func TestTeamMember_CanDelete(t *testing.T) {

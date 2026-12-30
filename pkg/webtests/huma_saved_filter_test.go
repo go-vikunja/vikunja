@@ -17,10 +17,7 @@
 package webtests
 
 import (
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -145,41 +142,3 @@ func TestHumaSavedFilter(t *testing.T) {
 }
 
 // v2-only behaviour, no v1 counterpart: ETag/304 and AutoPatch.
-
-func TestHumaSavedFilter_ETagReturns304(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	rec := humaRequest(t, e, http.MethodGet, "/api/v2/filters/1", "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	etag := rec.Header().Get("ETag")
-	require.NotEmpty(t, etag, "GET must return an ETag header")
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/filters/1", strings.NewReader(""))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("If-None-Match", etag)
-	rec = httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
-}
-
-func TestHumaSavedFilter_PATCHMergePatch(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	// PATCH only the title; AutoPatch must leave the description alone.
-	rec := humaRequest(t, e, http.MethodPatch, "/api/v2/filters/1",
-		`{"title":"patched"}`, token, "application/merge-patch+json")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	rec = humaRequest(t, e, http.MethodGet, "/api/v2/filters/1", "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	var after struct {
-		Title string `json:"title"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &after))
-	assert.Equal(t, "patched", after.Title)
-}

@@ -186,7 +186,7 @@ func TestVTodoRoundTrip(t *testing.T) {
 		// Check that the VTODO contains a VALARM
 		body := result.Serialize(&ics.SerializationConfiguration{MaxLength: 75, PropertyMaxLength: 75, NewLine: "\r\n"})
 		assert.Contains(t, body, "BEGIN:VALARM", "Should contain a VALARM component")
-		assert.Contains(t, body, "TRIGGER", "VALARM should have a TRIGGER")
+		assert.Contains(t, body, "TRIGGER;VALUE=DATE-TIME:20240615T080000Z")
 	})
 
 	t.Run("VALARM with relative-to-start trigger round-trips", func(t *testing.T) {
@@ -198,7 +198,7 @@ func TestVTodoRoundTrip(t *testing.T) {
 
 		body := result.Serialize(&ics.SerializationConfiguration{MaxLength: 75, PropertyMaxLength: 75, NewLine: "\r\n"})
 		assert.Contains(t, body, "BEGIN:VALARM", "Should contain a VALARM component")
-		assert.Contains(t, body, "TRIGGER", "VALARM should have a TRIGGER")
+		assert.Contains(t, body, "TRIGGER;RELATED=START:-PT15M")
 	})
 
 	t.Run("VALARM with relative-to-end trigger round-trips", func(t *testing.T) {
@@ -210,6 +210,7 @@ func TestVTodoRoundTrip(t *testing.T) {
 
 		body := result.Serialize(&ics.SerializationConfiguration{MaxLength: 75, PropertyMaxLength: 75, NewLine: "\r\n"})
 		assert.Contains(t, body, "BEGIN:VALARM", "Should contain a VALARM component")
+		assert.Contains(t, body, "TRIGGER;RELATED=END:-PT30M")
 	})
 
 	t.Run("COLOR via X-APPLE-CALENDAR-COLOR round-trips", func(t *testing.T) {

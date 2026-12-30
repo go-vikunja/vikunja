@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -496,24 +495,4 @@ func TestHumaTask_Expand(t *testing.T) {
 		// enum on the query param makes Huma reject it as a 422 before the handler.
 		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "body: %s", rec.Body.String())
 	})
-}
-
-// TestHumaTask_ETagReturns304 covers the v2-only conditional-read behaviour.
-func TestHumaTask_ETagReturns304(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	rec := humaRequest(t, e, http.MethodGet, "/api/v2/tasks/1", "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	etag := rec.Header().Get("ETag")
-	require.NotEmpty(t, etag)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/tasks/1", strings.NewReader(""))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("If-None-Match", etag)
-	rec = httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
 }

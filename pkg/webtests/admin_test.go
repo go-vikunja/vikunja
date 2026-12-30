@@ -637,7 +637,7 @@ func TestAdmin_StaleAdminJWT_PermissionBypass(t *testing.T) {
 	s.Close()
 
 	res = adminReq(t, e, http.MethodGet, "/api/v1/projects/2", admin, "")
-	assert.NotEqual(t, http.StatusOK, res.Code, "demoted admin must lose project bypass after DB update")
+	assert.Equal(t, http.StatusForbidden, res.Code, "demoted admin must lose project bypass after DB update")
 }
 
 func TestAdmin_StaleAdminJWT_CreateUser(t *testing.T) {

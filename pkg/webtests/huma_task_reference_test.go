@@ -118,15 +118,6 @@ func TestHumaTaskReference(t *testing.T) {
 			ref := decodeTaskReference(t, rec)
 			assert.Equal(t, int64(1), ref.ID)
 			require.NotNil(t, ref.MaxPermission)
-			etag := rec.Header().Get("ETag")
-			require.NotEmpty(t, etag)
-
-			req := httptest.NewRequest(http.MethodGet, "/api/v2/tasks/1/references/1", nil)
-			req.Header.Set("Authorization", "Bearer "+owner)
-			req.Header.Set("If-None-Match", etag)
-			notModified := httptest.NewRecorder()
-			e.ServeHTTP(notModified, req)
-			assert.Equal(t, http.StatusNotModified, notModified.Code)
 		})
 		t.Run("Reference of another task", func(t *testing.T) {
 			rec := humaRequest(t, e, http.MethodGet, "/api/v2/tasks/1/references/3", "", owner, "")

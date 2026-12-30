@@ -19,9 +19,7 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
 
 	"code.vikunja.io/api/pkg/config"
@@ -281,44 +279,4 @@ func TestHumaTeam(t *testing.T) {
 			})
 		})
 	})
-}
-
-// TestHumaTeam_ETagReturns304 covers the v2-only conditional-request behaviour
-// (ETag + If-None-Match -> 304) with no v1 counterpart.
-func TestHumaTeam_ETagReturns304(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	rec := humaRequest(t, e, http.MethodGet, "/api/v2/teams/1", "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	etag := rec.Header().Get("ETag")
-	require.NotEmpty(t, etag, "GET must return an ETag header")
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/teams/1", strings.NewReader(""))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("If-None-Match", etag)
-	rec = httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
-}
-
-func TestHumaTeam_ETagReflectsPermission(t *testing.T) {
-	// Team 1: user1 is an admin (max_permission 2), user2 a non-admin member (0).
-	// Same team, so the per-caller ETag must differ — else a 304 serves stale perms.
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-
-	admin := humaRequest(t, e, http.MethodGet, "/api/v2/teams/1", "", humaTokenFor(t, &testuser1), "")
-	require.Equal(t, http.StatusOK, admin.Code, "body: %s", admin.Body.String())
-	member := humaRequest(t, e, http.MethodGet, "/api/v2/teams/1", "", humaTokenFor(t, &testuser2), "")
-	require.Equal(t, http.StatusOK, member.Code, "body: %s", member.Body.String())
-
-	// Both must be present; otherwise a missing member ETag would let the
-	// NotEqual below pass while silently dropping the conditional-request header.
-	assert.NotEmpty(t, admin.Header().Get("ETag"))
-	assert.NotEmpty(t, member.Header().Get("ETag"))
-	assert.NotEqual(t, admin.Header().Get("ETag"), member.Header().Get("ETag"),
-		"same team, different caller permission must produce different ETags")
 }

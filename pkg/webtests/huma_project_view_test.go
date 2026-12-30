@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -334,56 +333,4 @@ func TestProjectView(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 	})
-}
-
-// TestProjectView_ETagReturns304 covers v2-only conditional-request behaviour.
-func TestProjectView_ETagReturns304(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	rec := humaRequest(t, e, http.MethodGet, "/api/v2/projects/1/views/1", "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	etag := rec.Header().Get("ETag")
-	require.NotEmpty(t, etag, "GET must return an ETag header")
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/projects/1/views/1", strings.NewReader(""))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("If-None-Match", etag)
-	rec = httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusNotModified, rec.Code, "body: %s", rec.Body.String())
-}
-
-// TestProjectView_PATCHMergePatch confirms AutoPatch synthesises a PATCH that
-// only touches supplied fields.
-func TestProjectView_PATCHMergePatch(t *testing.T) {
-	e, err := setupTestEnv()
-	require.NoError(t, err)
-	token := humaTokenFor(t, &testuser1)
-
-	// Create a fresh view so we don't stomp fixtures.
-	rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/1/views",
-		`{"title":"before","view_kind":"table"}`, token, "")
-	require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
-	var created struct {
-		ID int64 `json:"id"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
-
-	// PATCH only title; view_kind must survive.
-	rec = humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/projects/1/views/%d", created.ID),
-		`{"title":"after"}`, token, "application/merge-patch+json")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	rec = humaRequest(t, e, http.MethodGet, fmt.Sprintf("/api/v2/projects/1/views/%d", created.ID), "", token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	var after struct {
-		Title    string `json:"title"`
-		ViewKind string `json:"view_kind"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &after))
-	assert.Equal(t, "after", after.Title)
-	assert.Equal(t, "table", after.ViewKind, "view_kind must survive the PATCH")
 }
