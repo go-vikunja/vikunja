@@ -585,6 +585,13 @@ func TestProjectView_Create(t *testing.T) {
 		require.Len(t, buckets, 3)
 		assert.Equal(t, buckets[0].ID, view.DefaultBucketID)
 		assert.Equal(t, buckets[2].ID, view.DoneBucketID)
+
+		taskCount, err := s2.Where("project_id = ?", view.ProjectID).Count(&Task{})
+		require.NoError(t, err)
+		assert.Positive(t, taskCount)
+		placed, err := s2.Where("project_view_id = ? AND bucket_id = ?", view.ID, buckets[0].ID).Count(&TaskBucket{})
+		require.NoError(t, err)
+		assert.Equal(t, taskCount, placed)
 	})
 
 	t.Run("bucket ids of another view are discarded", func(t *testing.T) {

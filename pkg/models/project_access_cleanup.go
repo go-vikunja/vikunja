@@ -42,29 +42,20 @@ func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, doer web.Auth, userI
 		return nil
 	}
 
-	descendantIDs := []int64{}
+	// Includes the projects themselves, and trashed ones: they keep their access until they are purged.
+	existing := []int64{}
 	err := s.Table("project_ancestors").
-		Cols("project_id").
+		Distinct("project_id").
 		In("ancestor_id", projectIDs).
-		Find(&descendantIDs)
+		Find(&existing)
 	if err != nil {
 		return err
 	}
 
 	// Deleted projects have no ancestor rows but may still hold the user's data.
-	candidates := slices.Concat(projectIDs, descendantIDs)
-	slices.Sort(candidates)
-	candidates = slices.Compact(candidates)
-
-	// Unscoped: trashed projects keep their access until they are purged.
-	existing := map[int64]*Project{}
-	if err := s.Unscoped().In("id", candidates).Find(&existing); err != nil {
-		return err
-	}
-
-	deletedIDs := make([]int64, 0, len(candidates))
-	for _, id := range candidates {
-		if _, has := existing[id]; !has {
+	deletedIDs := []int64{}
+	for _, id := range projectIDs {
+		if !slices.Contains(existing, id) {
 			deletedIDs = append(deletedIDs, id)
 		}
 	}
@@ -72,7 +63,7 @@ func cleanupAfterProjectAccessLossForUsers(s *xorm.Session, doer web.Auth, userI
 	return cleanupProjectAccessLoss(s, doer, userIDs, existing, deletedIDs, nil, cleanup, false)
 }
 
-func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing map[int64]*Project, deletedIDs []int64, before projectPermissions, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
+func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, existing, deletedIDs []int64, before projectPermissions, cleanup AccessLossCleanup, askBeforeAccessLoss bool) error {
 	// Affected counts and revoked link shares are other users' data a link share can't access.
 	if _, isLinkShare := doer.(*LinkSharing); isLinkShare {
 		cleanup = AccessLossCleanup{}
@@ -123,10 +114,10 @@ func cleanupProjectAccessLoss(s *xorm.Session, doer web.Auth, userIDs []int64, e
 	return nil
 }
 
-func lostProjectAccess(userIDs []int64, existing map[int64]*Project, before, after projectPermissions) map[int64][]int64 {
+func lostProjectAccess(userIDs, existing []int64, before, after projectPermissions) map[int64][]int64 {
 	lostByUser := make(map[int64][]int64, len(userIDs))
 	for _, userID := range userIDs {
-		for id := range existing {
+		for _, id := range existing {
 			_, canRead := after[userID][id]
 			_, couldRead := before[userID][id]
 			if !canRead && (before == nil || couldRead) {
@@ -182,12 +173,12 @@ func retainLostUserWebhooks(s *xorm.Session, userID, doerID int64, lost []int64,
 // A user can read the projects present in their map.
 type projectPermissions map[int64]map[int64]Permission
 
-func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects map[int64]*Project) (projectPermissions, error) {
+func getProjectPermissionsForUsers(s *xorm.Session, userIDs, projectIDs []int64) (projectPermissions, error) {
 	access := make(projectPermissions, len(userIDs))
 	for _, userID := range userIDs {
-		access[userID] = make(map[int64]Permission, len(projects))
+		access[userID] = make(map[int64]Permission, len(projectIDs))
 		if IsInstanceAdmin(s, &user.User{ID: userID}) {
-			for id := range projects {
+			for _, id := range projectIDs {
 				access[userID][id] = PermissionAdmin
 			}
 			continue
@@ -196,7 +187,7 @@ func getProjectPermissionsForUsers(s *xorm.Session, userIDs []int64, projects ma
 		if err != nil {
 			return nil, err
 		}
-		for id := range projects {
+		for _, id := range projectIDs {
 			if permission, has := pa.permission(id); has {
 				access[userID][id] = permission
 			}
@@ -257,13 +248,13 @@ func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int6
 
 type projectMoveAccess struct {
 	userIDs  []int64
-	projects map[int64]*Project
+	projects []int64
 	access   projectPermissions
 }
 
 func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAccess, error) {
 	subtreeIDs := builder.Select("project_id").From("project_ancestors").Where(builder.Eq{"ancestor_id": projectID})
-	inSubtree := builder.Or(builder.Eq{"project_id": projectID}, builder.In("project_id", subtreeIDs))
+	inSubtree := builder.In("project_id", subtreeIDs)
 	taskIDs := builder.Select("id").From("tasks").Where(inSubtree)
 
 	webhookOwnerIDs := []int64{}
@@ -287,9 +278,7 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 	err = s.Table("subscriptions").
 		Cols("user_id").
 		Where(builder.Or(
-			builder.Eq{"entity_type": SubscriptionEntityProject}.And(
-				builder.Or(builder.Eq{"entity_id": projectID}, builder.In("entity_id", subtreeIDs)),
-			),
+			builder.Eq{"entity_type": SubscriptionEntityProject}.And(builder.In("entity_id", subtreeIDs)),
 			builder.Eq{"entity_type": SubscriptionEntityTask}.And(builder.In("entity_id", taskIDs)),
 		)).
 		Find(&subscriberIDs)
@@ -307,14 +296,9 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 	slices.Sort(userIDs)
 	userIDs = slices.Compact(userIDs)
 
-	projectIDs := []int64{projectID}
-	descendants := []int64{}
-	if err := s.Table("project_ancestors").Cols("project_id").Where("ancestor_id = ?", projectID).Find(&descendants); err != nil {
-		return nil, err
-	}
-	// Unscoped: trashed projects keep their access until they are purged.
-	projects := map[int64]*Project{}
-	if err := s.Unscoped().In("id", append(projectIDs, descendants...)).Find(&projects); err != nil {
+	projects := []int64{}
+	err = s.Table("project_ancestors").Cols("project_id").Where("ancestor_id = ?", projectID).Find(&projects)
+	if err != nil {
 		return nil, err
 	}
 	access, err := getProjectPermissionsForUsers(s, userIDs, projects)

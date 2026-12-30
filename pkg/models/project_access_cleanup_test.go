@@ -594,6 +594,33 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": share.ID})
 	})
+	t.Run("covers users who only subscribed to the project", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		other := &user.User{
+			ID:       3,
+			Username: "user3",
+		}
+		pu := &ProjectUser{
+			ProjectID:  f.parent.ID,
+			Username:   other.Username,
+			Permission: PermissionRead,
+		}
+		require.NoError(t, pu.Create(f.s, f.owner))
+		_, err := f.s.Insert(&Subscription{
+			EntityType: SubscriptionEntityProject,
+			EntityID:   f.child.ID,
+			UserID:     other.ID,
+		})
+		require.NoError(t, err)
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, false))
+		require.NoError(t, f.s.Commit())
+		db.AssertMissing(t, "subscriptions", map[string]interface{}{
+			"entity_type": SubscriptionEntityProject,
+			"entity_id":   f.child.ID,
+			"user_id":     other.ID,
+		})
+	})
 	t.Run("covers trashed descendants", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		f.shareDirectly(t, PermissionWrite)

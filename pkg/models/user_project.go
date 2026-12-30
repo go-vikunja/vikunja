@@ -17,7 +17,6 @@
 package models
 
 import (
-	"maps"
 	"slices"
 
 	"code.vikunja.io/api/pkg/config"
@@ -56,122 +55,51 @@ type ProjectUIDs struct {
 
 // getUserIDsWithProjectAccess returns the ids of all users who can access the project
 // through ownership (of the project or any parent), a direct share or a team share.
-func getUserIDsWithProjectAccess(s *xorm.Session, projectID int64) (uids []int64, err error) {
-	return getUserIDsWithProjectAccessFiltered(s, projectID, nil)
-}
+// The conditions on team_projects limit which team shares count.
+func getUserIDsWithProjectAccess(s *xorm.Session, projectID int64, teamConds ...builder.Cond) (uids []int64, err error) {
+	if _, err := GetProjectSimpleByID(s, projectID); err != nil {
+		return nil, err
+	}
 
-func getUserIDsWithProjectAccessFiltered(s *xorm.Session, projectID int64, teamFilter func(teamIDs []int64) ([]int64, error)) (uids []int64, err error) {
-	userids := []*ProjectUIDs{}
+	chain, err := GetAllParentProjects(s, projectID)
+	if err != nil {
+		return nil, err
+	}
+	projectIDs := make([]int64, 0, len(chain))
+	ownerIDs := make([]int64, 0, len(chain))
+	for id, project := range chain {
+		projectIDs = append(projectIDs, id)
+		ownerIDs = append(ownerIDs, project.OwnerID)
+	}
 
-	currentProject, err := GetProjectSimpleByID(s, projectID)
+	shareUserIDs := []int64{}
+	err = s.
+		Table("users_projects").
+		Cols("user_id").
+		In("project_id", projectIDs).
+		And("permission BETWEEN ? AND ?", PermissionRead, PermissionAdmin).
+		Find(&shareUserIDs)
 	if err != nil {
 		return nil, err
 	}
 
-	ownerIDs := []int64{}
-	visited := map[int64]bool{}
-
-	for !visited[currentProject.ID] {
-		visited[currentProject.ID] = true
-
-		currentUserIDs := []*ProjectUIDs{}
-		err = s.
-			Select(`ul.user_id as ulID,
-			tm2.user_id as tlUID,
-			tl.team_id as tlTID`).
-			Table("projects").
-			Alias("l").
-			// User stuff
-			Join("LEFT", []string{"users_projects", "ul"}, "ul.project_id = l.id").
-			// Team stuff
-			Join("LEFT", []string{"team_projects", "tl"}, "l.id = tl.project_id").
-			Join("LEFT", []string{"team_members", "tm2"}, "tm2.team_id = tl.team_id").
-			// The actual condition
-			Where(
-				builder.Or(
-					builder.Or(builder.Eq{"ul.permission": PermissionRead}),
-					builder.Or(builder.Eq{"tl.permission": PermissionRead}),
-
-					builder.Or(builder.Eq{"ul.permission": PermissionWrite}),
-					builder.Or(builder.Eq{"tl.permission": PermissionWrite}),
-
-					builder.Or(builder.Eq{"ul.permission": PermissionAdmin}),
-					builder.Or(builder.Eq{"tl.permission": PermissionAdmin}),
-				),
-				builder.Eq{"l.id": currentProject.ID},
-			).
-			Find(&currentUserIDs)
-		if err != nil {
-			return nil, err
-		}
-		userids = append(userids, currentUserIDs...)
-		ownerIDs = append(ownerIDs, currentProject.OwnerID)
-
-		if currentProject.parentID() == 0 {
-			break
-		}
-
-		parent, err := GetProjectSimpleByID(s, currentProject.parentID())
-		if err != nil && !IsErrProjectDoesNotExist(err) {
-			return nil, err
-		}
-		if err != nil && IsErrProjectDoesNotExist(err) {
-			break
-		}
-
-		currentProject = parent
-	}
-
-	// Unmatched LEFT JOIN rows scan as id 0.
-	uidmap := make(map[int64]bool)
-	addUID := func(id int64) {
-		if id > 0 {
-			uidmap[id] = true
-		}
-	}
-	for _, id := range ownerIDs {
-		addUID(id)
-	}
-	readableTeams, err := readableTeamIDs(userids, teamFilter)
+	teamUserIDs := []int64{}
+	err = s.
+		Table("team_projects").
+		Join("INNER", "team_members", "team_members.team_id = team_projects.team_id").
+		Cols("team_members.user_id").
+		In("team_projects.project_id", projectIDs).
+		And("team_projects.permission BETWEEN ? AND ?", PermissionRead, PermissionAdmin).
+		And(builder.And(teamConds...)).
+		Find(&teamUserIDs)
 	if err != nil {
 		return nil, err
 	}
-	for _, u := range userids {
-		addUID(u.ProjectUserID)
-		if teamFilter == nil || readableTeams[u.TeamProjectTeamID] {
-			addUID(u.TeamProjectUserID)
-		}
-	}
 
-	uids = make([]int64, 0, len(uidmap))
-	for id := range uidmap {
-		uids = append(uids, id)
-	}
-	return uids, nil
-}
-
-func readableTeamIDs(userids []*ProjectUIDs, teamFilter func(teamIDs []int64) ([]int64, error)) (map[int64]bool, error) {
-	readableTeams := make(map[int64]bool)
-	if teamFilter == nil {
-		return readableTeams, nil
-	}
-	teamIDSet := make(map[int64]bool)
-	for _, u := range userids {
-		if u.TeamProjectTeamID > 0 {
-			teamIDSet[u.TeamProjectTeamID] = true
-		}
-	}
-	if len(teamIDSet) == 0 {
-		return readableTeams, nil
-	}
-	readable, err := teamFilter(slices.Collect(maps.Keys(teamIDSet)))
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range readable {
-		readableTeams[id] = true
-	}
-	return readableTeams, nil
+	uids = slices.Concat(ownerIDs, shareUserIDs, teamUserIDs)
+	slices.Sort(uids)
+	uids = slices.Compact(uids)
+	return slices.DeleteFunc(uids, func(id int64) bool { return id < 1 }), nil
 }
 
 func getProjectAccessForTasks(s *xorm.Session, tasks []*Task) (accessByProject map[int64]map[int64]bool, userIDs []int64, err error) {
@@ -210,21 +138,13 @@ func VisibleProjectUserIDs(s *xorm.Session, projectID int64, a web.Auth) ([]int6
 	if isAdmin {
 		return getUserIDsWithProjectAccess(s, projectID)
 	}
-	var visible []builder.Cond
-	if _, isShare := a.(*LinkSharing); !isShare {
-		visible = append(visible, builder.In("id", builder.Select("team_id").From("team_members").Where(builder.Eq{"user_id": a.GetID()})))
-	}
+
+	// Link shares have a negative id, so they are in no team.
+	readable := builder.In("id", builder.Select("team_id").From("team_members").Where(builder.Eq{"user_id": a.GetID()}))
 	if config.ServiceEnablePublicTeams.GetBool() {
-		visible = append(visible, builder.Eq{"is_public": true})
+		readable = builder.Or(readable, builder.Eq{"is_public": true})
 	}
-	return getUserIDsWithProjectAccessFiltered(s, projectID, func(teamIDs []int64) ([]int64, error) {
-		if len(visible) == 0 {
-			return nil, nil
-		}
-		var readable []int64
-		err := s.Table("teams").Cols("id").Where(builder.And(builder.In("id", teamIDs), builder.Or(visible...))).Find(&readable)
-		return readable, err
-	})
+	return getUserIDsWithProjectAccess(s, projectID, builder.In("team_projects.team_id", builder.Select("id").From("teams").Where(readable)))
 }
 
 // ListUsersFromProject returns a list with all users who have access to a project, regardless of the method which gave them access

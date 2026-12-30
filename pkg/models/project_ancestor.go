@@ -34,9 +34,7 @@ type ProjectAncestor struct {
 	// index cover the access join, which reads project_id for a set of ancestor ids.
 	AncestorID int64 `xorm:"bigint not null pk"`
 	ProjectID  int64 `xorm:"bigint not null pk index"`
-	// Only descendant archiving reads this today; the planned subscription.go rewrite needs
-	// it to rank notifications by distance.
-	Depth int64 `xorm:"int not null"`
+	Depth      int64 `xorm:"int not null"`
 }
 
 func (*ProjectAncestor) TableName() string {

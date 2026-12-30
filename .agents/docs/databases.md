@@ -4,7 +4,7 @@ Nothing in the code checks the server version (`vikunja doctor` only prints it).
 
 | DB | Minimum | Why |
 |---|---|---|
-| MySQL | 8.0 | `WITH RECURSIVE` + `ROW_NUMBER() OVER` in `pkg/models/project_access.go` and `pkg/models/subscription.go`, with no fallback. 5.7 breaks permission checks. |
+| MySQL | 8.0 | CTE + `ROW_NUMBER() OVER` in `pkg/models/project_access.go`, with no fallback. 5.7 breaks permission checks. |
 | MariaDB | 10.2 | Same CTE and window functions. |
 | PostgreSQL | 9.5 | `ON CONFLICT` upserts (`kanban_task_bucket.go`, `task_position.go`, `project_view.go`). `jsonb ?|` in `saved_filters.go` needs 9.4. |
 | SQLite | 3.25 | Window functions, upsert with `excluded.` (3.24), `RENAME COLUMN` in `renameColumn`. The bundled go-sqlite3 ships a newer SQLite; only matters with the `libsqlite3` build tag. |

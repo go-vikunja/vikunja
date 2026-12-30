@@ -535,10 +535,12 @@ func TestGetTrashedProjects(t *testing.T) {
 		assert.Equal(t, int64(26), projects[0].TrashedSubProjects[1].ID)
 		assert.Equal(t, int64(25), projects[0].TrashedSubProjects[1].ParentProjectID)
 	})
-	t.Run("other users see nothing", func(t *testing.T) {
+	t.Run("write access is not enough", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()
+		_, err := s.Insert(&ProjectUser{UserID: 2, ProjectID: 45, Permission: PermissionWrite})
+		require.NoError(t, err)
 
 		projects, _, err := GetTrashedProjects(s, &user.User{ID: 2}, 1, 50)
 		require.NoError(t, err)

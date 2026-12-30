@@ -270,3 +270,16 @@ func TestVisibleProjectUserIDs(t *testing.T) {
 		assert.ElementsMatch(t, []int64{1, 6, 11, 12, 13}, ids)
 	})
 }
+
+func TestGetProjectAccessForTasksInTrashedProject(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	// Its parent 25 stays live
+	trashProjectForTest(t, 26, &user.User{ID: 6})
+	s := db.NewSession()
+	defer s.Close()
+
+	access, userIDs, err := getProjectAccessForTasks(s, []*Task{{ProjectID: 26}})
+	require.NoError(t, err)
+	assert.Empty(t, access[26])
+	assert.Empty(t, userIDs)
+}

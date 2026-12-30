@@ -392,6 +392,85 @@ func TestDeleteUser_RemovesTimeEntriesWithoutContainer(t *testing.T) {
 	db.AssertExists(t, "time_entries", map[string]interface{}{"id": other.ID}, false)
 }
 
+func TestDeleteUser_PromotesTheStrongestShare(t *testing.T) {
+	tests := []struct {
+		name      string
+		users     []Permission
+		teams     []Permission
+		wantUsers []Permission
+		wantTeams []Permission
+		wantOwner int64
+	}{
+		{
+			name:      "an admin is enough",
+			users:     []Permission{PermissionRead, PermissionAdmin},
+			wantUsers: []Permission{PermissionRead, PermissionAdmin},
+			wantOwner: 6,
+		},
+		{
+			name:      "first writer becomes admin",
+			users:     []Permission{PermissionRead, PermissionWrite, PermissionWrite},
+			wantUsers: []Permission{PermissionRead, PermissionAdmin, PermissionWrite},
+			wantOwner: 6,
+		},
+		{
+			name:      "first reader becomes admin and owner",
+			users:     []Permission{PermissionRead, PermissionRead},
+			wantUsers: []Permission{PermissionAdmin, PermissionRead},
+			wantOwner: 1,
+		},
+		{
+			name:      "an admin team is enough",
+			teams:     []Permission{PermissionRead, PermissionAdmin},
+			wantTeams: []Permission{PermissionRead, PermissionAdmin},
+			wantOwner: 6,
+		},
+		{
+			name:      "first writing team becomes admin",
+			teams:     []Permission{PermissionRead, PermissionWrite, PermissionWrite},
+			wantTeams: []Permission{PermissionRead, PermissionAdmin, PermissionWrite},
+			wantOwner: 6,
+		},
+		{
+			name:      "first reading team becomes admin",
+			teams:     []Permission{PermissionRead, PermissionRead},
+			wantTeams: []Permission{PermissionAdmin, PermissionRead},
+			wantOwner: 6,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+			notifications.Fake()
+			t.Cleanup(notifications.Unfake)
+
+			project := &Project{Title: "owned by user6", OwnerID: 6}
+			insertTestProject(t, s, project)
+			for i, permission := range tt.users {
+				_, err := s.Insert(&ProjectUser{ProjectID: project.ID, UserID: int64(i + 1), Permission: permission})
+				require.NoError(t, err)
+			}
+			for i, permission := range tt.teams {
+				_, err := s.Insert(&TeamProject{ProjectID: project.ID, TeamID: int64(i + 1), Permission: permission})
+				require.NoError(t, err)
+			}
+
+			require.NoError(t, DeleteUser(s, &user.User{ID: 6}))
+
+			remaining, err := GetProjectSimpleByID(s, project.ID)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantOwner, remaining.OwnerID)
+			var users, teams []Permission
+			require.NoError(t, s.Table("users_projects").Where("project_id = ?", project.ID).OrderBy("user_id").Cols("permission").Find(&users))
+			require.NoError(t, s.Table("team_projects").Where("project_id = ?", project.ID).OrderBy("team_id").Cols("permission").Find(&teams))
+			assert.Equal(t, tt.wantUsers, users)
+			assert.Equal(t, tt.wantTeams, teams)
+		})
+	}
+}
+
 // GHSA-hq66-9qg8-jwqg
 func TestDeleteUser_DoesNotPromoteSharesOnProjectsNotOwned(t *testing.T) {
 	t.Run("user share", func(t *testing.T) {

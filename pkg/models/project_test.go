@@ -205,6 +205,30 @@ func TestProject_CreateOrUpdate(t *testing.T) {
 			require.Error(t, err)
 			assert.True(t, IsErrProjectDoesNotExist(err))
 		})
+		t.Run("leftover id of an archived project", func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+			project := Project{
+				ID:    22,
+				Title: "test",
+			}
+			require.NoError(t, project.Create(s, usr))
+			assert.NotEqual(t, int64(22), project.ID)
+		})
+		t.Run("archived parent with a leftover id", func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+			project := Project{
+				ID:              1,
+				Title:           "test",
+				ParentProjectID: Ptr(int64(22)),
+			}
+			err := project.Create(s, usr)
+			require.Error(t, err)
+			assert.True(t, IsErrProjectIsArchived(err))
+		})
 		t.Run("nonexistent owner", func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
 			s := db.NewSession()
@@ -502,6 +526,33 @@ func TestProject_CreateOrUpdate(t *testing.T) {
 				err := project.Update(s, usr)
 				require.Error(t, err)
 				assert.True(t, IsErrProjectCannotBelongToAPseudoParentProject(err))
+			})
+			t.Run("itself", func(t *testing.T) {
+				db.LoadAndAssertFixtures(t)
+				s := db.NewSession()
+				defer s.Close()
+				project := Project{
+					ID:              6,
+					Title:           "Test6",
+					ParentProjectID: Ptr(int64(6)),
+				}
+				err := project.Update(s, &user.User{ID: 6})
+				require.Error(t, err)
+				assert.True(t, IsErrProjectCannotBeChildOfItsOwn(err))
+			})
+			t.Run("own grandchild", func(t *testing.T) {
+				db.LoadAndAssertFixtures(t)
+				s := db.NewSession()
+				defer s.Close()
+				// 27 -> 12 -> 25
+				project := Project{
+					ID:              27,
+					Title:           "Test27",
+					ParentProjectID: Ptr(int64(25)),
+				}
+				err := project.Update(s, &user.User{ID: 6})
+				require.Error(t, err)
+				assert.True(t, IsErrProjectCannotHaveACyclicRelationship(err))
 			})
 			t.Run("attacker with direct Write on victim project cannot reparent it (GHSA-2vq4-854f-5c72)", func(t *testing.T) {
 				// User 1 has direct Write on project 10 (owner=6) via
@@ -1076,6 +1127,54 @@ func TestProject_ReadAll(t *testing.T) {
 		assert.Equal(t, int64(6), ls[2].ID)
 		assert.Equal(t, int64(-1), ls[26].ID)
 		assert.Equal(t, int64(-2), ls[27].ID)
+	})
+	t.Run("details", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.ID(24).Cols("background_file_id").Update(&Project{BackgroundFileID: 2})
+		require.NoError(t, err)
+		require.NoError(t, (&UnsplashPhoto{FileID: 2, UnsplashID: "photo"}).Save(s))
+
+		result, _, _, err := (&Project{}).ReadAll(s, &user.User{ID: 6}, "", 1, 50)
+		require.NoError(t, err)
+		projects := map[int64]*Project{}
+		for _, p := range result.([]*Project) {
+			projects[p.ID] = p
+		}
+
+		require.NotNil(t, projects[25].Subscription)
+		assert.Equal(t, int64(12), projects[25].Subscription.EntityID)
+		assert.Nil(t, projects[24].Subscription)
+		assert.Len(t, projects[24].Views, 4)
+		assert.Equal(t, &ProjectBackgroundType{Type: ProjectBackgroundUpload}, projects[35].BackgroundInformation)
+		require.IsType(t, &UnsplashPhoto{}, projects[24].BackgroundInformation)
+		assert.Equal(t, "photo", projects[24].BackgroundInformation.(*UnsplashPhoto).UnsplashID)
+		assert.Nil(t, projects[12].BackgroundInformation)
+	})
+	t.Run("favorite saved filter has its views", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.ID(1).Cols("is_favorite").Update(&SavedFilter{IsFavorite: true})
+		require.NoError(t, err)
+		_, err = s.Insert(&ProjectView{ProjectID: -2, Title: "Filter list"})
+		require.NoError(t, err)
+		_, err = s.Insert(&ProjectView{ProjectID: FavoritesPseudoProjectID, Title: "Stray"})
+		require.NoError(t, err)
+
+		result, _, _, err := (&Project{}).ReadAll(s, &user.User{ID: 1}, "", 1, 50)
+		require.NoError(t, err)
+		projects := result.([]*Project)
+		favorites, filter := projects[len(projects)-2], projects[len(projects)-1]
+
+		require.Equal(t, int64(-2), filter.ID)
+		assert.True(t, filter.IsFavorite)
+		require.Len(t, filter.Views, 1)
+		assert.Equal(t, "Filter list", filter.Views[0].Title)
+		require.Equal(t, int64(FavoritesPseudoProjectID), favorites.ID)
+		assert.True(t, favorites.IsFavorite)
+		assert.Equal(t, FavoritesPseudoProject.Views, favorites.Views)
 	})
 	t.Run("projects for nonexistent user", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)

@@ -17,14 +17,16 @@
 package models
 
 import (
+	"cmp"
 	"encoding/json"
-	"strings"
+	"slices"
 	"time"
 
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -132,7 +134,6 @@ type SubscriptionWithUser struct {
 
 type subscriptionResolved struct {
 	OriginalEntityID     int64
-	SubscriptionID       int64
 	SubscriptionWithUser `xorm:"extends"`
 }
 
@@ -339,220 +340,76 @@ func getSubscriptionsForEntitiesAndUser(s *xorm.Session, entityType Subscription
 		return nil, err
 	}
 
-	rawSubscriptions := []*subscriptionResolved{}
-	idList := strings.TrimSuffix(strings.Repeat("?, ", len(entityIDs)), ", ")
-	idArgs := make([]any, 0, len(entityIDs))
-	for _, id := range entityIDs {
-		idArgs = append(idArgs, id)
+	if userOnly && u == nil {
+		return nil, &ErrMustProvideUser{}
 	}
-	var args []any
-	// arguments must follow the order of the placeholders in the query text
-	add := func(vals ...any) { args = append(args, vals...) }
 
-	var sUserCond string
-	var sUserArgs []any
-	if userOnly {
-		if u == nil {
-			return nil, &ErrMustProvideUser{}
+	query := func(subscribedType SubscriptionEntityType, entityIDColumn string) *xorm.Session {
+		q := s.
+			Table("subscriptions").
+			Select("subscriptions.*, users.*, "+entityIDColumn+" AS original_entity_id").
+			Join("LEFT", "users", "users.id = subscriptions.user_id").
+			Where("subscriptions.entity_type = ?", subscribedType).
+			In(entityIDColumn, entityIDs)
+		if userOnly {
+			q = q.And("subscriptions.user_id = ?", u.ID)
 		}
-		sUserCond = " AND s.user_id = ?"
-		sUserArgs = []any{u.ID}
+		return q
 	}
 
-	tNotDeletedCond := " AND t.deleted_at IS NULL"
-	if includeDeletedTasks {
-		tNotDeletedCond = ""
-	}
-
+	resolved := []*subscriptionResolved{}
 	switch entityType {
 	case SubscriptionEntityProject:
-		add(idArgs...)
-		add(SubscriptionEntityProject)
-		add(sUserArgs...)
-		add(idArgs...)
-		err = s.SQL(`
-WITH RECURSIVE project_hierarchy AS (
-    -- Base case: Start with the specified projects
-    SELECT
-        id,
-        parent_project_id,
-        0 AS level,
-        id AS original_project_id
-    FROM projects
-    WHERE id IN (`+idList+`)
-
-    UNION ALL
-
-    -- Recursive case: Get parent projects
-    SELECT
-        p.id,
-        p.parent_project_id,
-        ph.level + 1,
-        ph.original_project_id
-    FROM projects p
-             INNER JOIN project_hierarchy ph ON p.id = ph.parent_project_id
-),
-
-subscription_hierarchy AS (
-    -- Check for project subscriptions (including parent projects)
-    SELECT
-        s.id,
-        s.entity_type,
-        s.entity_id,
-        s.created,
-        s.user_id,
-        s.muted,
-        CASE
-            WHEN s.entity_id = ph.original_project_id THEN 1  -- Direct project match
-            ELSE ph.level + 1  -- Parent projects
-            END AS priority,
-        ph.original_project_id
-    FROM subscriptions s
-             INNER JOIN project_hierarchy ph ON s.entity_id = ph.id
-    WHERE s.entity_type = ?`+sUserCond+`
-)
-
-SELECT
-    p.id AS original_entity_id,
-    sh.id AS subscription_id,
-    sh.entity_type,
-    sh.entity_id,
-    sh.created,
-    sh.user_id,
-    sh.muted,
-    CASE
-        WHEN sh.priority = 1 THEN 'Direct Project'
-        ELSE 'Parent Project'
-        END 
-	AS subscription_level,
-    users.*
-FROM projects p
-         LEFT JOIN (
-    SELECT *,
-           ROW_NUMBER() OVER (PARTITION BY original_project_id, user_id ORDER BY priority) AS rn
-    FROM subscription_hierarchy
-) sh ON p.id = sh.original_project_id AND sh.rn = 1
-    LEFT JOIN users ON sh.user_id = users.id
-WHERE p.id IN (`+idList+`)
-ORDER BY p.id, sh.user_id`, args...).
-			Find(&rawSubscriptions)
+		err = query(SubscriptionEntityProject, "project_ancestors.project_id").
+			Join("INNER", "project_ancestors", "project_ancestors.ancestor_id = subscriptions.entity_id").
+			OrderBy("project_ancestors.depth").
+			Find(&resolved)
 	case SubscriptionEntityTask:
-		add(idArgs...)
-		add(SubscriptionEntityTask)
-		add(idArgs...)
-		add(sUserArgs...)
-		add(SubscriptionEntityProject)
-		add(sUserArgs...)
-		add(SubscriptionEntityTask, SubscriptionEntityProject)
-		add(idArgs...)
-		err = s.SQL(`
-WITH RECURSIVE project_hierarchy AS (
-    -- Base case: Start with the projects associated with the tasks
-    SELECT
-        p.id,
-        p.parent_project_id,
-        0 AS level,
-        t.id AS task_id
-    FROM tasks t
-             JOIN projects p ON t.project_id = p.id
-    WHERE t.id IN (`+idList+`)`+tNotDeletedCond+`
-
-    UNION ALL
-
-    -- Recursive case: Get parent projects
-    SELECT
-        p.id,
-        p.parent_project_id,
-        ph.level + 1,
-        ph.task_id
-    FROM projects p
-             INNER JOIN project_hierarchy ph ON p.id = ph.parent_project_id
-),
-
-subscription_hierarchy AS (
-    -- Check for task subscriptions
-    SELECT
-        s.id,
-        s.entity_type,
-        s.entity_id,
-        s.created,
-        s.user_id,
-        s.muted,
-        1 AS priority,
-        t.id AS task_id
-    FROM subscriptions s
-             JOIN tasks t ON s.entity_id = t.id
-    WHERE s.entity_type = ? AND t.id IN (`+idList+`)`+tNotDeletedCond+sUserCond+`
-
-    UNION ALL
-
-    -- Check for project subscriptions (including parent projects)
-    SELECT
-        s.id,
-        s.entity_type,
-        s.entity_id,
-        s.created,
-        s.user_id,
-        s.muted,
-        ph.level + 2 AS priority,
-        ph.task_id
-    FROM subscriptions s
-             INNER JOIN project_hierarchy ph ON s.entity_id = ph.id
-    WHERE s.entity_type = ?`+sUserCond+`
-)
-
-SELECT
-    t.id AS original_entity_id,
-    sh.id AS subscription_id,
-    sh.entity_type,
-    sh.entity_id,
-    sh.created,
-    sh.user_id,
-    sh.muted,
-    CASE
-        WHEN sh.entity_type = ? THEN 'Task'
-        WHEN sh.priority = ? THEN 'Direct Project'
-        ELSE 'Parent Project'
-    END
-    AS subscription_level,
-	users.*
-FROM tasks t
-    LEFT JOIN (
-    SELECT *,
-           ROW_NUMBER() OVER (PARTITION BY task_id, user_id ORDER BY priority) AS rn
-    FROM subscription_hierarchy
-) sh ON t.id = sh.task_id AND sh.rn = 1
-    LEFT JOIN users ON sh.user_id = users.id
-WHERE t.id IN (`+idList+`)`+tNotDeletedCond+`
-ORDER BY t.id, sh.user_id`, args...).
-			Find(&rawSubscriptions)
+		taskCond := builder.NewCond()
+		if !includeDeletedTasks {
+			taskCond = builder.IsNull{"tasks.deleted_at"}
+		}
+		err = query(SubscriptionEntityTask, "tasks.id").
+			Join("INNER", "tasks", "tasks.id = subscriptions.entity_id").
+			And(taskCond).
+			Find(&resolved)
+		if err != nil {
+			return nil, err
+		}
+		// Find appends, so these rank behind the subscriptions of the task itself.
+		err = query(SubscriptionEntityProject, "tasks.id").
+			Join("INNER", "project_ancestors", "project_ancestors.ancestor_id = subscriptions.entity_id").
+			Join("INNER", "tasks", "tasks.project_id = project_ancestors.project_id").
+			And(taskCond).
+			OrderBy("project_ancestors.depth").
+			Find(&resolved)
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	subscriptions = make(map[int64][]*SubscriptionWithUser)
-	for _, sub := range rawSubscriptions {
+	// Stable, so the nearest subscription of each user stays first.
+	slices.SortStableFunc(resolved, func(a, b *subscriptionResolved) int {
+		return cmp.Compare(a.UserID, b.UserID)
+	})
 
-		if sub.EntityID == 0 {
+	seen := make(map[[2]int64]bool, len(resolved))
+	subscriptions = make(map[int64][]*SubscriptionWithUser)
+	for _, sub := range resolved {
+		entityAndUser := [2]int64{sub.OriginalEntityID, sub.UserID}
+		if seen[entityAndUser] {
 			continue
 		}
+		seen[entityAndUser] = true
 
 		// Already outranked the parent's subscription, so dropping it unsubscribes the user.
 		if sub.Muted {
 			continue
 		}
 
-		_, has := subscriptions[sub.OriginalEntityID]
-		if !has {
-			subscriptions[sub.OriginalEntityID] = []*SubscriptionWithUser{}
-		}
-
-		sub.ID = sub.SubscriptionID
 		if sub.User != nil {
 			sub.User.ID = sub.UserID
 		}
-
 		subscriptions[sub.OriginalEntityID] = append(subscriptions[sub.OriginalEntityID], &sub.SubscriptionWithUser)
 	}
 
