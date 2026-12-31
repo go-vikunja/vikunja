@@ -793,6 +793,23 @@ test.describe('Project View Kanban', () => {
 		await expect(card(1)).toBeVisible()
 		expect(await stored()).toEqual([[alice.username], []])
 
+		await page.setViewportSize({width: 600, height: 800})
+		await card(1).hover()
+		await page.mouse.down()
+		await column(2).hover({position: {x: 100, y: 20}})
+		await page.locator('.kanban').evaluate(board => board.scrollLeft = 100)
+		const {y} = (await column(2).boundingBox())!
+		await page.mouse.move(488, y + 20)
+		await page.mouse.move(490, y + 20)
+		await expect(card(2)).toBeVisible()
+		await page.mouse.up()
+		await expect.poll(stored).toEqual([[bob.username], [label.id]])
+		await page.setViewportSize({width: 1700, height: 800})
+		await card(2).dragTo(column(1))
+		await expect(card(3)).toHaveCount(0)
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
 		await card(1).hover()
 		await page.mouse.down()
 		await column(2).hover()

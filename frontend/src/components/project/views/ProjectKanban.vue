@@ -633,6 +633,7 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 	const from = sourceBucket.value
 	const filters = bucketFilters.value
 	const snapshot = board.dragBuckets.value
+	const bucket = droppedBucket(e)
 	drag.value = false
 	dragExpandedBuckets.value.clear()
 	try {
@@ -643,7 +644,6 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 			}
 		})
 		if (moved) return
-		const bucket = droppedBucket(e)
 		const index = bucket?.tasks.findIndex(task => task.id === Number(e.item.dataset.taskId)) ?? -1
 		if (!bucket || index < 0) return
 		const task = bucket.tasks[index]
