@@ -701,47 +701,49 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 		return newTask
 	}
 
+	allTasks := []*Task{
+		task1,
+		task2,
+		task3,
+		task4,
+		task5,
+		task6,
+		task7,
+		task8,
+		task9,
+		task10,
+		task11,
+		task12,
+		task15,
+		task16,
+		task17,
+		task18,
+		task19,
+		task20,
+		task21,
+		task22,
+		task23,
+		task24,
+		task25,
+		task26,
+		task27,
+		task28,
+		task29,
+		task30,
+		task31,
+		task32,
+		task33,
+		task39,
+		task47,
+		task48,
+	}
+
 	tests := []testcase{
 		{
-			name:   "ReadAll Tasks normally",
-			fields: fields{},
-			args:   defaultArgs,
-			want: []*Task{
-				task1,
-				task2,
-				task3,
-				task4,
-				task5,
-				task6,
-				task7,
-				task8,
-				task9,
-				task10,
-				task11,
-				task12,
-				task15,
-				task16,
-				task17,
-				task18,
-				task19,
-				task20,
-				task21,
-				task22,
-				task23,
-				task24,
-				task25,
-				task26,
-				task27,
-				task28,
-				task29,
-				task30,
-				task31,
-				task32,
-				task33,
-				task39,
-				task47,
-				task48,
-			},
+			name:    "ReadAll Tasks normally",
+			fields:  fields{},
+			args:    defaultArgs,
+			want:    allTasks,
 			wantErr: false,
 		},
 		{
@@ -751,43 +753,8 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 					TaskCollectionExpandReactions,
 				},
 			},
-			args: defaultArgs,
-			want: []*Task{
-				task1WithReaction,
-				task2,
-				task3,
-				task4,
-				task5,
-				task6,
-				task7,
-				task8,
-				task9,
-				task10,
-				task11,
-				task12,
-				task15,
-				task16,
-				task17,
-				task18,
-				task19,
-				task20,
-				task21,
-				task22,
-				task23,
-				task24,
-				task25,
-				task26,
-				task27,
-				task28,
-				task29,
-				task30,
-				task31,
-				task32,
-				task33,
-				task39,
-				task47,
-				task48,
-			},
+			args:    defaultArgs,
+			want:    append([]*Task{task1WithReaction}, allTasks[1:]...),
 			wantErr: false,
 		},
 		{
@@ -983,43 +950,8 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 				FilterIncludeNulls: true,
 				Filter:             "start_date > '2018-12-11T03:46:40+00:00' || end_date < '2018-12-13T11:20:01+00:00'",
 			},
-			args: defaultArgs,
-			want: []*Task{
-				task1, // has nil dates
-				task2, // has nil dates
-				task3, // has nil dates
-				task4, // has nil dates
-				task5, // has nil dates
-				task6, // has nil dates
-				task7,
-				task8,
-				task9,
-				task10, // has nil dates
-				task11, // has nil dates
-				task12, // has nil dates
-				task15, // has nil dates
-				task16, // has nil dates
-				task17, // has nil dates
-				task18, // has nil dates
-				task19, // has nil dates
-				task20, // has nil dates
-				task21, // has nil dates
-				task22, // has nil dates
-				task23, // has nil dates
-				task24, // has nil dates
-				task25, // has nil dates
-				task26, // has nil dates
-				task27, // has nil dates
-				task28, // has nil dates
-				task29, // has nil dates
-				task30, // has nil dates
-				task31, // has nil dates
-				task32, // has nil dates
-				task33, // has nil dates
-				task39, // has nil dates
-				task47, // has nil dates
-				task48, // has nil dates
-			},
+			args:    defaultArgs,
+			want:    allTasks,
 			wantErr: false,
 		},
 		{
@@ -1282,44 +1214,8 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 			fields: fields{
 				Filter: "assignees ~ 'user'",
 			},
-			args: defaultArgs,
-			want: []*Task{
-				// Same as without any filter since the filter is ignored
-				task1,
-				task2,
-				task3,
-				task4,
-				task5,
-				task6,
-				task7,
-				task8,
-				task9,
-				task10,
-				task11,
-				task12,
-				task15,
-				task16,
-				task17,
-				task18,
-				task19,
-				task20,
-				task21,
-				task22,
-				task23,
-				task24,
-				task25,
-				task26,
-				task27,
-				task28,
-				task29,
-				task30,
-				task31,
-				task32,
-				task33,
-				task39,
-				task47,
-				task48,
-			},
+			args:    defaultArgs,
+			want:    allTasks, // Same as without any filter since the filter is ignored
 			wantErr: false,
 		},
 		{
@@ -1487,45 +1383,8 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 			fields: fields{
 				Filter: "labels != 5",
 			},
-			args: defaultArgs,
-			want: []*Task{
-				task1,
-				task2,
-				task3,
-				task4,
-				task5,
-				task6,
-				task7,
-				task8,
-				task9,
-				task10,
-				task11,
-				task12,
-				task15,
-				task16,
-				task17,
-				task18,
-				task19,
-				task20,
-				task21,
-				task22,
-				task23,
-				task24,
-				task25,
-				task26,
-				task27,
-				task28,
-				task29,
-				task30,
-				task31,
-				task32,
-				task33,
-				//task35,
-				// task 35 has a label 5 and 4
-				task39,
-				task47,
-				task48,
-			},
+			args:    defaultArgs,
+			want:    allTasks,
 			wantErr: false,
 		},
 		{
@@ -1533,45 +1392,8 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 			fields: fields{
 				Filter: "labels not in 5",
 			},
-			args: defaultArgs,
-			want: []*Task{
-				task1,
-				task2,
-				task3,
-				task4,
-				task5,
-				task6,
-				task7,
-				task8,
-				task9,
-				task10,
-				task11,
-				task12,
-				task15,
-				task16,
-				task17,
-				task18,
-				task19,
-				task20,
-				task21,
-				task22,
-				task23,
-				task24,
-				task25,
-				task26,
-				task27,
-				task28,
-				task29,
-				task30,
-				task31,
-				task32,
-				task33,
-				//task35,
-				// task 35 has a label 5 and 4
-				task39,
-				task47,
-				task48,
-			},
+			args:    defaultArgs,
+			want:    allTasks,
 			wantErr: false,
 		},
 		{

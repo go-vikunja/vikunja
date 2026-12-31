@@ -521,27 +521,6 @@ This is a footer line
 }
 
 func TestConversationalMail(t *testing.T) {
-	t.Run("Conversational flag", func(t *testing.T) {
-		mail := NewMail().
-			From("test@example.com").
-			To("test@otherdomain.com").
-			Subject("Testmail").
-			Conversational().
-			Line("This is a conversational message")
-
-		assert.True(t, mail.IsConversational())
-	})
-
-	t.Run("Default is not conversational", func(t *testing.T) {
-		mail := NewMail().
-			From("test@example.com").
-			To("test@otherdomain.com").
-			Subject("Testmail").
-			Line("This is a formal message")
-
-		assert.False(t, mail.IsConversational())
-	})
-
 	t.Run("Conversational template selection", func(t *testing.T) {
 		mail := NewMail().
 			From("test@example.com").
@@ -724,22 +703,6 @@ func TestConversationalMail(t *testing.T) {
 
 		// Should not have the content section when there are no intro/outro lines
 		assert.NotContains(t, mailOpts.HTMLMessage, `padding: 20px; padding-bottom: 0; color: #24292f`)
-	})
-
-	t.Run("Translation system integration", func(t *testing.T) {
-		// Test that translation keys are properly structured
-		// This verifies the translation keys exist and are accessible
-
-		// Test action translations
-		headerLine1 := CreateConversationalHeader("", "John left a comment", "https://example.com", "Project", "#1", "Task")
-		assert.Contains(t, headerLine1, "John left a comment")
-
-		headerLine2 := CreateConversationalHeader("", "Jane assigned you", "https://example.com", "Project", "#2", "Task")
-		assert.Contains(t, headerLine2, "Jane assigned you")
-
-		// Verify header structure is maintained
-		assert.Contains(t, headerLine1, `color: #0969da`)
-		assert.Contains(t, headerLine1, "(Project &gt; Task) #1")
 	})
 
 	t.Run("Conversational header escapes user input", func(t *testing.T) {

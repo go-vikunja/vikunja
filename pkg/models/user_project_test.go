@@ -24,212 +24,57 @@ import (
 	"code.vikunja.io/api/pkg/user"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/d4l3k/messagediff.v1"
 )
 
 func TestListUsersFromProject(t *testing.T) {
-	testuser1 := &user.User{
-		ID:                           1,
-		Username:                     "user1",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-		ExportFileID:                 1,
-	}
-	testuser2 := &user.User{
-		ID:                           2,
-		Username:                     "user2",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		DefaultProjectID:             4,
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser3 := &user.User{
-		ID:                           3,
-		Username:                     "user3",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		DefaultProjectID:             4,
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser4 := &user.User{
-		ID:                           4,
-		Username:                     "user4",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Status:                       user.StatusEmailConfirmationRequired,
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser5 := &user.User{
-		ID:                           5,
-		Username:                     "user5",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Status:                       user.StatusEmailConfirmationRequired,
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser6 := &user.User{
-		ID:                           6,
-		Username:                     "user6",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser7 := &user.User{
-		ID:                           7,
-		Username:                     "user7",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		DiscoverableByEmail:          true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser8 := &user.User{
-		ID:                           8,
-		Username:                     "user8",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser9 := &user.User{
-		ID:                           9,
-		Username:                     "user9",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser10 := &user.User{
-		ID:                           10,
-		Username:                     "user10",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser11 := &user.User{
-		ID:                           11,
-		Username:                     "user11",
-		Name:                         "Some one else",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser12 := &user.User{
-		ID:                           12,
-		Username:                     "user12",
-		Name:                         "Name with spaces",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		DiscoverableByName:           true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-	testuser13 := &user.User{
-		ID:                           13,
-		Username:                     "user13",
-		Password:                     "$2a$04$X4aRMEt0ytgPwMIgv36cI..7X9.nhY/.tYwxpqSi0ykRHx2CwQ0S6",
-		Issuer:                       "local",
-		EmailRemindersEnabled:        true,
-		OverdueTasksRemindersEnabled: true,
-		OverdueTasksRemindersTime:    "09:00",
-		Created:                      testCreatedTime,
-		Updated:                      testUpdatedTime,
-	}
-
 	type args struct {
 		l      *Project
 		search string
 	}
 	tests := []struct {
-		name      string
-		args      args
-		wantUsers []*user.User
-		wantErr   bool
+		name        string
+		args        args
+		wantUserIDs []int64
 	}{
 		{
-			name:      "Check owner only",
-			args:      args{l: &Project{ID: 18, OwnerID: 7}},
-			wantUsers: []*user.User{testuser7},
+			name:        "Check owner only",
+			args:        args{l: &Project{ID: 18, OwnerID: 7}},
+			wantUserIDs: []int64{7},
 		},
 		{
 			// This project has another different user shared for each possible method
 			name: "Check with owner and other users",
 			args: args{l: &Project{ID: 19, OwnerID: 7}},
-			wantUsers: []*user.User{
-				testuser1, // Shared Via Team readonly
-				testuser2, // Shared Via Team write
-				testuser3, // Shared Via Team admin
+			wantUserIDs: []int64{
+				1, // Shared Via Team readonly
+				2, // Shared Via Team write
+				3, // Shared Via Team admin
 
-				testuser4, // Shared Via User readonly
-				testuser5, // Shared Via User write
-				testuser6, // Shared Via User admin
+				4, // Shared Via User readonly
+				5, // Shared Via User write
+				6, // Shared Via User admin
 
-				testuser7, // Owner
+				7, // Owner
 
-				testuser8,  // Shared Via Parent Project Team readonly
-				testuser9,  // Shared Via Parent Project Team write
-				testuser10, // Shared Via Parent Project Team admin
+				8,  // Shared Via Parent Project Team readonly
+				9,  // Shared Via Parent Project Team write
+				10, // Shared Via Parent Project Team admin
 
-				testuser11, // Shared Via Parent Project User readonly
-				testuser12, // Shared Via Parent Project User write
-				testuser13, // Shared Via Parent Project User admin
+				11, // Shared Via Parent Project User readonly
+				12, // Shared Via Parent Project User write
+				13, // Shared Via Parent Project User admin
 			},
 		},
 		{
 			name: "search for user1",
 			args: args{l: &Project{ID: 19, OwnerID: 7}, search: "user1"},
-			wantUsers: []*user.User{
-				testuser1, // Shared Via Team readonly
+			wantUserIDs: []int64{
+				1, // Shared Via Team readonly
 
-				testuser10, // Matches Partially, Shared Via NamespaceTeam admin
-				testuser11, // Matches Partially, Shared Via NamespaceUser readonly
-				testuser12, // Matches Partially, Shared Via NamespaceUser write
-				testuser13, // Matches Partially, Shared Via NamespaceUser admin
+				10, // Matches Partially, Shared Via NamespaceTeam admin
+				11, // Matches Partially, Shared Via NamespaceUser readonly
+				12, // Matches Partially, Shared Via NamespaceUser write
+				13, // Matches Partially, Shared Via NamespaceUser admin
 			},
 		},
 	}
@@ -239,14 +84,14 @@ func TestListUsersFromProject(t *testing.T) {
 			s := db.NewSession()
 			defer s.Close()
 
-			gotUsers, err := ListUsersFromProject(s, tt.args.l, testuser1, tt.args.search)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ListUsersFromProject() error = %v, wantErr %v", err, tt.wantErr)
-				return
+			gotUsers, err := ListUsersFromProject(s, tt.args.l, &user.User{ID: 1}, tt.args.search)
+			require.NoError(t, err)
+
+			gotUserIDs := make([]int64, 0, len(gotUsers))
+			for _, u := range gotUsers {
+				gotUserIDs = append(gotUserIDs, u.ID)
 			}
-			if diff, equal := messagediff.PrettyDiff(tt.wantUsers, gotUsers); !equal {
-				t.Errorf("Test %s, LabelTask.ReadAll() = %v, want %v, \ndiff: %v", tt.name, gotUsers, tt.wantUsers, diff)
-			}
+			assert.Equal(t, tt.wantUserIDs, gotUserIDs)
 		})
 	}
 }

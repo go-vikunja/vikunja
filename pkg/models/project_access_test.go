@@ -156,6 +156,33 @@ func TestGetProjectAccessForUser_NearestGrantWins(t *testing.T) {
 		require.NoError(t, err)
 		assertPermission(t, access, 2, PermissionWrite)
 	})
+	t.Run("two team grants on the same project take the higher", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		// User 1 is a member of teams 1 and 2, nothing else gives them access to these projects.
+		grants := map[int64][]Permission{
+			2:  {PermissionRead, PermissionWrite},
+			4:  {PermissionWrite, PermissionRead},
+			20: {PermissionWrite, PermissionWrite},
+		}
+		for projectID, permissions := range grants {
+			for i, permission := range permissions {
+				_, err := s.Insert(&TeamProject{
+					ProjectID:  projectID,
+					TeamID:     int64(i + 1),
+					Permission: permission,
+				})
+				require.NoError(t, err)
+			}
+		}
+
+		access, err := getProjectAccessForUser(s, 1)
+		require.NoError(t, err)
+		for projectID := range grants {
+			assertPermission(t, access, projectID, PermissionWrite)
+		}
+	})
 }
 
 func TestGetProjectAccessForUser_OutOfEnumGrantIsNoGrant(t *testing.T) {
