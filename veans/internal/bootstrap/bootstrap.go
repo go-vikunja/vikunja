@@ -94,20 +94,9 @@ type Options struct {
 	// Out is where progress is written.
 	Out io.Writer
 
-	// RepoRoot, if empty, is detected via git rev-parse from cwd.
-	RepoRoot string
-
 	Trust *trust.Gate
 
-	// Prompter is the seam tests use to script prompt answers. Defaults
-	// to auth.NewStdPrompter() (reads stdin, writes prompts to stderr)
-	// when nil.
 	Prompter auth.Prompter
-
-	// OverwriteExistingConfig, when true, allows Init to clobber an
-	// existing .veans.yml without prompting. Mostly for tests; the
-	// interactive flow asks the user.
-	OverwriteExistingConfig bool
 }
 
 // Result is returned on success — just the bits printPostInitSummary reads.
@@ -121,24 +110,11 @@ type Result struct {
 // each prints a one-line progress note to opts.Out; failures are wrapped
 // with output.Error codes so cobra's error handler renders them cleanly.
 func Init(ctx context.Context, opts *Options) (*Result, error) {
-	if opts == nil {
-		opts = &Options{}
-	}
-	if opts.Out == nil {
-		opts.Out = io.Discard
-	}
-	if opts.ConfigPath == "" {
-		return nil, output.New(output.CodeValidation, "ConfigPath is required")
-	}
-
 	prompter := opts.Prompter
-	if prompter == nil {
-		prompter = auth.NewStdPrompter()
-	}
 	store := credentials.Default()
 
 	// 1. Repo root, opened before the overwrite check so it sees symlinks.
-	repoRoot, root, err := openRepoRoot(ctx, opts.RepoRoot)
+	repoRoot, root, err := openRepoRoot(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -183,11 +159,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	gate := opts.Trust
-	if gate == nil {
-		gate = trust.Default(nil)
-	}
-	if err := trustServer(gate, opts.Server, canonical); err != nil {
+	if err := trustServer(opts.Trust, opts.Server, canonical); err != nil {
 		return nil, err
 	}
 	opts.Server = canonical
@@ -323,13 +295,10 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	}, nil
 }
 
-func openRepoRoot(ctx context.Context, repoRoot string) (string, *os.Root, error) {
-	if repoRoot == "" {
-		var err error
-		repoRoot, err = config.RepoRoot(ctx, "")
-		if err != nil {
-			return "", nil, output.Wrap(output.CodeUnknown, err, "detect repo root: %v", err)
-		}
+func openRepoRoot(ctx context.Context) (string, *os.Root, error) {
+	repoRoot, err := config.RepoRoot(ctx)
+	if err != nil {
+		return "", nil, output.Wrap(output.CodeUnknown, err, "detect repo root: %v", err)
 	}
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
@@ -353,7 +322,7 @@ func trustServer(gate *trust.Gate, typed, canonical string) error {
 // (server, bot-username); a blind re-init can swap the project under
 // the agent's feet AND stomp the previous token in the keyring.
 func confirmOverwriteExistingConfig(opts *Options, dest configDest, p auth.Prompter) error {
-	if opts.OverwriteExistingConfig || !dest.exists() {
+	if !dest.exists() {
 		return nil
 	}
 	ans, err := p.ReadLine(fmt.Sprintf(
@@ -442,11 +411,8 @@ func normalizeBotUsername(override, suggested string) string {
 // botUsernamePattern mirrors the server's username regex closely enough
 // to catch the rejections that would otherwise blow up steps 4–7 mid-init.
 // The server allows lowercase letters, digits, hyphens, underscores, and
-// dots; we additionally require the `bot-` prefix and forbid the
-// `link-share-N` shape Vikunja reserves for share-links.
+// dots; we additionally require the `bot-` prefix.
 var botUsernamePattern = regexp.MustCompile(`^bot-[a-z0-9][a-z0-9._-]*$`)
-
-var linkShareSuffix = regexp.MustCompile(`^bot-link-share-\d+$`)
 
 // validateBotUsername mirrors the server-side rules so a bad
 // `--bot-username` override (or interactive prompt answer) fails fast
@@ -455,11 +421,6 @@ func validateBotUsername(name string) error {
 	if !botUsernamePattern.MatchString(name) {
 		return output.New(output.CodeValidation,
 			"invalid bot username %q: must start with `bot-` and contain only lowercase letters, digits, hyphens, underscores, and dots",
-			name)
-	}
-	if linkShareSuffix.MatchString(name) {
-		return output.New(output.CodeValidation,
-			"invalid bot username %q: `link-share-N` is reserved by Vikunja for share-link users",
 			name)
 	}
 	return nil
@@ -591,9 +552,6 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 	matched := map[status.Status]*client.Bucket{}
 	for _, s := range status.All() {
 		for _, b := range existing {
-			if b == nil {
-				continue
-			}
 			if status.MatchBucketTitle(s, b.Title) {
 				matched[s] = b
 				break
@@ -662,7 +620,7 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 	}
 
 	for _, s := range status.All() {
-		if b, ok := matched[s]; ok && b != nil && b.Title != s.BucketTitle() {
+		if b, ok := matched[s]; ok && b.Title != s.BucketTitle() {
 			progress(opts.Out, "Reusing existing bucket %q as %s (id=%d)", b.Title, s.BucketTitle(), b.ID)
 		}
 	}
@@ -683,16 +641,13 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 }
 
 func bucketID(m map[status.Status]*client.Bucket, s status.Status) int64 {
-	if b, ok := m[s]; ok && b != nil {
+	if b, ok := m[s]; ok {
 		return b.ID
 	}
 	return 0
 }
 
 func progress(w io.Writer, format string, args ...any) {
-	if w == nil {
-		return
-	}
 	fmt.Fprintf(w, "  → "+format+"\n", args...)
 }
 

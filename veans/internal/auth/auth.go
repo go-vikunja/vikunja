@@ -133,8 +133,7 @@ type LoginOptions struct {
 	Username string
 	Password string
 	TOTP     string
-	// Out is where progress / OAuth instructions are written. Defaults to
-	// os.Stderr in production via NewStdPrompter; tests can pass any writer.
+	// Out is where progress / OAuth instructions are written.
 	Out io.Writer
 }
 
@@ -148,13 +147,7 @@ func AcquireHumanToken(ctx context.Context, c *client.Client, opts LoginOptions,
 	if opts.Token != "" {
 		return opts.Token, nil
 	}
-	if p == nil {
-		p = NewStdPrompter()
-	}
 	w := opts.Out
-	if w == nil {
-		w = os.Stderr
-	}
 
 	usePassword := opts.UsePassword || (opts.Username != "" && opts.Password != "")
 	if usePassword {

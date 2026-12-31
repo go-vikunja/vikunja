@@ -62,7 +62,7 @@ func (c *Client) FindMyBotByUsername(ctx context.Context, username string) (*Bot
 		return nil, err
 	}
 	for _, b := range bots {
-		if b != nil && b.Username == username {
+		if b.Username == username {
 			return b, nil
 		}
 	}

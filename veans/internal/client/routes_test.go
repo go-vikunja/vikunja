@@ -71,7 +71,6 @@ func TestPermissionsForBot_ProjectsBucketScopes(t *testing.T) {
 		"projects": {
 			"read_one":                   {},
 			"read_all":                   {},
-			"tasks_by-index":             {},
 			"views_buckets":              {}, // list buckets
 			"views_buckets_post":         {}, // create bucket
 			"views_buckets_put":          {}, // update bucket
@@ -89,7 +88,7 @@ func TestPermissionsForBot_ProjectsBucketScopes(t *testing.T) {
 		t.Fatalf("expected projects group in result")
 	}
 	want := []string{
-		"read_one", "read_all", "tasks_by-index",
+		"read_one", "read_all",
 		"views_buckets", "views_buckets_post", "views_buckets_put",
 		"views_buckets_delete", "views_buckets_tasks", "views_buckets_tasks_put",
 		"views_buckets_create", "views_buckets_update", "views_buckets_tasks_update",

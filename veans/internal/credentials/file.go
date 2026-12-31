@@ -57,7 +57,6 @@ func NewFileBackend(path string) *FileBackend {
 }
 
 func (b *FileBackend) Name() string { return "file" }
-func (b *FileBackend) Path() string { return b.path }
 
 // defaultCredsPath returns ~/.config/veans/credentials.yml, falling back to
 // "" (which signals an error to NewFileBackend's caller) when there's no

@@ -87,17 +87,9 @@ func (c *Client) GetTask(ctx context.Context, id int64) (*Task, error) {
 // or 0 if no bucket entry is present (which happens when buckets aren't
 // expanded, or the task is in no view-bound bucket yet).
 func (t *Task) CurrentBucketID(viewID int64) int64 {
-	if t.BucketID != 0 {
-		return t.BucketID
-	}
 	for _, b := range t.Buckets {
-		if b == nil {
-			continue
-		}
-		// Buckets returned via expand=buckets are scoped to the requesting
-		// view; without view scoping the slice can include entries from
-		// every view this task belongs to.
-		if viewID == 0 || b.ProjectViewID == viewID || b.ProjectViewID == 0 {
+		// expand=buckets returns one entry per view the task belongs to.
+		if b.ProjectViewID == viewID {
 			return b.ID
 		}
 	}
@@ -123,7 +115,7 @@ func (c *Client) CreateTask(ctx context.Context, projectID int64, t *Task) (*Tas
 // canonical "todo" and "done" buckets the project view is configured with.
 func (c *Client) UpdateTask(ctx context.Context, id int64, patch *TaskPatch) (*Task, error) {
 	var out Task
-	if err := c.DoMerge(ctx, "PATCH", fmt.Sprintf("/tasks/%d", id), nil, patch, &out); err != nil {
+	if err := c.DoMerge(ctx, fmt.Sprintf("/tasks/%d", id), patch, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

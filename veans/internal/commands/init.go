@@ -67,7 +67,7 @@ revoke it at any time without affecting your own session.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path := f.configPath
 			if path == "" {
-				root, err := config.RepoRoot(cmd.Context(), "")
+				root, err := config.RepoRoot(cmd.Context())
 				if err != nil {
 					return err
 				}

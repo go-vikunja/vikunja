@@ -213,8 +213,8 @@ oddly, suspect one of these:
   the project **index**, never the numeric task id. Commands that take a
   task use `addTaskIDFlag` / `runtime.taskID` so `--id <task id>` works too.
 - Bot username must start with `bot-`; the server enforces it. Hyphens,
-  digits, lowercase letters allowed; no spaces, no commas, no
-  `link-share-N` pattern. `config.SuggestedBotUsername` does the
+  digits, lowercase letters allowed; no spaces, no commas.
+  `config.SuggestedBotUsername` does the
   folding for repo names.
 - E2e tests deriving identifiers from a unique suffix should use the
   trailing chars of `strconv.FormatInt(time.Now().UnixNano(), 36)`.

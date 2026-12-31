@@ -185,25 +185,20 @@ func (c *Config) Save() error {
 	return c.SaveInRoot(root, filepath.Base(c.path))
 }
 
-// RepoRoot returns the root of the git repo containing `start` (defaulting
-// to cwd). When `start` is not in a git repo, RepoRoot returns the absolute
-// `start` so callers can still derive a sensible bot username.
-func RepoRoot(ctx context.Context, start string) (string, error) {
-	if start == "" {
-		var err error
-		start, err = os.Getwd()
-		if err != nil {
-			return "", err
-		}
+// RepoRoot returns the root of the git repo containing cwd. Outside a git repo
+// it returns cwd so callers can still derive a sensible bot username.
+func RepoRoot(ctx context.Context) (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
 	}
 	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel")
-	cmd.Dir = start
+	cmd.Dir = cwd
 	out, err := cmd.Output()
 	if err == nil {
 		return strings.TrimSpace(string(out)), nil
 	}
-	abs, _ := filepath.Abs(start)
-	return abs, nil
+	return cwd, nil
 }
 
 // SuggestedBotUsername proposes `bot-<reponame>` from a repo root path.

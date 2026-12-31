@@ -65,7 +65,7 @@ func getOrCreateLabelByTitle(ctx context.Context, c *client.Client, title string
 // label ID to detach.
 func findLabelOnTask(t *client.Task, title string) *client.Label {
 	for _, l := range t.Labels {
-		if l != nil && l.Title == title {
+		if l.Title == title {
 			return l
 		}
 	}

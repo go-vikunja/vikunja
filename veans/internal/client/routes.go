@@ -61,9 +61,9 @@ func PermissionsForBot(routes map[string]RouteGroup) map[string][]string {
 			"read", "update_bulk",
 		},
 		// Project access: read project metadata, manage buckets & move
-		// tasks between them. tasks_by-index resolves #NN / PROJ-NN.
+		// tasks between them.
 		"projects": {
-			"read_one", "read_all", "tasks_by-index",
+			"read_one", "read_all",
 			"views_buckets", "views_buckets_create", "views_buckets_update",
 			"views_buckets_delete", "views_buckets_tasks", "views_buckets_tasks_update",
 			"views_buckets_put", "views_buckets_post", "views_buckets_tasks_put",

@@ -200,11 +200,7 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 	// Kanban view.
 	var bucketTransitionTarget int64
 	if newStatus != "" {
-		bid, err := status.BucketID(newStatus, rt.cfg.Buckets)
-		if err != nil {
-			return nil, err
-		}
-		bucketTransitionTarget = bid
+		bucketTransitionTarget = status.BucketID(newStatus, rt.cfg.Buckets)
 		done := newStatus.Done()
 		body.Done = &done
 		dirty = true
@@ -281,9 +277,7 @@ func runUpdate(ctx context.Context, rt *runtime, id int64, f *updateFlags) (*cli
 
 	blocked := map[int64]bool{}
 	for _, b := range current.RelatedTasks["blocked"] {
-		if b != nil {
-			blocked[b.ID] = true
-		}
+		blocked[b.ID] = true
 	}
 	for i, blockerID := range addBlockers {
 		if blocked[blockerID] {
@@ -340,9 +334,6 @@ func resolveRefs(ctx context.Context, rt *runtime, refs []string) ([]int64, erro
 func setParent(ctx context.Context, rt *runtime, task *client.Task, parentID int64, progress *steps) error {
 	hasParent := false
 	for _, p := range task.RelatedTasks["parenttask"] {
-		if p == nil {
-			continue
-		}
 		if p.ID == parentID {
 			hasParent = true
 			continue
