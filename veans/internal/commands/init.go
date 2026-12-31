@@ -30,26 +30,8 @@ import (
 	"code.vikunja.io/veans/internal/config"
 )
 
-type initFlags struct {
-	server          string
-	token           string
-	username        string
-	password        string
-	totp            string
-	usePassword     bool
-	botUsername     string
-	projectID       int64
-	viewID          int64
-	yesBuckets      bool
-	skipBuckets     bool
-	configPath      string
-	installClaude   bool
-	installOpenCode bool
-	noHooks         bool
-}
-
 func newInitCmd() *cobra.Command {
-	f := &initFlags{}
+	opts := bootstrap.Options{Out: os.Stderr}
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Provision a Vikunja bot user and write .veans.yml",
@@ -65,37 +47,18 @@ func newInitCmd() *cobra.Command {
 The token stored locally belongs to the bot, not to you — you can rotate or
 revoke it at any time without affecting your own session.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path := f.configPath
-			if path == "" {
+			if opts.ConfigPath == "" {
 				root, err := config.RepoRoot(cmd.Context())
 				if err != nil {
 					return err
 				}
-				path = filepath.Join(root, config.Filename)
+				opts.ConfigPath = filepath.Join(root, config.Filename)
 			}
+			opts.ClaudeCodeFlagSet = cmd.Flags().Changed("install-claude")
 			p := auth.NewStdPrompter()
-			res, err := bootstrap.Init(cmd.Context(), &bootstrap.Options{
-				ConfigPath:          path,
-				Server:              f.server,
-				HumanToken:          f.token,
-				HumanUsePassword:    f.usePassword,
-				HumanUsername:       f.username,
-				HumanPassword:       f.password,
-				HumanTOTP:           f.totp,
-				BotUsername:         f.botUsername,
-				ProjectID:           f.projectID,
-				ViewID:              f.viewID,
-				AutoApproveBuckets:  f.yesBuckets,
-				SkipBucketBootstrap: f.skipBuckets,
-				InstallClaudeCode:   f.installClaude,
-				InstallOpenCode:     f.installOpenCode,
-				ClaudeCodeFlagSet:   cmd.Flags().Changed("install-claude"),
-				OpenCodeFlagSet:     cmd.Flags().Changed("install-opencode"),
-				NoHooks:             f.noHooks,
-				Out:                 os.Stderr,
-				Prompter:            p,
-				Trust:               defaultGate(p),
-			})
+			opts.Prompter = p
+			opts.Trust = defaultGate(p)
+			res, err := bootstrap.Init(cmd.Context(), &opts)
 			if err != nil {
 				return err
 			}
@@ -104,21 +67,16 @@ revoke it at any time without affecting your own session.`,
 		},
 	}
 
-	cmd.Flags().StringVar(&f.server, "server", "", "Vikunja server URL")
-	cmd.Flags().StringVar(&f.token, "token", "", "JWT or personal API token (skips OAuth/password; useful for SSO/OIDC instances)")
-	cmd.Flags().BoolVar(&f.usePassword, "use-password", false, "use POST /login (username+password) instead of the default OAuth flow")
-	cmd.Flags().StringVar(&f.username, "username", "", "Vikunja username (implies --use-password)")
-	cmd.Flags().StringVar(&f.password, "password", "", "Vikunja password (implies --use-password; prompted if empty)")
-	cmd.Flags().StringVar(&f.totp, "totp", "", "TOTP code if your account requires 2FA")
-	cmd.Flags().StringVar(&f.botUsername, "bot-username", "", "override the bot-<repo> default")
-	cmd.Flags().Int64Var(&f.projectID, "project", 0, "skip the interactive project picker")
-	cmd.Flags().Int64Var(&f.viewID, "view", 0, "skip the interactive view picker")
-	cmd.Flags().BoolVar(&f.yesBuckets, "yes-buckets", false, "auto-approve canonical bucket bootstrap")
-	cmd.Flags().BoolVar(&f.skipBuckets, "skip-buckets", false, "do not prompt or create buckets (assumes they exist)")
-	cmd.Flags().StringVar(&f.configPath, "config", "", "where to write .veans.yml (defaults to the repo root)")
-	cmd.Flags().BoolVar(&f.installClaude, "install-claude", false, "wire `veans prime` into .claude/settings.json (skip prompt)")
-	cmd.Flags().BoolVar(&f.installOpenCode, "install-opencode", false, "wire `veans prime` into .opencode/plugin/veans-prime.ts (skip prompt)")
-	cmd.Flags().BoolVar(&f.noHooks, "no-hooks", false, "don't offer to install agent hooks; just print the snippets")
+	addLoginFlags(cmd, &opts.Login)
+	cmd.Flags().StringVar(&opts.Server, "server", "", "Vikunja server URL")
+	cmd.Flags().StringVar(&opts.BotUsername, "bot-username", "", "override the bot-<repo> default")
+	cmd.Flags().Int64Var(&opts.ProjectID, "project", 0, "skip the interactive project picker")
+	cmd.Flags().Int64Var(&opts.ViewID, "view", 0, "skip the interactive view picker")
+	cmd.Flags().BoolVar(&opts.AutoApproveBuckets, "yes-buckets", false, "auto-approve canonical bucket bootstrap")
+	cmd.Flags().BoolVar(&opts.SkipBucketBootstrap, "skip-buckets", false, "do not prompt or create buckets (assumes they exist)")
+	cmd.Flags().StringVar(&opts.ConfigPath, "config", "", "where to write .veans.yml (defaults to the repo root)")
+	cmd.Flags().BoolVar(&opts.InstallClaudeCode, "install-claude", false, "wire `veans prime` into .claude/settings.json (skip prompt)")
+	cmd.Flags().BoolVar(&opts.NoHooks, "no-hooks", false, "don't offer to install the Claude Code hook; just print the snippet")
 
 	return cmd
 }
@@ -128,41 +86,14 @@ func printPostInitSummary(w io.Writer, res *bootstrap.Result) {
 	fmt.Fprintf(w, "Config:    %s\n", res.Config.Path())
 	fmt.Fprintf(w, "Project:   #%d %s\n", res.Config.ProjectID, identOrFallback(res.Config.ProjectIdentifier))
 
-	// Only fall back to printing the snippets when the user declined or
-	// skipped the install offer. When at least one hook was installed, the
-	// install routine already logged what it did to stderr.
-	if res.AgentChoices.ClaudeCode || res.AgentChoices.OpenCode {
+	if res.InstallHook {
 		return
 	}
-	// Snippets are sourced from the bootstrap package so manual installs
-	// stay byte-for-byte equivalent to what `installAgentHooks` would have
-	// written — if a new hook event is added there, it shows up here too.
 	fmt.Fprintf(w, `
-To wire veans into your coding agent later, paste one of these snippets:
+To wire veans into Claude Code later, paste this snippet into %s:
 
-Claude Code (%s):
-%s
-
-OpenCode (%s):
-%s`, bootstrap.ClaudeCodeSettingsRelPath, indent(bootstrap.ClaudeCodeHookSnippet(), "  "),
-		bootstrap.OpenCodePluginRelPath, indent(bootstrap.OpenCodePluginSnippet, "  "))
-}
-
-// indent prefixes every line of s with prefix. Used to inset the embedded
-// snippets under their "Claude Code:" / "OpenCode:" headings without
-// hard-coding the indent inside the bootstrap package's snippet strings.
-func indent(s, prefix string) string {
-	if s == "" {
-		return s
-	}
-	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	for i, line := range lines {
-		if line == "" {
-			continue
-		}
-		lines[i] = prefix + line
-	}
-	return strings.Join(lines, "\n")
+  %s
+`, bootstrap.ClaudeCodeSettingsRelPath, strings.ReplaceAll(bootstrap.ClaudeCodeHookSnippet(), "\n", "\n  "))
 }
 
 func identOrFallback(s string) string {

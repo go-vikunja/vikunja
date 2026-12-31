@@ -133,8 +133,6 @@ type LoginOptions struct {
 	Username string
 	Password string
 	TOTP     string
-	// Out is where progress / OAuth instructions are written.
-	Out io.Writer
 }
 
 // AcquireHumanToken returns a bearer token to act as the human during init.
@@ -142,12 +140,12 @@ type LoginOptions struct {
 //  1. opts.Token (paste-in or --token flag)
 //  2. POST /login with Username + Password (used non-interactively when both
 //     are set, or when --use-password is passed)
-//  3. OAuth Authorization Code + PKCE flow (the default for interactive use)
-func AcquireHumanToken(ctx context.Context, c *client.Client, opts LoginOptions, p Prompter) (string, error) {
+//  3. OAuth Authorization Code + PKCE flow (the default for interactive use),
+//     which writes its instructions to w
+func AcquireHumanToken(ctx context.Context, c *client.Client, opts LoginOptions, p Prompter, w io.Writer) (string, error) {
 	if opts.Token != "" {
 		return opts.Token, nil
 	}
-	w := opts.Out
 
 	usePassword := opts.UsePassword || (opts.Username != "" && opts.Password != "")
 	if usePassword {

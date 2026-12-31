@@ -57,14 +57,7 @@ type Options struct {
 	// If empty, the prompter asks.
 	Server string
 
-	// HumanToken short-circuits all auth when set.
-	HumanToken string
-	// HumanUsePassword forces POST /login instead of the default OAuth flow.
-	HumanUsePassword bool
-	// HumanUsername / HumanPassword feed POST /login (used when set).
-	HumanUsername string
-	HumanPassword string
-	HumanTOTP     string
+	Login auth.LoginOptions
 
 	// BotUsername overrides the bot-<reponame> default. The "bot-" prefix is
 	// auto-prepended if missing — Vikunja will reject otherwise.
@@ -82,13 +75,11 @@ type Options struct {
 	AutoApproveBuckets  bool
 	SkipBucketBootstrap bool
 
-	// Agent hook installation. If neither flag is set, the user is prompted
-	// per-agent at the end of init. NoHooks skips the offering entirely
-	// and falls back to printing the snippets.
+	// Claude Code hook installation. If the flag is not set, the user is
+	// prompted at the end of init. NoHooks skips the offering entirely
+	// and falls back to printing the snippet.
 	InstallClaudeCode bool
-	InstallOpenCode   bool
 	ClaudeCodeFlagSet bool
-	OpenCodeFlagSet   bool
 	NoHooks           bool
 
 	// Out is where progress is written.
@@ -101,9 +92,10 @@ type Options struct {
 
 // Result is returned on success — just the bits printPostInitSummary reads.
 type Result struct {
-	Config       *config.Config
-	BotUser      *client.BotUser
-	AgentChoices AgentHookChoice
+	Config  *config.Config
+	BotUser *client.BotUser
+	// InstallHook is what the user chose; when false, init prints the snippet.
+	InstallHook bool
 }
 
 // Init runs the full onboarding flow. Steps are deliberately sequential and
@@ -168,14 +160,7 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 
 	// 4. Acquire human JWT (transient — used until step 11). Default is the
 	// OAuth flow; --token / --use-password / --username+--password override.
-	tok, err := auth.AcquireHumanToken(ctx, human, auth.LoginOptions{
-		Token:       opts.HumanToken,
-		UsePassword: opts.HumanUsePassword,
-		Username:    opts.HumanUsername,
-		Password:    opts.HumanPassword,
-		TOTP:        opts.HumanTOTP,
-		Out:         opts.Out,
-	}, prompter)
+	tok, err := auth.AcquireHumanToken(ctx, human, opts.Login, prompter, opts.Out)
 	if err != nil {
 		return nil, err
 	}
@@ -225,30 +210,14 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 		return nil, output.Wrap(output.CodeUnknown, shareErr, "share project with bot: %v", shareErr)
 	}
 
-	// 10. Discover available API permission scopes, mint the bot's token.
-	routes, err := human.Routes(ctx)
+	// 10. Mint the bot's token.
+	botToken, err := human.MintBotToken(ctx, "veans for "+project.Title, bot.ID)
 	if err != nil {
-		return nil, output.Wrap(output.CodeUnknown, err, "fetch /routes: %v", err)
-	}
-	perms := client.PermissionsForBot(routes)
-	if len(perms) == 0 {
-		return nil, output.New(output.CodeUnknown, "no API token permissions available — Vikunja /routes returned no matching groups")
-	}
-	mintedToken, err := human.CreateToken(ctx, &client.APIToken{
-		Title:       "veans for " + project.Title,
-		Permissions: perms,
-		ExpiresAt:   client.FarFuture,
-		OwnerID:     bot.ID,
-	})
-	if err != nil {
-		return nil, output.Wrap(output.CodeUnknown, err, "mint bot token: %v", err)
-	}
-	if mintedToken.Token == "" {
-		return nil, output.New(output.CodeUnknown, "POST /tokens did not return a token plaintext — cannot continue")
+		return nil, err
 	}
 
 	// 11. Persist credentials. Discard human JWT immediately after.
-	if err := store.Set(opts.Server, bot.Username, mintedToken.Token); err != nil {
+	if err := store.Set(opts.Server, bot.Username, botToken); err != nil {
 		return nil, output.Wrap(output.CodeUnknown, err, "store bot token: %v", err)
 	}
 	human.Token = ""
@@ -271,27 +240,25 @@ func Init(ctx context.Context, opts *Options) (*Result, error) {
 	}
 	progress(opts.Out, "Wrote %s", opts.ConfigPath)
 
-	// 13. Offer to install agent hooks. Pre-seeded from flags; the rest
-	// is prompted unless --no-hooks. Failures here are non-fatal — the
-	// repo is already configured; the user can install hooks by hand.
-	choices := AgentHookChoice{
-		ClaudeCode: opts.InstallClaudeCode,
-		OpenCode:   opts.InstallOpenCode,
-	}
-	choices, err = offerAgentHooks(prompter, opts.Out, choices,
-		opts.ClaudeCodeFlagSet, opts.OpenCodeFlagSet, opts.NoHooks)
+	// 13. Offer to install the Claude Code hook. Failures here are non-fatal —
+	// the repo is already configured; the user can install the hook by hand.
+	installHook, err := offerClaudeCodeHook(prompter, opts)
 	if err != nil {
 		return nil, err
 	}
-	if err := installAgentHooks(root, choices, opts.Out); err != nil {
-		// Log but don't abort — the repo is configured.
-		fmt.Fprintf(opts.Out, "  ! hook install failed: %v (you can paste the snippets manually)\n", err)
+	if installHook {
+		path, action, err := installClaudeCodeHook(root)
+		if err != nil {
+			fmt.Fprintf(opts.Out, "  ! hook install failed: %v (you can paste the snippet manually)\n", err)
+		} else {
+			progress(opts.Out, "%s Claude Code hook in %s", action, path)
+		}
 	}
 
 	return &Result{
-		Config:       cfg,
-		BotUser:      bot,
-		AgentChoices: choices,
+		Config:      cfg,
+		BotUser:     bot,
+		InstallHook: installHook,
 	}, nil
 }
 
@@ -325,19 +292,16 @@ func confirmOverwriteExistingConfig(opts *Options, dest configDest, p auth.Promp
 	if !dest.exists() {
 		return nil
 	}
-	ans, err := p.ReadLine(fmt.Sprintf(
-		"%s already exists. Overwrite (token + project + view get replaced)? [y/N]: ",
-		opts.ConfigPath))
+	ok, err := promptYesNo(p, opts.ConfigPath+" already exists. Overwrite (token + project + view get replaced)?", false)
 	if err != nil {
-		return output.Wrap(output.CodeUnknown, err, "read overwrite confirmation: %v", err)
+		return err
 	}
-	switch strings.ToLower(strings.TrimSpace(ans)) {
-	case "y", "yes":
-		return nil
+	if !ok {
+		return output.New(output.CodeConflict,
+			"refusing to overwrite %s without confirmation (delete the file to re-init)",
+			opts.ConfigPath)
 	}
-	return output.New(output.CodeConflict,
-		"refusing to overwrite %s without confirmation (delete the file to re-init)",
-		opts.ConfigPath)
+	return nil
 }
 
 // In-repo paths go through os.Root so a hostile checkout's symlink can't redirect the write.
@@ -566,85 +530,54 @@ func bootstrapBuckets(ctx context.Context, c *client.Client, projectID, viewID i
 		}
 	}
 
-	if len(missing) > 0 && !opts.SkipBucketBootstrap {
-		approve := opts.AutoApproveBuckets
-		if !approve {
-			fmt.Fprintf(opts.Out, "Missing canonical buckets: %s\n", strings.Join(missing, ", "))
-			const maxUnknownAnswers = 5
-			prompt := "Bootstrap missing buckets? [Y/n/abort]: "
-			unknown := 0
-		promptLoop:
-			for {
-				ans, err := p.ReadLine(prompt)
-				if err != nil {
-					return config.Buckets{}, err
-				}
-				normalized := strings.ToLower(strings.TrimSpace(ans))
-				switch normalized {
-				case "", "y", "yes":
-					approve = true
-					break promptLoop
-				case "n", "no":
-					return config.Buckets{}, output.New(output.CodeValidation,
-						"canonical buckets missing — either re-run `veans init` and answer Y to let veans bootstrap them, "+
-							"or create the missing buckets (%s) manually in Vikunja's UI and re-run `veans init`",
-						strings.Join(missing, ", "))
-				case "a", "abort":
-					return config.Buckets{}, output.New(output.CodeValidation, "user aborted bucket bootstrap")
-				default:
-					unknown++
-					if unknown > maxUnknownAnswers {
-						return config.Buckets{}, output.New(output.CodeValidation,
-							"could not understand bucket bootstrap answer after %d attempts — aborting; "+
-								"re-run `veans init` and answer y, n, or abort",
-							maxUnknownAnswers)
-					}
-					fmt.Fprintf(opts.Out, "didn't understand %q, please answer y or n (or abort)\n", ans)
-				}
+	if len(missing) > 0 {
+		names := strings.Join(missing, ", ")
+		create := false
+		switch {
+		case opts.SkipBucketBootstrap:
+		case opts.AutoApproveBuckets:
+			create = true
+		default:
+			fmt.Fprintf(opts.Out, "Missing canonical buckets: %s\n", names)
+			create, err = promptYesNo(p, "Bootstrap missing buckets?", true)
+			if err != nil {
+				return config.Buckets{}, err
 			}
 		}
-		if approve {
-			for _, s := range status.All() {
-				if _, ok := matched[s]; ok {
-					continue
-				}
-				title := s.BucketTitle()
-				b, err := c.CreateBucket(ctx, projectID, viewID, &client.Bucket{Title: title})
-				if err != nil {
-					return config.Buckets{}, output.Wrap(output.CodeUnknown, err, "create bucket %q: %v", title, err)
-				}
-				matched[s] = b
-				progress(opts.Out, "Created bucket %q (id=%d)", title, b.ID)
-			}
+		if !create {
+			return config.Buckets{}, output.New(output.CodeValidation,
+				"canonical buckets missing — either re-run `veans init` and let veans bootstrap them, "+
+					"or create the missing buckets (%s) manually in Vikunja's UI and re-run `veans init`",
+				names)
 		}
 	}
 
 	for _, s := range status.All() {
-		if b, ok := matched[s]; ok && b.Title != s.BucketTitle() {
+		if _, ok := matched[s]; ok {
+			continue
+		}
+		title := s.BucketTitle()
+		b, err := c.CreateBucket(ctx, projectID, viewID, &client.Bucket{Title: title})
+		if err != nil {
+			return config.Buckets{}, output.Wrap(output.CodeUnknown, err, "create bucket %q: %v", title, err)
+		}
+		matched[s] = b
+		progress(opts.Out, "Created bucket %q (id=%d)", title, b.ID)
+	}
+
+	for _, s := range status.All() {
+		if b := matched[s]; b.Title != s.BucketTitle() {
 			progress(opts.Out, "Reusing existing bucket %q as %s (id=%d)", b.Title, s.BucketTitle(), b.ID)
 		}
 	}
 
-	out := config.Buckets{
-		Todo:       bucketID(matched, status.Todo),
-		InProgress: bucketID(matched, status.InProgress),
-		InReview:   bucketID(matched, status.InReview),
-		Done:       bucketID(matched, status.Completed),
-		Scrapped:   bucketID(matched, status.Scrapped),
-	}
-	if out.Todo == 0 || out.InProgress == 0 || out.InReview == 0 || out.Done == 0 || out.Scrapped == 0 {
-		return config.Buckets{}, output.New(output.CodeValidation,
-			"canonical buckets missing — either re-run `veans init` and let veans bootstrap them, "+
-				"or create the missing canonical buckets (Todo / In Progress / In Review / Done / Scrapped) manually in Vikunja's UI and re-run `veans init`")
-	}
-	return out, nil
-}
-
-func bucketID(m map[status.Status]*client.Bucket, s status.Status) int64 {
-	if b, ok := m[s]; ok {
-		return b.ID
-	}
-	return 0
+	return config.Buckets{
+		Todo:       matched[status.Todo].ID,
+		InProgress: matched[status.InProgress].ID,
+		InReview:   matched[status.InReview].ID,
+		Done:       matched[status.Completed].ID,
+		Scrapped:   matched[status.Scrapped].ID,
+	}, nil
 }
 
 func progress(w io.Writer, format string, args ...any) {

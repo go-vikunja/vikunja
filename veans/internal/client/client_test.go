@@ -108,6 +108,16 @@ func TestMapHTTPError_VikunjaProblemJSONTakesPrecedenceOverRawBody(t *testing.T)
 	}
 }
 
+func TestMapHTTPError_ListsRejectedFields(t *testing.T) {
+	body := []byte(`{"status":422,"detail":"validation failed","errors":[` +
+		`{"message":"expected integer","location":"body.priority","value":"x"},{"message":"no location"}]}`)
+	err := mapHTTPError("POST", "/foo", http.StatusUnprocessableEntity, body, 0)
+	want := "POST /foo: 422 validation failed (body.priority: expected integer; no location)"
+	if err.Error() != want {
+		t.Errorf("got %q, want %q", err.Error(), want)
+	}
+}
+
 func TestMapHTTPError_FallsBackToTitleWhenNoDetail(t *testing.T) {
 	// A problem+json body with no `detail` (e.g. Huma's own schema-validation
 	// 422 sometimes only sets title) falls back to `title`.
@@ -176,6 +186,38 @@ func TestParseRetryAfter(t *testing.T) {
 				t.Errorf("parseRetryAfter(%q) = %v, want %v ± %v", tc.in, got, tc.want, tc.tolerance)
 			}
 		})
+	}
+}
+
+func TestDoRaw(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/file":
+			if ct := r.Header.Get("Content-Type"); ct != "" || r.ContentLength != 0 {
+				t.Errorf("empty body sent as %q with length %d", ct, r.ContentLength)
+			}
+			_, _ = w.Write([]byte("not json\n"))
+		default:
+			w.Header().Set("Retry-After", "7")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"title":"Too Many Requests","detail":"slow down"}`))
+		}
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "tk")
+
+	got, err := c.DoRaw(context.Background(), "GET", "/file", nil, nil, contentTypeJSON)
+	if err != nil || string(got) != "not json\n" {
+		t.Errorf("got %q, %v; want the body verbatim", got, err)
+	}
+
+	got, err = c.DoRaw(context.Background(), "GET", "/limited", nil, nil, contentTypeJSON)
+	var oe *output.Error
+	if !errors.As(err, &oe) || oe.Code != output.CodeRateLimited || oe.Message != "GET /limited: 429 slow down (retry-after 7s)" {
+		t.Errorf("got %v, want RATE_LIMITED", err)
+	}
+	if got != nil {
+		t.Errorf("error body returned as payload: %q", got)
 	}
 }
 

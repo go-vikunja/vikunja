@@ -191,13 +191,3 @@ func TestInstallClaudeCodeHook_InRepoSymlinkWorks(t *testing.T) {
 		t.Fatalf("in-repo link target not written: %v", err)
 	}
 }
-
-func TestInstallOpenCodeHook_SymlinkedDirRefused(t *testing.T) {
-	repo, outside := hostileRepo(t)
-	symlink(t, outside, filepath.Join(repo, ".opencode"))
-
-	if _, _, err := installOpenCodeHook(openRoot(t, repo)); err == nil {
-		t.Fatal("expected an error for .opencode escaping the repo")
-	}
-	assertMissing(t, filepath.Join(outside, "plugin"))
-}

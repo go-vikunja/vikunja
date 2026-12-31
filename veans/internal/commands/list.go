@@ -81,7 +81,7 @@ Filters can be combined; they're AND-ed together:
 }
 
 func runList(cmd *cobra.Command, rt *runtime, f *listFlags) ([]*client.Task, error) {
-	opts := &client.TaskListOptions{
+	opts := client.TaskListOptions{
 		Filter: f.filter,
 		// expand=buckets is required for CurrentBucketID() to resolve;
 		// the default GET returns bucket_id=0 (xorm:"-" on the model).
