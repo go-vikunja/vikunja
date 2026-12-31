@@ -80,6 +80,10 @@ const MaxRemindersPerTask = 100
 
 // validateTaskLimits only checks what an update changes, so tasks already over a limit stay editable. old is nil on create.
 func validateTaskLimits(t, old *Task) error {
+	// An empty title means "not sent" on update; validateTaskForCreation rejects it on create.
+	if (old == nil || t.Title != old.Title) && t.Title != "" && strings.TrimSpace(t.Title) == "" {
+		return ErrTaskCannotBeEmpty{}
+	}
 	if (old == nil || t.Title != old.Title) && utf8.RuneCountInString(t.Title) > MaxTaskTitleLength {
 		return InvalidFieldErrorWithMessage([]string{"title"}, fmt.Sprintf("The task title may be at most %d characters long.", MaxTaskTitleLength))
 	}
