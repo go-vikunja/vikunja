@@ -21,10 +21,7 @@ import (
 	"fmt"
 )
 
-// ListBuckets returns the buckets configured on a Kanban view. Bucket.ReadAll
-// ignores page/per_page and returns every bucket in a single page (the envelope
-// total reflects the full set), so one GET gets them all — paging would
-// re-fetch the same buckets and duplicate them. Unwrap .items.
+// Not paginated server-side: paging would duplicate the buckets.
 func (c *Client) ListBuckets(ctx context.Context, projectID, viewID int64) ([]*Bucket, error) {
 	path := fmt.Sprintf("/projects/%d/views/%d/buckets", projectID, viewID)
 	items, _, err := doList[*Bucket](ctx, c, path, nil)
@@ -34,8 +31,6 @@ func (c *Client) ListBuckets(ctx context.Context, projectID, viewID int64) ([]*B
 	return items, nil
 }
 
-// CreateBucket inserts a new bucket into a Kanban view. The project and view
-// come from the URL; the v2 handler ignores project_view_id in the body.
 func (c *Client) CreateBucket(ctx context.Context, projectID, viewID int64, b *Bucket) (*Bucket, error) {
 	var out Bucket
 	path := fmt.Sprintf("/projects/%d/views/%d/buckets", projectID, viewID)
@@ -45,12 +40,7 @@ func (c *Client) CreateBucket(ctx context.Context, projectID, viewID int64, b *B
 	return &out, nil
 }
 
-// MoveTaskToBucket positions an existing task in `bucketID` on the
-// project's view. Vikunja stores task↔bucket relations in a separate
-// table (`task_buckets`); a task update with bucket_id does not reliably
-// move tasks — this dedicated endpoint is the one the Kanban UI's
-// drag-and-drop uses. On v2 it's a PUT, and project/view/bucket all come
-// from the URL, so the body only carries the task id.
+// A task update can't move between buckets, only this endpoint can.
 func (c *Client) MoveTaskToBucket(ctx context.Context, projectID, viewID, bucketID, taskID int64) error {
 	path := fmt.Sprintf("/projects/%d/views/%d/buckets/%d/tasks",
 		projectID, viewID, bucketID)

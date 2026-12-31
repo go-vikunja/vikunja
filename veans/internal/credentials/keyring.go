@@ -18,14 +18,8 @@ package credentials
 
 import "github.com/zalando/go-keyring"
 
-// service is the keyring service name. Per-host accounts are encoded as
-// `<server>::<account>` since OS keychains key on (service, account) pairs.
 const service = "veans"
 
-// KeyringBackend persists tokens in the OS keychain (macOS Keychain,
-// Windows Credential Manager, libsecret on Linux). On systems without a
-// usable keychain (e.g. headless CI containers), Get/Set return errors that
-// the chain treats as NotFound, allowing the file backend to take over.
 type KeyringBackend struct{}
 
 func NewKeyringBackend() *KeyringBackend { return &KeyringBackend{} }
@@ -34,8 +28,7 @@ func (*KeyringBackend) Name() string     { return "keyring" }
 func (*KeyringBackend) Get(server, account string) (string, error) {
 	tok, err := keyring.Get(service, key(server, account))
 	if err != nil {
-		// Treat any keyring backend error (no daemon, etc) as NotFound so
-		// the chain falls through to the file backend transparently.
+		// A missing keychain daemon must not stop the fallthrough to the file backend.
 		return "", ErrNotFound
 	}
 	return tok, nil

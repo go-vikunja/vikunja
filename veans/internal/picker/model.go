@@ -34,9 +34,7 @@ var (
 	cursorMark = "❯"
 )
 
-// model is the bubbletea state for the picker. The pinned "create a new
-// project" entry is the trailing row with a nil project; it is always
-// selectable and never filtered out.
+// The trailing row with a nil project is "create a new project"; it is never filtered out.
 type model struct {
 	forest []*node
 	query  string
@@ -59,10 +57,8 @@ func (m *model) recompute() {
 	rows := flatten(m.forest, m.query)
 	rows = append(rows, row{project: nil}) // pinned create row
 	m.rows = rows
-	// recompute only runs when the query changes (or on init), so snap to the
-	// first match. Keeping the old cursor could leave it on the trailing create
-	// row after the list narrows, making Enter create a project instead of
-	// picking the visible match.
+	// Snap to the first match: a kept cursor could sit on the create row, so Enter
+	// would create a project instead of picking the visible match.
 	m.cursor = slices.IndexFunc(m.rows, row.selectable)
 	m.offset = 0
 	m.ensureVisible()
@@ -172,9 +168,7 @@ func (m *model) renderRow(i int) string {
 	return marker + indent + label
 }
 
-// projectSuffix is the dimmed metadata appended to a project row. Titles aren't
-// unique in Vikunja, so the id (and identifier when set) keeps duplicate-titled
-// projects distinguishable during init.
+// Titles aren't unique in Vikunja.
 func projectSuffix(r row) string {
 	s := fmt.Sprintf("  #%d", r.project.ID)
 	if r.identifier != "" {
@@ -183,7 +177,6 @@ func projectSuffix(r row) string {
 	return s
 }
 
-// highlight bolds the characters of title at the byte offsets in matches.
 func highlight(title string, matches []int) string {
 	var b strings.Builder
 	for i, r := range title {

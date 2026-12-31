@@ -22,13 +22,11 @@ import (
 	"net/url"
 )
 
-// TaskListOptions selects which tasks to return from ListProjectTasks.
 type TaskListOptions struct {
 	Filter string
 	Expand []string
 }
 
-// ListProjectTasks returns every task of a project that matches opts.
 func (c *Client) ListProjectTasks(ctx context.Context, projectID int64, opts TaskListOptions) ([]*Task, error) {
 	q := url.Values{"expand": opts.Expand}
 	if opts.Filter != "" {
@@ -37,9 +35,7 @@ func (c *Client) ListProjectTasks(ctx context.Context, projectID int64, opts Tas
 	return doListAll[*Task](ctx, c, fmt.Sprintf("/projects/%d/tasks", projectID), q)
 }
 
-// GetTask fetches a single task by numeric ID. expand=buckets is requested
-// because Vikunja's bare GET returns bucket_id=0 — the per-view bucket
-// memberships only surface under the Buckets slice.
+// Without expand=buckets the response carries no bucket.
 func (c *Client) GetTask(ctx context.Context, id int64) (*Task, error) {
 	var out Task
 	q := url.Values{}
@@ -50,12 +46,8 @@ func (c *Client) GetTask(ctx context.Context, id int64) (*Task, error) {
 	return &out, nil
 }
 
-// CurrentBucketID returns the task's bucket id on the given project view,
-// or 0 if no bucket entry is present (which happens when buckets aren't
-// expanded, or the task is in no view-bound bucket yet).
 func (t *Task) CurrentBucketID(viewID int64) int64 {
 	for _, b := range t.Buckets {
-		// expand=buckets returns one entry per view the task belongs to.
 		if b.ProjectViewID == viewID {
 			return b.ID
 		}
@@ -63,7 +55,6 @@ func (t *Task) CurrentBucketID(viewID int64) int64 {
 	return 0
 }
 
-// CreateTask inserts a task into a project (POST /projects/{id}/tasks).
 func (c *Client) CreateTask(ctx context.Context, projectID int64, t *Task) (*Task, error) {
 	var out Task
 	if err := c.Do(ctx, "POST", fmt.Sprintf("/projects/%d/tasks", projectID), nil, t, &out); err != nil {
@@ -72,14 +63,8 @@ func (c *Client) CreateTask(ctx context.Context, projectID int64, t *Task) (*Tas
 	return &out, nil
 }
 
-// UpdateTask partially updates a task via PATCH /tasks/{id} with a JSON Merge
-// Patch body: only the fields set on `patch` are written, the rest are left
-// intact (the fix for issue #2962, where a status-only update used to zero
-// description and priority). This endpoint does NOT move tasks between
-// buckets — the task↔bucket relation is row-shaped in task_buckets, and
-// bucket_id on the request body is ignored. Use MoveTaskToBucket() for that.
-// The server still auto-flips the bucket when `done` toggles, between the
-// canonical "todo" and "done" buckets the project view is configured with.
+// UpdateTask ignores bucket_id (use MoveTaskToBucket), but toggling done still
+// moves the task to or from the view's done bucket.
 func (c *Client) UpdateTask(ctx context.Context, id int64, patch *TaskPatch) (*Task, error) {
 	var out Task
 	if err := c.DoMerge(ctx, fmt.Sprintf("/tasks/%d", id), patch, &out); err != nil {

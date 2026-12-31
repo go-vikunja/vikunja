@@ -23,8 +23,7 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// MintBotToken returns a new API token for the bot, limited to the scopes
-// veans needs. Only the bot's owner can do this.
+// Only the bot's owner can mint its token.
 func (c *Client) MintBotToken(ctx context.Context, title string, botID int64) (string, error) {
 	routes, err := c.Routes(ctx)
 	if err != nil {

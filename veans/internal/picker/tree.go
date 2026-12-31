@@ -14,9 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package picker renders an interactive, hierarchical, fuzzy-searchable
-// project picker for `veans init`. The pure tree/flatten logic is split from
-// the bubbletea TUI so it stays unit-testable.
+// Package picker is the interactive project picker of `veans init`.
 package picker
 
 import (
@@ -38,11 +36,7 @@ type node struct {
 	children   []*node
 }
 
-// buildForest turns a flat project slice into a depth-annotated forest. A
-// project whose ParentProjectID is absent from the input becomes a root —
-// this mirrors the frontend's effective-parent behavior so children of a
-// hidden or archived parent don't vanish. Siblings are ordered by Position,
-// tie-broken by Title.
+// A project whose parent is missing becomes a root, as in the frontend.
 func buildForest(projects []*client.Project) []*node {
 	byID := make(map[int64]*node, len(projects))
 	for _, p := range projects {

@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package git runs the git command line tool.
 package git
 
 import (
@@ -24,17 +23,8 @@ import (
 	"strings"
 )
 
-// Run runs `git <args...>` in the current working directory and returns
-// trimmed stdout. Errors are returned to the caller so they can decide
-// whether silence or escalation is appropriate.
-//
-// The inherited environment is scrubbed of all GIT_* variables before
-// invocation. Defense-in-depth: a stray GIT_DIR / GIT_WORK_TREE /
-// GIT_INDEX_FILE in the caller's environment could redirect git to a
-// different repository and cause downstream commands (e.g. `claim`
-// attaching `veans:branch:<name>`) to act on the wrong branch.
-// GIT_OPTIONAL_LOCKS=0 is set so a concurrent git process holding the
-// index lock can't block veans.
+// GIT_* is scrubbed so an inherited GIT_DIR can't point at another repository.
+// GIT_OPTIONAL_LOCKS=0 keeps a concurrent git process from blocking veans.
 func Run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = append(scrubGitEnv(os.Environ()), "GIT_OPTIONAL_LOCKS=0")
@@ -45,9 +35,6 @@ func Run(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimRight(string(out), "\r\n"), nil
 }
 
-// scrubGitEnv returns env entries whose keys do not start with "GIT_".
-// PATH and other essentials are preserved so git can still be located
-// and configured normally (e.g. SSH_AUTH_SOCK, HOME, USER).
 func scrubGitEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {

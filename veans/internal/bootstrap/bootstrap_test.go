@@ -88,10 +88,6 @@ func TestValidateBotUsername(t *testing.T) {
 	}
 }
 
-// queuePrompter is a richer scriptedPrompter that can also return an error
-// on a chosen call (to simulate stdin read failures) and tracks how many
-// times ReadLine was invoked. Defined locally because the existing
-// scriptedPrompter in botuser_test.go can't inject errors.
 type queuePrompter struct {
 	answers []string
 	err     error // returned on every call once exhausted, or immediately if no answers
@@ -115,10 +111,6 @@ func (q *queuePrompter) ReadLineContext(_ context.Context, p string) (string, er
 
 func (q *queuePrompter) ReadPassword(_ string) (string, error) { return "", nil }
 
-// errReadFailure is a sentinel used to simulate a stdin read failure
-// inside the prompter. Kept at package level to satisfy err113's
-// preference for static errors (test files are exempt, but using a
-// named value reads more clearly than fmt.Errorf at the call site).
 var errReadFailure = errors.New("simulated stdin read failure")
 
 func testDest(t *testing.T, path string) configDest {

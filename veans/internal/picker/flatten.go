@@ -33,10 +33,6 @@ type row struct {
 	matches    []int
 }
 
-// flatten walks the forest depth-first into a render list. An empty query
-// returns every node undimmed. A non-empty query fuzzy-matches each title
-// (case-insensitive, via sahilm/fuzzy) and keeps a node iff it matches or any
-// descendant is kept; a kept-but-non-matching node is dimmed context.
 func flatten(forest []*node, query string) []row {
 	var rows []row
 	var walk func(n *node) bool
@@ -44,7 +40,7 @@ func flatten(forest []*node, query string) []row {
 		matches, matched := matchTitle(query, n.title)
 
 		start := len(rows)
-		rows = append(rows, row{}) // placeholder; finalized only if kept
+		rows = append(rows, row{})
 
 		descendantKept := false
 		for _, c := range n.children {
@@ -74,8 +70,6 @@ func flatten(forest []*node, query string) []row {
 	return rows
 }
 
-// matchTitle reports whether title fuzzy-matches query and, if so, the byte
-// offsets of the matched characters. An empty query matches every title.
 func matchTitle(query, title string) (matches []int, matched bool) {
 	if query == "" {
 		return nil, true

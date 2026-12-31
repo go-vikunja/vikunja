@@ -21,7 +21,6 @@ import (
 	"fmt"
 )
 
-// AddTaskComment posts a new comment on a task.
 func (c *Client) AddTaskComment(ctx context.Context, taskID int64, body string) (*TaskComment, error) {
 	var out TaskComment
 	if err := c.Do(ctx, "POST", fmt.Sprintf("/tasks/%d/comments", taskID), nil, &TaskComment{Comment: body}, &out); err != nil {

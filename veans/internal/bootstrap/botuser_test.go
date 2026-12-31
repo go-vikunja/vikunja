@@ -18,7 +18,6 @@ package bootstrap
 
 import (
 	"bytes"
-	"context"
 	"strings"
 	"testing"
 
@@ -55,28 +54,9 @@ func TestIsUsernameTakenErr(t *testing.T) {
 	}
 }
 
-// scriptedPrompter returns canned answers to ReadLine, in order.
-type scriptedPrompter struct {
-	answers []string
-	pos     int
-}
-
-func (s *scriptedPrompter) ReadLine(_ string) (string, error) {
-	if s.pos >= len(s.answers) {
-		return "", nil
-	}
-	a := s.answers[s.pos]
-	s.pos++
-	return a, nil
-}
-func (s *scriptedPrompter) ReadLineContext(_ context.Context, p string) (string, error) {
-	return s.ReadLine(p)
-}
-func (s *scriptedPrompter) ReadPassword(_ string) (string, error) { return "", nil }
-
 func TestPromptForReplacementName_AcceptsDefault(t *testing.T) {
 	var buf bytes.Buffer
-	p := &scriptedPrompter{answers: []string{""}} // accept default
+	p := &queuePrompter{answers: []string{""}} // accept default
 	name, err := promptForReplacementName(p, &buf, "bot-old", true)
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +71,7 @@ func TestPromptForReplacementName_AcceptsDefault(t *testing.T) {
 
 func TestPromptForReplacementName_AddsPrefix(t *testing.T) {
 	var buf bytes.Buffer
-	p := &scriptedPrompter{answers: []string{"my-choice"}}
+	p := &queuePrompter{answers: []string{"my-choice"}}
 	name, err := promptForReplacementName(p, &buf, "bot-old", true)
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +83,7 @@ func TestPromptForReplacementName_AddsPrefix(t *testing.T) {
 
 func TestPromptForReplacementName_RejectsSameAsPrevious(t *testing.T) {
 	var buf bytes.Buffer
-	p := &scriptedPrompter{answers: []string{"bot-old"}}
+	p := &queuePrompter{answers: []string{"bot-old"}}
 	_, err := promptForReplacementName(p, &buf, "bot-old", true)
 	if err == nil {
 		t.Fatal("expected error when new name equals previous")

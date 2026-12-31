@@ -209,11 +209,7 @@ func newTestRuntime(serverURL string) *runtime {
 	}
 }
 
-// TestRunUpdate_ScrappedOrdersCommentUpdateMove pins the audit-trail
-// ordering invariant from CLAUDE.md ("Comments for `--status scrapped`
-// post BEFORE the bucket move so the audit trail reads in chronological
-// order"). A refactor that hoists the bucket move ahead of the comment
-// would silently swap the timeline; this test fails if that happens.
+// The scrapped reason must precede the bucket move in the task's history.
 func TestRunUpdate_ScrappedOrdersCommentUpdateMove(t *testing.T) {
 	srv, calls := startRecordingServer(t)
 	rt := newTestRuntime(srv.URL)
@@ -237,14 +233,6 @@ func TestRunUpdate_ScrappedOrdersCommentUpdateMove(t *testing.T) {
 	}
 }
 
-// TestRunUpdate_BucketMoveBeforeLabelAdd pins the second ordering
-// invariant from CLAUDE.md ("MoveTaskToBucket runs AFTER the field
-// update so a status transition can't clobber freshly attached labels").
-// Equivalently — and what this test asserts — labels are attached AFTER
-// the bucket move, so the post-move state is the one we then refetch.
-// A refactor that consolidates "all bucket-related work" by moving the
-// labels-add loop ahead of MoveTaskToBucket would compile and silently
-// regress label visibility; this test catches that.
 func TestRunUpdate_BucketMoveBeforeLabelAdd(t *testing.T) {
 	srv, calls := startRecordingServer(t)
 	rt := newTestRuntime(srv.URL)

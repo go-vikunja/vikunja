@@ -14,9 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package credentials handles bot-token storage with a keychain → env → file
-// fallback chain. The store is keyed by (server, account); `account` is the
-// bot's username — the human's token is never persisted.
+// Package credentials stores bot tokens; the human's token is never persisted.
 package credentials
 
 import (
@@ -26,32 +24,22 @@ import (
 	"os"
 )
 
-// ChainStderr is the writer the Chain uses for operator-visible warnings
-// (currently: backend-fallthrough notices on Set). Tests override it; in
-// production it points at os.Stderr.
 var ChainStderr io.Writer = os.Stderr
 
-// ErrNotFound is returned when no backend has the requested credential.
 var ErrNotFound = errors.New("credential not found")
 
-// Store is the read/write contract every backend implements.
 type Store interface {
 	Get(server, account string) (string, error)
 	Set(server, account, token string) error
-	// Name is used in error messages.
 	Name() string
 }
 
-// Chain queries each backend in order on Get; writes go to the first writable
-// backend. Env (read-only) is skipped on writes. The order is keychain →
-// env → file, matching the plan.
 type Chain struct {
 	Backends []Store
 }
 
 func (c *Chain) Name() string { return "chain" }
 
-// Get returns the first non-NotFound result from any backend.
 func (c *Chain) Get(server, account string) (string, error) {
 	var lastErr error
 	for _, b := range c.Backends {
@@ -69,19 +57,7 @@ func (c *Chain) Get(server, account string) (string, error) {
 	return "", ErrNotFound
 }
 
-// Set writes to the first backend that accepts a write. Env is read-only.
-// Backends that error out (e.g. keyring on a host with no dbus) are skipped
-// transparently, falling through to the next — the file backend is the
-// reliable last-resort. Only if every writable backend fails do we surface
-// the last error.
-//
-// When a write fails on one writable backend and a later one succeeds, a
-// single-line warning is printed to ChainStderr naming both backends.
-// This is observability for the silent-shadow case: a stale keyring entry
-// from a prior successful write can mask the freshly-written file token if
-// keyring transiently rejects the new Set. The warning gives the operator
-// a breadcrumb; Set itself still returns nil because the write landed
-// somewhere durable.
+// Set warns when it falls through: a stale entry in the failed backend still wins on Get.
 func (c *Chain) Set(server, account, token string) error {
 	var (
 		failedName string
@@ -109,12 +85,10 @@ func (c *Chain) Set(server, account, token string) error {
 	return errors.New("no writable backend available")
 }
 
-// errReadOnly is sentinel for backends that refuse writes (env).
 var errReadOnly = errors.New("read-only backend")
 
-// Default builds the standard keychain → env → file chain. VEANS_NO_KEYRING
-// drops the keychain, e.g. for a HOME without one, where macOS prompts to
-// reset the login keychain on every access.
+// VEANS_NO_KEYRING drops the keychain, e.g. for a HOME without one, where macOS
+// prompts to reset the login keychain on every access.
 func Default() *Chain {
 	var backends []Store
 	if os.Getenv("VEANS_NO_KEYRING") == "" {

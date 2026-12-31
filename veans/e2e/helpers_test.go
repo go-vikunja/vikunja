@@ -14,17 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package e2e is the integration suite for veans. It assumes a running
-// Vikunja API at VEANS_E2E_API_URL with VIKUNJA_SERVICE_TESTINGTOKEN set
-// (passed in via VEANS_E2E_TESTING_TOKEN) so the suite can seed its own
-// admin via PATCH /api/v1/test/users — the same `/test/{table}` endpoint
-// the frontend playwright suite uses.
-//
-// The alternative path — VEANS_E2E_ADMIN_TOKEN — is a JWT against a
-// long-lived Vikunja the user wants to drive without touching its data;
-// in that mode the suite skips the seed.
-//
-// The suite never provisions Vikunja itself.
+// Package e2e tests the veans binary against a running Vikunja; see veans/AGENTS.md.
 package e2e
 
 import (
@@ -46,46 +36,25 @@ import (
 	"code.vikunja.io/veans/internal/client"
 )
 
-// Hard-coded seed credentials. The hash is the bcrypt of "1234" and
-// matches frontend/tests/support/constants.ts so the whole e2e infra
-// shares one well-known password — tests themselves never need to read
-// these from env.
+// The bcrypt hash of "1234", as in frontend/tests/support/constants.ts.
 const (
 	seedAdminUsername = "e2eadmin"
 	seedAdminPassword = "1234"
 	seedAdminBcrypt   = "$2a$14$dcadBoMBL9jQoOcZK8Fju.cy0Ptx2oZECkKLnaa8ekRoTFe1w7To." //nolint:gosec // G101: deterministic test fixture, not a credential
 )
 
-// Harness bundles a built veans binary and an authenticated admin client
-// for verifying side effects on the server.
 type Harness struct {
-	Binary      string
 	APIURL      string
 	AdminToken  string
 	AdminClient *client.Client
 }
 
-// New builds (or reuses) the veans binary, seeds the admin user via
-// PATCH /api/v1/test/users (using VEANS_E2E_TESTING_TOKEN), logs in as
-// that admin, and returns a Harness ready to drive tests.
-//
-// If VEANS_E2E_ADMIN_TOKEN is set, the seed is skipped and that token
-// is used directly — useful for running against a long-lived Vikunja
-// the caller doesn't want this suite to mutate user rows on.
-//
-// Tests rely on the `-short` skip in TestMain to opt out when a Vikunja
-// instance isn't available; if `-short` is *not* set and env is missing,
-// we fail loudly with a "configure or pass -short" hint.
 func New(t *testing.T) *Harness {
 	t.Helper()
 
 	apiURL := strings.TrimRight(os.Getenv("VEANS_E2E_API_URL"), "/")
 	if apiURL == "" {
 		t.Fatal("VEANS_E2E_API_URL is not set — point it at a Vikunja instance, or pass -short to skip the e2e suite")
-	}
-	binary, err := buildOrLocate()
-	if err != nil {
-		t.Fatalf("locate veans binary: %v", err)
 	}
 
 	tok := os.Getenv("VEANS_E2E_ADMIN_TOKEN")
@@ -108,16 +77,13 @@ func New(t *testing.T) *Harness {
 	}
 
 	return &Harness{
-		Binary:      binary,
 		APIURL:      apiURL,
 		AdminToken:  tok,
 		AdminClient: client.New(apiURL, tok),
 	}
 }
 
-// seedAdmin PATCHes a single admin user row into the users table via
-// the testing endpoint. truncate=true wipes any prior users from
-// previous tests so each New(t) starts from a known state.
+// truncate=true wipes the users of earlier tests.
 func seedAdmin(t *testing.T, apiURL, testingToken string) {
 	t.Helper()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -136,8 +102,8 @@ func seedAdmin(t *testing.T, apiURL, testingToken string) {
 		t.Fatalf("marshal seed payload: %v", err)
 	}
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPatch,
-		apiURL+"/api/v1/test/users?truncate=true", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut,
+		apiURL+"/api/v2/test/users?truncate=true", bytes.NewReader(body))
 	if err != nil {
 		t.Fatalf("build seed request: %v", err)
 	}
@@ -155,10 +121,9 @@ func seedAdmin(t *testing.T, apiURL, testingToken string) {
 	}
 }
 
-// Workspace creates a per-test git repo in a TempDir with HOME pointed at
-// a TempDir and the keychain disabled, so credentials land in the test's own
-// file store. A keychain lookup under a fake HOME makes macOS prompt to reset
-// the login keychain.
+// Workspace is a per-test git repo with its own HOME and no keychain, so
+// credentials land in the file store. A keychain lookup under a fake HOME makes
+// macOS prompt to reset the login keychain.
 type Workspace struct {
 	Dir          string
 	Home         string
@@ -167,8 +132,7 @@ type Workspace struct {
 	envOverrides map[string]string
 }
 
-// NewWorkspace initializes a fresh repo with `git init` + a single commit so
-// `git rev-parse --abbrev-ref HEAD` returns a real branch name.
+// The commit gives `git rev-parse --abbrev-ref HEAD` a real branch name.
 func (h *Harness) NewWorkspace(t *testing.T) *Workspace {
 	t.Helper()
 	dir := t.TempDir()
@@ -178,8 +142,7 @@ func (h *Harness) NewWorkspace(t *testing.T) *Workspace {
 		{"git", "init", "-q", "-b", "main"},
 		{"git", "config", "user.email", "veans-e2e@example.com"},
 		{"git", "config", "user.name", "veans-e2e"},
-		// Disable any inherited commit signing; the test commit doesn't
-		// need provenance and signing brokers can fail in dev containers.
+		// Signing brokers can fail in dev containers.
 		{"git", "config", "commit.gpgsign", "false"},
 		{"git", "config", "tag.gpgsign", "false"},
 	} {
@@ -214,15 +177,11 @@ func (h *Harness) NewWorkspace(t *testing.T) *Workspace {
 	}
 }
 
-// Run executes the veans binary against this workspace, returning stdout,
-// stderr, and exit code.
 func (h *Harness) Run(t *testing.T, ws *Workspace, args ...string) (stdout, stderr string, exitCode int) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), h.Binary, args...)
+	cmd := exec.CommandContext(t.Context(), veansBinary, args...)
 	cmd.Dir = ws.Dir
-	// Filter VEANS_* out of the inherited env before applying our
-	// overrides — a developer's VEANS_TOKEN would otherwise mask the
-	// per-test bot token via the env backend.
+	// A developer's VEANS_TOKEN would mask the per-test bot token.
 	cmd.Env = append(filterEnv(os.Environ(), "VEANS_"), envSlice(ws.envOverrides)...)
 	var so, se bytes.Buffer
 	cmd.Stdout = &so
@@ -238,8 +197,30 @@ func (h *Harness) Run(t *testing.T, ws *Workspace, args ...string) (stdout, stde
 	return so.String(), se.String(), 0
 }
 
-// CreateProject creates a fresh project owned by the admin user and returns
-// it. Tests use a unique title to keep results isolated across parallel runs.
+// mustRun is Run for a command that has to succeed; it returns stdout.
+func (h *Harness) mustRun(t *testing.T, ws *Workspace, args ...string) string {
+	t.Helper()
+	stdout, stderr, code := h.Run(t, ws, args...)
+	if code != 0 {
+		t.Fatalf("veans %v: exit %d\nstdout:\n%s\nstderr:\n%s", args, code, stdout, stderr)
+	}
+	return stdout
+}
+
+func (h *Harness) createTask(t *testing.T, ws *Workspace, title string) *client.Task {
+	t.Helper()
+	return decodeTask(t, h.mustRun(t, ws, "create", title))
+}
+
+func decodeTask(t *testing.T, out string) *client.Task {
+	t.Helper()
+	var task client.Task
+	if err := json.Unmarshal([]byte(out), &task); err != nil {
+		t.Fatalf("decode task: %v\n%s", err, out)
+	}
+	return &task
+}
+
 func (h *Harness) CreateProject(t *testing.T, title, identifier string) *client.Project {
 	t.Helper()
 	out, err := h.AdminClient.CreateProject(t.Context(),
@@ -250,8 +231,6 @@ func (h *Harness) CreateProject(t *testing.T, title, identifier string) *client.
 	return out
 }
 
-// FindKanbanView returns the first Kanban view of the project (Vikunja
-// auto-creates one).
 func (h *Harness) FindKanbanView(t *testing.T, projectID int64) *client.ProjectView {
 	t.Helper()
 	views, err := h.AdminClient.ListProjectViews(t.Context(), projectID)
@@ -267,7 +246,6 @@ func (h *Harness) FindKanbanView(t *testing.T, projectID int64) *client.ProjectV
 	return nil
 }
 
-// GetTask fetches a task by ID for verification.
 func (h *Harness) GetTask(t *testing.T, id int64) *client.Task {
 	t.Helper()
 	task, err := h.AdminClient.GetTask(t.Context(), id)
@@ -277,7 +255,8 @@ func (h *Harness) GetTask(t *testing.T, id int64) *client.Task {
 	return task
 }
 
-func buildOrLocate() (string, error) {
+// buildOrLocate returns VEANS_BINARY if it exists, else builds into dir.
+func buildOrLocate(dir string) (string, error) {
 	if env := os.Getenv("VEANS_BINARY"); env != "" {
 		if abs, err := filepath.Abs(env); err == nil {
 			if _, err := os.Stat(abs); err == nil {
@@ -285,27 +264,17 @@ func buildOrLocate() (string, error) {
 			}
 		}
 	}
-	tmp, err := os.MkdirTemp("", "veans-bin-*")
-	if err != nil {
-		return "", err
-	}
-	bin := filepath.Join(tmp, "veans")
+	bin := filepath.Join(dir, "veans")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
 	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", bin, "./cmd/veans")
-	cmd.Dir = repoRoot()
+	cmd.Dir = ".."
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("build veans: %w (output: %s)", err, out)
 	}
 	return bin, nil
-}
-
-func repoRoot() string {
-	// e2e/helpers.go lives at <repo>/veans/e2e/helpers.go, so go up two.
-	_, file, _, _ := runtime.Caller(0)
-	return filepath.Clean(filepath.Join(filepath.Dir(file), ".."))
 }
 
 func envSlice(overrides map[string]string) []string {
@@ -316,7 +285,6 @@ func envSlice(overrides map[string]string) []string {
 	return out
 }
 
-// filterEnv returns env entries whose keys do NOT start with prefix.
 func filterEnv(env []string, prefix string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {

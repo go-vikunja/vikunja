@@ -30,21 +30,8 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// resolveBotUser settles the bot identity for `veans init`:
-//
-//  1. If a bot we already own with this username exists, ask whether to
-//     reuse it. Reuse skips creation; the rest of init continues with
-//     the existing bot's ID.
-//  2. If the username is taken by someone else, propose a petname-based
-//     alternative (e.g. "bot-clever-otter") and loop on rejection.
-//  3. Otherwise, create the bot fresh.
-//
-// The flow is best-effort transparent: in non-interactive contexts
-// (--bot-username collides with someone else's bot and no TTY), we
-// surface a clear CONFLICT error pointing at --bot-username.
 func resolveBotUser(ctx context.Context, c *client.Client, username, projectTitle string, p auth.Prompter, w io.Writer) (*client.BotUser, error) {
 	for {
-		// Step 1 + 2: see if anyone is using this name.
 		mine, err := c.FindMyBotByUsername(ctx, username)
 		if err != nil {
 			return nil, output.Wrap(output.CodeUnknown, err, "look up existing bots: %v", err)
@@ -58,7 +45,6 @@ func resolveBotUser(ctx context.Context, c *client.Client, username, projectTitl
 				progress(w, "Reusing existing bot user %q (id=%d)", mine.Username, mine.ID)
 				return mine, nil
 			}
-			// User declined; fall through to prompt for a new name.
 			username, err = promptForReplacementName(p, w, username, false)
 			if err != nil {
 				return nil, err
@@ -66,16 +52,13 @@ func resolveBotUser(ctx context.Context, c *client.Client, username, projectTitl
 			continue
 		}
 
-		// Step 3: try creating.
 		bot, err := c.CreateBotUser(ctx, username, "veans bot for "+projectTitle)
 		if err == nil {
 			progress(w, "Created bot user %q (id=%d)", bot.Username, bot.ID)
 			return bot, nil
 		}
 
-		// On "username already exists" we know it's owned by someone
-		// other than us (we just checked FindMyBotByUsername). Anything
-		// else is a real failure — surface it.
+		// A taken name is someone else's bot: FindMyBotByUsername found none of ours.
 		var oe *output.Error
 		if !errors.As(err, &oe) || !isUsernameTakenErr(oe) {
 			return nil, err
@@ -87,9 +70,6 @@ func resolveBotUser(ctx context.Context, c *client.Client, username, projectTitl
 	}
 }
 
-// promptForReplacementName asks for an alternate bot username, suggesting
-// a petname-based default. ownedByOther=true means the previous name
-// collided with someone else's bot; we phrase the prompt accordingly.
 func promptForReplacementName(p auth.Prompter, w io.Writer, previous string, ownedByOther bool) (string, error) {
 	suggested := suggestPetname()
 	if ownedByOther {
@@ -115,16 +95,10 @@ func promptForReplacementName(p auth.Prompter, w io.Writer, previous string, own
 	return name, nil
 }
 
-// suggestPetname proposes a memorable bot- name like "bot-clever-otter".
-// Two words keeps the username short enough for Vikunja's 250-char limit
-// while still giving plenty of namespace.
 func suggestPetname() string {
 	return "bot-" + petname.Generate(2, "-")
 }
 
-// isUsernameTakenErr returns true when the wrapped HTTP error from
-// CreateBotUser indicates a username collision. Vikunja replies 400 with
-// the canonical "user with this username already exists" message.
 func isUsernameTakenErr(e *output.Error) bool {
 	if e.Code != output.CodeValidation {
 		return false

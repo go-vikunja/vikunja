@@ -32,39 +32,21 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// Client is a thin JSON wrapper around the Vikunja REST API. It holds the
-// server base URL and a bearer token (either a JWT from POST /login or an
-// API token minted via POST /tokens). Every method in this package is a thin
-// shim over Do.
 type Client struct {
 	BaseURL    string
 	Token      string
 	HTTPClient *http.Client
 }
 
-// apiBasePath is the version prefix every request is mounted under. veans
-// targets the Huma-backed /api/v2 exclusively — v1 is frozen and the bucket
-// CRUD endpoints veans needs only exist on v2.
 const apiBasePath = "/api/v2"
 
-// contentTypeJSON / contentTypeMergePatch are the request body content types
-// Do and DoMerge send. Merge-patch (RFC 7396) is how v2 does partial updates:
-// only the fields present in the body are written, the rest are left intact.
 const (
 	contentTypeJSON       = "application/json"
 	contentTypeMergePatch = "application/merge-patch+json"
 )
 
-// UserAgent is the value sent in the User-Agent header on every request.
-// main sets this at startup with the linker-injected version + the
-// runtime os/arch (e.g. "veans/0.3.1 (linux/amd64)"). Tests get the
-// default "veans/dev". Vikunja admins see this in their access logs.
 var UserAgent = "veans/dev"
 
-// defaultHTTPTimeout is the timeout applied to the HTTP client returned by
-// New. Callers that need a different value (e.g. the runtime loader honoring
-// `http_timeout` from .veans.yml) can overwrite HTTPClient.Timeout after
-// construction.
 const defaultHTTPTimeout = 30 * time.Second
 
 func New(baseURL, token string) *Client {
@@ -75,12 +57,8 @@ func New(baseURL, token string) *Client {
 	}
 }
 
-// vikunjaError matches the RFC 9457 problem+json body /api/v2 returns
-// (huma.ErrorModel). The human-readable message lives in `detail`; `title` is
-// the status text fallback. `message` is v1's legacy field, kept only as a
-// fallback so a stray legacy/proxy error body still yields a readable message
-// instead of raw JSON. The HTTP status used for output.Code mapping comes from
-// the response status line, not this body.
+// /api/v2 returns RFC 9457 problem+json; Echo-level errors such as 401 and 429
+// still use `message`.
 type vikunjaError struct {
 	Title   string `json:"title"`
 	Detail  string `json:"detail"`
@@ -91,15 +69,10 @@ type vikunjaError struct {
 	} `json:"errors"`
 }
 
-// Do performs a single JSON request against /api/v2<path>. body, if non-nil,
-// is JSON-marshalled. out, if non-nil, is JSON-unmarshalled. query is appended
-// as URL-encoded params.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
 	return c.do(ctx, method, path, query, body, out, contentTypeJSON)
 }
 
-// DoMerge PATCHes with a JSON Merge Patch body (application/merge-patch+json),
-// so only the fields present in `body` are written server-side — see UpdateTask.
 func (c *Client) DoMerge(ctx context.Context, path string, body, out any) error {
 	return c.do(ctx, "PATCH", path, nil, body, out, contentTypeMergePatch)
 }
@@ -115,7 +88,6 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	return c.send(ctx, method, path, query, buf, contentType, out)
 }
 
-// send is DoRaw with the JSON response decoded into out.
 func (c *Client) send(ctx context.Context, method, path string, query url.Values, body []byte, contentType string, out any) error {
 	respBody, err := c.DoRaw(ctx, method, path, query, body, contentType)
 	if err != nil {
@@ -129,8 +101,7 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 	return nil
 }
 
-// DoRaw performs a request with a pre-encoded body (none if empty) and returns
-// the response body. A status of 400 or above becomes an *output.Error.
+// A status of 400 or above becomes an *output.Error.
 func (c *Client) DoRaw(ctx context.Context, method, path string, query url.Values, body []byte, contentType string) ([]byte, error) {
 	full := c.BaseURL + apiBasePath + path
 	if len(query) > 0 {
@@ -168,19 +139,11 @@ func (c *Client) DoRaw(ctx context.Context, method, path string, query url.Value
 	return respBody, nil
 }
 
-// Paginated mirrors the standard /api/v2 list envelope. Every v2 list
-// operation returns this shape (v1 returned a bare array plus an
-// x-pagination-total-pages header, which is gone). Single-object responses
-// stay unwrapped.
 type Paginated[T any] struct {
 	Items      []T `json:"items"`
 	TotalPages int `json:"total_pages"`
 }
 
-// doList GETs `path` and decodes the standard v2 list envelope, returning the
-// items plus the server's total page count so a caller can page until
-// page >= totalPages. Generic so each list endpoint reuses it without a
-// per-type wrapper struct.
 func doList[T any](ctx context.Context, c *Client, path string, query url.Values) (items []T, totalPages int, err error) {
 	var env Paginated[T]
 	if err := c.Do(ctx, "GET", path, query, nil, &env); err != nil {
@@ -189,14 +152,8 @@ func doList[T any](ctx context.Context, c *Client, path string, query url.Values
 	return env.Items, env.TotalPages, nil
 }
 
-// doListAll pages through a v2 list endpoint, accumulating every item until
-// page >= total_pages. query may be nil.
-//
-// Use it ONLY for endpoints whose model honours page/per_page — the
-// server-paginated lists (tasks, projects, labels, comments, bots). For the
-// endpoints whose ReadAll ignores pagination and returns every row in a single
-// page (buckets, views), call doList instead: looping those re-fetches the full
-// set on every page and duplicates it.
+// Only for server-paginated lists. Buckets and views return every row on every
+// page, so use doList for them.
 func doListAll[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
 	q := url.Values{"per_page": {"50"}}
 	maps.Copy(q, query)
@@ -231,14 +188,9 @@ func pageAll[T any](fetch func(page int) (items []T, totalPages int, err error))
 	}
 }
 
-// maxBodyBytes caps the size of any response body we'll read into memory.
-// Vikunja JSON payloads are far smaller; the cap exists so a misbehaving
-// proxy can't OOM the CLI by streaming an unbounded body.
+// Stops a misbehaving proxy from exhausting memory.
 const maxBodyBytes = 32 * 1024 * 1024 // 32 MiB
 
-// parseRetryAfter parses an HTTP Retry-After header value. Supports both
-// the delta-seconds form and the HTTP-date form; returns 0 on unparseable
-// or empty input.
 func parseRetryAfter(v string) time.Duration {
 	v = strings.TrimSpace(v)
 	if v == "" {
@@ -258,9 +210,6 @@ func parseRetryAfter(v string) time.Duration {
 func mapHTTPError(method, path string, status int, body []byte, retryAfter time.Duration) error {
 	var ve vikunjaError
 	_ = json.Unmarshal(body, &ve)
-	// v2's problem+json carries the human-readable text in `detail`; fall back
-	// to `title`, then v1's legacy `message`, then the raw body, then the
-	// status text.
 	msg := strings.TrimSpace(ve.Detail)
 	if msg == "" {
 		msg = strings.TrimSpace(ve.Title)
@@ -281,8 +230,7 @@ func mapHTTPError(method, path string, status int, body []byte, retryAfter time.
 	if len(details) > 0 {
 		msg += " (" + strings.Join(details, "; ") + ")"
 	}
-	// Truncate so an HTML error page (e.g. from a reverse proxy) doesn't
-	// dump several KB into the agent's stderr envelope.
+	// Keeps a proxy's HTML error page out of the agent's context.
 	if len(msg) > maxErrorMessageBytes {
 		msg = msg[:maxErrorMessageBytes] + "…(truncated)"
 	}
@@ -313,7 +261,4 @@ func mapHTTPError(method, path string, status int, body []byte, retryAfter time.
 	}
 }
 
-// maxErrorMessageBytes caps how much upstream-error text we embed in the
-// envelope's `error` field. Anything longer is almost always an HTML page
-// from a proxy and useless for the agent to read.
 const maxErrorMessageBytes = 512

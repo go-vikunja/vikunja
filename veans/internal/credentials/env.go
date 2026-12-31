@@ -18,9 +18,7 @@ package credentials
 
 import "os"
 
-// EnvBackend is read-only. VEANS_TOKEN, when set, satisfies any
-// (server, account) lookup — intended for CI / containers where the
-// keychain is unavailable and writing a credentials file is undesirable.
+// VEANS_TOKEN satisfies any (server, account) lookup.
 type EnvBackend struct{}
 
 func NewEnvBackend() *EnvBackend { return &EnvBackend{} }

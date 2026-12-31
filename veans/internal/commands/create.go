@@ -130,10 +130,7 @@ func runCreate(ctx context.Context, rt *runtime, title string, f *createFlags) (
 		return nil, err
 	}
 
-	// Re-fetch so the response reflects the labels and any post-create state.
-	// The refetch is best-effort: if it fails (token expired mid-operation,
-	// transient network blip), we still return the create result so callers
-	// see the new task ID rather than a confusing error.
+	// Best-effort: the caller must still learn the new task's ID.
 	final, err := rt.client.GetTask(ctx, created.ID)
 	if err != nil {
 		return created, nil //nolint:nilerr // intentional best-effort refetch

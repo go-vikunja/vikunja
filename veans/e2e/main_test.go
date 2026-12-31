@@ -22,15 +22,29 @@ import (
 	"testing"
 )
 
-// TestMain follows the parent monorepo's `pkg/webtests` convention:
-// `-short` skips the whole package so a plain `go test ./...` from the
-// repo root (or `mage test`) doesn't try to drive a live Vikunja. Run
-// `mage test:e2e` to execute it.
+// veansBinary is set by TestMain.
+var veansBinary string
+
+// -short skips the package, so `go test ./...` needs no running Vikunja.
 func TestMain(m *testing.M) {
 	flag.Parse()
 	if testing.Short() {
 		println("-short requested, skipping veans e2e tests")
 		return
 	}
-	os.Exit(m.Run())
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "veans-bin-*")
+	if err != nil {
+		println(err.Error())
+		return 1
+	}
+	defer os.RemoveAll(dir)
+	if veansBinary, err = buildOrLocate(dir); err != nil {
+		println(err.Error())
+		return 1
+	}
+	return m.Run()
 }

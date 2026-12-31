@@ -54,7 +54,7 @@ func Clean() error {
 	return nil
 }
 
-// Fmt runs goimports across the module.
+// Fmt runs go fmt across the module.
 func Fmt() error {
 	return sh.RunV("go", "fmt", "./...")
 }
@@ -79,13 +79,7 @@ func (Test) Filter(expr string) error {
 	return sh.RunV("go", "test", "-short", "-run", expr, "./...")
 }
 
-// E2E runs the e2e suite without `-short` so TestMain lets it through.
-// Requires VEANS_E2E_API_URL to point at a running Vikunja instance and
-// either VEANS_E2E_TESTING_TOKEN (matching the API's VIKUNJA_SERVICE_TESTINGTOKEN
-// — the harness will seed its own admin via /api/v1/test/users) or
-// VEANS_E2E_ADMIN_TOKEN (a pre-existing JWT for the admin to use as-is).
-//
-// Set VEANS_E2E_SKIP_BUILD=true to reuse a previously-built binary.
+// E2E runs the e2e suite; see AGENTS.md for the environment variables.
 func (Test) E2E() error {
 	if os.Getenv("VEANS_E2E_API_URL") == "" {
 		return fmt.Errorf("VEANS_E2E_API_URL is not set — start a Vikunja instance and export the URL")

@@ -17,11 +17,8 @@
 package e2e
 
 import (
-	"encoding/json"
 	"fmt"
 	"testing"
-
-	"code.vikunja.io/veans/internal/client"
 )
 
 // TestClaim_AssignsBotMovesToInProgressTagsBranch exercises the full claim
@@ -29,23 +26,14 @@ import (
 func TestClaim_AssignsBotMovesToInProgressTagsBranch(t *testing.T) {
 	ws, h := provisionWorkspace(t)
 
-	out, _, code := h.Run(t, ws, "create", "claim me")
-	if code != 0 {
-		t.Fatalf("create exit %d\n%s", code, out)
-	}
-	var created client.Task
-	if err := json.Unmarshal([]byte(out), &created); err != nil {
-		t.Fatal(err)
-	}
+	out := h.mustRun(t, ws, "create", "claim me")
+	created := decodeTask(t, out)
 	id := fmt.Sprintf("%d", created.Index)
 
 	// Switch the workspace's git branch so claim has something to label with.
 	gitInWorkspace(t, ws, "checkout", "-q", "-b", "feat-claim-test")
 
-	_, errOut, code := h.Run(t, ws, "claim", id)
-	if code != 0 {
-		t.Fatalf("claim exit %d\n%s", code, errOut)
-	}
+	h.mustRun(t, ws, "claim", id)
 
 	server := h.GetTask(t, created.ID)
 
@@ -75,7 +63,5 @@ func TestClaim_AssignsBotMovesToInProgressTagsBranch(t *testing.T) {
 		t.Fatalf("expected label %q on task; got %+v", branchLabel, server.Labels)
 	}
 
-	if _, errOut, code := h.Run(t, ws, "claim", id); code != 0 {
-		t.Fatalf("re-claim exit %d\n%s", code, errOut)
-	}
+	h.mustRun(t, ws, "claim", id)
 }

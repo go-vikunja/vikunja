@@ -23,14 +23,7 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// CreateBotUser provisions a bot user via POST /user/bots. The username must
-// be prefixed `bot-` (Vikunja enforces this). The caller becomes the bot's
-// owner, which is what allows them to mint API tokens for the bot via
-// POST /tokens with owner_id.
-//
-// On Vikunja versions that predate the /user/bots endpoint, the server
-// returns 404, which we surface as BOT_USERS_UNAVAILABLE so init can fail
-// fast with a clear message.
+// A server without /user/bots answers 404, surfaced as BOT_USERS_UNAVAILABLE.
 func (c *Client) CreateBotUser(ctx context.Context, username, name string) (*BotUser, error) {
 	var out BotUser
 	err := c.Do(ctx, "POST", "/user/bots", nil, &BotUserCreate{Username: username, Name: name}, &out)
@@ -45,17 +38,11 @@ func (c *Client) CreateBotUser(ctx context.Context, username, name string) (*Bot
 	return &out, nil
 }
 
-// ListBotUsers returns all bot users owned by the authenticated user. The v2
-// endpoint is server-paginated (BotUser.ReadAll applies a 50-item page limit),
-// so page through to the end instead of returning only the first page.
 func (c *Client) ListBotUsers(ctx context.Context) ([]*BotUser, error) {
 	return doListAll[*BotUser](ctx, c, "/user/bots", nil)
 }
 
-// FindMyBotByUsername scans the caller's owned bots for one with the given
-// username and returns it, or nil if no match. Useful for distinguishing
-// "name is taken by someone else" from "name is taken by me" before
-// attempting creation.
+// FindMyBotByUsername returns nil if the caller owns no bot of that name.
 func (c *Client) FindMyBotByUsername(ctx context.Context, username string) (*BotUser, error) {
 	bots, err := c.ListBotUsers(ctx)
 	if err != nil {

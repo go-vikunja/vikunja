@@ -14,12 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package auth handles the human's transient authentication during init and
-// login. The default interactive flow is OAuth 2.0 Authorization Code + PKCE
-// against Vikunja's built-in authorization server. The OAuth dance opens a
-// browser at the authorize URL; the user signs in and lands on a localhost
-// callback this CLI ran. --token / --use-password / --username + --password
-// are escape hatches for non-interactive contexts.
+// Package auth obtains the human's transient token for init and login.
 package auth
 
 import (
@@ -38,7 +33,6 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// Prompter abstracts stdin / TTY reads so tests can inject scripted answers.
 type Prompter interface {
 	ReadLine(prompt string) (string, error)
 	// ReadLineContext returns ctx.Err() once ctx is done, leaving unread
@@ -47,10 +41,7 @@ type Prompter interface {
 	ReadPassword(prompt string) (string, error)
 }
 
-// StdPrompter reads from os.Stdin and writes prompts to os.Stderr; uses
-// term.ReadPassword for masked input when on a TTY. The bufio.Reader is
-// reused across ReadLine calls — a new reader on each call would read-
-// ahead a buffer, discard the rest on return, and starve later prompts.
+// The bufio.Reader is shared: one per call would read ahead and starve later prompts.
 type StdPrompter struct {
 	stdin *bufio.Reader
 }
@@ -119,29 +110,15 @@ func (p *StdPrompter) ReadPassword(prompt string) (string, error) {
 	return p.ReadLine("")
 }
 
-// LoginOptions controls how AcquireHumanToken obtains a JWT.
 type LoginOptions struct {
-	// Token short-circuits all flows. May be a JWT or a personal API token.
-	Token string
-	// UsePassword forces the legacy POST /login flow even when no password
-	// is set yet (the prompter will ask for it). Useful on instances where
-	// OAuth is disabled or the user prefers entering a password.
+	Token       string
 	UsePassword bool
-	// Username / Password / TOTP feed POST /login. If both Username and
-	// Password are non-empty, AcquireHumanToken uses /login non-interactively
-	// regardless of UsePassword.
+	// With Username and Password set, /login is used even without UsePassword.
 	Username string
 	Password string
 	TOTP     string
 }
 
-// AcquireHumanToken returns a bearer token to act as the human during init.
-// Resolution order:
-//  1. opts.Token (paste-in or --token flag)
-//  2. POST /login with Username + Password (used non-interactively when both
-//     are set, or when --use-password is passed)
-//  3. OAuth Authorization Code + PKCE flow (the default for interactive use),
-//     which writes its instructions to w
 func AcquireHumanToken(ctx context.Context, c *client.Client, opts LoginOptions, p Prompter, w io.Writer) (string, error) {
 	if opts.Token != "" {
 		return opts.Token, nil
@@ -155,9 +132,6 @@ func AcquireHumanToken(ctx context.Context, c *client.Client, opts LoginOptions,
 	return runOAuthFlow(ctx, c, p, w)
 }
 
-// loginWithPassword runs the legacy POST /login path. Kept for instances
-// that have OAuth disabled or for non-interactive `--username` + `--password`
-// invocations in CI.
 func loginWithPassword(ctx context.Context, c *client.Client, opts LoginOptions, p Prompter) (string, error) {
 	if opts.Username == "" {
 		u, err := p.ReadLine("Vikunja username: ")

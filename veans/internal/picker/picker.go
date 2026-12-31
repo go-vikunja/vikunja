@@ -26,26 +26,18 @@ import (
 	"golang.org/x/term"
 )
 
-// Result is what the user chose: an existing project or the create-new action.
 type Result struct {
 	Project   *client.Project
 	CreateNew bool
 }
 
 var (
-	// ErrCanceled is returned when the user dismisses the picker (Esc / Ctrl-C).
-	ErrCanceled = errors.New("selection canceled")
-	// ErrNotATerminal is returned when stdin is not a TTY, so the interactive
-	// picker can't run — callers should fall back to `--project <id>`.
+	ErrCanceled     = errors.New("selection canceled")
 	ErrNotATerminal = errors.New("not a terminal")
 )
 
-// Pick runs the interactive project picker over projects and returns the
-// user's choice. Output is written to stderr (prompts go to stderr by
-// convention) and the terminal is left in canonical mode on exit.
 func Pick(projects []*client.Project) (Result, error) {
-	// The picker reads stdin and draws to stderr; both must be a TTY, else it
-	// would run invisibly (e.g. stderr redirected to a file) and look hung.
+	// Without a TTY on stderr the picker would be invisible and look hung.
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
 		return Result{}, ErrNotATerminal
 	}

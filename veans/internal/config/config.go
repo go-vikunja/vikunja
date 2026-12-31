@@ -14,9 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package config reads and writes the per-repo .veans.yml file. The schema
-// pins the project, view, canonical buckets, and bot identity so subsequent
-// veans calls have everything they need without round-tripping to the server.
+// Package config reads and writes the per-repo .veans.yml.
 package config
 
 import (
@@ -35,10 +33,8 @@ import (
 	"code.vikunja.io/veans/internal/output"
 )
 
-// Filename is the canonical config name. Walked upward from cwd by Find.
 const Filename = ".veans.yml"
 
-// Config is the on-disk shape of .veans.yml.
 type Config struct {
 	Server            string  `yaml:"server"`
 	ProjectID         int64   `yaml:"project_id"`
@@ -51,16 +47,12 @@ type Config struct {
 	// origin. Empty in configs written before it existed; TaskURL falls back.
 	FrontendURL string `yaml:"frontend_url,omitempty"`
 
-	// HTTPTimeout overrides the default 30s HTTP client timeout when
-	// non-zero. Accepts Go duration syntax in YAML ("60s", "5m", "1h30m").
-	// Omitted from a freshly-written .veans.yml via omitempty so init flows
-	// don't surface this knob unless the operator opts in.
+	// Overrides the default 30s; a Go duration such as "60s".
 	HTTPTimeout time.Duration `yaml:"http_timeout,omitempty"`
 
 	path string `yaml:"-"`
 }
 
-// Buckets maps the five canonical statuses to bucket IDs.
 type Buckets struct {
 	Todo       int64 `yaml:"todo"`
 	InProgress int64 `yaml:"in_progress"`
@@ -69,17 +61,13 @@ type Buckets struct {
 	Scrapped   int64 `yaml:"scrapped"`
 }
 
-// Bot identifies the Vikunja bot user veans operates as.
 type Bot struct {
 	Username string `yaml:"username"`
 	UserID   int64  `yaml:"user_id"`
 }
 
-// Path returns the absolute path the config was loaded from (or written to).
 func (c *Config) Path() string { return c.path }
 
-// FormatTaskID renders a numeric task index in the project's preferred form:
-// PROJ-NN if the project has an identifier, #NN otherwise.
 func (c *Config) FormatTaskID(index int64) string {
 	if c.ProjectIdentifier != "" {
 		return fmt.Sprintf("%s-%d", c.ProjectIdentifier, index)
@@ -87,8 +75,7 @@ func (c *Config) FormatTaskID(index int64) string {
 	return fmt.Sprintf("#%d", index)
 }
 
-// TaskURL is the web UI link to a task. The frontend renders it as a task
-// pill when it appears as an anchor whose text equals its href.
+// The web editor renders an anchor whose text equals this URL as a task pill.
 func (c *Config) TaskURL(id int64) string {
 	base := c.FrontendURL
 	if base == "" {
@@ -103,8 +90,6 @@ func (c *Config) AttachmentURL(taskID, attachmentID int64) string {
 	return fmt.Sprintf("%s/api/v2/tasks/%d/attachments/%d", strings.TrimRight(c.Server, "/"), taskID, attachmentID)
 }
 
-// Find walks upward from cwd looking for .veans.yml. Returns ErrNotFound if
-// none is reachable.
 func Find(start string) (string, error) {
 	if start == "" {
 		var err error
@@ -127,10 +112,8 @@ func Find(start string) (string, error) {
 	}
 }
 
-// ErrNotFound is returned by Find when no .veans.yml is reachable.
 var ErrNotFound = errors.New(".veans.yml not found in any parent directory")
 
-// Load reads .veans.yml from `path`. Use Find to locate it first.
 func Load(path string) (*Config, error) {
 	buf, err := os.ReadFile(path)
 	if err != nil {
@@ -147,7 +130,6 @@ func Load(path string) (*Config, error) {
 	return &c, nil
 }
 
-// SaveAs writes the config to `path` and remembers it as c.path.
 func (c *Config) SaveAs(path string) error {
 	c.path = path
 	buf, err := yaml.Marshal(c)
@@ -185,8 +167,6 @@ func (c *Config) Save() error {
 	return c.SaveInRoot(root, filepath.Base(c.path))
 }
 
-// RepoRoot returns the root of the git repo containing cwd. Outside a git repo
-// it returns cwd so callers can still derive a sensible bot username.
 func RepoRoot(ctx context.Context) (string, error) {
 	if root, err := git.Run(ctx, "rev-parse", "--show-toplevel"); err == nil {
 		return root, nil
@@ -194,9 +174,6 @@ func RepoRoot(ctx context.Context) (string, error) {
 	return os.Getwd()
 }
 
-// SuggestedBotUsername proposes `bot-<reponame>` from a repo root path.
-// Vikunja's username validator allows lowercase, digits, hyphens — we fold
-// the basename to a safe shape.
 func SuggestedBotUsername(root string) string {
 	base := filepath.Base(root)
 	var b strings.Builder
@@ -208,10 +185,8 @@ func SuggestedBotUsername(root string) string {
 		case r == '-' || r == '_' || r == ' ' || r == '.':
 			b.WriteRune('-')
 		default:
-			// drop other characters silently
 		}
 	}
-	// Collapse runs of hyphens.
 	out := b.String()
 	for strings.Contains(out, "--") {
 		out = strings.ReplaceAll(out, "--", "-")
