@@ -84,34 +84,27 @@ func (c *Chain) Get(server, account string) (string, error) {
 // somewhere durable.
 func (c *Chain) Set(server, account, token string) error {
 	var (
-		lastErr    error
 		failedName string
 		failedErr  error
 	)
 	for _, b := range c.Backends {
-		if _, ok := b.(*EnvBackend); ok {
-			continue
-		}
 		err := b.Set(server, account, token)
-		if err == nil {
-			if failedName != "" {
-				fmt.Fprintf(ChainStderr,
-					"veans: credential store: %s rejected write (%v); falling back to %s\n",
-					failedName, failedErr, b.Name())
-			}
-			return nil
-		}
 		if errors.Is(err, errReadOnly) {
 			continue
 		}
-		// Remember the most recent non-readonly failure so a later success
-		// can surface it, or so we can return it if every backend fails.
-		failedName = b.Name()
-		failedErr = err
-		lastErr = fmt.Errorf("%s: %w", b.Name(), err)
+		if err != nil {
+			failedName, failedErr = b.Name(), err
+			continue
+		}
+		if failedErr != nil {
+			fmt.Fprintf(ChainStderr,
+				"veans: credential store: %s rejected write (%v); falling back to %s\n",
+				failedName, failedErr, b.Name())
+		}
+		return nil
 	}
-	if lastErr != nil {
-		return lastErr
+	if failedErr != nil {
+		return fmt.Errorf("%s: %w", failedName, failedErr)
 	}
 	return errors.New("no writable backend available")
 }

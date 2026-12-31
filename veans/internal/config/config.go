@@ -24,7 +24,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -32,6 +31,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"code.vikunja.io/veans/internal/git"
 	"code.vikunja.io/veans/internal/output"
 )
 
@@ -188,17 +188,10 @@ func (c *Config) Save() error {
 // RepoRoot returns the root of the git repo containing cwd. Outside a git repo
 // it returns cwd so callers can still derive a sensible bot username.
 func RepoRoot(ctx context.Context) (string, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return "", err
+	if root, err := git.Run(ctx, "rev-parse", "--show-toplevel"); err == nil {
+		return root, nil
 	}
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel")
-	cmd.Dir = cwd
-	out, err := cmd.Output()
-	if err == nil {
-		return strings.TrimSpace(string(out)), nil
-	}
-	return cwd, nil
+	return os.Getwd()
 }
 
 // SuggestedBotUsername proposes `bot-<reponame>` from a repo root path.

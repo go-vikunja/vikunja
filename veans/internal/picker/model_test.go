@@ -60,3 +60,14 @@ func TestView_KeepsMatchIndexesAlignedAfterStripping(t *testing.T) {
 		t.Fatal("picked project must stay the original")
 	}
 }
+
+func TestView_HighlightsMultibyteTitles(t *testing.T) {
+	m := newModel(buildForest([]*client.Project{{ID: 1, Title: "Äpfel für Öl"}}))
+	m.query = "für"
+	m.recompute()
+
+	want := "Äpfel " + matchStyle.Render("f") + matchStyle.Render("ü") + matchStyle.Render("r") + " Öl"
+	if got := m.View().Content; !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to contain %q", got, want)
+	}
+}

@@ -26,36 +26,10 @@ import (
 )
 
 func newClaimCmd() *cobra.Command {
-	var (
-		fieldsRaw string
-		taskIDArg int64
-	)
-	cmd := &cobra.Command{
+	return taskCommand(&cobra.Command{
 		Use:   "claim <PROJ-NN|#NN|NN> | claim --id <task id>",
 		Short: "Claim a task: assign the bot, move to In Progress, tag with branch",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := parseFields(fieldsRaw)
-			if err != nil {
-				return err
-			}
-			rt, err := loadRuntime(cmd.Context())
-			if err != nil {
-				return err
-			}
-			id, err := rt.taskID(cmd.Context(), args, taskIDArg)
-			if err != nil {
-				return err
-			}
-			task, err := runClaim(cmd.Context(), rt, id)
-			if err != nil {
-				return err
-			}
-			return rt.printTask(cmd.OutOrStdout(), fields, task)
-		},
-	}
-	cmd.Args = addTaskIDFlag(cmd, &taskIDArg)
-	addFieldsFlag(cmd, &fieldsRaw)
-	return cmd
+	}, runClaim)
 }
 
 func runClaim(ctx context.Context, rt *runtime, id int64) (*client.Task, error) {
@@ -81,16 +55,10 @@ func runClaim(ctx context.Context, rt *runtime, id int64) (*client.Task, error) 
 
 	if branch := currentGitBranch(ctx); branch != "" {
 		title := branchLabel(branch)
-		if !taskHasLabel(current, title) {
-			step := "label " + title
-			l, err := getOrCreateLabelByTitle(ctx, rt.client, title)
-			if err != nil {
-				return nil, progress.fail(step, err)
+		if findLabelOnTask(current, title) == nil {
+			if err := attachLabels(ctx, rt, id, []string{title}, "label ", progress); err != nil {
+				return nil, err
 			}
-			if err := rt.client.AddLabelToTask(ctx, id, l.ID); err != nil {
-				return nil, progress.fail(step, err)
-			}
-			progress.done(step)
 		}
 	}
 

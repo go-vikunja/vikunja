@@ -14,7 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-package commands
+// Package git runs the git command line tool.
+package git
 
 import (
 	"context"
@@ -23,7 +24,7 @@ import (
 	"strings"
 )
 
-// runGit runs `git <args...>` in the current working directory and returns
+// Run runs `git <args...>` in the current working directory and returns
 // trimmed stdout. Errors are returned to the caller so they can decide
 // whether silence or escalation is appropriate.
 //
@@ -34,7 +35,7 @@ import (
 // attaching `veans:branch:<name>`) to act on the wrong branch.
 // GIT_OPTIONAL_LOCKS=0 is set so a concurrent git process holding the
 // index lock can't block veans.
-func runGit(ctx context.Context, args ...string) (string, error) {
+func Run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = append(scrubGitEnv(os.Environ()), "GIT_OPTIONAL_LOCKS=0")
 	out, err := cmd.Output()

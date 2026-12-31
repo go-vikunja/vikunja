@@ -18,7 +18,6 @@ package commands
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 
@@ -28,7 +27,6 @@ import (
 	"code.vikunja.io/veans/internal/client"
 	"code.vikunja.io/veans/internal/config"
 	"code.vikunja.io/veans/internal/credentials"
-	"code.vikunja.io/veans/internal/output"
 	"code.vikunja.io/veans/internal/trust"
 )
 
@@ -51,15 +49,7 @@ back into the terminal instead. Use
 Use this after revoking the bot's token in Vikunja's UI, or any time
 you want to rotate.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path, err := config.Find("")
-			if err != nil {
-				if errors.Is(err, config.ErrNotFound) {
-					return output.Wrap(output.CodeNotConfigured, err,
-						"no .veans.yml found — run `veans init` first")
-				}
-				return err
-			}
-			cfg, err := config.Load(path)
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}
