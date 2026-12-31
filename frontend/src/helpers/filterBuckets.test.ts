@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {filterBucketChanges, parseBucketFilter} from './filterBuckets'
+import {filterBucketChanges, isMisspelledUsername, parseBucketFilter} from './filterBuckets'
 
 const parse = (filter: string) => parseBucketFilter({filter})!
 
@@ -36,5 +36,14 @@ describe('filter buckets', () => {
 
 	it('refuses a bucket with a search', () => {
 		expect(parseBucketFilter({filter: 'labels in 5', s: 'report'})).toBeNull()
+	})
+
+	it.each([
+		['Alice', 'alice', true],
+		['jose', 'josé', true],
+		['alice', 'alice', false],
+		['alice', 'alicia', false],
+	])('treats "%s" as a misspelling of "%s": %s', (name, username, expected) => {
+		expect(isMisspelledUsername(name, username)).toBe(expected)
 	})
 })

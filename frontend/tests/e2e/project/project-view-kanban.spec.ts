@@ -748,6 +748,7 @@ test.describe('Project View Kanban', () => {
 				`assignees in ${alice.username}`,
 				`labels in ${label.id} && assignees in ${bob.username}`,
 				`assignees in ${bob.username} || priority > 3`,
+				`labels in ${label.id} && assignees != ${alice.username.toUpperCase()}`,
 			].map(filter => ({title: filter, filter: {filter}}))),
 		})
 		await TaskPositionFactory.create(2, {project_view_id: view.id})
@@ -759,6 +760,7 @@ test.describe('Project View Kanban', () => {
 			return [assignees?.map(user => user.username) ?? [], labels?.map(item => item.id) ?? []]
 		}
 
+		await page.setViewportSize({width: 1700, height: 800})
 		await page.goto(`/projects/${project.id}/${view.id}`)
 		const otherCard = column(1).locator('.task').filter({hasText: other.title})
 		await otherCard.dragTo(card(1), {targetPosition: {x: 20, y: 2}})
@@ -770,15 +772,14 @@ test.describe('Project View Kanban', () => {
 
 		await card(1).hover()
 		await page.mouse.down()
+		await column(2).hover()
+		await column(2).hover({position: {x: 20, y: 20}})
+		await expect(card(2)).toBeVisible()
 		await column(3).hover()
 		await column(3).hover({position: {x: 20, y: 20}})
-		await expect(page.locator('.kanban')).toHaveClass(/is-dragging/)
-		await expect(card(1)).toBeVisible()
 		await expect(card(3)).toHaveCount(0)
-		await Promise.all([
-			page.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith('/position')),
-			page.mouse.up(),
-		])
+		await page.mouse.up()
+		await expect(card(1)).toBeVisible()
 		expect(await stored()).toEqual([[alice.username], []])
 
 		await card(1).dragTo(column(2))
@@ -791,8 +792,36 @@ test.describe('Project View Kanban', () => {
 		await expect(card(3)).toHaveCount(0)
 		await expect(card(1)).toBeVisible()
 		expect(await stored()).toEqual([[alice.username], []])
+
+		await card(1).hover()
+		await page.mouse.down()
+		await column(2).hover()
+		await column(2).hover({position: {x: 20, y: 20}})
+		await expect(card(2)).toBeVisible()
+		await page.mouse.move(100, 600)
+		await page.mouse.up()
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
 		await page.reload()
 		await expect(card(1)).toBeVisible()
 		await expect(card(2)).toHaveCount(0)
+
+		await card(1).dragTo(column(4))
+		await expect(page.locator('.global-notification')).toContainText('writes a username differently')
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
+		const viewUrl = `/api/v2/projects/${project.id}/views/${view.id}`
+		const settings = await (await apiContext.get(viewUrl, {headers})).json()
+		settings.bucket_configuration[1].filter.filter = `labels in ${label.id}`
+		expect((await apiContext.put(viewUrl, {headers, data: settings})).ok()).toBe(true)
+		await card(1).dragTo(column(2))
+		await expect(page.locator('.global-notification')).toContainText('filters of this board have changed')
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
+		await card(1).dragTo(column(2))
+		await expect.poll(stored).toEqual([[], [label.id]])
+		await expect(card(2)).toBeVisible()
 	})
 })

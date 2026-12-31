@@ -318,6 +318,7 @@ import {
 import {computed, nextTick, ref, watch, toRef} from 'vue'
 import {useQuery, useQueryClient} from '@tanstack/vue-query'
 import {useRouter} from 'vue-router'
+import isEqual from 'fast-deep-equal'
 import {useI18n} from 'vue-i18n'
 import {draggableFor} from '@/components/base/Draggable'
 import type {SortableEvent} from 'sortablejs'
@@ -342,9 +343,10 @@ import {
 	saveCollapsedBucketState,
 } from '@/helpers/saveCollapsedBucketState'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
-import {filterBucketChanges, parseBucketFilter, type BucketFilterClause} from '@/helpers/filterBuckets'
+import {filterBucketChanges, isMisspelledUsername, parseBucketFilter, type BucketFilterClause} from '@/helpers/filterBuckets'
+import {error, translatedError} from '@/message'
 
-import {getSavedFilterIdFromProjectId, isSavedFilterProject} from '@/client/queries/projects'
+import {getSavedFilterIdFromProjectId, isSavedFilterProject, refreshProject} from '@/client/queries/projects'
 import {savedFilterQuery} from '@/client/queries/savedFilters'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
@@ -641,7 +643,7 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 			}
 		})
 		if (moved) return
-		const bucket = buckets.value[Number(e.to.dataset.bucketIndex)]
+		const bucket = droppedBucket(e)
 		const index = bucket?.tasks.findIndex(task => task.id === Number(e.item.dataset.taskId)) ?? -1
 		if (!bucket || index < 0) return
 		const task = bucket.tasks[index]
@@ -651,6 +653,7 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 			const result = await moveMutation.mutateAsync({project, view, bucket: bucket.id, task})
 			if (result.bucket_id !== undefined && result.bucket_id !== bucket.id) return
 		}
+		await applyFilterDrop(task, filters, from, bucket.id)
 		await positionMutation.mutateAsync({
 			taskId: task.id,
 			project_view_id: view,
@@ -666,11 +669,28 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 				position: calculateItemPosition(0, afterAfter?.position ?? null),
 			})
 		}
-
-		await applyFilterDrop(task, filters, from, bucket.id)
 	} catch { return } finally {
 		board.endDrag(snapshot)
 	}
+}
+
+function droppedBucket({to, originalEvent}: SortableEvent & {originalEvent?: MouseEvent | TouchEvent}) {
+	const bucket = buckets.value[Number(to.dataset.bucketIndex)]
+	if (!bucketFilters.value || !originalEvent) return bucket
+	const {clientX} = 'changedTouches' in originalEvent ? originalEvent.changedTouches[0] : originalEvent
+	const isUnderPointer = (id: number, selector: string) => {
+		const rect = taskContainerRefs.value[id]?.closest(selector)?.getBoundingClientRect()
+		return rect !== undefined && rect.left <= clientX && clientX < rect.right
+	}
+	const releasedElsewhere = !isUnderPointer(bucket.id, '.kanban')
+		|| buckets.value.some(({id}) => id !== bucket.id && isUnderPointer(id, '.bucket'))
+	return releasedElsewhere ? undefined : bucket
+}
+
+function refuseFilterDrop(key: string): never {
+	const reason = translatedError(key)
+	error(reason)
+	throw reason
 }
 
 async function applyFilterDrop(
@@ -682,12 +702,21 @@ async function applyFilterDrop(
 	const source = filters?.[from]
 	const target = filters?.[to]
 	if (!source || !target?.length || from === to) return
+	const {view} = props
+	const saved = (await refreshProject(props.projectId)).views.find(({id}) => id === view.id)
+	if (saved?.bucket_configuration_mode !== 'filter' || !isEqual(saved.bucket_configuration, view.bucket_configuration)) {
+		await board.refetch()
+		return refuseFilterDrop('project.kanban.bucketFiltersChanged')
+	}
 	const labels = filterBucketChanges('labels', source, target)
 	const users = filterBucketChanges('assignees', source, target)
 	const changed = [...users.add, ...users.remove]
 	const values: {assignees?: User[]} = {}
 	if (changed.length > 0) {
 		const {assignees} = await refreshTask(id)
+		if (assignees.some(({username = ''}) => changed.some(name => isMisspelledUsername(name, username)))) {
+			return refuseFilterDrop('project.kanban.bucketFilterUsernameMismatch')
+		}
 		const added = await Promise.all(users.add.map(async username => {
 			const isMatch = (user: User) => user.username === username
 			return assignees.find(isMatch)

@@ -42,3 +42,7 @@ export function filterBucketChanges(field: Field, from: BucketFilterClause[], to
 		remove,
 	}
 }
+
+export function isMisspelledUsername(name: string, username: string) {
+	return name !== username && name.localeCompare(username, 'en', {sensitivity: 'base'}) === 0
+}

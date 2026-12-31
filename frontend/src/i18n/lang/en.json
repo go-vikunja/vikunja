@@ -654,7 +654,9 @@
       "collapse": "Collapse this bucket",
       "bucketLimitReached": "You have reached the bucket limit. Remove tasks or increase the limit to add new tasks.",
       "bucketLimitReachedShort": "Limit reached",
-      "bucketOptions": "Bucket options"
+      "bucketOptions": "Bucket options",
+      "bucketFiltersChanged": "The filters of this board have changed. The board was reloaded, please move the task again.",
+      "bucketFilterUsernameMismatch": "A bucket filter writes a username differently than the assigned user does. Please correct the filter, then move the task again."
     },
     "pseudo": {
       "favorites": {
