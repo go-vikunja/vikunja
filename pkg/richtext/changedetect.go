@@ -16,7 +16,11 @@
 
 package richtext
 
-import "strings"
+import (
+	"strings"
+
+	"golang.org/x/net/html"
+)
 
 // Changed reports whether inbound markdown differs semantically from stored
 // rich-text HTML, so callers can skip rewriting unchanged fields (avoids CalDAV
@@ -41,13 +45,26 @@ func Changed(storedHTML, incomingMarkdown string) bool {
 	return normalizeMarkdown(stored) != normalizeMarkdown(incoming)
 }
 
-// HTMLIsEmpty treats "", "<p></p>" and whitespace-only markup as empty.
+// HTMLIsEmpty reports whether nothing but whitespace is left once all tags are stripped.
+// Images and mentions count as content: the editor stores both without inner text.
 func HTMLIsEmpty(htmlInput string) bool {
-	md, err := HTMLToMarkdown(htmlInput)
-	if err != nil {
-		return false
+	tokenizer := html.NewTokenizer(strings.NewReader(htmlInput))
+	for {
+		switch tokenizer.Next() {
+		case html.ErrorToken:
+			return true
+		case html.TextToken:
+			if strings.TrimSpace(string(tokenizer.Text())) != "" {
+				return false
+			}
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, _ := tokenizer.TagName()
+			if tag := string(name); tag == "img" || tag == "mention-user" {
+				return false
+			}
+		case html.EndTagToken, html.CommentToken, html.DoctypeToken:
+		}
 	}
-	return md == ""
 }
 
 // canonicalMarkdown round-trips markdown through HTML so it matches the shape

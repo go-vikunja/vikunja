@@ -69,6 +69,31 @@ func TestTaskComment_Create(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrTaskDoesNotExist(err))
 	})
+	t.Run("empty markup", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		tc := &TaskComment{
+			Comment: "<p></p>",
+			TaskID:  1,
+		}
+		err := tc.Create(s, u)
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Equal(t, []string{"comment: non zero value required"}, validationErr.InvalidFields)
+	})
+	t.Run("empty markup with timestamps is kept for imports", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		tc := &TaskComment{
+			Comment: "<p></p>",
+			TaskID:  1,
+		}
+		require.NoError(t, tc.CreateWithTimestamps(s, u))
+	})
 	t.Run("should send notifications for comment mentions", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -220,6 +245,20 @@ func TestTaskComment_Update(t *testing.T) {
 			"id":      1,
 			"comment": "testing",
 		}, false)
+	})
+	t.Run("empty markup", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		tc := &TaskComment{
+			ID:      1,
+			Comment: "<p></p>",
+		}
+		err := tc.Update(s, u)
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Equal(t, []string{"comment: non zero value required"}, validationErr.InvalidFields)
 	})
 	t.Run("nonexisting comment", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)

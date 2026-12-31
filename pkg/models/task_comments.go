@@ -21,6 +21,7 @@ import (
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/richtext"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 
@@ -71,7 +72,19 @@ func (tc *TaskComment) Create(s *xorm.Session, a web.Auth) (err error) {
 	tc.Created = time.Time{}
 	tc.Updated = time.Time{}
 
+	// Not in CreateWithTimestamps: one empty comment would abort a whole import.
+	if err = tc.validateNotEmpty(); err != nil {
+		return err
+	}
+
 	return tc.CreateWithTimestamps(s, a)
+}
+
+func (tc *TaskComment) validateNotEmpty() error {
+	if richtext.HTMLIsEmpty(tc.Comment) {
+		return InvalidFieldError([]string{"comment: non zero value required"})
+	}
+	return nil
 }
 
 func (tc *TaskComment) CreateWithTimestamps(s *xorm.Session, a web.Auth) (err error) {
@@ -187,6 +200,10 @@ func (tc *TaskComment) Update(s *xorm.Session, a web.Auth) error {
 		return err
 	}
 	tc.TaskID = saved.TaskID
+
+	if err := tc.validateNotEmpty(); err != nil {
+		return err
+	}
 
 	task, err := lockTaskForWrite(s, a, tc.TaskID)
 	if err != nil {
