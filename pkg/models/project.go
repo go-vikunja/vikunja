@@ -96,6 +96,8 @@ type Project struct {
 
 	AccessLossCleanup   AccessLossCleanup `xorm:"-" json:"-"`
 	AskBeforeAccessLoss bool              `xorm:"-" json:"-"`
+	// Lets an update clear the description; without it, an empty one counts as omitted.
+	DescriptionSent bool `xorm:"-" json:"-"`
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
@@ -1289,6 +1291,10 @@ func checkProjectHierarchyBeforeUpdate(s *xorm.Session, project, storedProject *
 	return nil
 }
 
+func (p *Project) updatesDescription() bool {
+	return p.Description != "" || p.DescriptionSent
+}
+
 func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProjectBackground bool) (err error) {
 	err = checkProjectBeforeUpdateOrDelete(s, project)
 	if err != nil {
@@ -1353,7 +1359,7 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 		colsToUpdate = append(colsToUpdate, "parent_project_id")
 		parentChanged = isReparent(project, storedProject)
 	}
-	if project.Description != "" {
+	if project.updatesDescription() {
 		colsToUpdate = append(colsToUpdate, "description")
 	}
 

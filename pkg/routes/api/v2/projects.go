@@ -18,6 +18,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -123,6 +124,22 @@ type projectReadBody struct {
 	// Pointer: Huma overwrites a zero-valued body field with its default, so a plain bool could never be false.
 	DeleteWebhooks   *bool `json:"delete_webhooks,omitempty" default:"true" writeOnly:"true" doc:"Only read when the update moves the project. Delete the webhooks owned by users who lose access. Set to false to keep them: they transfer to you with the same destination if you can write to the project; otherwise they are disabled. Your own webhooks are deleted if you lose access."`
 	RevokeLinkShares bool  `json:"revoke_link_shares,omitempty" writeOnly:"true" doc:"Only read when the update moves the project. Delete the link shares created by users who lose access. By default they keep working."`
+}
+
+// Not on models.Project: embedding would promote it and drop the fields declared next to the embed.
+func (b *projectReadBody) UnmarshalJSON(data []byte) error {
+	type plain projectReadBody
+	if err := json.Unmarshal(data, (*plain)(b)); err != nil {
+		return err
+	}
+	var sent struct {
+		Description *string `json:"description"`
+	}
+	if err := json.Unmarshal(data, &sent); err != nil {
+		return err
+	}
+	b.DescriptionSent = sent.Description != nil
+	return nil
 }
 
 func projectsRead(ctx context.Context, in *struct {

@@ -372,6 +372,23 @@ func TestHumaProject(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `"title":"TestLoremIpsum"`)
 			assert.Contains(t, rec.Body.String(), `"description":"Lorem Ipsum dolor sit amet`)
 		})
+		t.Run("Clearing the description", func(t *testing.T) {
+			for name, query := range map[string]url.Values{
+				"html":     nil,
+				"markdown": {"format": {"markdown"}},
+			} {
+				t.Run(name, func(t *testing.T) {
+					testHandler := handlerFor(&testuser1)
+					rec, err := testHandler.testUpdateWithUser(query, map[string]string{"project": "1"}, `{"title":"TestLoremIpsum","description":""}`)
+					require.NoError(t, err)
+					assert.Contains(t, rec.Body.String(), `"description":""`)
+
+					rec, err = testHandler.testReadOneWithUser(nil, map[string]string{"project": "1"})
+					require.NoError(t, err)
+					assert.Contains(t, rec.Body.String(), `"description":""`)
+				})
+			}
+		})
 		t.Run("Nonexisting", func(t *testing.T) {
 			testHandler := handlerFor(&testuser1)
 			_, err := testHandler.testUpdateWithUser(nil, map[string]string{"project": "9999"}, `{"title":"TestLoremIpsum"}`)
@@ -597,6 +614,11 @@ func TestHumaProject_PATCHMergePatch(t *testing.T) {
 	rec = humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/projects/%d", created.ID),
 		`{"description":"changed again"}`, token, "application/merge-patch+json")
 	require.Equal(t, http.StatusOK, rec.Code, "PATCH omitting required title must not 422; body: %s", rec.Body.String())
+
+	rec = humaRequest(t, e, http.MethodPatch, fmt.Sprintf("/api/v2/projects/%d", created.ID),
+		`{"description":""}`, token, "application/merge-patch+json")
+	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"description":""`)
 }
 
 // TestHumaProject_NullMaxPermissionRoundTrips guards the create/update response
