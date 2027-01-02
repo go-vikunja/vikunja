@@ -3,7 +3,7 @@ allowBuilds:
   # not built under pnpm 10 either; deny to keep behavior identical and satisfy strictDepBuilds
   electron-winstaller: false
 overrides:
-  minimatch: 11.0.13
+  minimatch: 11.0.25
   tar: 8.1.8
   '@tootallnate/once': 3.0.1
   picomatch: 4.0.7
