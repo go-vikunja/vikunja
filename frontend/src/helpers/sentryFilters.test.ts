@@ -56,6 +56,22 @@ describe('shouldDropEvent', () => {
 		expect(shouldDropEvent(errorWithCause('outer', browserDomException('The operation was aborted.', 'AbortError', 20)))).toBe(false)
 	})
 
+	it('drops a stale client request after the session changes', () => {
+		expect(shouldDropEvent(browserDomException('Client request context changed', 'AbortError', 20))).toBe(true)
+	})
+
+	it('drops the serialized request context abort from Vue', () => {
+		expect(shouldDropEvent(undefined, {
+			exception: {values: [{type: 'Error', value: 'AbortError: Client request context changed'}]},
+		})).toBe(true)
+	})
+
+	it('keeps other serialized aborts', () => {
+		expect(shouldDropEvent(undefined, {
+			exception: {values: [{type: 'Error', value: 'AbortError: The operation was aborted.'}]},
+		})).toBe(false)
+	})
+
 	it('keeps an error with a node-style code', () => {
 		expect(shouldDropEvent(Object.assign(new Error('boom'), {code: 'ERR_SOMETHING'}))).toBe(false)
 	})

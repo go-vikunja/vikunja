@@ -50,6 +50,8 @@ const NETWORK_ERROR_PATTERNS = [
 	/networkerror/i,
 ]
 
+const REQUEST_CONTEXT_ABORT = 'AbortError: Client request context changed'
+
 // Vue's DOM ops hitting a node a browser translator swapped out from under it.
 const DETACHED_NODE_ERROR_PATTERN = /\b(?:insertBefore|nextSibling|parentNode|removeChild)\b/
 
@@ -69,6 +71,10 @@ type SentryEventLike = {
 }
 
 function isRequestError(e: unknown): boolean {
+	if (e instanceof DOMException && e.toString() === REQUEST_CONTEXT_ABORT) {
+		return true
+	}
+
 	if (e instanceof TypeError && NETWORK_ERROR_PATTERNS.some(pattern => pattern.test(e.message))) {
 		return true
 	}
@@ -108,7 +114,8 @@ function isNoisyMessage(message: unknown): boolean {
 		return false
 	}
 
-	return isChunkLoadError(message)
+	return message === REQUEST_CONTEXT_ABORT
+		|| isChunkLoadError(message)
 		|| STALE_CHUNK_FALLOUT_PATTERNS.some(pattern => pattern.test(message))
 		|| THIRD_PARTY_INJECTION_PATTERNS.some(pattern => pattern.test(message))
 }
