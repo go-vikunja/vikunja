@@ -587,6 +587,26 @@ describe('Filter Transformation', () => {
 
 			expect(transformed).toBe('priority = 2 && project = My Project')
 		})
+
+		it('does not rename a field name inside a quoted value', () => {
+			const transformed = transformFilterStringFromApi(
+				'title like "created_by"',
+				nullIdToTitleResolver,
+				nullIdToTitleResolver,
+			)
+
+			expect(transformed).toBe('title like "created_by"')
+		})
+
+		it('does not rename a field name inside a longer identifier', () => {
+			const transformed = transformFilterStringFromApi(
+				'created_by_id = 1',
+				nullIdToTitleResolver,
+				nullIdToTitleResolver,
+			)
+
+			expect(transformed).toBe('created_by_id = 1')
+		})
 	})
 })
 
