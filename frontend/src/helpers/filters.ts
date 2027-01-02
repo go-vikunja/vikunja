@@ -55,13 +55,15 @@ export const AVAILABLE_FILTER_FIELDS = [
 	'percentDone',
 ]
 
+// Longer operators come before their prefixes so the regex alternation
+// matches '>=' / '<=' whole instead of stopping at '>' / '<'.
 export const FILTER_OPERATORS = [
 	'!=',
 	'=',
-	'>',
 	'>=',
-	'<',
+	'>',
 	'<=',
+	'<',
 	'like',
 	'not in',
 	'in',
