@@ -516,6 +516,17 @@ export type BulkTask = {
     values?: Task;
 };
 
+export type BulkTaskBucketMove = {
+    /**
+     * The task of that bucket the moved tasks are placed after. It cannot be one of the moved tasks. Omit it or send 0 to place them at the top.
+     */
+    after_task_id?: number;
+    /**
+     * The bucket to move the tasks into. It must be in a kanban view with manual buckets, whose project the user can write to. Every task must be listed in that view.
+     */
+    bucket_id?: number;
+};
+
 export type BulkTaskCreation = {
     /**
      * A URL to the JSON Schema for this object.
@@ -574,6 +585,10 @@ export type BulkTaskUpdate = {
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
+    /**
+     * Moves the selected tasks into a kanban bucket, in the order of task_ids. Cannot be combined with fields or label_changes.
+     */
+    bucket_move?: BulkTaskBucketMove;
     /**
      * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update. When project_id is named, naming bucket_id as well chooses the bucket tasks land in (see values).
      */
@@ -4634,6 +4649,10 @@ export type BulkTaskCreationWritable = {
 };
 
 export type BulkTaskUpdateWritable = {
+    /**
+     * Moves the selected tasks into a kanban bucket, in the order of task_ids. Cannot be combined with fields or label_changes.
+     */
+    bucket_move?: BulkTaskBucketMove;
     /**
      * The names of the task fields to apply from values; only these fields are written, the rest of each task is left untouched. Besides the task columns, assignees, reminders and is_favorite may be named. Provide at least one field for a field update. When project_id is named, naming bucket_id as well chooses the bucket tasks land in (see values).
      */

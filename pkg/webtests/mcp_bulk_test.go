@@ -160,3 +160,14 @@ func TestMCP_Kanban_MoveTaskThroughDirectTools(t *testing.T) {
 	}, nil)
 	db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 3, "bucket_id": 1}, false)
 }
+
+func TestMCP_Kanban_MoveManyTasksWithOneBulkUpdate(t *testing.T) {
+	c := newAllScopesMCPClient(t)
+	callTool(t, c, "tasks_bulk_update", map[string]any{
+		"task_ids":    []any{3, 4},
+		"bucket_move": map[string]any{"bucket_id": 1},
+	}, nil)
+	for _, id := range []int64{3, 4} {
+		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": id, "bucket_id": 1}, false)
+	}
+}

@@ -30,6 +30,7 @@ type BulkTaskUpdate struct {
 	BulkTask
 	Selector     *BulkTaskSelector     `json:"selector,omitempty" doc:"Selects the tasks to update by what a task list request for a project view would return, across all pages. More than 1000 matching tasks are rejected. Exactly one of task_ids and selector is required. The selection is whatever matches when the request runs, and the same write checks as for task_ids apply to it. Echoed back with the resolved task_ids."`
 	LabelChanges *BulkTaskLabelChanges `json:"label_changes,omitempty" doc:"Label IDs to add or remove on every selected task, alone or alongside fields. Other labels are preserved."`
+	BucketMove   *BulkTaskBucketMove   `json:"bucket_move,omitempty" doc:"Moves the selected tasks into a kanban bucket, in the order of task_ids. Cannot be combined with fields or label_changes."`
 }
 
 type BulkTaskLabelChanges struct {
@@ -45,6 +46,16 @@ func (bt *BulkTaskUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 		}
 		maxTasks = MaxTasksPerBulkSelectorUpdate
 	}
+	if bt.BucketMove != nil {
+		if err := bt.validateBucketMove(); err != nil {
+			return false, err
+		}
+		can, err := bt.canWriteTasks(s, a, maxTasks)
+		if err != nil || !can {
+			return false, err
+		}
+		return bt.BucketMove.canMove(s, a, bt.TaskIDs)
+	}
 	if bt.LabelChanges.empty() {
 		return bt.canUpdate(s, a, maxTasks)
 	}
@@ -52,6 +63,9 @@ func (bt *BulkTaskUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 }
 
 func (bt *BulkTaskUpdate) Update(s *xorm.Session, a web.Auth) error {
+	if bt.BucketMove != nil {
+		return bt.moveToBucket(s, a)
+	}
 	return bt.update(s, a, bt.LabelChanges, true)
 }
 

@@ -62,7 +62,7 @@ func TestLoadSkills_ToolsComeFromTheInstructions(t *testing.T) {
 	require.Len(t, byName, 4)
 	for name, want := range map[string][]string{
 		"plan-my-day":   {"user_show", "tasks_list", "tasks_bulk_update", "tasks_update"},
-		"tidy-board":    {"projects_list", "project_views_list", "project_view_buckets_tasks_list", "task_bucket_update", "tasks_bulk_update", "task_comments_create"},
+		"tidy-board":    {"projects_list", "project_views_list", "project_view_buckets_tasks_list", "tasks_bulk_update", "task_comments_create"},
 		"brain-dump":    {"user_show", "projects_list", "labels_list", "tasks_list", "tasks_update", "task_comments_create", "tasks_create"},
 		"weekly-review": {"user_show", "tasks_list", "tasks_bulk_update", "tasks_update"},
 	} {

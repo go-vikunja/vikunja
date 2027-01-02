@@ -1,0 +1,302 @@
+// Vikunja is a to-do list application to facilitate your life.
+// Copyright 2018-present Vikunja and contributors. All rights reserved.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package models
+
+import (
+	"maps"
+	"slices"
+
+	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/web"
+
+	"xorm.io/xorm"
+)
+
+type BulkTaskBucketMove struct {
+	BucketID    int64 `json:"bucket_id" doc:"The bucket to move the tasks into. It must be in a kanban view with manual buckets, whose project the user can write to. Every task must be listed in that view."`
+	AfterTaskID int64 `json:"after_task_id,omitempty" doc:"The task of that bucket the moved tasks are placed after. It cannot be one of the moved tasks. Omit it or send 0 to place them at the top."`
+}
+
+func (bt *BulkTaskUpdate) validateBucketMove() error {
+	if len(bt.Fields) > 0 || !bt.LabelChanges.empty() {
+		return ErrInvalidData{Message: "A bucket move cannot be combined with fields or label changes."}
+	}
+	if after := bt.BucketMove.AfterTaskID; after != 0 && slices.Contains(bt.TaskIDs, after) {
+		return ErrInvalidData{Message: "Tasks cannot be moved after one of the moved tasks."}
+	}
+	return nil
+}
+
+func (move *BulkTaskBucketMove) canMove(s *xorm.Session, a web.Auth, taskIDs []int64) (bool, error) {
+	bucket, view, err := getBucketAndView(s, move.BucketID)
+	if err != nil {
+		return false, err
+	}
+	can, err := canWriteBucketProject(s, view.ProjectID, a)
+	if err != nil || !can {
+		return false, err
+	}
+	if err := checkBucketInManualKanbanView(bucket, view); err != nil {
+		return false, err
+	}
+	tasks, err := GetTasksSimpleByIDs(s, taskIDs)
+	if err != nil {
+		return false, err
+	}
+	return tasksFitView(s, a, view, tasks)
+}
+
+func (bt *BulkTaskUpdate) moveToBucket(s *xorm.Session, a web.Auth) error {
+	bucket, view, tasks, err := bt.lockBucketMove(s, a)
+	if err != nil {
+		return err
+	}
+
+	taskMap := make(map[int64]*Task, len(tasks))
+	for _, task := range tasks {
+		taskMap[task.ID] = task
+	}
+	if err := addMoreInfoToTasks(s, taskMap, a, nil, nil); err != nil {
+		return err
+	}
+
+	current, err := bucketsInView(s, view.ID, bt.TaskIDs)
+	if err != nil {
+		return err
+	}
+	plan, err := planBucketMove(s, view, bucket, tasks, current)
+	if err != nil {
+		return err
+	}
+	if _, err := checkBatchBucketLimit(s, a, bucket, view, plan.entering); err != nil {
+		return err
+	}
+	positions, err := positionsInBucket(s, a, view, bucket.ID, bt.BucketMove.AfterTaskID, plan.landing)
+	if err != nil {
+		return err
+	}
+	if err := plan.save(s, view, positions); err != nil {
+		return err
+	}
+	if err := setPositionsInView(s, view.ID, taskMap); err != nil {
+		return err
+	}
+
+	doer := doerFromAuth(s, a)
+	for _, task := range plan.changed {
+		events.DispatchOnCommit(s, &TaskUpdatedEvent{Task: task, Doer: doer})
+	}
+
+	if bt.Values == nil {
+		bt.Values = &Task{}
+	}
+	bt.Tasks = tasks
+	return nil
+}
+
+func (bt *BulkTaskUpdate) lockBucketMove(s *xorm.Session, a web.Auth) (bucket *Bucket, view *ProjectView, tasks []*Task, err error) {
+	_, view, err = getBucketAndView(s, bt.BucketMove.BucketID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	locked, _, err := lockViewsAndTasksForWrite(s, a, bt.TaskIDs, view.ProjectID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	// Everything read before the locks may have changed since.
+	bucket, view, err = getBucketAndView(s, bt.BucketMove.BucketID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := checkBucketInManualKanbanView(bucket, view); err != nil {
+		return nil, nil, nil, err
+	}
+	tasks = make([]*Task, 0, len(locked))
+	for _, id := range bt.TaskIDs {
+		if task, pending := locked[id]; pending {
+			delete(locked, id)
+			tasks = append(tasks, &task)
+		}
+	}
+	fits, err := tasksFitView(s, a, view, tasks)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if !fits {
+		return nil, nil, nil, ErrGenericForbidden{}
+	}
+	return bucket, view, tasks, nil
+}
+
+type bucketMovePlan struct {
+	// landing are the tasks which end up in the target bucket, entering those of them which are new to it.
+	landing     []*Task
+	entering    []*Task
+	doneChanged []*Task
+	changed     []*Task
+	taskBuckets []*TaskBucket
+}
+
+// planBucketMove writes nothing, it sets the bucket and done state on the tasks only.
+func planBucketMove(s *xorm.Session, view *ProjectView, bucket *Bucket, tasks []*Task, current map[int64]int64) (*bucketMovePlan, error) {
+	plan := &bucketMovePlan{}
+	for _, task := range tasks {
+		from := current[task.ID]
+		task.BucketID = bucket.ID
+		if from == bucket.ID {
+			plan.landing = append(plan.landing, task)
+			continue
+		}
+
+		to, doneChanged, err := task.applyDoneBucketRules(s, view, from, bucket.ID)
+		if err != nil {
+			return nil, err
+		}
+		task.BucketID = to
+		if to == bucket.ID {
+			plan.landing = append(plan.landing, task)
+			plan.entering = append(plan.entering, task)
+		}
+		if to != from {
+			plan.taskBuckets = append(plan.taskBuckets, &TaskBucket{
+				TaskID:        task.ID,
+				ProjectViewID: view.ID,
+				BucketID:      to,
+			})
+		}
+		if doneChanged {
+			plan.doneChanged = append(plan.doneChanged, task)
+		}
+		if doneChanged || to != from {
+			plan.changed = append(plan.changed, task)
+		}
+	}
+	return plan, nil
+}
+
+func (plan *bucketMovePlan) save(s *xorm.Session, view *ProjectView, positions []*TaskPosition) error {
+	done := make([]*Task, 0, len(plan.doneChanged))
+	for _, task := range plan.doneChanged {
+		if err := task.saveDoneChange(s); err != nil {
+			return err
+		}
+		if task.Done {
+			done = append(done, task)
+		}
+	}
+	if err := moveToOtherDoneBuckets(s, view, done); err != nil {
+		return err
+	}
+	if err := upsertTaskBuckets(s, plan.taskBuckets); err != nil {
+		return err
+	}
+	return bulkInsertTaskPositions(s, positions, true)
+}
+
+func bucketsInView(s *xorm.Session, viewID int64, taskIDs []int64) (map[int64]int64, error) {
+	rows := []*TaskBucket{}
+	err := s.Where("project_view_id = ?", viewID).In("task_id", taskIDs).Find(&rows)
+	if err != nil {
+		return nil, err
+	}
+	buckets := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		buckets[row.TaskID] = row.BucketID
+	}
+	return buckets, nil
+}
+
+func setPositionsInView(s *xorm.Session, viewID int64, tasks map[int64]*Task) error {
+	rows := []*TaskPosition{}
+	err := s.Where("project_view_id = ?", viewID).In("task_id", slices.Collect(maps.Keys(tasks))).Find(&rows)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		tasks[row.TaskID].Position = row.Position
+	}
+	return nil
+}
+
+// positionsInBucket needs the lock on the view, as it depends on the neighbours.
+func positionsInBucket(s *xorm.Session, a web.Auth, view *ProjectView, bucketID, afterTaskID int64, tasks []*Task) ([]*TaskPosition, error) {
+	positions, err := spreadAfter(s, view.ID, bucketID, afterTaskID, tasks)
+	if IsErrNeedsFullRecalculation(err) {
+		if err := RecalculateTaskPositions(s, view, a); err != nil {
+			return nil, err
+		}
+		return spreadAfter(s, view.ID, bucketID, afterTaskID, tasks)
+	}
+	return positions, err
+}
+
+// spreadAfter returns one free position per task, or ErrNeedsFullRecalculation if the gap is too small.
+func spreadAfter(s *xorm.Session, viewID, bucketID, afterTaskID int64, tasks []*Task) ([]*TaskPosition, error) {
+	after := &TaskPosition{}
+	if afterTaskID != 0 {
+		exists, err := s.
+			Select("task_positions.*").
+			Join("INNER", "tasks", "tasks.id = task_positions.task_id").
+			Join("INNER", "task_buckets", "task_buckets.task_id = task_positions.task_id AND task_buckets.project_view_id = task_positions.project_view_id").
+			Where("task_positions.project_view_id = ? AND task_positions.task_id = ? AND task_buckets.bucket_id = ?", viewID, afterTaskID, bucketID).
+			And(taskNotDeletedCond("tasks")).
+			Get(after)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrInvalidData{Message: "The task to move the tasks after is not in the bucket."}
+		}
+	}
+	if len(tasks) == 0 {
+		return nil, nil
+	}
+
+	ids := make([]int64, 0, len(tasks))
+	for _, task := range tasks {
+		ids = append(ids, task.ID)
+	}
+	// Buckets share the positions of the view, so the next task of any bucket ends the gap.
+	following := s.Where("project_view_id = ?", viewID).NotIn("task_id", ids)
+	if afterTaskID != 0 {
+		following.And("(position > ? OR (position = ? AND task_id > ?))", after.Position, after.Position, after.TaskID)
+	}
+	next := &TaskPosition{}
+	exists, err := following.OrderBy("position ASC, task_id ASC").Get(next)
+	if err != nil {
+		return nil, err
+	}
+
+	step := calculateDefaultPosition(1, 0)
+	if exists {
+		step = (next.Position - after.Position) / float64(len(tasks)+1)
+	}
+	if step < MinPositionSpacing {
+		return nil, &ErrNeedsFullRecalculation{ProjectViewID: viewID}
+	}
+
+	positions := make([]*TaskPosition, 0, len(tasks))
+	for i, task := range tasks {
+		positions = append(positions, &TaskPosition{
+			TaskID:        task.ID,
+			ProjectViewID: viewID,
+			Position:      after.Position + step*float64(i+1),
+		})
+	}
+	return positions, nil
+}

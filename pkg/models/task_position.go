@@ -30,7 +30,6 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
-	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/web"
 )
 
@@ -101,28 +100,40 @@ func lockTaskInView(s *xorm.Session, a web.Auth, view *ProjectView, taskID int64
 }
 
 func taskFitsView(s *xorm.Session, a web.Auth, view *ProjectView, taskID int64) (bool, error) {
-	if filterID := GetSavedFilterIDFromProjectID(view.ProjectID); filterID > 0 {
-		return taskMatchesSavedFilterView(s, a, view, filterID, taskID)
-	}
-
 	task, err := GetTaskByIDSimple(s, taskID)
 	if err != nil {
 		return false, err
 	}
-	if view.ProjectID == task.ProjectID {
-		return true, nil
+	return tasksFitView(s, a, view, []*Task{&task})
+}
+
+func tasksFitView(s *xorm.Session, a web.Auth, view *ProjectView, tasks []*Task) (bool, error) {
+	if filterID := GetSavedFilterIDFromProjectID(view.ProjectID); filterID > 0 {
+		return tasksMatchSavedFilterView(s, a, view, filterID, tasks)
 	}
 
-	// include_subprojects lists descendants' tasks in the parent's views, except kanban,
-	// where they have no bucket.
-	if view.ViewKind == ProjectViewKindKanban {
-		return false, nil
+	checked := map[int64]bool{view.ProjectID: true}
+	for _, task := range tasks {
+		if checked[task.ProjectID] {
+			continue
+		}
+		checked[task.ProjectID] = true
+
+		// include_subprojects lists descendants' tasks in the parent's views, except kanban,
+		// where they have no bucket.
+		if view.ViewKind == ProjectViewKindKanban {
+			return false, nil
+		}
+		isDescendant, err := s.Exist(&ProjectAncestor{AncestorID: view.ProjectID, ProjectID: task.ProjectID})
+		if err != nil || !isDescendant {
+			return false, err
+		}
 	}
-	return s.Exist(&ProjectAncestor{AncestorID: view.ProjectID, ProjectID: task.ProjectID})
+	return true, nil
 }
 
 // Reuse fetch matching so relative dates use the saved filter owner's timezone.
-func taskMatchesSavedFilterView(s *xorm.Session, a web.Auth, view *ProjectView, filterID, taskID int64) (bool, error) {
+func tasksMatchSavedFilterView(s *xorm.Session, a web.Auth, view *ProjectView, filterID int64, tasks []*Task) (bool, error) {
 	sf := &SavedFilter{ID: filterID}
 	canRead, _, err := sf.CanRead(s, a)
 	if err != nil {
@@ -136,27 +147,27 @@ func taskMatchesSavedFilterView(s *xorm.Session, a web.Auth, view *ProjectView, 
 	if err != nil {
 		return false, err
 	}
-	task, err := GetTaskByIDSimple(s, taskID)
+
+	accessByProject, _, err := getProjectAccessForTasks(s, tasks)
 	if err != nil {
 		return false, err
 	}
 
-	accessByProject, _, err := getProjectAccessForTasks(s, []*Task{&task})
+	timezone, err := filter.ownerTimezone(s)
 	if err != nil {
 		return false, err
 	}
 
-	owner, err := user.GetUserByID(s, filter.OwnerID)
+	matched, err := matchTasksToViewsOfFilter(s, tasks, filter, []*ProjectView{view}, accessByProject, timezone)
 	if err != nil {
 		return false, err
 	}
-
-	matched, err := matchTasksToViewsOfFilter(s, []*Task{&task}, filter, []*ProjectView{view}, accessByProject, owner.Timezone)
-	if err != nil {
-		return false, err
+	for _, task := range tasks {
+		if _, matches := matched[task.ID]; !matches {
+			return false, nil
+		}
 	}
-	_, matches := matched[task.ID]
-	return matches, nil
+	return true, nil
 }
 
 func (tp *TaskPosition) refresh(s *xorm.Session) (err error) {
@@ -426,7 +437,10 @@ func RecalculateTaskPositions(s *xorm.Session, view *ProjectView, a web.Auth) (e
 		}
 
 		opts.filterIncludeNulls = sf.Filters.FilterIncludeNulls
-		opts.filterTimezone = sf.Filters.FilterTimezone
+		opts.filterTimezone, err = sf.ownerTimezone(s)
+		if err != nil {
+			return err
+		}
 		opts.filter = sf.Filters.Filter
 		opts.parsedFilters, err = getTaskFiltersFromFilterString(opts.filter, opts.filterTimezone)
 		if err != nil {
