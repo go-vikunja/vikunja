@@ -99,7 +99,7 @@ require (
 	mvdan.cc/xurls/v2 v2.7.0
 	src.techknowlogick.com/xormigrate v1.8.0
 	xorm.io/builder v0.3.13
-	xorm.io/xorm v1.4.3
+	xorm.io/xorm v1.7.1
 )
 
 require (
