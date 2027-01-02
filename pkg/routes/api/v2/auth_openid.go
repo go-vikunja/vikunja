@@ -32,9 +32,6 @@ import (
 
 func init() { AddRouteRegistrar(RegisterOpenIDRoutes) }
 
-// RegisterOpenIDRoutes wires the OpenID Connect callback endpoint. It is only
-// registered when OpenID is enabled; individual providers are still resolved per
-// request, so an unknown provider key 404s even when others are configured.
 func RegisterOpenIDRoutes(api huma.API) {
 	if !config.AuthOpenIDEnabled.GetBool() {
 		return

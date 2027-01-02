@@ -400,7 +400,7 @@ func TestUnreachableRequiredProviderDoesNotExit(t *testing.T) {
 
 	// A request-path lookup must return an error instead of exiting the process.
 	_, err = GetProvider("required")
-	require.Error(t, err)
+	require.ErrorContains(t, err, `provider "required" is unavailable`)
 
 	// Startup decides whether to fail.
 	require.Error(t, RequiredProviderUnavailable())
