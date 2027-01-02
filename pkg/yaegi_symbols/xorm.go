@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"reflect"
 	"time"
+	"xorm.io/builder"
 	"xorm.io/xorm"
 	"xorm.io/xorm/caches"
 	"xorm.io/xorm/contexts"
@@ -19,29 +20,42 @@ import (
 func init() {
 	Symbols["xorm.io/xorm/xorm"] = map[string]reflect.Value{
 		// function, constant and variable definitions
-		"ErrCacheFailed":            reflect.ValueOf(&xorm.ErrCacheFailed).Elem(),
-		"ErrConditionType":          reflect.ValueOf(&xorm.ErrConditionType).Elem(),
-		"ErrNeedDeletedCond":        reflect.ValueOf(&xorm.ErrNeedDeletedCond).Elem(),
-		"ErrNoColumnsTobeUpdated":   reflect.ValueOf(&xorm.ErrNoColumnsTobeUpdated).Elem(),
-		"ErrNoElementsOnSlice":      reflect.ValueOf(&xorm.ErrNoElementsOnSlice).Elem(),
-		"ErrNotExist":               reflect.ValueOf(&xorm.ErrNotExist).Elem(),
-		"ErrObjectIsNil":            reflect.ValueOf(&xorm.ErrObjectIsNil).Elem(),
-		"ErrParamsType":             reflect.ValueOf(&xorm.ErrParamsType).Elem(),
-		"ErrPtrSliceType":           reflect.ValueOf(&xorm.ErrPtrSliceType).Elem(),
-		"ErrTableNotFound":          reflect.ValueOf(&xorm.ErrTableNotFound).Elem(),
-		"ErrUnSupportedType":        reflect.ValueOf(&xorm.ErrUnSupportedType).Elem(),
-		"LeastConnPolicy":           reflect.ValueOf(xorm.LeastConnPolicy),
-		"NewEngine":                 reflect.ValueOf(xorm.NewEngine),
-		"NewEngineGroup":            reflect.ValueOf(xorm.NewEngineGroup),
-		"NewEngineWithDB":           reflect.ValueOf(xorm.NewEngineWithDB),
-		"NewEngineWithDialectAndDB": reflect.ValueOf(xorm.NewEngineWithDialectAndDB),
-		"NewEngineWithParams":       reflect.ValueOf(xorm.NewEngineWithParams),
-		"ParseColumnsSchema":        reflect.ValueOf(xorm.ParseColumnsSchema),
-		"RandomPolicy":              reflect.ValueOf(xorm.RandomPolicy),
-		"RoundRobinPolicy":          reflect.ValueOf(xorm.RoundRobinPolicy),
-		"SetDefaultJSONHandler":     reflect.ValueOf(xorm.SetDefaultJSONHandler),
-		"WeightRandomPolicy":        reflect.ValueOf(xorm.WeightRandomPolicy),
-		"WeightRoundRobinPolicy":    reflect.ValueOf(xorm.WeightRoundRobinPolicy),
+		"ErrCacheFailed":                    reflect.ValueOf(&xorm.ErrCacheFailed).Elem(),
+		"ErrConditionType":                  reflect.ValueOf(&xorm.ErrConditionType).Elem(),
+		"ErrNeedDeletedCond":                reflect.ValueOf(&xorm.ErrNeedDeletedCond).Elem(),
+		"ErrNeedUpdateCond":                 reflect.ValueOf(&xorm.ErrNeedUpdateCond).Elem(),
+		"ErrNoColumnsTobeUpdated":           reflect.ValueOf(&xorm.ErrNoColumnsTobeUpdated).Elem(),
+		"ErrNoElementsOnSlice":              reflect.ValueOf(&xorm.ErrNoElementsOnSlice).Elem(),
+		"ErrNotExist":                       reflect.ValueOf(&xorm.ErrNotExist).Elem(),
+		"ErrObjectIsNil":                    reflect.ValueOf(&xorm.ErrObjectIsNil).Elem(),
+		"ErrParamsType":                     reflect.ValueOf(&xorm.ErrParamsType).Elem(),
+		"ErrPtrSliceType":                   reflect.ValueOf(&xorm.ErrPtrSliceType).Elem(),
+		"ErrTableNotFound":                  reflect.ValueOf(&xorm.ErrTableNotFound).Elem(),
+		"ErrUnSupportedType":                reflect.ValueOf(&xorm.ErrUnSupportedType).Elem(),
+		"ErrUnknownColumn":                  reflect.ValueOf(&xorm.ErrUnknownColumn).Elem(),
+		"LeastConnPolicy":                   reflect.ValueOf(xorm.LeastConnPolicy),
+		"NewEngine":                         reflect.ValueOf(xorm.NewEngine),
+		"NewEngineGroup":                    reflect.ValueOf(xorm.NewEngineGroup),
+		"NewEngineWithDB":                   reflect.ValueOf(xorm.NewEngineWithDB),
+		"NewEngineWithDialectAndDB":         reflect.ValueOf(xorm.NewEngineWithDialectAndDB),
+		"NewEngineWithParams":               reflect.ValueOf(xorm.NewEngineWithParams),
+		"ParseColumnsSchema":                reflect.ValueOf(xorm.ParseColumnsSchema),
+		"RandomPolicy":                      reflect.ValueOf(xorm.RandomPolicy),
+		"RoundRobinPolicy":                  reflect.ValueOf(xorm.RoundRobinPolicy),
+		"SetDefaultJSONHandler":             reflect.ValueOf(xorm.SetDefaultJSONHandler),
+		"SyncWarningColumnDefaultMismatch":  reflect.ValueOf(xorm.SyncWarningColumnDefaultMismatch),
+		"SyncWarningColumnMissingInStruct":  reflect.ValueOf(xorm.SyncWarningColumnMissingInStruct),
+		"SyncWarningColumnNullableMismatch": reflect.ValueOf(xorm.SyncWarningColumnNullableMismatch),
+		"SyncWarningColumnTypeMismatch":     reflect.ValueOf(xorm.SyncWarningColumnTypeMismatch),
+		"SyncWarningObjectColumn":           reflect.ValueOf(xorm.SyncWarningObjectColumn),
+		"SyncWarningObjectField":            reflect.ValueOf(xorm.SyncWarningObjectField),
+		"SyncWarningObjectIndex":            reflect.ValueOf(xorm.SyncWarningObjectIndex),
+		"SyncWarningObjectTable":            reflect.ValueOf(xorm.SyncWarningObjectTable),
+		"SyncWarningUnknownSQLType":         reflect.ValueOf(xorm.SyncWarningUnknownSQLType),
+		"WeightRandomPolicy":                reflect.ValueOf(xorm.WeightRandomPolicy),
+		"WeightRoundRobinPolicy":            reflect.ValueOf(xorm.WeightRoundRobinPolicy),
+		"WithRequireUpdateCond":             reflect.ValueOf(xorm.WithRequireUpdateCond),
+		"WithStrictCols":                    reflect.ValueOf(xorm.WithStrictCols),
 
 		// type definitions
 		"AfterDeleteProcessor":      reflect.ValueOf((*xorm.AfterDeleteProcessor)(nil)),
@@ -56,9 +70,12 @@ func init() {
 		"BeforeUpdateProcessor":     reflect.ValueOf((*xorm.BeforeUpdateProcessor)(nil)),
 		"Cell":                      reflect.ValueOf((*xorm.Cell)(nil)),
 		"ColumnsSchema":             reflect.ValueOf((*xorm.ColumnsSchema)(nil)),
+		"DumpOptions":               reflect.ValueOf((*xorm.DumpOptions)(nil)),
 		"Engine":                    reflect.ValueOf((*xorm.Engine)(nil)),
 		"EngineGroup":               reflect.ValueOf((*xorm.EngineGroup)(nil)),
 		"EngineInterface":           reflect.ValueOf((*xorm.EngineInterface)(nil)),
+		"EngineOption":              reflect.ValueOf((*xorm.EngineOption)(nil)),
+		"EngineOptions":             reflect.ValueOf((*xorm.EngineOptions)(nil)),
 		"ErrFieldIsNotExist":        reflect.ValueOf((*xorm.ErrFieldIsNotExist)(nil)),
 		"ErrFieldIsNotValid":        reflect.ValueOf((*xorm.ErrFieldIsNotValid)(nil)),
 		"GroupPolicy":               reflect.ValueOf((*xorm.GroupPolicy)(nil)),
@@ -70,6 +87,9 @@ func init() {
 		"Session":                   reflect.ValueOf((*xorm.Session)(nil)),
 		"SyncOptions":               reflect.ValueOf((*xorm.SyncOptions)(nil)),
 		"SyncResult":                reflect.ValueOf((*xorm.SyncResult)(nil)),
+		"SyncWarning":               reflect.ValueOf((*xorm.SyncWarning)(nil)),
+		"SyncWarningKind":           reflect.ValueOf((*xorm.SyncWarningKind)(nil)),
+		"SyncWarningObject":         reflect.ValueOf((*xorm.SyncWarningObject)(nil)),
 
 		// interface wrapper definitions
 		"_AfterDeleteProcessor":      reflect.ValueOf((*_xorm_io_xorm_AfterDeleteProcessor)(nil)),
@@ -229,6 +249,7 @@ type _xorm_io_xorm_EngineInterface struct {
 	WNotIn              func(a0 string, a1 ...any) *xorm.Session
 	WNullable           func(a0 ...string) *xorm.Session
 	WOmit               func(columns ...string) *xorm.Session
+	WOptions            func() xorm.EngineOptions
 	WOrderBy            func(order any, args ...any) *xorm.Session
 	WPing               func() error
 	WPrepare            func() *xorm.Session
@@ -249,6 +270,7 @@ type _xorm_io_xorm_EngineInterface struct {
 	WSetMapper          func(a0 names.Mapper)
 	WSetMaxIdleConns    func(a0 int)
 	WSetMaxOpenConns    func(a0 int)
+	WSetOptions         func(a0 ...xorm.EngineOption)
 	WSetQuotePolicy     func(a0 dialects.QuotePolicy)
 	WSetSchema          func(a0 string)
 	WSetTZDatabase      func(tz *time.Location)
@@ -256,6 +278,7 @@ type _xorm_io_xorm_EngineInterface struct {
 	WSetTableMapper     func(a0 names.Mapper)
 	WSetTagIdentifier   func(a0 string)
 	WShowSQL            func(show ...bool)
+	WSoftDeleteCond     func(bean any, tableAlias ...string) (builder.Cond, error)
 	WStoreEngine        func(storeEngine string) *xorm.Session
 	WSum                func(bean any, colName string) (float64, error)
 	WSumInt             func(bean any, colName string) (int64, error)
@@ -379,6 +402,7 @@ func (W _xorm_io_xorm_EngineInterface) Nullable(a0 ...string) *xorm.Session {
 func (W _xorm_io_xorm_EngineInterface) Omit(columns ...string) *xorm.Session {
 	return W.WOmit(columns...)
 }
+func (W _xorm_io_xorm_EngineInterface) Options() xorm.EngineOptions { return W.WOptions() }
 func (W _xorm_io_xorm_EngineInterface) OrderBy(order any, args ...any) *xorm.Session {
 	return W.WOrderBy(order, args...)
 }
@@ -411,6 +435,7 @@ func (W _xorm_io_xorm_EngineInterface) SetLogger(logger any)                   {
 func (W _xorm_io_xorm_EngineInterface) SetMapper(a0 names.Mapper)              { W.WSetMapper(a0) }
 func (W _xorm_io_xorm_EngineInterface) SetMaxIdleConns(a0 int)                 { W.WSetMaxIdleConns(a0) }
 func (W _xorm_io_xorm_EngineInterface) SetMaxOpenConns(a0 int)                 { W.WSetMaxOpenConns(a0) }
+func (W _xorm_io_xorm_EngineInterface) SetOptions(a0 ...xorm.EngineOption)     { W.WSetOptions(a0...) }
 func (W _xorm_io_xorm_EngineInterface) SetQuotePolicy(a0 dialects.QuotePolicy) { W.WSetQuotePolicy(a0) }
 func (W _xorm_io_xorm_EngineInterface) SetSchema(a0 string)                    { W.WSetSchema(a0) }
 func (W _xorm_io_xorm_EngineInterface) SetTZDatabase(tz *time.Location)        { W.WSetTZDatabase(tz) }
@@ -418,6 +443,9 @@ func (W _xorm_io_xorm_EngineInterface) SetTZLocation(tz *time.Location)        {
 func (W _xorm_io_xorm_EngineInterface) SetTableMapper(a0 names.Mapper)         { W.WSetTableMapper(a0) }
 func (W _xorm_io_xorm_EngineInterface) SetTagIdentifier(a0 string)             { W.WSetTagIdentifier(a0) }
 func (W _xorm_io_xorm_EngineInterface) ShowSQL(show ...bool)                   { W.WShowSQL(show...) }
+func (W _xorm_io_xorm_EngineInterface) SoftDeleteCond(bean any, tableAlias ...string) (builder.Cond, error) {
+	return W.WSoftDeleteCond(bean, tableAlias...)
+}
 func (W _xorm_io_xorm_EngineInterface) StoreEngine(storeEngine string) *xorm.Session {
 	return W.WStoreEngine(storeEngine)
 }
