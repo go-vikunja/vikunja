@@ -4,7 +4,7 @@ allowBuilds:
   electron-winstaller: false
 overrides:
   minimatch: 11.0.25
-  tar: 8.1.8
+  tar: 8.2.1
   '@tootallnate/once': 3.0.1
   picomatch: 4.0.7
   tmp: 0.2.7
