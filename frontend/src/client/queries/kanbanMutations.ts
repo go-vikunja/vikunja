@@ -1,7 +1,7 @@
 import {useMutation} from '@tanstack/vue-query'
 import {bucketsCreate, bucketsUpdate, bucketsDelete, projectViewTasksList, type Bucket} from '@/client/generated'
 import {contextMutationOptions} from './contextMutation'
-import {BUCKET_TASK_PARAMS, bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
+import {BUCKET_TASK_PARAMS, TASKS_PER_BUCKET, bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {normalizeTask, type TaskFilterParams} from './tasks'
 import {invalidateTaskMembership} from './taskCache'
 import {projectKeys} from './projects'
@@ -105,11 +105,12 @@ export function loadBucketPageMutationOptions() {
 				filter: `${params.filter ? `(${params.filter}) && ` : ''}bucket_id = ${bucket}`,
 			},
 		})).data,
-		onSuccess: (data, {project, view, params, bucket}, client) => client.setQueryData<BoardData>(
+		onSuccess: (data, {project, view, params, bucket, page}, client) => client.setQueryData<BoardData>(
 			kanbanKeys.board(project, view, params),
 			current => {
 				const target = current?.buckets.find(item => item.id === bucket)
 				if (!current || !target) return current
+				if (target.tasks.length <= (page - 2) * TASKS_PER_BUCKET) return current
 				// Pages overlap with loaded tasks after moves, so only the unseen ones are appended.
 				const added = (data.items ?? [])
 					.map(normalizeTask)

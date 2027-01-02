@@ -53,8 +53,10 @@ vi.mock('@/composables/useTaskDragToProject', () => ({
 	}),
 }))
 
+const auth = vi.hoisted(() => ({authLinkShare: false}))
 vi.mock('@/stores/auth', () => ({
 	useAuthStore: () => ({
+		...auth,
 		settings: {
 			frontend_settings: {
 				always_show_bucket_task_count: false,
@@ -88,13 +90,16 @@ vi.mock('vue-i18n', async importOriginal => ({
 }))
 
 import ProjectKanban from './ProjectKanban.vue'
+import type {ProjectView} from '@/client/generated'
 import {projectKeys} from '@/client/queries/projects'
 
 const draggable = draggableFor()
 
 let queryClient: QueryClient
 
-async function mountKanban(stubs: Record<string, unknown> = {}, projectId = 1) {
+const MANUAL_VIEW: ProjectView = {id: 10, view_kind: 'kanban', bucket_configuration_mode: 'manual'}
+
+async function mountKanban(stubs: Record<string, unknown> = {}, projectId = 1, view = MANUAL_VIEW) {
 	queryClient = new QueryClient()
 	// ProjectView only mounts a board once the project with its views is cached.
 	queryClient.setQueryData(projectKeys.detail(project.id), project)
@@ -103,7 +108,7 @@ async function mountKanban(stubs: Record<string, unknown> = {}, projectId = 1) {
 			isLoadingProject: false,
 			projectId,
 			viewId: 10,
-			view: {id: 10, view_kind: 'kanban', bucket_configuration_mode: 'manual'},
+			view,
 		},
 		global: {
 			plugins: [createPinia(), [VueQueryPlugin, {queryClient}]],
@@ -163,6 +168,51 @@ describe('ProjectKanban', () => {
 		loadBucketPage.mockResolvedValue({data: {items: []}})
 		sdk.tasksCreate.mockReset()
 		drop.result = {moved: false, targetProjectId: null}
+		auth.authLinkShare = false
+	})
+
+	describe('filter buckets', () => {
+		async function acceptsDrop(from: string, to: string, targetTasks: {id: number}[] = []) {
+			const columns = [from, to].map((filter, id) => ({
+				id,
+				title: `Column ${id}`,
+				filter: {filter},
+				tasks: id === 0 ? [{id: 11}] : targetTasks,
+			}))
+			loadBoard.mockResolvedValue({data: {items: columns}})
+			const wrapper = await mountKanban({BucketDraggable: DRAGGABLE_STUB, TaskDraggable: DRAGGABLE_STUB}, 1, {
+				...MANUAL_VIEW,
+				bucket_configuration_mode: 'filter',
+				bucket_configuration: columns.map(({title, filter}) => ({title, filter})),
+			})
+			taskDraggable(wrapper).vm.$emit('start', taskDragEndEvent(11))
+			await nextTick()
+			const [, source, target] = wrapper.findAllComponents(draggable)
+			const accepts = !source.vm.$attrs.disabled && Boolean((target.vm.$attrs.group as {put: unknown}).put)
+			wrapper.unmount()
+			return accepts
+		}
+
+		it.each([
+			['assignees in alice', 'assignees in bob', true],
+			['priority > 3', 'assignees in bob', true],
+			['', 'labels in 5', true],
+			['assignees in alice', 'priority > 3', false],
+			['assignees in alice', '', false],
+			['done = false && assignees in alice', 'assignees in bob', false],
+			['assignees in alice, carol', 'assignees in bob', false],
+		])('from "%s" to "%s": %s', async (from, to, expected) => {
+			expect(await acceptsDrop(from, to)).toBe(expected)
+		})
+
+		it('refuses a bucket which already shows the task', async () => {
+			expect(await acceptsDrop('assignees in alice', 'assignees in bob', [{id: 11}])).toBe(false)
+		})
+
+		it('refuses link shares, which cannot look up users', async () => {
+			auth.authLinkShare = true
+			expect(await acceptsDrop('assignees in alice', 'assignees in bob')).toBe(false)
+		})
 	})
 
 	it('saves the position of the dropped bucket', async () => {
@@ -201,6 +251,41 @@ describe('ProjectKanban', () => {
 		await flushPromises()
 
 		expect(loadBucketPage).not.toHaveBeenCalled()
+	})
+
+	it.each(['filling a short column', 'scrolling'])('loads the cards again which a refetch dropped while %s loaded a page', async trigger => {
+		const scrolls = trigger === 'scrolling'
+		const loaded = (count: number) => ({data: {items: [
+			{id: 1, title: 'Todo', count: 75, tasks: Array.from({length: count}, (_, id) => ({id: id + 100}))},
+		]}})
+		const refetch = async (count: number) => {
+			loadBoard.mockResolvedValue(loaded(count))
+			await queryClient.refetchQueries({queryKey: ['kanban']})
+			await flushPromises()
+		}
+		const pages = () => loadBucketPage.mock.calls.map(([{query}]) => query.page)
+		const wrapper = await mountKanban()
+		const vm = wrapper.vm as unknown as {
+			setTaskContainerRef: (id: number, el: HTMLElement) => void,
+			handleTaskContainerScroll: (id: number, el: HTMLElement) => void,
+		}
+		const column = document.createElement('div')
+		let finishPage = (_page: unknown) => {}
+		loadBucketPage.mockReturnValueOnce(new Promise(resolve => finishPage = resolve))
+
+		if (!scrolls) vm.setTaskContainerRef(1, column)
+		await refetch(50)
+		vm.setTaskContainerRef(1, column)
+		if (scrolls) vm.handleTaskContainerScroll(1, column)
+		await flushPromises()
+		expect(pages()).toEqual([3])
+		await refetch(25)
+		finishPage({data: {items: [{id: 160}]}})
+		await flushPromises()
+
+		expect(pages()).toEqual([3, 2])
+		expect(cachedBoard()?.buckets[0].tasks).toHaveLength(25)
+		wrapper.unmount()
 	})
 
 	it('only accepts tasks from other buckets, never projects from the sidebar', async () => {

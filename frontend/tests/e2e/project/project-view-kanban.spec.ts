@@ -6,6 +6,11 @@ import {ProjectFactory} from '../../factories/project'
 import {TaskFactory} from '../../factories/task'
 import {ProjectViewFactory} from '../../factories/project_view'
 import {TaskBucketFactory} from '../../factories/task_buckets'
+import {UserFactory} from '../../factories/user'
+import {UserProjectFactory} from '../../factories/users_project'
+import {TaskAssigneeFactory} from '../../factories/task_assignee'
+import {TaskPositionFactory} from '../../factories/task_positions'
+import {LabelFactory} from '../../factories/labels'
 import {createTasksWithPriorities, createTasksWithSearch} from '../../support/filterTestHelpers'
 import {updateUserSettings} from '../../support/updateUserSettings'
 
@@ -721,5 +726,119 @@ test.describe('Project View Kanban', () => {
 		await expect(limitSpan).toContainText('2/2')
 		await expect(limitSpan.locator('svg')).toBeVisible()
 		await expect(limitSpan).toContainText('Limit reached')
+	})
+
+	test('Dragging between filter buckets applies the target filter', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
+		const headers = {Authorization: `Bearer ${userToken}`}
+		const [project] = await ProjectFactory.create(1)
+		const [alice, bob] = await UserFactory.create(2, {id: (i: number) => 100 + i}, false)
+		await UserProjectFactory.create(2, {project_id: project.id, user_id: (i: number) => 100 + i, permission: 1})
+		const [label] = await LabelFactory.create(1)
+		const [task, other] = await TaskFactory.create(2, {project_id: project.id, priority: 1})
+		await TaskAssigneeFactory.create(2, {task_id: '{increment}', user_id: alice.id})
+		const [view] = await ProjectViewFactory.create(1, {
+			project_id: project.id,
+			view_kind: 3,
+			bucket_configuration_mode: 2,
+			bucket_configuration: JSON.stringify([
+				`assignees in ${alice.username}`,
+				`labels in ${label.id} && assignees in ${bob.username}`,
+				`assignees in ${bob.username} || priority > 3`,
+				`labels in ${label.id} && assignees != ${alice.username.toUpperCase()}`,
+			].map(filter => ({title: filter, filter: {filter}}))),
+		})
+		await TaskPositionFactory.create(2, {project_view_id: view.id})
+
+		const column = (position: number) => page.locator(`.kanban .bucket:nth-child(${position}) .tasks`)
+		const card = (position: number) => column(position).locator('.task').filter({hasText: task.title})
+		const stored = async () => {
+			const {assignees, labels} = await (await apiContext.get(`/api/v2/tasks/${task.id}`, {headers})).json()
+			return [assignees?.map(user => user.username) ?? [], labels?.map(item => item.id) ?? []]
+		}
+
+		await page.setViewportSize({width: 1700, height: 800})
+		await page.goto(`/projects/${project.id}/${view.id}`)
+		const otherCard = column(1).locator('.task').filter({hasText: other.title})
+		await otherCard.dragTo(card(1), {targetPosition: {x: 20, y: 2}})
+		await expect(column(1).locator('.task').first()).toContainText(other.title)
+		await expect.poll(async () => {
+			const board = await apiContext.get(`/api/v2/projects/${project.id}/views/${view.id}/buckets/tasks`, {headers})
+			return (await board.json()).items[0].tasks.map(({id}) => id)
+		}).toEqual([other.id, task.id])
+
+		await card(1).hover()
+		await page.mouse.down()
+		await column(2).hover()
+		await column(2).hover({position: {x: 20, y: 20}})
+		await expect(card(2)).toBeVisible()
+		await column(3).hover()
+		await column(3).hover({position: {x: 20, y: 20}})
+		await expect(card(3)).toHaveCount(0)
+		await page.mouse.up()
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
+		await card(1).dragTo(column(2))
+		await expect(card(3)).toBeVisible()
+		await expect(card(2)).toBeVisible()
+		await expect(card(1)).toHaveCount(0)
+		expect(await stored()).toEqual([[bob.username], [label.id]])
+
+		await card(2).dragTo(column(1))
+		await expect(card(3)).toHaveCount(0)
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
+		await page.setViewportSize({width: 600, height: 800})
+		await card(1).hover()
+		await page.mouse.down()
+		await column(2).hover({position: {x: 100, y: 20}})
+		await page.locator('.kanban').evaluate(board => board.scrollLeft = 100)
+		const {y} = (await column(2).boundingBox())!
+		await page.mouse.move(488, y + 20)
+		await page.mouse.move(490, y + 20)
+		await expect(card(2)).toBeVisible()
+		await page.mouse.up()
+		await expect.poll(stored).toEqual([[bob.username], [label.id]])
+		await page.setViewportSize({width: 1700, height: 800})
+		await card(2).dragTo(column(1))
+		await expect(card(3)).toHaveCount(0)
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
+		await card(1).hover()
+		await page.mouse.down()
+		await column(2).hover()
+		await column(2).hover({position: {x: 20, y: 20}})
+		await expect(card(2)).toBeVisible()
+		await page.mouse.move(100, 600)
+		await page.mouse.up()
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+		await page.reload()
+		await expect(card(1)).toBeVisible()
+		await expect(card(2)).toHaveCount(0)
+
+		await card(1).dragTo(column(4))
+		await expect(page.locator('.global-notification')).toContainText('writes a username differently')
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
+		const viewUrl = `/api/v2/projects/${project.id}/views/${view.id}`
+		const settings = await (await apiContext.get(viewUrl, {headers})).json()
+		settings.bucket_configuration[1].filter.filter = `labels in ${label.id}`
+		expect((await apiContext.put(viewUrl, {headers, data: settings})).ok()).toBe(true)
+		await card(1).dragTo(column(2))
+		await expect(page.locator('.global-notification')).toContainText('filters of this board have changed')
+		await expect(card(1)).toBeVisible()
+		expect(await stored()).toEqual([[alice.username], []])
+
+		await card(1).dragTo(column(2))
+		await expect.poll(stored).toEqual([[], [label.id]])
+		await expect(card(2)).toBeVisible()
 	})
 })

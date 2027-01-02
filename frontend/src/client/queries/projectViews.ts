@@ -11,6 +11,7 @@ import type {
 } from '@/client/generated'
 import {contextMutationOptions} from './contextMutation'
 import {mapProjectNavigationItem, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
+import {kanbanKeys} from './kanban'
 import {i18n} from '@/i18n'
 
 export type ProjectViewDraft = Required<Omit<ProjectViewWritable, 'bucket_configuration'>> & {
@@ -116,13 +117,20 @@ export function updateProjectViewMutationOptions(successMessage?: string, should
 		optimistic: {
 			queryKeys: ({projectId}) => [projectKeys.list(), projectKeys.detail(projectId)],
 			update: ({projectId, viewId, view}, client) => {
-				updateProjectViews(client, projectId, views => sortProjectViewsByPosition(views.map(existing =>
-					existing.id === viewId ? {...existing, ...view} : existing,
-				)))
+				let hadFilterBuckets = false
+				updateProjectViews(client, projectId, views => sortProjectViewsByPosition(views.map(existing => {
+					if (existing.id !== viewId) return existing
+					hadFilterBuckets ||= existing.bucket_configuration_mode === 'filter'
+					return {...existing, ...view}
+				})))
+				return hadFilterBuckets
 			},
 		},
-		onSuccess: (updated, input, client) => {
+		onSuccess: (updated, input, client, hadFilterBuckets) => {
 			updateProjectViews(client, input.projectId, views => replaceView(views, updated))
+			if (hadFilterBuckets || updated.bucket_configuration_mode === 'filter') {
+				void client.resetQueries({queryKey: kanbanKeys.view(input.projectId, input.viewId)})
+			}
 		},
 		onSettled: ({projectId}, client) => invalidateProjectViews(client, projectId),
 		successMessage: (_updated, input) => shouldNotify(input) ? successMessage ?? i18n.global.t('project.views.updateSuccess') : undefined,

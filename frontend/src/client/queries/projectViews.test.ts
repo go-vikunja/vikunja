@@ -1,9 +1,10 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {QueryClient, type MutationOptions} from '@tanstack/vue-query'
+import {QueryClient, QueryObserver, type MutationOptions} from '@tanstack/vue-query'
 
 import {queryClient} from '@/client/queryClient'
 import type {ProjectView} from '@/client/generated'
 import {normalizeProject, projectKeys, type ProjectListResult, type ProjectResponse} from './projects'
+import {kanbanKeys} from './kanban'
 import {error, success} from '@/message'
 
 const sdk = vi.hoisted(() => ({
@@ -226,6 +227,97 @@ describe('project view cache reconciliation', () => {
 		expect(embeddedViews()?.map(view => view.id))
 			.toEqual([2, 1, 3])
 		expect(queryClient.getQueryData<ProjectResponse>(projectKeys.detail(7))?.views).toEqual(embeddedViews())
+	})
+
+	describe('boards of an updated view', () => {
+		const queryKey = kanbanKeys.board(7, 2)
+		const oldBoard = {buckets: [{id: 0}]}
+		const newBoard = {buckets: [{id: 1}]}
+		type Mode = ProjectView['bucket_configuration_mode']
+
+		async function switchMode(from: Mode, to: Mode) {
+			await updateProjectView({projectId: 7, viewId: 2, view: {bucket_configuration_mode: from}})
+			sdk.projectViewsUpdate.mockResolvedValue({data: {...views[2], bucket_configuration_mode: to}})
+			return () => updateProjectView({projectId: 7, viewId: 2, view: {bucket_configuration_mode: to}})
+		}
+
+		function openBoard(loadBoard: () => Promise<unknown>) {
+			return new QueryObserver(queryClient, {queryKey, queryFn: loadBoard}).subscribe(() => {})
+		}
+
+		beforeEach(() => {
+			sdk.projectViewsUpdate.mockImplementation(({body}) => Promise.resolve({data: {...views[2], ...body}}))
+		})
+
+		it.each([
+			['filter', 'filter', undefined],
+			['filter', 'manual', undefined],
+			['manual', 'filter', undefined],
+			['manual', 'manual', oldBoard],
+		] as const)('from %s to %s: a closed board holds %o', async (from, to, expected) => {
+			const save = await switchMode(from, to)
+			queryClient.setQueryData(queryKey, oldBoard)
+			queryClient.setQueryData(kanbanKeys.board(7, 3), oldBoard)
+
+			await save()
+
+			expect(queryClient.getQueryData(queryKey)).toEqual(expected)
+			expect(queryClient.getQueryData(kanbanKeys.board(7, 3))).toEqual(oldBoard)
+		})
+
+		it.each([
+			['filter', 'filter', newBoard],
+			['filter', 'manual', newBoard],
+			['manual', 'filter', newBoard],
+			['manual', 'manual', oldBoard],
+		] as const)('from %s to %s: an open board shows %o', async (from, to, expected) => {
+			const save = await switchMode(from, to)
+			const loadBoard = vi.fn().mockResolvedValueOnce(oldBoard).mockResolvedValue(newBoard)
+			const unsubscribe = openBoard(loadBoard)
+			await vi.waitFor(() => expect(queryClient.getQueryData(queryKey)).toEqual(oldBoard))
+
+			await save()
+
+			await vi.waitFor(() => expect(queryClient.getQueryData(queryKey)).toEqual(expected))
+			unsubscribe()
+		})
+
+		it('ignores a first load which started before the save finished', async () => {
+			const save = await switchMode('filter', 'filter')
+			let finishOldLoad = (_board: unknown) => {}
+			const loadBoard = vi.fn()
+				.mockReturnValueOnce(new Promise(resolve => finishOldLoad = resolve))
+				.mockResolvedValue(newBoard)
+			const unsubscribe = openBoard(loadBoard)
+
+			await save()
+			finishOldLoad(oldBoard)
+
+			await vi.waitFor(() => expect(queryClient.getQueryData(queryKey)).toEqual(newBoard))
+			unsubscribe()
+		})
+
+		it('does not wait for the board to load', async () => {
+			const save = await switchMode('filter', 'filter')
+			const unsubscribe = openBoard(() => new Promise(() => {}))
+
+			await expect(save()).resolves.toBeDefined()
+			unsubscribe()
+		})
+
+		it('leaves boards alone when the save fails', async () => {
+			const save = await switchMode('filter', 'filter')
+			const loadBoard = vi.fn().mockResolvedValue(oldBoard)
+			const unsubscribe = openBoard(loadBoard)
+			await vi.waitFor(() => expect(queryClient.getQueryData(queryKey)).toEqual(oldBoard))
+			sdk.projectViewsUpdate.mockRejectedValue(new Error('failed'))
+
+			await expect(save()).rejects.toThrow('failed')
+
+			expect(queryClient.getQueryData(queryKey)).toEqual(oldBoard)
+			expect(loadBoard).toHaveBeenCalledOnce()
+			unsubscribe()
+		})
 	})
 
 	it('removes a deleted view from view and nested project caches', async () => {
