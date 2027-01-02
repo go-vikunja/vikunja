@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 // happy-dom breaks DOMPurify (empty nodeName via Node.prototype)
-import {describe, it, expect} from 'vitest'
+import {afterEach, describe, it, expect} from 'vitest'
 import {sanitizeProjectDescription} from './sanitizeProjectDescription'
+
+afterEach(() => {
+	delete window.ADDITIONAL_LINK_PROTOCOLS
+})
 
 describe('sanitizeProjectDescription', () => {
 	it('drops style attributes', () => {
@@ -29,6 +33,22 @@ describe('sanitizeProjectDescription', () => {
 		const html = sanitizeProjectDescription('<a href="https://example.com" target="_blank" rel="opener">x</a>')
 
 		expect(html).toBe('<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>')
+	})
+
+	it('keeps configured protocols on links', () => {
+		window.ADDITIONAL_LINK_PROTOCOLS = ['Codex']
+		const html = sanitizeProjectDescription('<a href="codex://threads/123" target="_blank">Thread</a>')
+
+		expect(html).toBe('<a href="codex://threads/123" target="_blank" rel="noopener noreferrer">Thread</a>')
+	})
+
+	it('requires opt-in and keeps other URL sanitization rules', () => {
+		window.ADDITIONAL_LINK_PROTOCOLS = ['codex', 'data']
+		const html = sanitizeProjectDescription(
+			'<a href="vscode://example">Unconfigured</a><a href="data:text/plain,hello">Data</a><img src="codex://threads/123">',
+		)
+
+		expect(html).toBe('<a>Unconfigured</a><a>Data</a><img>')
 	})
 
 	it('keeps regular formatting', () => {
