@@ -19,6 +19,7 @@ package models
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
@@ -26,6 +27,59 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// A date-filter kanban view with more than one page of matching tasks must keep every saved
+// bucket row after the heal cron. Reading only the first page marked the rest stale and deleted
+// their bucket and position every minute, so tasks beyond the first 50 kept vanishing.
+func TestCronKeepsBucketsBeyondFirstPage(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	u := &user.User{ID: 1}
+
+	sf := &SavedFilter{
+		Title:   "many-tasks-with-date",
+		Filters: &TaskCollection{Filter: "due_date > '2037-01-01T00:00:00'"},
+	}
+	require.NoError(t, sf.Create(s, u))
+
+	view := &ProjectView{}
+	exists, err := s.Where("project_id = ? AND view_kind = ?",
+		getProjectIDFromSavedFilterID(sf.ID), ProjectViewKindKanban).Get(view)
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	bucket := &Bucket{}
+	exists, err = s.Where("project_view_id = ?", view.ID).Get(bucket)
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	// More than one page (maxItemsPerPage defaults to 50) of matching tasks, each already saved
+	// in the view's bucket. Far-future due dates keep the filter from matching any fixture task.
+	const taskCount = 60
+	dueDate := time.Date(2038, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < taskCount; i++ {
+		task := &Task{Title: fmt.Sprintf("future task %d", i), ProjectID: 1, DueDate: dueDate}
+		require.NoError(t, task.Create(s, u))
+		_, err = s.Insert(&TaskBucket{
+			TaskID:        task.ID,
+			ProjectViewID: view.ID,
+			BucketID:      bucket.ID,
+		})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.Commit())
+
+	runAddTaskToFilterViewCron()
+
+	s2 := db.NewSession()
+	defer s2.Close()
+	remaining, err := s2.Where("project_view_id = ?", view.ID).Count(&TaskBucket{})
+	require.NoError(t, err)
+	assert.Equal(t, int64(taskCount), remaining,
+		"the heal cron must not drop bucket rows for matching tasks beyond the first page")
+}
 
 func TestSavedFilterUpdateInsertsNonZeroPosition(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
