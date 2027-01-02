@@ -15,6 +15,7 @@ import {
 	createTaskMutationOptions,
 	deleteTaskMutationOptions,
 	duplicateTaskMutationOptions,
+	moveTaskGroupMutationOptions,
 	moveTaskMutationOptions,
 	taskWriteBody,
 	updateTaskMutationOptions,
@@ -732,6 +733,90 @@ describe('task mutations', () => {
 		expect(sdk.projectViewBucketsTasksList).not.toHaveBeenCalled()
 		expect(sdk.bucketsList).not.toHaveBeenCalled()
 		unsubscribe()
+	})
+
+	it('keeps a card of a moved group in the bucket the server routed it to', async () => {
+		const client = new QueryClient()
+		const board = kanbanKeys.board(1, 2)
+		const detail = taskKeys.detail(12, ['buckets'])
+		const card = (id: number, bucket_id: number, position: number) => ({
+			id,
+			bucket_id,
+			position,
+			project_id: 1,
+			title: `Task ${id}`,
+		})
+		client.setQueryData(board, {
+			buckets: [
+				normalizeBucket({
+					id: 3,
+					project_view_id: 2,
+					title: 'To-Do',
+					count: 3,
+					tasks: [
+						card(11, 3, 100),
+						card(12, 3, 250),
+						card(13, 3, 300),
+					],
+				}),
+				normalizeBucket({
+					id: 4,
+					project_view_id: 2,
+					title: 'Done',
+					count: 2,
+					tasks: [
+						card(21, 4, 100),
+						card(22, 4, 250),
+					],
+				}),
+			],
+		})
+		client.setQueryData(detail, {
+			id: 12,
+			project_id: 1,
+			buckets: [{
+				id: 3,
+				project_view_id: 2,
+				title: 'To-Do',
+			}],
+		})
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [
+			{
+				id: 11,
+				project_id: 1,
+				bucket_id: 4,
+				position: 150,
+				done: true,
+			},
+			{
+				id: 12,
+				project_id: 1,
+				bucket_id: 3,
+				position: 250,
+				done: false,
+				due_date: '2027-01-01T00:00:00Z',
+			},
+		]}})
+		await client.getMutationCache()
+			.build(client, moveTaskGroupMutationOptions())
+			.execute({
+				project: 1,
+				view: 2,
+				bucket: 4,
+				afterTaskId: 21,
+				taskIds: [11, 12],
+			})
+		const buckets = client.getQueryData<BoardData>(board)?.buckets
+		expect(buckets?.map(bucket => bucket.tasks.map(task => task.id))).toEqual([[12, 13], [21, 11, 22]])
+		expect(buckets?.map(bucket => bucket.count)).toEqual([2, 3])
+		expect(buckets?.[0].tasks[0]).toMatchObject({
+			bucket_id: 3,
+			due_date: '2027-01-01T00:00:00Z',
+		})
+		expect(client.getQueryData<Task>(detail)?.buckets).toMatchObject([{
+			id: 3,
+			title: 'To-Do',
+		}])
 	})
 
 	it.each([

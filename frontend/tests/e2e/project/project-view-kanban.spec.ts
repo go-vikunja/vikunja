@@ -139,6 +139,28 @@ test.describe('Project View Kanban', () => {
 		await expect(page.locator('.kanban .bucket').first().locator('.tasks .task')).toHaveCount(tasks.length)
 	})
 
+	test('Loads more tasks when its end was reached while a card move was being saved', async ({authenticatedPage: page}) => {
+		const tasks = await createTaskWithBuckets(buckets, 30)
+		await page.goto('/projects/1/4')
+		const save = Promise.withResolvers<void>()
+		await page.route('**/api/v2/tasks/bulk', async route => {
+			await save.promise
+			await route.continue()
+		})
+
+		const cards = page.locator('.kanban .bucket:nth-child(1) .tasks .task')
+		await expect(cards).toHaveCount(25)
+		await cards.filter({hasText: tasks[0].title}).first().dragTo(page.locator('.kanban .bucket:nth-child(2) .tasks'))
+		await expect(cards).toHaveCount(24)
+		await page.locator('.kanban .bucket:nth-child(1) .tasks').evaluate(el => new Promise<void>(resolve => {
+			el.scrollTop = el.scrollHeight
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+		}))
+		save.resolve()
+
+		await expect(cards).toHaveCount(29)
+	})
+
 	test('Can add a new task to a bucket', async ({authenticatedPage: page}) => {
 		await createTaskWithBuckets(buckets, 2)
 		await page.goto('/projects/1/4')
