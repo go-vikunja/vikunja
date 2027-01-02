@@ -486,6 +486,61 @@ func TestBulkTask_Selector(t *testing.T) {
 	})
 }
 
+// A bulk selector filter the task list silently ignores (assignees/created_by with like) must be
+// refused, not resolved to every task in the view. On a list the same condition just matches all.
+func TestBulkTask_SelectorRejectsDroppedFilter(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	selectorUpdate := func(filter string) *BulkTaskUpdate {
+		return &BulkTaskUpdate{
+			BulkTask: BulkTask{
+				Fields: []string{"priority"},
+				Values: &Task{Priority: 4},
+			},
+			Selector: &BulkTaskSelector{
+				ProjectID:     1,
+				ProjectViewID: 161,
+				Filter:        filter,
+			},
+		}
+	}
+
+	for _, filter := range []string{
+		"assignees like 'user'",
+		"created_by like 'user'",
+		"done = false || assignees like 'user'",
+	} {
+		t.Run(filter, func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			bt := selectorUpdate(filter)
+			allowed, err := bt.CanUpdate(s, u)
+
+			require.Error(t, err)
+			assert.False(t, allowed)
+			assert.Empty(t, bt.TaskIDs, "a refused filter must not select any task")
+
+			var dropped ErrBulkTaskSelectorDroppedFilter
+			require.ErrorAs(t, err, &dropped)
+			assert.Contains(t, []string{"assignees", "created_by"}, dropped.Field)
+			assert.Equal(t, taskFilterComparatorLike, dropped.Comparator)
+		})
+	}
+
+	t.Run("a filter without a dropped condition still selects", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bt := selectorUpdate("done = false")
+		allowed, err := bt.CanUpdate(s, u)
+		require.NoError(t, err)
+		assert.True(t, allowed)
+	})
+}
+
 func TestBulkTask_MoveIntoBucket(t *testing.T) {
 	u := &user.User{ID: 1}
 

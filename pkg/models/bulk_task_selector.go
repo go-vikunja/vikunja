@@ -45,6 +45,16 @@ func (bt *BulkTaskUpdate) resolveSelection(s *xorm.Session, a web.Auth) error {
 		return ErrInvalidData{Message: "A selector cannot target a saved filter."}
 	}
 
+	// A filter condition the task list silently ignores (e.g. assignees/created_by with like)
+	// would otherwise select every task in the view, so reject it before resolving.
+	parsedFilters, err := getTaskFiltersFromFilterString(sel.Filter, sel.FilterTimezone)
+	if err != nil {
+		return err
+	}
+	if dropped := findDroppedFilterCondition(parsedFilters); dropped != nil {
+		return ErrBulkTaskSelectorDroppedFilter{Field: dropped.field, Comparator: dropped.comparator}
+	}
+
 	tc := &TaskCollection{
 		ProjectID:          sel.ProjectID,
 		ProjectViewID:      sel.ProjectViewID,
