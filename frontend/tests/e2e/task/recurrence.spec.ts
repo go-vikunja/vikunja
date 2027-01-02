@@ -81,7 +81,7 @@ test.describe('Task recurrence', () => {
 				})
 				await page.goto('/projects/1/4')
 				await page.locator('.kanban-card').getByRole('link', {name: task.title}).click({
-					modifiers: ['ControlOrMeta'],
+					modifiers: ['Alt'],
 				})
 			} else {
 				const [parent] = await TaskFactory.create(1, {id: 2}, false)

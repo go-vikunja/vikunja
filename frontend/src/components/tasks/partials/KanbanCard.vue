@@ -12,8 +12,7 @@
 		:data-task-id="task.id"
 		:data-is-overdue="isOverdue || undefined"
 		@click.exact="openTaskDetail()"
-		@click.ctrl.prevent="toggleTaskDone()"
-		@click.meta.prevent="toggleTaskDone()"
+		@click.alt.exact.prevent="toggleTaskDone()"
 	>
 		<img
 			v-if="coverImageBlobUrl"

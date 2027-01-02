@@ -19,11 +19,11 @@
 						{{ countLabel }}
 					</span>
 					<XButton
-						v-if="!selection.allSelected.value"
+						v-if="!selection.allSelected.value && !selection.limitReached.value"
 						variant="tertiary"
 						@click="selection.selectAll()"
 					>
-						{{ $t('task.bulkEdit.selectAll') }}
+						{{ selectAllLabel ?? $t('task.bulkEdit.selectAll') }}
 					</XButton>
 					<XButton
 						v-if="selection.matchingTotal.value !== undefined"
@@ -318,12 +318,14 @@ const props = defineProps<{
 		| 'selectedTasks'
 		| 'count'
 		| 'allSelected'
+		| 'limitReached'
 		| 'matchingTotal'
 		| 'selectAll'
 		| 'selectAllMatching'
 		| 'clear'
 	>,
 	projectId: number,
+	selectAllLabel?: string,
 }>()
 
 const {t} = useI18n({useScope: 'global'})
@@ -331,9 +333,15 @@ const {t} = useI18n({useScope: 'global'})
 const {isPending, mutateAsync} = useBulkUpdateTasksMutation()
 
 const selectedCount = computed(() => props.selection.count.value)
-const countLabel = computed(() => props.selection.target.value.kind === 'query'
-	? t('task.bulkEdit.selectedAll', {count: selectedCount.value}, selectedCount.value)
-	: t('task.bulkEdit.selected', {count: selectedCount.value}, selectedCount.value))
+const countLabel = computed(() => {
+	const count = selectedCount.value
+	if (props.selection.target.value.kind === 'query') {
+		return t('task.bulkEdit.selectedAll', {count}, count)
+	}
+	return props.selection.limitReached.value
+		? t('task.bulkEdit.selectedMaximum', {count}, count)
+		: t('task.bulkEdit.selected', {count}, count)
+})
 
 const isMobile = useIsMobile()
 const labelsTitle = computed(() => t('task.bulkEdit.labelsTitle', {count: selectedCount.value}, selectedCount.value))
