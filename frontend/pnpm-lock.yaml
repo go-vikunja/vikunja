@@ -193,7 +193,7 @@ overrides:
   esbuild: 0.28.2
   form-data: 4.0.7
   markdown-it: 15.0.3
-  launch-editor: 2.14.2
+  launch-editor: 3.0.0
   '@babel/core': 8.1.7
   js-yaml@4: 5.6.0
   fast-uri@3: 4.2.4
@@ -5287,8 +5287,9 @@ packages:
     resolution: {integrity: sha512-7W0vV3rqv5tokqkBAFV1LbR7HPOWzXQDpDgEuib/aJ1jsZZx6x3c2mBI+TJhJzOhkGeaLbCKEHXEXLfirtG2JA==}
     engines: {node: '>=18'}
 
-  launch-editor@2.14.2:
-    resolution: {integrity: sha512-NHJEb30MGBCkmZXLZwz25t37QR4aY03ZzPYUJXOJaOa92uWwExI9SBQUuIznBYc1xkD7cJNGX7oc3Nl3sq2kQQ==}
+  launch-editor@3.0.0:
+    resolution: {integrity: sha512-vGULaiDbZrzk9o6oGaCSmU15vrW+SLPY3RcchWb/XI+RV5t1jQDDirn7IsvvTFrR7yZkQypUn2dqt3b5hiTleA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   leven@3.1.0:
     resolution: {integrity: sha512-qsda+H8jTaUaN/x5vzW2rzc+8Rw4TAQ/4KjB46IwK5VH+IlVeeeje/EoZRpiXvIqjFgK84QffqPztGI3VBLG1A==}
@@ -9239,7 +9240,7 @@ snapshots:
       change-case: 5.4.4
       globby: 14.1.0
       histoire: 1.0.0-beta.7(@noble/hashes@2.5.0)(@types/node@26.6.12)(hono@4.13.27)(playwright-core@1.66.1)(playwright@1.66.1)(sass-embedded@1.109.0)(sass@1.109.0)(supports-color@8.1.1)(terser@5.51.4)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1))(vitest@5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(jsdom@31.3.0(@noble/hashes@2.5.0))(msw@2.15.0(@types/node@26.6.12)(typescript@6.0.3))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)))(vue@3.5.47(typescript@6.0.3))(yaml@2.9.1)
-      launch-editor: 2.14.2
+      launch-editor: 3.0.0
       pathe: 1.1.2
       vue: 3.5.47(typescript@6.0.3)
     transitivePeerDependencies:
@@ -12700,9 +12701,8 @@ snapshots:
     dependencies:
       package-json: 10.0.1
 
-  launch-editor@2.14.2:
+  launch-editor@3.0.0:
     dependencies:
-      picocolors: 1.1.1
       shell-quote: 1.12.0
 
   leven@3.1.0: {}
