@@ -354,14 +354,17 @@ func convertFieldValue(fieldName string, value interface{}, isFloat bool) (inter
 	}
 }
 
-func restoreTableData(tables map[string]*zip.File) error {
-	floatFields := map[string][]string{
-		"buckets":        {"position"},
-		"project_views":  {"position"},
-		"projects":       {"position"},
-		"task_positions": {"position"},
-	}
+// Float columns per table: Postgres dumps them as base64 text, so restore must convert back to a
+// number or the insert fails (SQLSTATE 22P02). TestFloatFieldsCoversAllColumns guards completeness.
+var floatFields = map[string][]string{
+	"buckets":        {"position"},
+	"project_views":  {"position"},
+	"projects":       {"position"},
+	"task_positions": {"position"},
+	"tasks":          {"percent_done"},
+}
 
+func restoreTableData(tables map[string]*zip.File) error {
 	// Restore all db data
 	for table, d := range tables {
 		content, err := unmarshalFileToJSON(d)
