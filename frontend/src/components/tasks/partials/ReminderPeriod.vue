@@ -109,9 +109,14 @@ const period = ref<PeriodInput>({
 watch(
 	() => props.modelValue,
 	(value) => {
-		const p = secondsToPeriod(value?.relative_period ?? 0)
+		const relativePeriod = value?.relative_period ?? 0
+		const p = secondsToPeriod(relativePeriod)
 		period.value.durationUnit = p.unit
 		period.value.duration = Math.abs(p.amount)
+		// 0 has no direction, keep the sign the user picked.
+		if (relativePeriod !== 0) {
+			period.value.sign = relativePeriod < 0 ? -1 : 1
+		}
 		period.value.relative_to = props.lockRelativeTo || value?.relative_to || REMINDER_PERIOD_RELATIVE_TO_TYPES.DUEDATE
 	},
 	{
